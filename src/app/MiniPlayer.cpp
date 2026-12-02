@@ -1822,7 +1822,11 @@ void MiniPlayer::runDemoStep() {
                 const RECT from = windowRect();
                 const POINT size = sizePx(mode_);
                 const auto anchor = mini::anchorFor(from, workAreaOf(from), px(mini::kSnapMargin + mini::kAnchorSlack, scale()));
+#ifdef _WIN32
                 moveTo(ui::Window::fitToWorkArea(mini::resizeAround(from, size.x, size.y, anchor)), 0);
+#else
+                moveTo(mini::resizeAround(from, size.x, size.y, anchor), 0);   // the desktop keeps it on screen
+#endif
             }
         } else if (d.action == "ontop") {
             setOnTop(d.arg != "0");

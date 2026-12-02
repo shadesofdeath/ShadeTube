@@ -25,6 +25,8 @@
 
 #ifndef _WIN32
 #include "app/WinCompat_linux.h"
+
+#include <filesystem>
 #endif
 
 namespace st::app {
@@ -221,8 +223,13 @@ void cancelDrag() {
 // Files dropped from Explorer: read on a worker, then play (queueIndex < 0) or join the queue.
 void playDropped(std::vector<std::wstring> files, int queueIndex) {
     const bool folders = std::any_of(files.begin(), files.end(), [](const std::wstring& f) {
+#ifdef _WIN32
         const DWORD a = GetFileAttributesW(local::openablePath(f).c_str());
         return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY);
+#else
+        std::error_code ec;
+        return std::filesystem::is_directory(std::filesystem::path(f), ec);
+#endif
     });
     ++g_reads;
     // A big folder takes a while to read: say so when it isn't done within a second.

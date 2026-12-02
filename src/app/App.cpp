@@ -441,14 +441,12 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
     // The desktop's light / dark switch while ShadeTube runs (Windows: WM_SETTINGCHANGE "ImmersiveColorSet").
     if (GSettings* s = interfaceSettings())
         g_signal_connect(s, "changed::color-scheme", G_CALLBACK(+[](GSettings*, gchar*, gpointer self) {
-                             auto* app = static_cast<App*>(self);
-                             if (app->themeMode() == ThemeMode::System) app->applyTheme();
+                             if (themeMode() == ThemeMode::System) static_cast<App*>(self)->applyTheme();
                          }),
                          this);
     if (GtkSettings* gs = gtk_settings_get_default())
         g_signal_connect(gs, "notify::gtk-application-prefer-dark-theme", G_CALLBACK(+[](GObject*, GParamSpec*, gpointer self) {
-                             auto* app = static_cast<App*>(self);
-                             if (app->themeMode() == ThemeMode::System) app->applyTheme();
+                             if (themeMode() == ThemeMode::System) static_cast<App*>(self)->applyTheme();
                          }),
                          this);
 #endif
@@ -1199,14 +1197,22 @@ void App::manageMemory() {
     if (device.ready() && offScreenSince_ >= 0 && (now - offScreenSince_ >= kGraphicsIdleMs || respondToLow)) {
         const uint64_t before = mem::take().privateCommit;
         device.release();
+#ifdef _WIN32
         HeapCompact(GetProcessHeap(), 0);
         SetProcessWorkingSetSize(GetCurrentProcess(), static_cast<SIZE_T>(-1), static_cast<SIZE_T>(-1));
+#else
+        malloc_trim(0);   // freed heap pages back to the system
+#endif
         ST_LOG_INFO("mem", "graphics released{}: commit {} -> {} MB", respondToLow ? " (low memory)" : "", before >> 20,
                     mem::take().privateCommit >> 20);
     } else if (respondToLow) {
         gfx::ImageCache::get().trim(0.f, true);   // keeps what is on screen
         device.trim();
+#ifdef _WIN32
         HeapCompact(GetProcessHeap(), 0);
+#else
+        malloc_trim(0);
+#endif
         ST_LOG_INFO("mem", "low memory: caches trimmed");
     } else if (onScreen && device.ready()) {
         // On screen. Covers of pages left two steps back (and of a closed Now Playing) go once unpainted for a while;
@@ -1232,7 +1238,11 @@ void App::housekeeping() {
     if (!startupTrimmed_ && ui::frame::realNow() > startedAt_ + 6000) {
         startupTrimmed_ = true;
         gfx::Device::get().trim();
+#ifdef _WIN32
         SetProcessWorkingSetSize(GetCurrentProcess(), static_cast<SIZE_T>(-1), static_cast<SIZE_T>(-1));
+#else
+        malloc_trim(0);
+#endif
     }
     reportDamagedFiles();
     auto& s = Settings::get();
@@ -1628,8 +1638,9 @@ int App::run() {
         }
 #else
         // GLib's main context runs everything: GTK input, ui::Window's frame pump (each window that needs a frame is
-        // drawn at its frame clock's tick), Dispatcher posts and timers. Whatever is ready, then the app's own clock.
-        while (g_main_context_iteration(nullptr, FALSE)) {
+        // drawn at its frame clock's tick), Dispatcher posts and timers. Whatever is ready (bounded: sources that are
+        // always ready must not starve the app's clock), then the app's own clock.
+        for (int i = 0; i < 64 && g_main_context_iteration(nullptr, FALSE); ++i) {
         }
 #endif
         if (!running_) break;

@@ -375,14 +375,13 @@ std::wstring keyLabel() {
 
 void applyTouchHold(ui::Window* w) {
     if (!w) return;
-#ifndef _WIN32
-    // GTK gives a held finger to the app as a held pointer; no press-and-hold to turn off.
-    return;
-#endif
+#ifdef _WIN32
     if (currentMode() == Mode::Hold)
         SetPropW(w->hwnd(), kTabletProperty, reinterpret_cast<HANDLE>(kDisablePressAndHold));
     else
         RemovePropW(w->hwnd(), kTabletProperty);
+#endif
+    // Linux: GTK gives a held finger to the app as a held pointer; no press-and-hold to turn off.
 }
 
 // ---- SHADETUBE_PREVIEW_DEMO (dev): "<action>@<ms>[=<x>,<y>];…": hold (left press at window DIPs, kept down), up,
@@ -397,7 +396,9 @@ std::vector<DemoStep>& demoSteps() {
     static std::vector<DemoStep> s;
     return s;
 }
-gfx::Point g_demoPos{};
+#ifdef _WIN32
+gfx::Point g_demoPos{};   // where the held button went down (the "up" step releases it there)
+#endif
 double g_demoStart = 0;
 
 void runDemoStep(const DemoStep& s) {

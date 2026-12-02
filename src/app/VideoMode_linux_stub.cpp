@@ -4,9 +4,18 @@
 // this file goes away and VideoWindow gets its GTK side.
 #include "app/VideoMode.h"
 
+#include "app/AppContext.h"
+#include "app/SettingsWidgets.h"
 #include "app/VideoView.h"
 
-namespace st::app::videomode {
+namespace st::app {
+
+void initVideoMode() {}   // no hooks: nothing to follow
+
+// Ayarlar › OYNATMA: no video rows (quality, official video) while there is no video mode.
+void buildVideoRows(ui::Column*, const std::function<void()>&) {}
+
+namespace videomode {
 
 bool on() { return false; }
 void setOn(bool, bool) {}
@@ -30,4 +39,5 @@ void sync() {}
 void showMenu(ui::Window*, gfx::Point) {}
 bool showsOfficial() { return false; }
 
-} // namespace st::app::videomode
+} // namespace videomode
+} // namespace st::app

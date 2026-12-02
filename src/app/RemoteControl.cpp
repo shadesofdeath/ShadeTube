@@ -791,7 +791,7 @@ private:
             const auto size = std::filesystem::file_size(path, ec);
             std::string data;
             if (!ec && size > 0 && size <= kMaxCoverBytes) {
-                std::ifstream f(path, std::ios::binary);
+                std::ifstream f(std::filesystem::path(path), std::ios::binary);
                 data.resize(static_cast<size_t>(size));
                 if (!f.read(data.data(), static_cast<std::streamsize>(data.size()))) data.clear();
             }
