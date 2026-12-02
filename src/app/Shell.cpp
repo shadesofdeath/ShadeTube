@@ -124,8 +124,7 @@ void TitleBar::paint(Canvas& c) {
     private_->setVisible(!nowPlaying_ && PrivateSessionChip::visibleNow() && private_->rect().w > 0);
     if (!nowPlaying_) {
         // The mark in the accent (it follows the playing song's cover, cross-fading with the rest of the UI).
-        gfx::Icons::drawRecolored(c.dc(), "logo/logo-mark", {r.x + 16, r.y + 11, 18, 18}, c.scale(),
-                                  Color::rgb(winshell::kLogoAccent), accent().base);
+        c.iconRecolored("logo/logo-mark", {r.x + 16, r.y + 11, 18, 18}, Color::rgb(winshell::kLogoAccent), accent().base);
         c.text(L"ShadeTube", type::body.withSize(13).withWeight(700), {r.x + 42, r.y, 90, r.h}, col.fgPrimary,
                gfx::TextAlign::Leading, gfx::VAlign::Center);
         // The source tag ("SPOTIFY · <NAME>") is the account chip, a child (app/Accounts).

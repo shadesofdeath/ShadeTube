@@ -379,7 +379,7 @@ float drawMark(Canvas& c, CardContext& ctx, Point at, float height, Color text, 
     const float gap = height * 0.45f, total = height + gap + tw;
     const float x = alignRight ? at.x - total : at.x;
     // The logo's own accent (#DDFF47, winshell::kLogoAccent) swapped for the card's.
-    gfx::Icons::drawRecolored(c.dc(), "logo/logo-mark", {x, at.y - height * 0.5f, height, height}, c.scale(), Color::rgb(0xDDFF47), accent);
+    c.iconRecolored("logo/logo-mark", {x, at.y - height * 0.5f, height, height}, Color::rgb(0xDDFF47), accent);
     ctx.text(c, name, word, {x + height + gap, at.y - height, tw + 2, height * 2}, text, gfx::TextAlign::Leading, gfx::VAlign::Center);
     return total;
 }

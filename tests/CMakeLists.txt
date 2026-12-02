@@ -28,6 +28,7 @@ set(_linux_tests
     proxy
     remote
     smtc
+    uiport
     ytmusic
 )
 foreach(_dir ${_linux_tests})

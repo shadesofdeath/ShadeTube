@@ -1,5 +1,7 @@
 #include "gfx/ImageCache.h"
 
+#include "gfx/ImageDecode.h"
+
 #include "core/Dispatcher.h"
 #include "core/Http.h"
 #include "core/Log.h"
@@ -17,6 +19,12 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <gio/gio.h>
+#endif
 
 namespace st::gfx {
 
@@ -48,23 +56,28 @@ std::string hashName(const std::string& url) {
     return buf;
 }
 
-struct Decoded {
-    std::vector<uint8_t> pixels;
-    UINT32 width = 0, height = 0, stride = 0;
-    std::optional<Color> accent;
-};
+using Decoded = detail::Decoded;
 
-// "file:///C:/Music/a%20b.jpg" -> L"C:\\Music\\a b.jpg" (percent-decoded UTF-8); "" for any other URL.
+// "file:///C:/Music/a%20b.jpg" -> L"C:\\Music\\a b.jpg" (percent-decoded UTF-8); "" for any other URL. Linux:
+// "file:///home/u/a%20b.jpg" -> L"/home/u/a b.jpg".
 std::wstring localFilePath(const std::string& url) {
     if (url.rfind("file:///", 0) != 0) return {};
     std::string p;
+#ifdef _WIN32
     for (size_t i = 8; i < url.size(); ++i) {
+#else
+    for (size_t i = 7; i < url.size(); ++i) {   // the path's own leading '/'
+#endif
         if (url[i] == '%' && i + 2 < url.size() && isxdigit(static_cast<unsigned char>(url[i + 1])) &&
             isxdigit(static_cast<unsigned char>(url[i + 2]))) {
             p += static_cast<char>(std::stoi(url.substr(i + 1, 2), nullptr, 16));
             i += 2;
         } else {
+#ifdef _WIN32
             p += url[i] == '/' ? '\\' : url[i];
+#else
+            p += url[i];
+#endif
         }
     }
     return toWide(p);
@@ -90,8 +103,18 @@ bool permanentStatus(int status) {
     return status >= 400 && status < 500 && status != 408 && status != 425 && status != 429;
 }
 
+// Milliseconds of a monotonic clock (GetTickCount64 on Windows).
+uint64_t tickMs() {
+#ifdef _WIN32
+    return GetTickCount64();
+#else
+    return static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
+#endif
+}
+
 uint64_t (*g_clock)() = nullptr;   // setClockForTests
-uint64_t clockNow() { return g_clock ? g_clock() : GetTickCount64(); }
+uint64_t clockNow() { return g_clock ? g_clock() : tickMs(); }
 
 std::string loadBytes(const std::string& url) {
     // Local artwork (covers of the user's own music files, app/LocalLibrary): read in place, never copied into the
@@ -136,47 +159,8 @@ std::string loadBytes(const std::string& url) {
 }
 
 Decoded decode(const std::string& bytes, int targetWidth) {
-    auto* wic = Device::get().wic();
-    ComPtr<IWICStream> stream;
-    wic->CreateStream(&stream);
-    if (FAILED(stream->InitializeFromMemory(reinterpret_cast<BYTE*>(const_cast<char*>(bytes.data())),
-                                            static_cast<DWORD>(bytes.size()))))
-        throw std::runtime_error("WIC stream");
-    ComPtr<IWICBitmapDecoder> decoder;
-    if (FAILED(wic->CreateDecoderFromStream(stream.Get(), nullptr, WICDecodeMetadataCacheOnDemand, &decoder)))
-        throw std::runtime_error("unsupported image format");
-    ComPtr<IWICBitmapFrameDecode> frame;
-    decoder->GetFrame(0, &frame);
-    UINT w = 0, h = 0;
-    frame->GetSize(&w, &h);
-    if (!w || !h) throw std::runtime_error("empty image");
-    if (static_cast<uint64_t>(w) * h > kMaxPixels) throw std::runtime_error("image too large");
-
-    ComPtr<IWICBitmapSource> source = frame;
-    if (static_cast<int>(w) > targetWidth) {   // never upscale
-        const UINT tw = static_cast<UINT>(targetWidth);
-        const UINT th = std::max(1u, static_cast<UINT>(std::lround(static_cast<double>(h) * tw / w)));
-        ComPtr<IWICBitmapScaler> scaler;
-        wic->CreateBitmapScaler(&scaler);
-        scaler->Initialize(frame.Get(), tw, th, WICBitmapInterpolationModeHighQualityCubic);
-        source = scaler;
-        w = tw;
-        h = th;
-    }
-    ComPtr<IWICFormatConverter> conv;
-    wic->CreateFormatConverter(&conv);
-    if (FAILED(conv->Initialize(source.Get(), GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0,
-                                WICBitmapPaletteTypeMedianCut)))
-        throw std::runtime_error("pixel format conversion");
-
-    Decoded d;
-    d.width = w;
-    d.height = h;
-    d.stride = w * 4;
-    d.pixels.resize(static_cast<size_t>(d.stride) * h);
-    if (FAILED(conv->CopyPixels(nullptr, d.stride, static_cast<UINT>(d.pixels.size()), d.pixels.data())))
-        throw std::runtime_error("CopyPixels");
-    d.accent = extractAccent(d.pixels.data(), static_cast<int>(w), static_cast<int>(h), static_cast<int>(d.stride));
+    Decoded d = detail::decodeImage(bytes, targetWidth, kMaxPixels);
+    d.accent = extractAccent(d.pixels.data(), static_cast<int>(d.width), static_cast<int>(d.height), static_cast<int>(d.stride));
     return d;
 }
 
@@ -188,7 +172,7 @@ struct ImageCache::Impl {
     enum class State { Pending, Ready, Failed };
     struct Entry {
         State state = State::Pending;
-        ComPtr<ID2D1Bitmap1> bitmap;
+        BitmapPtr bitmap;
         uint64_t generation = 0;
         size_t bytes = 0;
         uint64_t scope = 0, paintedAt = 0;   // page scope / GetTickCount64() of the last request (expire())
@@ -206,9 +190,14 @@ struct ImageCache::Impl {
     std::unordered_map<std::string, Color> accents;
     std::unordered_set<std::string> noAccent;   // decoded, and no vivid color in it
     std::unordered_map<std::string, std::vector<std::function<void(std::optional<Color>)>>> accentWaiters;
+#ifdef _WIN32
     UINT_PTR retryTimer = 0;   // repaints when the earliest failure that may pass is due
-    uint64_t retryTimerAt = 0;
     HANDLE connectivity = nullptr;   // NotifyNetworkConnectivityHintChange
+#else
+    unsigned retryTimer = 0;   // GLib source id
+    gulong connectivity = 0;   // GNetworkMonitor::network-changed
+#endif
+    uint64_t retryTimerAt = 0;
     std::atomic<int> connectivityLevel{-1};
     std::shared_ptr<std::atomic<uint64_t>> frame = std::make_shared<std::atomic<uint64_t>>(0);
     // Enough for the covers on screen plus a page or two of scroll-back at 150 % scaling (a 512 px bucket is 1 MB).
@@ -229,6 +218,7 @@ struct ImageCache::Impl {
         watchConnectivity();
     }
 
+#ifdef _WIN32
     ~Impl() {
         if (connectivity)
             if (auto cancel = reinterpret_cast<ULONG(WINAPI*)(HANDLE)>(
@@ -259,6 +249,24 @@ struct ImageCache::Impl {
         if (auto notify = lib ? reinterpret_cast<Notify>(GetProcAddress(lib, "NotifyNetworkConnectivityHintChange")) : nullptr)
             if (notify(&Impl::connectivityChanged, this, TRUE, &connectivity) != NO_ERROR) connectivity = nullptr;
     }
+#else
+    // The connection coming back: GIO's network monitor (NetworkManager / netlink) on the main context.
+    static void networkChanged(GNetworkMonitor* monitor, gboolean available, gpointer context) {
+        auto* self = static_cast<Impl*>(context);
+        const int level = available && g_network_monitor_get_connectivity(monitor) == G_NETWORK_CONNECTIVITY_FULL ? 3 : 1;
+        const int before = self->connectivityLevel.exchange(level);
+        if (level == 3 && before != 3 && before != -1) {
+            ST_LOG_INFO("images", "connection back: failed covers are tried again");
+            ImageCache::get().retryFailed();
+        }
+    }
+    void watchConnectivity() {
+        GNetworkMonitor* monitor = g_network_monitor_get_default();
+        if (!monitor) return;
+        connectivityLevel = g_network_monitor_get_network_available(monitor) ? 3 : 1;
+        connectivity = g_signal_connect(monitor, "network-changed", G_CALLBACK(&Impl::networkChanged), this);
+    }
+#endif
 
     void fail(Entry& e, bool permanent) {
         e.state = State::Failed;
@@ -271,6 +279,7 @@ struct ImageCache::Impl {
     }
 
     // A window that waits for a failed cover may be idle: repaint it when the retry is due (request() then loads).
+#ifdef _WIN32
     static void CALLBACK retryTick(HWND, UINT, UINT_PTR id, DWORD) {
         auto& im = ImageCache::get().impl();
         KillTimer(nullptr, id);
@@ -284,6 +293,21 @@ struct ImageCache::Impl {
         retryTimer = SetTimer(nullptr, 0, static_cast<UINT>(std::min<uint64_t>(delay + 50, 0x7FFFFFFF)), &Impl::retryTick);
         retryTimerAt = at;
     }
+#else
+    static gboolean retryTick(gpointer) {
+        auto& im = ImageCache::get().impl();
+        im.retryTimer = 0;
+        if (auto& cb = ImageCache::get().onLoaded) cb();
+        return G_SOURCE_REMOVE;
+    }
+    void wakeIn(uint64_t delay) {
+        const uint64_t at = tickMs() + delay;
+        if (retryTimer && retryTimerAt <= at) return;
+        if (retryTimer) g_source_remove(retryTimer);
+        retryTimer = g_timeout_add(static_cast<guint>(std::min<uint64_t>(delay + 50, 0x7FFFFFFF)), &Impl::retryTick, nullptr);
+        retryTimerAt = at;
+    }
+#endif
 
     void touch(const std::string& key, Entry& e) {
         if (e.inLru) lru.erase(e.lruIt);
@@ -380,12 +404,9 @@ struct ImageCache::Impl {
                         finishAccent(url, decoded->accent, true);
                         return;
                     }
-                    const auto props = D2D1::BitmapProperties1(
-                        D2D1_BITMAP_OPTIONS_NONE,
-                        D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
-                    auto* dc = Device::get().resourceContext();
-                    if (FAILED(dc->CreateBitmap(D2D1::SizeU(decoded->width, decoded->height), decoded->pixels.data(),
-                                                decoded->stride, &props, &e.bitmap))) {
+                    e.bitmap = createBitmap(decoded->pixels.data(), static_cast<int>(decoded->width),
+                                            static_cast<int>(decoded->height), static_cast<int>(decoded->stride));
+                    if (!e.bitmap) {
                         fail(e, false);
                         finishAccent(url, decoded->accent, true);
                         return;
@@ -393,7 +414,7 @@ struct ImageCache::Impl {
                     e.state = State::Ready;
                     e.failures = 0;
                     e.generation = Device::get().generation();
-                    e.paintedAt = std::max(e.paintedAt, GetTickCount64());   // its grace period starts when it is ready
+                    e.paintedAt = std::max(e.paintedAt, tickMs());   // its grace period starts when it is ready
                     e.bytes = decoded->pixels.size();
                     used += e.bytes;
                     touch(key, e);
@@ -419,14 +440,14 @@ ImageCache::Impl& ImageCache::impl() const {
 void ImageCache::beginFrame() {
     auto& im = impl();
     im.frame->fetch_add(1);
-    im.tick = GetTickCount64();
+    im.tick = tickMs();
 }
 
 void ImageCache::beginScope() { ++impl().scope; }
 
 size_t ImageCache::expire(uint64_t idleMs) {
     auto& im = impl();
-    const uint64_t frameNow = im.frame->load(), tick = GetTickCount64();
+    const uint64_t frameNow = im.frame->load(), tick = tickMs();
     size_t freed = 0;
     for (auto it = im.lru.end(); it != im.lru.begin();) {
         --it;
@@ -444,7 +465,7 @@ size_t ImageCache::expire(uint64_t idleMs) {
     return freed;
 }
 
-ID2D1Bitmap1* ImageCache::request(const std::string& url, int px, Priority priority) {
+Bitmap* ImageCache::request(const std::string& url, int px, Priority priority) {
     if (url.empty()) return nullptr;
     auto& im = impl();
     const int bucket = bucketFor(px);
