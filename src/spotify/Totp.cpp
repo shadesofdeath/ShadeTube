@@ -1,8 +1,12 @@
 #include "spotify/Totp.h"
 
+#ifdef _WIN32
 #include <windows.h>
 // <windows.h> must precede <bcrypt.h>
 #include <bcrypt.h>
+#else
+#include <openssl/hmac.h>
+#endif
 
 #include <array>
 #include <stdexcept>
@@ -34,6 +38,13 @@ std::vector<uint8_t> base32Decode(std::string_view s) {
 }
 
 std::vector<uint8_t> hmacSha1(const std::vector<uint8_t>& key, const std::vector<uint8_t>& data) {
+#ifndef _WIN32
+    std::vector<uint8_t> mac(20);   // SHA-1 digest size
+    unsigned int len = 0;
+    if (!HMAC(EVP_sha1(), key.data(), static_cast<int>(key.size()), data.data(), data.size(), mac.data(), &len) || len != 20)
+        throw std::runtime_error("HMAC-SHA1 computation failed");
+    return mac;
+#else
     BCRYPT_ALG_HANDLE alg = nullptr;
     NTSTATUS st = BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA1_ALGORITHM, nullptr, BCRYPT_ALG_HANDLE_HMAC_FLAG);
     if (st < 0) throw std::runtime_error("BCryptOpenAlgorithmProvider(SHA1/HMAC) failed");
@@ -49,6 +60,7 @@ std::vector<uint8_t> hmacSha1(const std::vector<uint8_t>& key, const std::vector
     BCryptCloseAlgorithmProvider(alg, 0);
     if (st < 0) throw std::runtime_error("HMAC-SHA1 computation failed");
     return mac;
+#endif
 }
 
 std::string totp(std::string_view base32Secret, int64_t unixSeconds, int digits, int period) {

@@ -28,7 +28,7 @@
 #include <YoutubeExplode/Exceptions.hpp>
 #include <nlohmann/json.hpp>
 
-#include <windows.h>
+#include "../TestEnv.h"
 
 #include <chrono>
 #include <cstdio>
@@ -654,11 +654,11 @@ static void testLive() {
 }
 
 int main(int argc, char** argv) {
-    SetConsoleOutputCP(CP_UTF8);
-    g_dir = fs::temp_directory_path() / ("st-lyrictools-" + std::to_string(GetCurrentProcessId()));
+    testenv::utf8Console();
+    g_dir = fs::temp_directory_path() / ("st-lyrictools-" + std::to_string(testenv::pid()));
     std::error_code ec;
     fs::create_directories(g_dir, ec);
-    SetEnvironmentVariableW(L"SHADETUBE_DATA_DIR", g_dir.wstring().c_str());
+    testenv::setEnv("SHADETUBE_DATA_DIR", g_dir);
     const bool live = argc > 1 && std::string(argv[1]) == "live";
     testSync();
     testLrc();

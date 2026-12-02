@@ -11,6 +11,8 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#else
+#include <glib.h>
 #endif
 
 namespace YoutubeExplode::Music {
@@ -20,6 +22,33 @@ using namespace YoutubeExplode::detail;
 namespace {
 
 // ---- Text normalization -------------------------------------------------------------------------
+
+/// Letters that have no decomposition into a base letter and marks, spelled the way their plain-ASCII spellings write
+/// them: Turkish dotless / dotted i, German sharp s, Nordic / Old English ligatures and letters, Vietnamese / Croatian
+/// d with stroke, Polish l with stroke, Maltese h, Sami t; Greek final sigma as sigma.
+const wchar_t* spelledOut(wchar_t c) {
+    switch (c) {
+    case 0x0130: case 0x0131: return L"i";                             // İ ı
+    case 0x00DF: case 0x1E9E: return L"ss";                            // ß ẞ
+    case 0x00C6: case 0x00E6: return L"ae";                            // Æ æ
+    case 0x0152: case 0x0153: return L"oe";                            // Œ œ
+    case 0x00D8: case 0x00F8: return L"o";                             // Ø ø
+    case 0x0110: case 0x0111: case 0x00D0: case 0x00F0: return L"d";   // Đ đ Ð ð
+    case 0x0141: case 0x0142: return L"l";                             // Ł ł
+    case 0x00DE: case 0x00FE: return L"th";                            // Þ þ
+    case 0x0126: case 0x0127: return L"h";                             // Ħ ħ
+    case 0x0166: case 0x0167: return L"t";                             // Ŧ ŧ
+    case 0x03C2: return L"\x03C3";                                     // ς -> σ
+    default: return nullptr;
+    }
+}
+
+/// Diacritics of Latin, Greek and Cyrillic letters (accents, cedillas, ogoneks, the Vietnamese horn and dot below, the
+/// short i's breve...). Other scripts' marks (Devanagari vowel signs, kana voicing) are part of their letters and stay.
+bool diacritic(wchar_t c) {
+    return (c >= 0x0300 && c <= 0x036F) || (c >= 0x1AB0 && c <= 0x1AFF) || (c >= 0x1DC0 && c <= 0x1DFF) ||
+           (c >= 0x20D0 && c <= 0x20FF) || (c >= 0xFE20 && c <= 0xFE2F);
+}
 
 #ifdef _WIN32
 
@@ -60,33 +89,6 @@ std::wstring normalizedForm(const std::wstring& s, NORM_FORM form) {
         size = -got;   // the size Windows asks for
     }
     return s;
-}
-
-/// Letters that have no decomposition into a base letter and marks, spelled the way their plain-ASCII spellings write
-/// them: Turkish dotless / dotted i, German sharp s, Nordic / Old English ligatures and letters, Vietnamese / Croatian
-/// d with stroke, Polish l with stroke, Maltese h, Sami t; Greek final sigma as sigma.
-const wchar_t* spelledOut(wchar_t c) {
-    switch (c) {
-    case 0x0130: case 0x0131: return L"i";                             // İ ı
-    case 0x00DF: case 0x1E9E: return L"ss";                            // ß ẞ
-    case 0x00C6: case 0x00E6: return L"ae";                            // Æ æ
-    case 0x0152: case 0x0153: return L"oe";                            // Œ œ
-    case 0x00D8: case 0x00F8: return L"o";                             // Ø ø
-    case 0x0110: case 0x0111: case 0x00D0: case 0x00F0: return L"d";   // Đ đ Ð ð
-    case 0x0141: case 0x0142: return L"l";                             // Ł ł
-    case 0x00DE: case 0x00FE: return L"th";                            // Þ þ
-    case 0x0126: case 0x0127: return L"h";                             // Ħ ħ
-    case 0x0166: case 0x0167: return L"t";                             // Ŧ ŧ
-    case 0x03C2: return L"\x03C3";                                     // ς -> σ
-    default: return nullptr;
-    }
-}
-
-/// Diacritics of Latin, Greek and Cyrillic letters (accents, cedillas, ogoneks, the Vietnamese horn and dot below, the
-/// short i's breve...). Other scripts' marks (Devanagari vowel signs, kana voicing) are part of their letters and stay.
-bool diacritic(wchar_t c) {
-    return (c >= 0x0300 && c <= 0x036F) || (c >= 0x1AB0 && c <= 0x1AFF) || (c >= 0x1DC0 && c <= 0x1DFF) ||
-           (c >= 0x20D0 && c <= 0x20FF) || (c >= 0xFE20 && c <= 0xFE2F);
 }
 
 /// Lower case without accents, punctuation as spaces (see TrackMatcher::normalize). ASCII-only text takes a short cut.
@@ -148,7 +150,84 @@ std::string foldText(std::string_view s) {
 
 #else
 
-std::string foldText(std::string_view s) { return std::string(s); }   // ASCII only: normalizeText() does that
+// Linux: the same steps on GLib's Unicode tables (code points: wchar_t is UTF-32 here).
+std::string normalizedForm(const std::string& s, GNormalizeMode mode) {
+    gchar* out = g_utf8_normalize(s.data(), static_cast<gssize>(s.size()), mode);
+    if (!out)
+        return s;
+    std::string r(out);
+    g_free(out);
+    return r;
+}
+
+std::u32string codePoints(const std::string& s) {
+    glong n = 0;
+    gunichar* u = g_utf8_to_ucs4_fast(s.data(), static_cast<glong>(s.size()), &n);
+    std::u32string out(reinterpret_cast<const char32_t*>(u), static_cast<std::size_t>(n));
+    g_free(u);
+    return out;
+}
+
+std::string utf8(const std::u32string& u) {
+    glong n = 0;
+    gchar* s = g_ucs4_to_utf8(reinterpret_cast<const gunichar*>(u.data()), static_cast<glong>(u.size()), nullptr, &n, nullptr);
+    std::string out = s ? std::string(s, static_cast<std::size_t>(n)) : std::string();
+    g_free(s);
+    return out;
+}
+
+/// A letter, mark or digit of any script (punctuation, symbols, spaces and controls separate words).
+bool wordChar(char32_t c) {
+    switch (g_unichar_type(static_cast<gunichar>(c))) {
+    case G_UNICODE_LOWERCASE_LETTER:
+    case G_UNICODE_UPPERCASE_LETTER:
+    case G_UNICODE_TITLECASE_LETTER:
+    case G_UNICODE_MODIFIER_LETTER:
+    case G_UNICODE_OTHER_LETTER:
+    case G_UNICODE_NON_SPACING_MARK:
+    case G_UNICODE_SPACING_MARK:
+    case G_UNICODE_ENCLOSING_MARK:
+    case G_UNICODE_DECIMAL_NUMBER:
+    case G_UNICODE_LETTER_NUMBER:
+    case G_UNICODE_OTHER_NUMBER:
+        return true;
+    default:
+        return false;
+    }
+}
+
+/// Lower case without accents, punctuation as spaces (see the Windows version above for each step).
+std::string foldText(std::string_view s) {
+    if (std::all_of(s.begin(), s.end(), [](char c) { return static_cast<unsigned char>(c) < 0x80; }))
+        return std::string(s);
+    std::string valid(s);
+    if (!g_utf8_validate(valid.data(), static_cast<gssize>(valid.size()), nullptr)) {   // as Windows: U+FFFD
+        gchar* fixed = g_utf8_make_valid(valid.data(), static_cast<gssize>(valid.size()));
+        valid = fixed;
+        g_free(fixed);
+    }
+    std::u32string wide = codePoints(valid);
+    for (char32_t& c : wide)
+        if (c == 0x2122 || c == 0x2120)
+            c = U' ';
+    const std::u32string decomposed = codePoints(normalizedForm(utf8(wide), G_NORMALIZE_NFKD));
+    std::u32string bare;
+    bare.reserve(decomposed.size());
+    for (const char32_t c : decomposed) {
+        if (c <= 0xFFFF && diacritic(static_cast<wchar_t>(c)))
+            continue;
+        if (const wchar_t* spelled = c <= 0xFFFF ? spelledOut(static_cast<wchar_t>(c)) : nullptr)
+            for (const wchar_t* p = spelled; *p; ++p)
+                bare += static_cast<char32_t>(*p);
+        else
+            bare += static_cast<char32_t>(g_unichar_tolower(static_cast<gunichar>(c)));   // Unicode's rules, no locale
+    }
+    std::u32string text = codePoints(normalizedForm(utf8(bare), G_NORMALIZE_NFC));
+    for (char32_t& c : text)
+        if (c <= 0xFFFF && !wordChar(c))   // beyond the BMP (emoji, rare ideographs): kept, as on Windows
+            c = U' ';
+    return utf8(text);
+}
 
 #endif
 

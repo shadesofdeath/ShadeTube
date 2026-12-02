@@ -9,6 +9,11 @@ All notable changes to ShadeTube, newest first.
   with its icon and app menu entry and shows up in software centers with its description and screenshots. Not there
   yet on Linux: the in-app updater (install the new package instead), exclusive-mode audio, taskbar buttons and global
   hotkeys.
+- **Linux port, first steps**: the parts of ShadeTube under the window now build and pass their tests on Linux: the
+  Spotify, YouTube Music and MusicBrainz catalogs, matching songs to YouTube, lyrics with translation and
+  romanization, the song cache and the proxy. On Linux, saved sign-ins go to the system keyring (GNOME Keyring,
+  KWallet) and the app uses the usual Linux folders for its data, settings, cache and logs. Japanese lyrics are
+  romanized there without kanji readings.
 
 ## 0.13.0 — 2026-12-03
 

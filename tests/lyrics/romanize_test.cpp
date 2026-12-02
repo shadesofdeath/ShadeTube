@@ -14,7 +14,7 @@
 // Offline. Everything runs in a per-process temp folder (SHADETUBE_DATA_DIR points there).
 #include "lyrics/Romanize.h"
 
-#include <windows.h>
+#include "../TestEnv.h"
 
 #include <cstdio>
 #include <filesystem>
@@ -308,14 +308,12 @@ static void testLyrics() {
 }
 
 int main() {
-    SetConsoleOutputCP(CP_UTF8);
-    wchar_t tmp[MAX_PATH];
-    GetTempPathW(MAX_PATH, tmp);
-    g_dir = fs::path(tmp) / (L"shadetube_romanize_test_" + std::to_wstring(GetCurrentProcessId()));
+    testenv::utf8Console();
+    g_dir = testenv::tempDir() / (L"shadetube_romanize_test_" + std::to_wstring(testenv::pid()));
     std::error_code ec;
     fs::remove_all(g_dir, ec);
     fs::create_directories(g_dir, ec);
-    SetEnvironmentVariableW(L"SHADETUBE_DATA_DIR", g_dir.c_str());   // before anything asks paths::appData()
+    testenv::setEnv("SHADETUBE_DATA_DIR", g_dir);   // before anything asks paths::appData()
 
     testKorean();
     testKana();

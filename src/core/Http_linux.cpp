@@ -18,6 +18,7 @@
 #include <format>
 #include <memory>
 #include <mutex>
+#include <vector>
 
 namespace st::http {
 
@@ -36,15 +37,42 @@ void globalInit() {
     std::call_once(once, [] { curl_global_init(CURL_GLOBAL_DEFAULT); });
 }
 
-// The process-wide share. libcurl calls lock / unlock per data kind; one mutex each.
+// The process-wide share, one per network: networkChanged() retires it (pooled connections and DNS answers of the old
+// network only make requests wait for dead sockets) and the next request starts a new one. A retired share is freed
+// once no handle is attached to it any more (curl_share_cleanup refuses one that is in use). Handles are attached under
+// the same lock, so a share is never freed between being handed out and being used. libcurl calls lock / unlock per
+// data kind; one mutex each.
 class Share {
 public:
-    static CURLSH* get() {
-        static Share s;
-        return s.share_;
+    static void attach(CURL* h) {
+        std::lock_guard lock(registry());
+        if (!current()) current() = new Share();
+        curl_easy_setopt(h, CURLOPT_SHARE, current()->share_);
+    }
+    static void renew() {
+        std::lock_guard lock(registry());
+        if (current()) retired().push_back(current());
+        current() = nullptr;
+        std::erase_if(retired(), [](Share* s) {
+            if (curl_share_cleanup(s->share_) != CURLSHE_OK) return false;   // CURLSHE_IN_USE: a later call
+            delete s;
+            return true;
+        });
     }
 
 private:
+    static std::mutex& registry() {
+        static std::mutex m;
+        return m;
+    }
+    static Share*& current() {
+        static Share* s = nullptr;
+        return s;
+    }
+    static std::vector<Share*>& retired() {
+        static std::vector<Share*> v;
+        return v;
+    }
     Share() {
         globalInit();
         share_ = curl_share_init();
@@ -81,19 +109,23 @@ struct Easy {
     Easy& operator=(const Easy&) = delete;
 };
 
-// Settings every request shares: the share, no signals, the proxy (or the dead one for SHADETUBE_OFFLINE).
-void common(CURL* h, const std::string& url) {
-    curl_easy_setopt(h, CURLOPT_SHARE, Share::get());
+void prepare(CURL* h, const std::string& url) {
+    Share::attach(h);
     curl_easy_setopt(h, CURLOPT_URL, url.c_str());
     curl_easy_setopt(h, CURLOPT_NOSIGNAL, 1L);
 #if LIBCURL_VERSION_NUM >= 0x075500
     curl_easy_setopt(h, CURLOPT_PROTOCOLS_STR, "http,https");
     curl_easy_setopt(h, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
 #endif
-    curl_easy_setopt(h, CURLOPT_ACCEPT_ENCODING, "");   // decode whatever comes; our Accept-Encoding header says what
     curl_easy_setopt(h, CURLOPT_SUPPRESS_CONNECT_HEADERS, 1L);
+    proxy::applyToCurl(h, url);
+}
+
+// The shared transport's requests: decoding on, the dead proxy for SHADETUBE_OFFLINE.
+void common(CURL* h, const std::string& url) {
+    prepare(h, url);
+    curl_easy_setopt(h, CURLOPT_ACCEPT_ENCODING, "");   // decode whatever comes; our Accept-Encoding header says what
     if (simulatedOffline()) curl_easy_setopt(h, CURLOPT_PROXY, kDeadProxy);
-    else proxy::applyToCurl(h, url);
 }
 
 // ---- the shared transport ---------------------------------------------------------------------------------------
@@ -178,6 +210,7 @@ public:
         }
 
         const CURLcode code = curl_easy_perform(h);
+        proxy::reportCurl(h, code);
         long status = 0;
         curl_easy_getinfo(h, CURLINFO_RESPONSE_CODE, &status);
         response.statusCode = static_cast<int>(status);
@@ -293,6 +326,17 @@ std::shared_ptr<YoutubeExplode::Http::IHttpClient> client() {
     return instance;
 }
 
+void prepareCurl(void* curl, const std::string& url) {
+    globalInit();
+    prepare(static_cast<CURL*>(curl), url);
+}
+
+void networkChanged() {
+    globalInit();
+    Share::renew();
+    ST_LOG_INFO("http", "network changed: pooled connections and cached names dropped");
+}
+
 bool isLocalUrl(std::string_view url, bool resolve) {
     std::string host;
     bool secure = false;
@@ -347,6 +391,7 @@ HttpResponse getLimited(const std::string& firstUrl, const Limits& limits, const
         curl_easy_setopt(h, CURLOPT_XFERINFODATA, &l);
 
         const CURLcode code = curl_easy_perform(h);
+        proxy::reportCurl(h, code);
         ct.throwIfCancellationRequested();
         HttpResponse& response = l.response;
         switch (l.stop) {

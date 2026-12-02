@@ -1,13 +1,12 @@
 #include "lyrics/LrclibPublish.h"
 
+#include "core/Env.h"
 #include "core/Http.h"
 #include "core/Log.h"
 #include "lyrics/Lyrics.h"
 
 #include <YoutubeExplode/Exceptions.hpp>
 #include <nlohmann/json.hpp>
-
-#include <windows.h>
 
 #include <algorithm>
 #include <atomic>
@@ -239,9 +238,8 @@ std::string publishToken(const Challenge& c, uint64_t nonce) { return c.prefix +
 
 std::string baseUrl() {
     static const std::string url = [] {
-        char b[512] = {};
-        const DWORD n = GetEnvironmentVariableA("SHADETUBE_LRCLIB_URL", b, sizeof b);
-        std::string s = n > 0 && n < sizeof b ? std::string(b, n) : std::string(kBaseUrl);
+        std::string s = envVar("SHADETUBE_LRCLIB_URL");
+        if (s.empty()) s = kBaseUrl;
         while (!s.empty() && s.back() == '/') s.pop_back();
         return s;
     }();
