@@ -5,7 +5,7 @@
 # ShadeTube
 
 **Your Spotify library, played from YouTube — in a fast, native Windows app.**<br/>
-No ads. No Premium. No Electron. One ~17 MB exe, written from scratch in C++.
+No ads. No Premium. No Electron. One ~20 MB exe, written from scratch in C++.
 
 [![Release](https://img.shields.io/github/v/release/shadesofdeath/ShadeTube?style=flat-square&color=DDFF47&labelColor=0F0D0B)](https://github.com/shadesofdeath/ShadeTube/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/shadesofdeath/ShadeTube/total?style=flat-square&color=DDFF47&labelColor=0F0D0B)](https://github.com/shadesofdeath/ShadeTube/releases)
@@ -143,7 +143,7 @@ starts instantly and stays light.
 - 🎼 **Key & Smart reorder** — the musical key of your songs (Camelot "8A" or "A min") as a column and a rule field;
   "Smart reorder" sorts a playlist or the queue so keys, tempos and energy flow, with a preview and undo.
 - 🌈 **Visualizer** — a full-screen view in the cover's colours: spectrum, ring, wave or aurora (press V).
-- ⚡ **Light and self-updating** — a ~17 MB exe; take the portable zip that runs without installing, or the setup
+- ⚡ **Light and self-updating** — a ~20 MB exe; take the portable zip that runs without installing, or the setup
   that installs it for your user (no admin). New versions update in place.
 - 🔒 **Private** — no telemetry, no accounts of ours. Your Spotify session is stored encrypted with Windows DPAPI.
 
