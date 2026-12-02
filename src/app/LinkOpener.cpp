@@ -17,7 +17,11 @@
 #include "youtube/MatchService.h"
 #include "ytmusic/Parse.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include "ui/Clipboard.h"
+#endif
 
 #include <chrono>
 #include <cmath>
@@ -33,6 +37,7 @@ using links::Service;
 // A newer link supersedes one still being looked up (only the last paste plays).
 Lifetime g_linkLife;
 
+#ifdef _WIN32
 std::wstring clipboardText() {
     HWND hwnd = ctx().window ? ctx().window->hwnd() : nullptr;
     if (!IsClipboardFormatAvailable(CF_UNICODETEXT) || !OpenClipboard(hwnd)) return {};
@@ -48,6 +53,7 @@ std::wstring clipboardText() {
     CloseClipboard();
     return out;
 }
+#endif
 
 // Plays `tracks` from `index` as the album `album` (or alone when the song isn't in it) and shows the album page.
 void playInAlbum(const catalog::Track& track, const catalog::Album& album) {
@@ -347,9 +353,19 @@ bool openLink(const Link& link) {
 }
 
 bool openClipboardLink() {
+#ifdef _WIN32
     const std::wstring text = clipboardText();
     if (text.empty()) return false;
     return openLink(links::parse(std::wstring_view(text)));
+#else
+    // Linux: another program may own the clipboard, so its text comes later (ui/Clipboard); the key is taken either
+    // way and a text that is no link does nothing.
+    ui::clipboard::readText(ctx().window, [](std::wstring text) {
+        if (text.empty() || text.size() >= 4096) return;   // a link is short: anything longer is a document
+        openLink(links::parse(std::wstring_view(text)));
+    });
+    return true;
+#endif
 }
 
 } // namespace st::app
