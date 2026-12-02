@@ -30,6 +30,7 @@ struct Request {
     std::chrono::seconds ttl = ttl::lookup;
     bool cacheOnly = false;            // never touch the network; nullopt on miss
     bool sendToken = false;            // ListenBrainz: add "Authorization: Token <t>" when a token is configured
+    std::string token;                 // ListenBrainz: send this user token ("" = none / sendToken's); never cached
     bool store = true;                 // false: don't cache the raw body (caller caches a derived value)
 };
 
