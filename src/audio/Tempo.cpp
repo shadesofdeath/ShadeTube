@@ -292,7 +292,8 @@ struct MfScope {
 } // namespace
 
 FileResult analyzeFile(const std::wstring& path, const std::string& mimeType, double maxSeconds,
-                       const std::atomic<bool>* cancel) {
+                       const std::atomic<bool>* cancel,
+                       const std::function<void(const float* mono, size_t frames, uint32_t rate)>& onAudio) {
     using clock = std::chrono::steady_clock;
     FileResult r;
     const auto t0 = clock::now();
@@ -369,6 +370,7 @@ FileResult analyzeFile(const std::wstring& path, const std::string& mimeType, do
             r.error = "too short";
             return r;
         }
+        if (onAudio) onAudio(mono.data(), mono.size(), rate);
         r.tempo = estimate(mono.data(), mono.size(), rate);
         r.analyzeMs = std::chrono::duration<double, std::milli>(clock::now() - t1).count();
     }

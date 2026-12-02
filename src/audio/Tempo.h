@@ -22,6 +22,7 @@
 // measures them on synthetic loops and the guide (docs/DEVELOPMENT.md) reports real songs.
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -54,7 +55,10 @@ struct FileResult {
 // Blocking (worker thread; initializes COM and Media Foundation itself): decodes up to `maxSeconds` of a local file
 // (any format the engine plays: the MIME type as app/Player's localMimeType gives it, "" = sniffed) from 20 % of its
 // length (songs shorter than maxSeconds whole), mono at kRate, and estimates its tempo. `cancel` set = stop early.
+// `onAudio` (optional) gets the decoded mono excerpt before the estimate (app/Bpm runs the key and energy analysis,
+// audio/Key, on the same samples).
 FileResult analyzeFile(const std::wstring& path, const std::string& mimeType, double maxSeconds = 70,
-                       const std::atomic<bool>* cancel = nullptr);
+                       const std::atomic<bool>* cancel = nullptr,
+                       const std::function<void(const float* mono, size_t frames, uint32_t rate)>& onAudio = {});
 
 } // namespace st::audio::tempo

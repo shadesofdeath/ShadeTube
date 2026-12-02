@@ -24,6 +24,8 @@ add_library(st_audio STATIC
     Downloader.cpp Downloader.h                 # offline download + MF PCM->MP3 transcode + ID3
     TagWriter.cpp TagWriter.h                   # tag editor core: ID3v2 / FLAC / MP4 read + safe rewrite
     Tempo.cpp Tempo.h                           # BPM: onset envelope + autocorrelation comb, file analysis
+    Key.cpp Key.h                               # musical key (chroma + key profiles) and energy of an excerpt
+    KeyNotation.cpp KeyNotation.h               # key names, Camelot / Open Key codes, parsing, compatibility (std only)
     LiveStream.cpp LiveStream.h                 # live radio: playlists, ICY / HLS, rolling buffer, reconnects
     LiveParsers.cpp LiveParsers.h               # MPEG / ADTS / Ogg framing, ICY, playlists, HLS, TS, fMP4
     LiveDecoder.cpp LiveDecoder.h               # decoder MFT fed one compressed frame at a time
