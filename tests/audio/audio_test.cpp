@@ -10,7 +10,7 @@
 
 #include <YoutubeExplode.hpp>
 
-#include <windows.h>
+#include "../common/TestPlatform.h"
 
 #include <atomic>
 #include <chrono>

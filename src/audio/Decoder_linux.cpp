@@ -26,6 +26,8 @@ namespace st::audio {
 
 namespace {
 
+constexpr int64_t kMaxEndTrim = 8192;   // frames of encoder padding an MP4's duration may cut off at the end
+
 constexpr int kMaxBadPackets = 64;   // corrupt packets in a row before the stream counts as broken
 
 std::string avError(int err) {
@@ -64,6 +66,11 @@ struct Decoder::Ff {
     int stream = -1;
     AVRational timeBase{1, 1};
     uint32_t outRate = 0;
+    int64_t originHns = 0;     // the stream's first presentable sample (MP3: after the LAME header's encoder delay)
+    int64_t prerollHns = 0;    // seeks start this much earlier (lossy codecs: MDCT overlap, MP3's bit reservoir)
+    int64_t endFrame = -1;     // MP4: the last frame + 1 by the container's duration (encoder padding after it), -1 = none
+    int64_t firstPacketTs = AV_NOPTS_VALUE;   // the stream's first packet (seeks to the start go back to it)
+    bool firstPacketUnknown = false;          // a seek came before the first read: the first packet is never seen
     // The resampler's input as configured (re-made when a frame comes in another layout / format / rate).
     int swrRate = 0, swrFormat = -1;
     AVChannelLayout swrLayout{};
@@ -231,6 +238,14 @@ HRESULT Decoder::open(const std::shared_ptr<ProgressiveBuffer>& buffer, const st
         ST_LOG_WARN("audio", "FFmpeg cannot decode {}: {}", codec->name, avError(err));
         return MF_E_TOPO_CODEC_NOT_FOUND;
     }
+    // Positions start at the first presentable sample: FFmpeg puts it at start_time (an MP3's LAME header: the encoder
+    // delay, which the decoder drops itself).
+    if (st->start_time != AV_NOPTS_VALUE && st->start_time > 0)
+        ff->originHns = av_rescale_q(st->start_time, st->time_base, AVRational{1, 10'000'000});
+    // Lossy codecs need what precedes a seek target to decode it right (AAC's overlap, MP3's bit reservoir): seeks
+    // start a little earlier, the Track drops what lies before the target (as Media Foundation's key-frame seeks do).
+    if (const AVCodecDescriptor* d = avcodec_descriptor_get(st->codecpar->codec_id); !d || (d->props & AV_CODEC_PROP_LOSSY))
+        ff->prerollHns = 2'000'000;   // 200 ms
     const uint32_t nativeRate = static_cast<uint32_t>(std::max(0, st->codecpar->sample_rate));
     const uint32_t target = rates.pick(nativeRate);
     ff->outRate = target ? target : nativeRate;
@@ -244,7 +259,14 @@ HRESULT Decoder::open(const std::shared_ptr<ProgressiveBuffer>& buffer, const st
     if (ff->fmt->duration > 0 && ff->fmt->duration != AV_NOPTS_VALUE) durationHns_ = ff->fmt->duration * 10;   // AV_TIME_BASE = 1 MHz
     else if (st->duration > 0 && st->duration != AV_NOPTS_VALUE)
         durationHns_ = av_rescale_q(st->duration, st->time_base, AVRational{1, 10'000'000});
+    const std::string container = ff->fmt->iformat && ff->fmt->iformat->name ? ff->fmt->iformat->name : "";
+    if (container == "mp3" && ff->originHns > 0) durationHns_ = std::max<int64_t>(0, durationHns_ - ff->originHns);   // the delay is in it
     if (editHns_ > 0) durationHns_ = std::max<int64_t>(0, durationHns_ - editHns_);
+    // MP4 / M4A: the container's duration is exact (its edit list, or the samples' durations): what an encoder padded
+    // the last packet with is dropped (gapless ends), as long as that is less than a few packets (a duration that
+    // looks wrong trims nothing).
+    if (container.find("mp4") != std::string::npos && durationHns_ > 0)
+        ff->endFrame = (durationHns_ * static_cast<int64_t>(ff->outRate) + 5'000'000) / 10'000'000;
     ST_LOG_DEBUG("audio", "FFmpeg: {} {} Hz {} ch -> {} Hz stereo, {:.1f} s", codec->name, nativeRate,
                  st->codecpar->ch_layout.nb_channels, ff->outRate, durationHns_ / 1e7);
     ff_ = std::move(ff);
@@ -261,10 +283,21 @@ HRESULT Decoder::seek(int64_t hns) {
     if (xiph_) return xiph_->seek(hns);
     if (!ff_) return MF_E_NOT_INITIALIZED;
     Ff& f = *ff_;
-    const int64_t target = av_rescale_q(hns + editHns_, AVRational{1, 10'000'000}, f.timeBase);   // media time
+    const int64_t from = hns > 0 ? std::max<int64_t>(0, hns - f.prerollHns) : 0;
+    if (f.firstPacketTs == AV_NOPTS_VALUE) f.firstPacketUnknown = true;
     f.io->clearInterrupted();
-    int err = av_seek_frame(f.fmt, f.stream, target, AVSEEK_FLAG_BACKWARD);
-    if (err < 0 && !f.io->interrupted() && !f.io->failed()) err = av_seek_frame(f.fmt, f.stream, target, AVSEEK_FLAG_BACKWARD | AVSEEK_FLAG_ANY);
+    int err = -1;
+    if (from == 0) {
+        // The very start (a pre-roll reaching before it too): the first packet itself, which may lie before 0 (an
+        // MP4's priming packet), so the container's priming is dropped again exactly as at the open.
+        err = av_seek_frame(f.fmt, f.stream, f.firstPacketTs != AV_NOPTS_VALUE ? f.firstPacketTs : -1, AVSEEK_FLAG_BACKWARD);
+        if (err < 0 && !f.io->interrupted() && !f.io->failed()) err = av_seek_frame(f.fmt, f.stream, 0, AVSEEK_FLAG_BACKWARD);
+    } else {
+        const int64_t target = av_rescale_q(from + editHns_ + f.originHns, AVRational{1, 10'000'000}, f.timeBase);   // media time
+        err = av_seek_frame(f.fmt, f.stream, target, AVSEEK_FLAG_BACKWARD);
+        if (err < 0 && !f.io->interrupted() && !f.io->failed())
+            err = av_seek_frame(f.fmt, f.stream, target, AVSEEK_FLAG_BACKWARD | AVSEEK_FLAG_ANY);
+    }
     if (err < 0) return f.ioFailure(err);
     avcodec_flush_buffers(f.codec);
     swr_free(&f.swr);
@@ -341,6 +374,7 @@ Decoder::Status Decoder::read(std::vector<float>& out, int64_t& timestampHns, bo
             av_packet_unref(f.packet);
             continue;
         }
+        if (f.firstPacketTs == AV_NOPTS_VALUE && !f.firstPacketUnknown) f.firstPacketTs = f.packet->pts != AV_NOPTS_VALUE ? f.packet->pts : f.packet->dts;
         err = avcodec_send_packet(f.codec, f.packet);
         av_packet_unref(f.packet);
         if (err < 0 && err != AVERROR(EAGAIN)) {
@@ -353,6 +387,7 @@ Decoder::Status Decoder::read(std::vector<float>& out, int64_t& timestampHns, bo
         }
     }
     if (out.size() > old && firstHns >= 0) {
+        firstHns -= f.originHns;
         timestampHns = firstHns;
         if (editHns_ > 0) {
             // The freed edit list: presentation time = media time - the edit; what lies before 0 is the priming.
@@ -365,6 +400,15 @@ Decoder::Status Decoder::read(std::vector<float>& out, int64_t& timestampHns, bo
             }
             timestampHns = p;
         }
+        // MP4: the encoder's padding after the container's end.
+        if (f.endFrame >= 0 && out.size() > old && timestampHns >= 0) {
+            const int64_t first = (timestampHns * static_cast<int64_t>(sampleRate_) + 5'000'000) / 10'000'000;
+            const int64_t frames = static_cast<int64_t>((out.size() - old) / 2);
+            const int64_t over = first + frames - f.endFrame;
+            if (over > 0 && first + frames - std::max(first, f.endFrame) <= kMaxEndTrim)
+                out.resize(old + static_cast<size_t>(std::max<int64_t>(0, frames - over)) * 2);
+        }
+        if (out.size() == old) timestampHns = -1;
     }
     return status;
 }

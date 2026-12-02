@@ -14,6 +14,8 @@
 //      second stream), LiveDecoder (libopus / libvorbis) decoding them with the pre-skip dropped.
 //   7. AudioEngine (needs an audio device, else skipped): a local .opus and .ogg play, seek, end, and hand over
 //      gaplessly.
+//   9. Linux: M4A (AAC, ALAC), MP3, FLAC and WAV made with FFmpeg's encoders, through the FFmpeg decoder: lengths,
+//      gapless starts, seeks.
 //   8. Media Foundation path (runs before 7): a fragmented MP4 (AAC, Media Foundation's FMPEG4 sink) with an edit list
 //      inserted the way YouTube writes it on some Art Tracks (media time 2112, the whole movie's duration), of which
 //      Media Foundation's own reader presents nothing: the Decoder reads it all from the edit on (the chirp's frame
@@ -661,7 +663,7 @@ void testEngine() {
         ++errors;
     };
     AudioEngine engine(ev);
-    engine.setVolume(0.05f);
+    engine.setVolume(0.f);   // silent: the checks need no sound (positions, ends, the handoff)
     auto waitFor = [](auto pred, int ms) {
         for (int i = 0; i < ms / 10; ++i) {
             if (pred()) return true;
@@ -1063,6 +1065,144 @@ int64_t mfFrames(const fs::path& p) {
 #endif
 }
 
+#ifndef _WIN32
+// ---- Linux: FFmpeg-decoded formats ------------------------------------------------------------------------------------
+
+// The chirp (3 s, 44.1 kHz stereo) encoded with FFmpeg's own libraries into `out` (`muxer`, `codec`): the formats the
+// Decoder hands to FFmpeg on Linux. Every encoder's priming is the container's business (MP4 edit list, the MP3 muxer's
+// LAME header), so a gapless decode starts at the chirp's frame 0.
+bool encodeChirp(const fs::path& out, const char* muxer, AVCodecID id, int bitRate, double seconds = 3.0, uint32_t rate = 44100) {
+    const AVCodec* codec = avcodec_find_encoder(id);
+    AVFormatContext* fmt = nullptr;
+    if (!codec || avformat_alloc_output_context2(&fmt, nullptr, muxer, out.c_str()) < 0) return false;
+    AVCodecContext* c = avcodec_alloc_context3(codec);
+    AVFrame* frame = av_frame_alloc();
+    AVPacket* pkt = av_packet_alloc();
+    c->sample_rate = int(rate);
+    av_channel_layout_default(&c->ch_layout, 2);
+    // The encoder's first sample format among those this test can fill.
+    c->sample_fmt = AV_SAMPLE_FMT_NONE;
+    for (const AVSampleFormat* f = codec->sample_fmts; f && *f != AV_SAMPLE_FMT_NONE && c->sample_fmt == AV_SAMPLE_FMT_NONE; ++f)
+        if (*f == AV_SAMPLE_FMT_FLTP || *f == AV_SAMPLE_FMT_FLT || *f == AV_SAMPLE_FMT_S16 || *f == AV_SAMPLE_FMT_S16P ||
+            *f == AV_SAMPLE_FMT_S32 || *f == AV_SAMPLE_FMT_S32P)
+            c->sample_fmt = *f;
+    if (c->sample_fmt == AV_SAMPLE_FMT_NONE) c->sample_fmt = AV_SAMPLE_FMT_S16;
+    if (c->sample_fmt == AV_SAMPLE_FMT_S32 || c->sample_fmt == AV_SAMPLE_FMT_S32P) c->bits_per_raw_sample = 24;
+    if (bitRate) c->bit_rate = bitRate;
+    c->time_base = {1, int(rate)};
+    if (fmt->oformat->flags & AVFMT_GLOBALHEADER) c->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
+    bool ok = avcodec_open2(c, codec, nullptr) >= 0;
+    AVStream* st = ok ? avformat_new_stream(fmt, nullptr) : nullptr;
+    ok = st && avcodec_parameters_from_context(st->codecpar, c) >= 0;
+    if (ok) {
+        st->time_base = {1, int(rate)};
+        ok = avio_open(&fmt->pb, out.c_str(), AVIO_FLAG_WRITE) >= 0;
+    }
+    ok = ok && avformat_write_header(fmt, nullptr) >= 0;
+    auto drain = [&] {
+        while (avcodec_receive_packet(c, pkt) == 0) {
+            av_packet_rescale_ts(pkt, c->time_base, st->time_base);
+            pkt->stream_index = 0;
+            if (av_interleaved_write_frame(fmt, pkt) < 0) ok = false;
+        }
+    };
+    const size_t frames = size_t(seconds * rate);
+    const size_t chunk = c->frame_size > 0 ? size_t(c->frame_size) : 1024;
+    const bool planar = av_sample_fmt_is_planar(c->sample_fmt);
+    for (size_t f = 0; ok && f < frames; f += chunk) {
+        const int n = int(std::min(chunk, frames - f));
+        frame->nb_samples = n;
+        frame->format = c->sample_fmt;
+        frame->sample_rate = int(rate);
+        if (av_channel_layout_copy(&frame->ch_layout, &c->ch_layout) < 0 || av_frame_get_buffer(frame, 0) < 0) {
+            ok = false;
+            break;
+        }
+        for (int ch = 0; ch < 2; ++ch)
+            for (int i = 0; i < n; ++i) {
+                const double v = chirp(ch, double(f + size_t(i)) / rate);
+                const size_t at = planar ? size_t(i) : size_t(i) * 2 + size_t(ch);
+                uint8_t* base = frame->data[planar ? ch : 0];
+                switch (c->sample_fmt) {
+                case AV_SAMPLE_FMT_FLTP:
+                case AV_SAMPLE_FMT_FLT: reinterpret_cast<float*>(base)[at] = float(v); break;
+                case AV_SAMPLE_FMT_S16P:
+                case AV_SAMPLE_FMT_S16: reinterpret_cast<int16_t*>(base)[at] = int16_t(std::lround(v * 32767)); break;
+                default: reinterpret_cast<int32_t*>(base)[at] = int32_t(std::lround(v * 8388607)) * 256; break;
+                }
+            }
+        frame->pts = int64_t(f);
+        ok = avcodec_send_frame(c, frame) >= 0;
+        av_frame_unref(frame);
+        drain();
+    }
+    if (ok) {
+        avcodec_send_frame(c, nullptr);
+        drain();
+        ok = ok && av_write_trailer(fmt) >= 0;
+    }
+    if (fmt->pb) avio_closep(&fmt->pb);
+    avformat_free_context(fmt);
+    av_packet_free(&pkt);
+    av_frame_free(&frame);
+    avcodec_free_context(&c);
+    return ok;
+}
+
+// Generated M4A (AAC, ALAC), MP3, FLAC and WAV through the Decoder (FFmpeg): rate, channels, the exact length (lossy:
+// within `tolerance` frames), the chirp at lag 0 (gapless start), and seeks landing on their sample.
+void testFfmpegFormats() {
+    std::printf("FFmpeg path: generated M4A / MP3 / FLAC / ALAC / WAV\n");
+    const fs::path work = fs::temp_directory_path() / std::format("ShadeTube-codecs-ffmpeg-{}", GetCurrentProcessId());
+    fs::create_directories(work);
+    struct Case {
+        const char* file;
+        const char* muxer;
+        AVCodecID codec;
+        int bitRate;
+        double minSnr;
+        int tolerance;   // frames of length difference allowed
+    };
+    const Case cases[] = {
+        {"chirp-aac.m4a", "mp4", AV_CODEC_ID_AAC, 192000, 20, 0},
+        {"chirp.mp3", "mp3", AV_CODEC_ID_MP3, 256000, 20, 0},
+        {"chirp.flac", "flac", AV_CODEC_ID_FLAC, 0, 80, 0},
+        {"chirp-alac.m4a", "ipod", AV_CODEC_ID_ALAC, 0, 80, 0},
+        {"chirp.wav", "wav", AV_CODEC_ID_PCM_S16LE, 0, 80, 0},
+    };
+    constexpr uint32_t rate = 44100;
+    constexpr int64_t expect = 3 * rate;
+    for (const Case& k : cases) {
+        const fs::path file = work / k.file;
+        if (!encodeChirp(file, k.muxer, k.codec, k.bitRate)) {
+            std::printf("  %s: no encoder / muxer in this FFmpeg: skipped\n", k.file);
+            continue;
+        }
+        const Decoded d = decode(file);
+        double snr = 0;
+        const int lag = d.ok ? bestLag(d.pcm, d.rate, d.firstFrame, rate / 10, rate, 40, &snr) : 99;
+        std::printf("  %s: built-in %d, %u Hz, %u ch, %lld ms, %zu frames from %lld, lag %d (SNR %.1f dB)\n", k.file, d.builtIn, d.rate,
+                    d.channels, static_cast<long long>(d.durationMs), d.pcm.size() / 2, static_cast<long long>(d.firstFrame), lag, snr);
+        CHECK(d.ok && !d.builtIn && d.rate == rate && d.channels == 2 && d.firstFrame == 0);
+        CHECK(std::llabs(int64_t(d.pcm.size() / 2) - expect) <= k.tolerance);
+        CHECK(std::llabs(d.durationMs - 3000) <= 10);
+        CHECK(lag == 0 && snr > k.minSnr);
+        for (const int64_t ms : {int64_t(1234), int64_t(2500), int64_t(0)}) {
+            const Decoded s = decode(file, {}, ms);
+            double ss = 0;
+            const int sl = s.ok ? bestLagRef(s.pcm, s.firstFrame, d.pcm, rate / 5, 16, &ss) : 99;
+            const int64_t count = int64_t(s.pcm.size() / 2);
+            std::printf("        seek %lld ms: first frame %lld, %lld frames, lag %d against the full decode (SNR %.1f dB)\n",
+                        static_cast<long long>(ms), static_cast<long long>(s.firstFrame), static_cast<long long>(count), sl, ss);
+            CHECK(s.ok && s.firstFrame == ms * int64_t(rate) / 1000);
+            CHECK(std::llabs(count - (int64_t(d.pcm.size() / 2) - s.firstFrame)) <= k.tolerance && sl == 0 && ss > 25);
+        }
+    }
+    std::error_code ec;
+    fs::remove_all(work, ec);
+}
+#endif
+
 void testEditList() {
 #ifdef _WIN32
     std::printf("Media Foundation path: a fragmented MP4 (AAC) with an edit list\n");
@@ -1152,6 +1292,9 @@ int main(int argc, char** argv) {
         testTags();
         testLive();
         testEditList();
+#ifndef _WIN32
+        testFfmpegFormats();
+#endif
         testEngine();
     }
 #ifdef _WIN32
