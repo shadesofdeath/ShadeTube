@@ -168,9 +168,10 @@ public:
     bool expired(const std::string& accountId) const { return expired_.count(accountId) > 0; }
     // Fired on the UI thread once when an account's cookie turns out refused (the app's "sign in again" prompt).
     std::function<void(const std::string& accountId)> onExpired;
-    // The network may be back (app/NetworkWatch): when something is waiting to be tried again, it goes now.
+    // The network may be back (app/NetworkWatch): when something is waiting to be tried again, it goes now; one that is
+    // under way (sent before the network came back) is tried again at once if it fails.
     void networkChanged();
-    // "Tekrar dene": the waiting connect / renewal goes now.
+    // "Tekrar dene": the waiting connect / renewal goes now (the same for one under way).
     void retryNow();
     // Tests: how tokens are renewed (worker thread; throw AuthError; unset = fetchAccessToken) and the backoff timing.
     void setTokenFetch(std::function<TokenBundle(const std::string& spDc)> fetch);
@@ -219,6 +220,7 @@ private:
     Backoff connectBackoff_;          // a failed connect's next try
     std::string retryId_;             // the account a failed connect keeps trying ("" = none)
     bool connecting_ = false;         // startConnect() in flight
+    bool retryAfterAttempt_ = false;  // retryNow() while a connect was under way: if it fails, the next one goes at once
     bool offline_ = false;
     std::unordered_set<std::string> expired_;
     int editSeq_ = 0;   // bumped by every applied edit: a library load that overlapped one re-fetches the playlists

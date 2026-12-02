@@ -48,7 +48,8 @@ public:
     // away from) gets Failed. Waiting: a backoff wait is running, nothing was sent.
     Outcome renew(const std::string& stale, const CT& ct = {});
 
-    // The network is back (or the user asked): the next renew() goes out at once.
+    // The network is back (or the user asked): the next renew() goes out at once. A fetch under way that then fails
+    // leaves no wait either (it may have been sent before the network came back).
     void retryNow();
 
     struct Status {
@@ -71,6 +72,7 @@ private:
     std::vector<std::string> issued_;   // tokens of the current cookie, newest last (a few)
     uint64_t generation_ = 0;
     bool busy_ = false;
+    bool retryAfterFetch_ = false;   // retryNow() while busy_: a failure of that fetch sets no wait
     bool refused_ = false;
     std::string lastError_;
     Backoff backoff_;

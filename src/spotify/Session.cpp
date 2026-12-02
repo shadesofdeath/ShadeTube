@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
+#include <utility>
 
 namespace st::spotify {
 namespace {
@@ -87,6 +88,7 @@ void Session::setRetryTiming(std::chrono::milliseconds first, std::chrono::milli
 void Session::newConnect() {
     connectLife_.renew();
     connecting_ = false;
+    retryAfterAttempt_ = false;   // it was about the attempt now superseded
 }
 
 std::function<Session::Connected()> Session::connectJob(std::string spDc) const {
@@ -150,6 +152,7 @@ void Session::startConnect(const std::string& id, const std::string& cookie) {
 
 void Session::connectFailed(const std::string& id, const std::exception_ptr& error) {
     const bool nothingOn = state_ == SessionState::Connecting;
+    const bool again = std::exchange(retryAfterAttempt_, false);
     if (refusedError(error)) {
         ST_LOG_WARN("spotify", "account {}: Spotify refused its cookie, it must sign in again", id);
         if (retryId_ == id) retryId_.clear();
@@ -166,6 +169,16 @@ void Session::connectFailed(const std::string& id, const std::exception_ptr& err
     // No network, a Spotify server error...: the cookie stays and the connect is tried again (maybeRefresh).
     retryId_ = id;
     offline_ = true;
+    if (again) {
+        // The network came back (or "Tekrar dene") while this attempt was under way: it may have been sent before, so
+        // its failure says nothing about now. Tried again at once rather than after a fresh wait (up to 5 min).
+        ST_LOG_WARN("spotify", "connecting account {} failed ({}); the network changed meanwhile: trying again now", id,
+                    errorText(error));
+        connectBackoff_.reset();
+        notify();
+        maybeRefresh();
+        return;
+    }
     const auto wait = connectBackoff_.failed();
     ST_LOG_WARN("spotify", "connecting account {} failed ({} in a row: {}); next try in {} s", id, connectBackoff_.failures(),
                 errorText(error), (wait.count() + 999) / 1000);
@@ -761,12 +774,16 @@ void Session::syncTokens() {
 
 void Session::retryNow() {
     connectBackoff_.reset();
+    // A connect under way (the refresher does the same for a renewal) may have been sent before the reason to retry:
+    // if it fails, the next one goes at once instead of after a new wait.
+    if (connecting_ || !switchingTo_.empty()) retryAfterAttempt_ = true;
     refresher_->retryNow();
     maybeRefresh();
 }
 
 void Session::networkChanged() {
-    if (!offline_ && retryId_.empty()) return;
+    // Nothing failed and nothing is under way (a first connect at startup, a renewal): nothing to do.
+    if (!offline_ && retryId_.empty() && !connecting_ && switchingTo_.empty() && !refresher_->status().busy) return;
     ST_LOG_INFO("spotify", "network changed: trying again now");
     retryNow();
 }
