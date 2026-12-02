@@ -44,7 +44,9 @@ public:
     // position of the first one.
     using Pull = std::function<size_t(float* dst, size_t frames, int64_t& firstPos)>;
 
-    void configure(uint32_t sampleRate, uint32_t channels, Params params = {});   // clears on a change
+    void configure(uint32_t sampleRate, uint32_t channels, Params params);       // clears on a change
+    // (An overload, not a default argument: GCC needs Params' member initializers before the class ends.)
+    void configure(uint32_t sampleRate, uint32_t channels) { configure(sampleRate, channels, Params{}); }
     void clear();                                                                  // seek, new track
     bool empty() const;                                                            // holds no frames
     // Up to `frames` frames, contiguous in the track; `firstPos` = the position of the first (-1 if none). `step`: track
