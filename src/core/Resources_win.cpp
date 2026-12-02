@@ -23,4 +23,6 @@ std::string_view load(std::wstring_view name) {
 
 bool exists(std::wstring_view name) { return !load(name).empty(); }
 
+bool detail::registerEmbedded(const Embedded*, size_t) { return false; }   // Linux only (resources.rc here)
+
 } // namespace st::res

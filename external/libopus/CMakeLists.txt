@@ -20,4 +20,4 @@ add_library(xiph_opus STATIC
     silk/resampler_rom.c silk/sum_sqr_shift.c silk/sort.c silk/LPC_fit.c silk/interpolate.c)
 target_include_directories(xiph_opus PUBLIC include PRIVATE celt silk src)
 target_compile_definitions(xiph_opus PRIVATE OPUS_BUILD USE_ALLOCA HAVE_LRINT HAVE_LRINTF ENABLE_HARDENING)
-target_compile_options(xiph_opus PRIVATE /W0)
+target_compile_options(xiph_opus PRIVATE $<IF:$<C_COMPILER_ID:MSVC>,/W0,-w>)
