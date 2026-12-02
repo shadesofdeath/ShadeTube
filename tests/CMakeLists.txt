@@ -14,6 +14,7 @@ endif()
 set(_linux_tests
     audio
     audiodsp
+    autoeq
     automix
     codecs
     coreport

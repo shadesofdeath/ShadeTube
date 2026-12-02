@@ -1,6 +1,6 @@
 #pragma once
 // The few Windows API names the developer test programs use, on Linux (tests only, never the app): the process id,
-// ticks, Sleep, the console code page, the temp folder, an environment variable, wide numbers. On Windows this is just
+// ticks, Sleep, the console code page, the temp folder, the exe's path, environment variables, wide numbers. On Windows this is just
 // <windows.h>. A test whose entry point is wmain defines ST_TEST_WMAIN before including this: on Linux main() then
 // passes the arguments on as wide strings (UTF-8 -> UTF-32).
 #ifdef _WIN32
@@ -8,6 +8,7 @@
 #else
 #include "core/Utf.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdlib>
 #include <cwchar>
@@ -49,6 +50,20 @@ inline DWORD GetTempPathW(DWORD size, wchar_t* buffer) {
     if (p.size() + 1 > size) return static_cast<DWORD>(p.size() + 1);
     std::wcscpy(buffer, p.c_str());
     return static_cast<DWORD>(p.size());
+}
+// The running program's path (/proc/self/exe), like GetModuleFileNameW(nullptr, ...).
+inline DWORD GetModuleFileNameW(void*, wchar_t* buffer, DWORD size) {
+    std::error_code ec;
+    const std::wstring p = st::toWide(std::filesystem::read_symlink("/proc/self/exe", ec).string());
+    if (ec || !size) return 0;
+    const size_t n = std::min<size_t>(p.size(), size - 1);
+    std::wmemcpy(buffer, p.c_str(), n);
+    buffer[n] = 0;
+    return static_cast<DWORD>(n);
+}
+inline int SetEnvironmentVariableW(const wchar_t* name, const wchar_t* value) {
+    const std::string n = st::toUtf8(name);
+    return value ? setenv(n.c_str(), st::toUtf8(value).c_str(), 1) == 0 : unsetenv(n.c_str()) == 0;
 }
 inline DWORD GetEnvironmentVariableW(const wchar_t* name, wchar_t* buffer, DWORD size) {
     const char* v = std::getenv(st::toUtf8(name).c_str());

@@ -375,6 +375,7 @@ std::wstring rateText(uint32_t hz) {
     return s;
 }
 
+#ifdef _WIN32
 // What exclusive mode does right now, under its toggle: the device format it holds, or why it plays shared (polled
 // twice a second while the row exists; nothing shows while the mode is off).
 class ExclusiveStatus : public ui::Widget {
@@ -450,6 +451,7 @@ private:
     static inline int count_ = 0;
     static inline UINT_PTR timer_ = 0;
 };
+#endif
 
 } // namespace
 
@@ -557,7 +559,8 @@ void buildAudioRows(ui::Column* c, const std::function<void()>& rebuild) {
         row->control<DevicePicker>(240.f, rebuild);
     }
 
-    // WASAPI exclusive mode.
+#ifdef _WIN32
+    // WASAPI exclusive mode (Windows only: on Linux the output is always shared, through PulseAudio / PipeWire / ALSA).
     settingsToggle(c, tr(L"Özel mod (WASAPI)"),
                    tr(L"Çıkış aygıtını yalnızca ShadeTube kullanır: şarkılar Windows'un ses karıştırıcısına uğramadan "
                       L"kendi örnekleme hızlarında çalar. Bu sırada diğer uygulamaların sesi duyulmaz; duraklatınca aygıt "
@@ -569,6 +572,7 @@ void buildAudioRows(ui::Column* c, const std::function<void()>& rebuild) {
                        applyAudio();
                    });
     c->add<ExclusiveStatus>();
+#endif
 
     // Headphone correction per output device (app/HeadphoneEqSettings).
     buildHeadphoneEqRows(c, rebuild);
