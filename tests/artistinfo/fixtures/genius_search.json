@@ -1,0 +1,249 @@
+{
+ "meta": {
+  "status": 200
+ },
+ "response": {
+  "sections": [
+   {
+    "type": "song",
+    "hits": [
+     {
+      "highlights": [],
+      "index": "song",
+      "matched_words": 3,
+      "nb_exact_words": 3,
+      "nb_typos": 0,
+      "type": "song",
+      "result": {
+       "_type": "song",
+       "annotation_count": 29,
+       "api_path": "/songs/525",
+       "artist_names": "Kanye West",
+       "full_title": "Stronger by Kanye West",
+       "header_image_thumbnail_url": "https://images.genius.com/79d34441798a5651085d9e50410b8e30.300x300x1.png",
+       "header_image_url": "https://images.genius.com/79d34441798a5651085d9e50410b8e30.1000x1000x1.png",
+       "hidden": false,
+       "id": 525,
+       "instrumental": false,
+       "lyrics_owner_id": 7,
+       "lyrics_state": "complete",
+       "lyrics_updated_at": 1779926693,
+       "path": "/Kanye-west-stronger-lyrics",
+       "pending_lyrics_edits_count": 5,
+       "primary_artist_names": "Kanye West",
+       "pyongs_count": 175,
+       "relationships_index_url": "https://genius.com/Kanye-west-stronger-sample",
+       "release_date_components": {
+        "year": 2007,
+        "month": 7,
+        "day": 31
+       },
+       "release_date_for_display": "July 31, 2007",
+       "release_date_with_abbreviated_month_for_display": "Jul. 31, 2007",
+       "song_art_image_thumbnail_url": "https://images.genius.com/79d34441798a5651085d9e50410b8e30.300x300x1.png",
+       "song_art_image_url": "https://images.genius.com/79d34441798a5651085d9e50410b8e30.1000x1000x1.png",
+       "stats": {
+        "unreviewed_annotations": 2,
+        "hot": false,
+        "pageviews": 1950519
+       },
+       "title": "Stronger",
+       "title_with_featured": "Stronger",
+       "updated_at": 1796061857,
+       "updated_by_human_at": 1794500726,
+       "url": "https://genius.com/Kanye-west-stronger-lyrics",
+       "featured_artists": [],
+       "primary_artist": {
+        "_type": "artist",
+        "api_path": "/artists/72",
+        "header_image_url": "https://images.genius.com/5dc96a64c9d3166c3a59a7c3b9dfa33a.750x1000x1.png",
+        "id": 72,
+        "image_url": "https://images.genius.com/c445d2913f98874f9dbb517ef3ef61df.1000x1000x1.jpg",
+        "index_character": "k",
+        "is_meme_verified": false,
+        "is_verified": false,
+        "links_config": null,
+        "name": "Kanye West",
+        "slug": "Kanye-west",
+        "url": "https://genius.com/artists/Kanye-west"
+       },
+       "primary_artists": [
+        {
+         "_type": "artist",
+         "api_path": "/artists/72",
+         "header_image_url": "https://images.genius.com/5dc96a64c9d3166c3a59a7c3b9dfa33a.750x1000x1.png",
+         "id": 72,
+         "image_url": "https://images.genius.com/c445d2913f98874f9dbb517ef3ef61df.1000x1000x1.jpg",
+         "index_character": "k",
+         "is_meme_verified": false,
+         "is_verified": false,
+         "links_config": null,
+         "name": "Kanye West",
+         "slug": "Kanye-west",
+         "url": "https://genius.com/artists/Kanye-west"
+        }
+       ]
+      }
+     },
+     {
+      "highlights": [],
+      "index": "song",
+      "matched_words": 3,
+      "nb_exact_words": 3,
+      "nb_typos": 0,
+      "type": "song",
+      "result": {
+       "_type": "song",
+       "annotation_count": 20,
+       "api_path": "/songs/6883302",
+       "artist_names": "Genius Russian Translations (Русский перевод)",
+       "full_title": "Kanye West - Stronger (Русский перевод) by Genius Russian Translations (Русский перевод)",
+       "header_image_thumbnail_url": "https://images.genius.com/27ec48f3b6f63c65f6f5ba902ec868f5.300x300x1.png",
+       "header_image_url": "https://images.genius.com/27ec48f3b6f63c65f6f5ba902ec868f5.800x800x1.png",
+       "hidden": false,
+       "id": 6883302,
+       "instrumental": false,
+       "lyrics_owner_id": 10150114,
+       "lyrics_state": "complete",
+       "lyrics_updated_at": 1757581425,
+       "path": "/Genius-russian-translations-kanye-west-stronger-lyrics",
+       "pending_lyrics_edits_count": 1,
+       "primary_artist_names": "Genius Russian Translations (Русский перевод)",
+       "pyongs_count": null,
+       "relationships_index_url": "https://genius.com/Genius-russian-translations-kanye-west-stronger-sample",
+       "release_date_components": {
+        "year": 2007,
+        "month": 7,
+        "day": 31
+       },
+       "release_date_for_display": "July 31, 2007",
+       "release_date_with_abbreviated_month_for_display": "Jul. 31, 2007",
+       "song_art_image_thumbnail_url": "https://images.genius.com/27ec48f3b6f63c65f6f5ba902ec868f5.300x300x1.png",
+       "song_art_image_url": "https://images.genius.com/27ec48f3b6f63c65f6f5ba902ec868f5.800x800x1.png",
+       "stats": {
+        "unreviewed_annotations": 0,
+        "hot": false,
+        "pageviews": 13832
+       },
+       "title": "Kanye West - Stronger (Русский перевод)",
+       "title_with_featured": "Kanye West - Stronger (Русский перевод)",
+       "updated_at": 1786617439,
+       "updated_by_human_at": 1757581425,
+       "url": "https://genius.com/Genius-russian-translations-kanye-west-stronger-lyrics",
+       "featured_artists": [],
+       "primary_artist": {
+        "_type": "artist",
+        "api_path": "/artists/498402",
+        "header_image_url": "https://images.genius.com/9c0d430be6eb4d16cff2f1eb684b9b25.1000x281x1.png",
+        "id": 498402,
+        "image_url": "https://images.genius.com/e22117cbe28c479f94a37cf2027425c7.1000x1000x1.png",
+        "index_character": "g",
+        "is_meme_verified": false,
+        "is_verified": false,
+        "links_config": null,
+        "name": "Genius Russian Translations (Русский перевод)",
+        "slug": "Genius-russian-translations",
+        "url": "https://genius.com/artists/Genius-russian-translations"
+       },
+       "primary_artists": [
+        {
+         "_type": "artist",
+         "api_path": "/artists/498402",
+         "header_image_url": "https://images.genius.com/9c0d430be6eb4d16cff2f1eb684b9b25.1000x281x1.png",
+         "id": 498402,
+         "image_url": "https://images.genius.com/e22117cbe28c479f94a37cf2027425c7.1000x1000x1.png",
+         "index_character": "g",
+         "is_meme_verified": false,
+         "is_verified": false,
+         "links_config": null,
+         "name": "Genius Russian Translations (Русский перевод)",
+         "slug": "Genius-russian-translations",
+         "url": "https://genius.com/artists/Genius-russian-translations"
+        }
+       ]
+      }
+     },
+     {
+      "highlights": [],
+      "index": "song",
+      "matched_words": 3,
+      "nb_exact_words": 3,
+      "nb_typos": 0,
+      "type": "song",
+      "result": {
+       "_type": "song",
+       "annotation_count": 1,
+       "api_path": "/songs/556820",
+       "artist_names": "Kanye West",
+       "full_title": "Stronger (Demo) by Kanye West",
+       "header_image_thumbnail_url": "https://images.genius.com/c445d2913f98874f9dbb517ef3ef61df.300x300x1.jpg",
+       "header_image_url": "https://images.genius.com/c445d2913f98874f9dbb517ef3ef61df.1000x1000x1.jpg",
+       "hidden": false,
+       "id": 556820,
+       "instrumental": false,
+       "lyrics_owner_id": 1252876,
+       "lyrics_state": "complete",
+       "lyrics_updated_at": 1758355157,
+       "path": "/Kanye-west-stronger-demo-lyrics",
+       "pending_lyrics_edits_count": 0,
+       "primary_artist_names": "Kanye West",
+       "pyongs_count": 3,
+       "relationships_index_url": "https://genius.com/Kanye-west-stronger-demo-sample",
+       "release_date_components": {
+        "year": 2007,
+        "month": null,
+        "day": null
+       },
+       "release_date_for_display": "2007",
+       "release_date_with_abbreviated_month_for_display": "2007",
+       "song_art_image_thumbnail_url": "https://images.genius.com/c445d2913f98874f9dbb517ef3ef61df.300x300x1.jpg",
+       "song_art_image_url": "https://images.genius.com/c445d2913f98874f9dbb517ef3ef61df.1000x1000x1.jpg",
+       "stats": {
+        "unreviewed_annotations": 1,
+        "hot": false,
+        "pageviews": 7758
+       },
+       "title": "Stronger (Demo)",
+       "title_with_featured": "Stronger (Demo)",
+       "updated_at": 1796061872,
+       "updated_by_human_at": 1758355157,
+       "url": "https://genius.com/Kanye-west-stronger-demo-lyrics",
+       "featured_artists": [],
+       "primary_artist": {
+        "_type": "artist",
+        "api_path": "/artists/72",
+        "header_image_url": "https://images.genius.com/5dc96a64c9d3166c3a59a7c3b9dfa33a.750x1000x1.png",
+        "id": 72,
+        "image_url": "https://images.genius.com/c445d2913f98874f9dbb517ef3ef61df.1000x1000x1.jpg",
+        "index_character": "k",
+        "is_meme_verified": false,
+        "is_verified": false,
+        "links_config": null,
+        "name": "Kanye West",
+        "slug": "Kanye-west",
+        "url": "https://genius.com/artists/Kanye-west"
+       },
+       "primary_artists": [
+        {
+         "_type": "artist",
+         "api_path": "/artists/72",
+         "header_image_url": "https://images.genius.com/5dc96a64c9d3166c3a59a7c3b9dfa33a.750x1000x1.png",
+         "id": 72,
+         "image_url": "https://images.genius.com/c445d2913f98874f9dbb517ef3ef61df.1000x1000x1.jpg",
+         "index_character": "k",
+         "is_meme_verified": false,
+         "is_verified": false,
+         "links_config": null,
+         "name": "Kanye West",
+         "slug": "Kanye-west",
+         "url": "https://genius.com/artists/Kanye-west"
+        }
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "next_page": 2
+ }
+}

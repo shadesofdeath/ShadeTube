@@ -1,0 +1,347 @@
+{
+ "data": {
+  "artistUnion": {
+   "headerImage": {
+    "data": {
+     "sources": [
+      {
+       "url": "https://image-cdn-fa.spotifycdn.com/image/ab67618600000194e41dc9d11ffa55b227b65cbb"
+      },
+      {
+       "url": "https://i2o.scdn.co/image/ab67618600001667e41dc9d11ffa55b227b65cbb"
+      },
+      {
+       "url": "https://i2o.scdn.co/image/ab67618600001667e41dc9d11ffa55b227b65cbb"
+      },
+      {
+       "url": "https://image-cdn-fa.spotifycdn.com/image/ab67618600009d80e41dc9d11ffa55b227b65cbb"
+      },
+      {
+       "url": "https://image-cdn-fa.spotifycdn.com/image/ab6761860000eab1e41dc9d11ffa55b227b65cbb"
+      }
+     ]
+    }
+   },
+   "profile": {
+    "name": "Duman"
+   },
+   "uri": "spotify:artist:6RTC1abMgBC7Krg6qJQHJh",
+   "visuals": {
+    "avatarImage": {
+     "extractedColors": {
+      "colorDark": {
+       "hex": "#535353"
+      }
+     }
+    }
+   }
+  },
+  "nearby": {
+   "concerts": {
+    "items": [
+     {
+      "data": {
+       "artists": {
+        "items": [
+         {
+          "data": {
+           "profile": {
+            "name": "Duman"
+           }
+          }
+         }
+        ]
+       },
+       "location": {
+        "city": "İzmir"
+       },
+       "startDateIsoString": "2026-12-05T19:00+03:00",
+       "title": "Christmas Town İzmir | Festival & Bazaar",
+       "uri": "spotify:concert:0tRBhpkfJgSVtBb3aOUHPM"
+      }
+     }
+    ]
+   },
+   "locationName": "İzmir"
+  },
+  "concerts": {
+   "concerts": {
+    "items": [
+     {
+      "data": {
+       "artists": {
+        "items": [
+         {
+          "data": {
+           "profile": {
+            "name": "Duman"
+           }
+          }
+         }
+        ]
+       },
+       "location": {
+        "city": "İzmir"
+       },
+       "startDateIsoString": "2026-12-05T19:00+03:00",
+       "title": "Christmas Town İzmir | Festival & Bazaar",
+       "uri": "spotify:concert:0tRBhpkfJgSVtBb3aOUHPM"
+      }
+     },
+     {
+      "data": {
+       "artists": {
+        "items": [
+         {
+          "data": {
+           "profile": {
+            "name": "Duman"
+           }
+          }
+         }
+        ]
+       },
+       "location": {
+        "city": "İstanbul"
+       },
+       "startDateIsoString": "2026-12-20T21:00+03:00",
+       "title": "Duman",
+       "uri": "spotify:concert:3QvnTTw20aA3ZTapeXSxIc"
+      }
+     },
+     {
+      "data": {
+       "artists": {
+        "items": [
+         {
+          "data": {
+           "profile": {
+            "name": "Duman"
+           }
+          }
+         }
+        ]
+       },
+       "location": {
+        "city": "İstanbul"
+       },
+       "startDateIsoString": "2026-12-27T18:30+03:00",
+       "title": "İstanbul Wonder Village 2026",
+       "uri": "spotify:concert:5P5svOZU3X4GRgXwKVMMT8"
+      }
+     },
+     {
+      "data": {
+       "artists": {
+        "items": [
+         {
+          "data": {
+           "profile": {
+            "name": "Duman"
+           }
+          }
+         }
+        ]
+       },
+       "location": {
+        "city": "Ankara"
+       },
+       "startDateIsoString": "2027-01-08T21:00+03:00",
+       "title": "Duman",
+       "uri": "spotify:concert:0QeLJJj4LhB3zxKDmpuOIi"
+      }
+     },
+     {
+      "data": {
+       "artists": {
+        "items": [
+         {
+          "data": {
+           "profile": {
+            "name": "Duman"
+           }
+          }
+         }
+        ]
+       },
+       "location": {
+        "city": "Paris"
+       },
+       "startDateIsoString": "2027-03-19T20:00+01:00",
+       "title": "Duman",
+       "uri": "spotify:concert:37w3UK63XCxoxk1NLDDE3X"
+      }
+     },
+     {
+      "data": {
+       "artists": {
+        "items": [
+         {
+          "data": {
+           "profile": {
+            "name": "Duman"
+           }
+          }
+         }
+        ]
+       },
+       "location": {
+        "city": "Amsterdam"
+       },
+       "startDateIsoString": "2027-03-21T19:00+01:00",
+       "title": "Duman",
+       "uri": "spotify:concert:27Qt0DiNe3YkHmvkniVh9u"
+      }
+     },
+     {
+      "data": {
+       "artists": {
+        "items": [
+         {
+          "data": {
+           "profile": {
+            "name": "Duman"
+           }
+          }
+         }
+        ]
+       },
+       "location": {
+        "city": "Munich"
+       },
+       "startDateIsoString": "2027-03-23T20:30+01:00",
+       "title": "Duman",
+       "uri": "spotify:concert:3y4TowZuvrnCSy26i5bJuH"
+      }
+     },
+     {
+      "data": {
+       "artists": {
+        "items": [
+         {
+          "data": {
+           "profile": {
+            "name": "Duman"
+           }
+          }
+         }
+        ]
+       },
+       "location": {
+        "city": "Frankfurt"
+       },
+       "startDateIsoString": "2027-03-25T20:30+01:00",
+       "title": "Duman",
+       "uri": "spotify:concert:0o90UqrUKKbLrWZWT3GAw0"
+      }
+     },
+     {
+      "data": {
+       "artists": {
+        "items": [
+         {
+          "data": {
+           "profile": {
+            "name": "Duman"
+           }
+          }
+         }
+        ]
+       },
+       "location": {
+        "city": "Berlin"
+       },
+       "startDateIsoString": "2027-03-26T21:00+01:00",
+       "title": "Duman",
+       "uri": "spotify:concert:6kJ5wNBXJCvMXp84CZyKaK"
+      }
+     },
+     {
+      "data": {
+       "artists": {
+        "items": [
+         {
+          "data": {
+           "profile": {
+            "name": "Duman"
+           }
+          }
+         }
+        ]
+       },
+       "location": {
+        "city": "Cologne"
+       },
+       "startDateIsoString": "2027-03-28T21:00+02:00",
+       "title": "Duman",
+       "uri": "spotify:concert:2dMsEANLe9YiH0fNx1WI96"
+      }
+     },
+     {
+      "data": {
+       "artists": {
+        "items": [
+         {
+          "data": {
+           "profile": {
+            "name": "Duman"
+           }
+          }
+         }
+        ]
+       },
+       "location": {
+        "city": "STUTTGART"
+       },
+       "startDateIsoString": "2027-04-09T21:00+02:00",
+       "title": "Duman",
+       "uri": "spotify:concert:7DhvN8PdAw40wEvn6EAvDk"
+      }
+     },
+     {
+      "data": {
+       "artists": {
+        "items": [
+         {
+          "data": {
+           "profile": {
+            "name": "Duman"
+           }
+          }
+         }
+        ]
+       },
+       "location": {
+        "city": "Oberhausen"
+       },
+       "startDateIsoString": "2027-04-10T21:00+02:00",
+       "title": "Duman",
+       "uri": "spotify:concert:3xzJL8W6UXzswPZPmLEXmc"
+      }
+     },
+     {
+      "data": {
+       "artists": {
+        "items": [
+         {
+          "data": {
+           "profile": {
+            "name": "Duman"
+           }
+          }
+         }
+        ]
+       },
+       "location": {
+        "city": "London"
+       },
+       "startDateIsoString": "2027-04-16T19:00+01:00",
+       "title": "Duman",
+       "uri": "spotify:concert:7AvtNFfMeCPvWi0BF40fFH"
+      }
+     }
+    ]
+   }
+  }
+ }
+}

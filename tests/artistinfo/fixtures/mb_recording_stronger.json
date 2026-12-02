@@ -1,0 +1,392 @@
+{
+ "first-release-date": "2007-08-13",
+ "relations": [
+  {
+   "source-credit": "",
+   "ended": false,
+   "recording": {
+    "id": "c123b77e-5b2e-4cf0-8703-90593b706b3c",
+    "length": 181000,
+    "artist-credit": [
+     {
+      "name": "D.J. DryBowser",
+      "joinphrase": " & ",
+      "artist": {
+       "sort-name": "D.J. DryBowser",
+       "id": "c2dd5bd2-74ec-4641-ba2c-a71f919591da",
+       "disambiguation": "GilvaSunner contributor",
+       "country": null,
+       "type-id": null,
+       "name": "D.J. DryBowser",
+       "type": null
+      }
+     },
+     {
+      "name": "CrystalForce",
+      "joinphrase": "",
+      "artist": {
+       "name": "CrystalForce",
+       "type": null,
+       "type-id": null,
+       "country": null,
+       "disambiguation": "SiIvaGunner contributor",
+       "id": "38ecad2e-9d8d-450b-b353-9d85ef384885",
+       "sort-name": "CrystalForce"
+      }
+     }
+    ],
+    "title": "Hellifrançais",
+    "video": false,
+    "disambiguation": ""
+   },
+   "type-id": "579d0b4c-bf77-479d-aa59-a8af1f518958",
+   "attributes": [],
+   "begin": null,
+   "direction": "backward",
+   "attribute-values": {},
+   "end": null,
+   "target-credit": "",
+   "attribute-ids": {},
+   "target-type": "recording",
+   "type": "mashes up"
+  },
+  {
+   "target-type": "recording",
+   "type": "mashes up",
+   "attribute-ids": {},
+   "target-credit": "",
+   "end": null,
+   "begin": null,
+   "direction": "backward",
+   "attribute-values": {},
+   "recording": {
+    "artist-credit": [
+     {
+      "name": "Expensive Dispenser",
+      "joinphrase": "",
+      "artist": {
+       "sort-name": "Expensive Dispenser",
+       "id": "7991cbf8-5505-4689-82b1-eed89e24ec3c",
+       "disambiguation": "SiIvaGunner contributor",
+       "country": "US",
+       "type-id": null,
+       "type": null,
+       "name": "Expensive Dispenser"
+      }
+     }
+    ],
+    "length": 226625,
+    "id": "da5682b7-541c-48d6-a70c-8e7313389288",
+    "disambiguation": "",
+    "video": false,
+    "title": "I Think I’m Gonna Be Sick"
+   },
+   "type-id": "579d0b4c-bf77-479d-aa59-a8af1f518958",
+   "attributes": [],
+   "ended": false,
+   "source-credit": ""
+  },
+  {
+   "target-type": "recording",
+   "type": "mashes up",
+   "target-credit": "",
+   "attribute-ids": {},
+   "end": null,
+   "direction": "backward",
+   "begin": null,
+   "attribute-values": {},
+   "recording": {
+    "video": false,
+    "disambiguation": "",
+    "title": "Stronger Bonfire",
+    "id": "3f77d48d-e8a1-455f-97fc-6a0407570f90",
+    "artist-credit": [
+     {
+      "name": "Darren Hess",
+      "joinphrase": "",
+      "artist": {
+       "disambiguation": "mashups",
+       "sort-name": "Hess, Darren",
+       "id": "bb5740a6-c943-42f4-9ea6-fe04325138a0",
+       "name": "Darren Hess",
+       "type": null,
+       "country": "US",
+       "type-id": null
+      }
+     }
+    ],
+    "length": 143000
+   },
+   "type-id": "579d0b4c-bf77-479d-aa59-a8af1f518958",
+   "attributes": [],
+   "source-credit": "",
+   "ended": false
+  },
+  {
+   "attribute-values": {},
+   "begin": null,
+   "direction": "backward",
+   "attributes": [],
+   "recording": {
+    "disambiguation": "",
+    "video": false,
+    "title": "Stronger in the End",
+    "length": 260000,
+    "artist-credit": [
+     {
+      "artist": {
+       "disambiguation": "",
+       "sort-name": "SmadaLeinad",
+       "id": "01729395-439a-42b5-823b-27d4269ebc3b",
+       "name": "SmadaLeinad",
+       "type": null,
+       "country": "CA",
+       "type-id": null
+      },
+      "joinphrase": "",
+      "name": "SmadaLeinad"
+     }
+    ],
+    "id": "b8924f32-6cd8-4a3e-bf80-d9953f5539f6"
+   },
+   "type-id": "579d0b4c-bf77-479d-aa59-a8af1f518958",
+   "source-credit": "",
+   "ended": false,
+   "type": "mashes up",
+   "target-type": "recording",
+   "target-credit": "",
+   "attribute-ids": {},
+   "end": null
+  },
+  {
+   "begin": null,
+   "direction": "backward",
+   "attribute-values": {},
+   "recording": {
+    "id": "77c8bd26-4149-4af6-8a56-b2878e2a7ba2",
+    "artist-credit": [
+     {
+      "artist": {
+       "type": null,
+       "name": "Unkle Adams Originalposting",
+       "country": null,
+       "type-id": null,
+       "disambiguation": "",
+       "sort-name": "Adams, Unkle (Originalposting)",
+       "id": "290104f7-9ae7-42ec-af26-209d6ea9d604"
+      },
+      "joinphrase": "",
+      "name": "Unkle Adams Originalposting"
+     }
+    ],
+    "length": 240000,
+    "title": "Stronger Squared",
+    "video": false,
+    "disambiguation": ""
+   },
+   "type-id": "579d0b4c-bf77-479d-aa59-a8af1f518958",
+   "attributes": [],
+   "source-credit": "",
+   "ended": false,
+   "target-type": "recording",
+   "type": "mashes up",
+   "target-credit": "",
+   "attribute-ids": {},
+   "end": null
+  },
+  {
+   "end": null,
+   "target-credit": "",
+   "attribute-ids": {},
+   "target-type": "recording",
+   "type": "mashes up",
+   "source-credit": "",
+   "ended": false,
+   "type-id": "579d0b4c-bf77-479d-aa59-a8af1f518958",
+   "recording": {
+    "artist-credit": [
+     {
+      "name": "TCMusic!",
+      "joinphrase": "",
+      "artist": {
+       "country": null,
+       "type-id": null,
+       "name": "TCMusic!",
+       "type": null,
+       "sort-name": "TCMusic!",
+       "id": "ec39ed6e-36c0-45d1-9c60-139de3abec07",
+       "disambiguation": ""
+      }
+     }
+    ],
+    "length": 263462,
+    "id": "3a70c749-f728-4a04-9213-f66fd709d7e6",
+    "disambiguation": "",
+    "video": false,
+    "title": "Stronger This Way (Lady Gaga vs. Kanye West vs. Eminem vs. Smash Mouth vs. blink-182)"
+   },
+   "attributes": [],
+   "direction": "backward",
+   "begin": null,
+   "attribute-values": {}
+  },
+  {
+   "target-type": "recording",
+   "type": "mashes up",
+   "attribute-ids": {},
+   "target-credit": "",
+   "end": null,
+   "begin": null,
+   "direction": "backward",
+   "attribute-values": {},
+   "recording": {
+    "artist-credit": [
+     {
+      "joinphrase": "",
+      "artist": {
+       "type-id": null,
+       "country": "US",
+       "name": "Pluffaduff",
+       "type": null,
+       "id": "c581547c-9b45-4757-ae31-4a1efe0508bc",
+       "sort-name": "Pluffaduff",
+       "disambiguation": ""
+      },
+      "name": "Pluffaduff"
+     }
+    ],
+    "length": 268364,
+    "id": "2da65eb6-eb1e-4898-a469-d011d268226a",
+    "title": "Wilder",
+    "disambiguation": "",
+    "video": false
+   },
+   "type-id": "579d0b4c-bf77-479d-aa59-a8af1f518958",
+   "attributes": [],
+   "ended": false,
+   "source-credit": ""
+  },
+  {
+   "ended": false,
+   "source-credit": "",
+   "begin": null,
+   "direction": "forward",
+   "attribute-values": {},
+   "recording": {
+    "disambiguation": "",
+    "video": true,
+    "title": "Stronger",
+    "artist-credit": [
+     {
+      "artist": {
+       "type": null,
+       "name": "Ye",
+       "country": "US",
+       "type-id": null,
+       "disambiguation": "formerly Kanye West",
+       "sort-name": "Ye",
+       "id": "164f0d73-1234-4e2c-8743-d77bf2191051"
+      },
+      "joinphrase": "",
+      "name": "Kanye West"
+     }
+    ],
+    "length": 266000,
+    "id": "7c79e931-eb2d-40ad-89ad-1de160d67fdd"
+   },
+   "type-id": "ce3de655-7451-44d1-9224-87eb948c205d",
+   "attributes": [],
+   "end": null,
+   "target-type": "recording",
+   "type": "music video",
+   "attribute-ids": {},
+   "target-credit": ""
+  },
+  {
+   "end": null,
+   "target-credit": "",
+   "attribute-ids": {},
+   "type": "samples material",
+   "target-type": "recording",
+   "source-credit": "",
+   "ended": false,
+   "attributes": [],
+   "recording": {
+    "artist-credit": [
+     {
+      "joinphrase": "",
+      "artist": {
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "sort-name": "Daft Punk",
+       "disambiguation": "French electronic duo",
+       "type-id": null,
+       "country": "FR",
+       "type": null,
+       "name": "Daft Punk"
+      },
+      "name": "Daft Punk"
+     }
+    ],
+    "length": 224293,
+    "id": "f1a6a40f-78f5-4918-968d-f64363bae94c",
+    "title": "Harder, Better, Faster, Stronger",
+    "disambiguation": "",
+    "video": false
+   },
+   "type-id": "9efd9ce9-e702-448b-8e76-641515e8fe62",
+   "attribute-values": {},
+   "direction": "forward",
+   "begin": null
+  },
+  {
+   "attributes": [],
+   "work": {
+    "attributes": [],
+    "type-id": "f061270a-2fd6-32f1-a641-f0f8676d14e6",
+    "type": "Song",
+    "languages": [
+     "eng"
+    ],
+    "iswcs": [
+     "T-073.176.029-4",
+     "T-904.742.004-2"
+    ],
+    "id": "972c1bcc-b1dd-38e2-b881-37825c07d9ef",
+    "language": "eng",
+    "disambiguation": "",
+    "title": "Stronger"
+   },
+   "target-credit": "",
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "attribute-ids": {},
+   "attribute-values": {},
+   "type": "performance",
+   "direction": "forward",
+   "begin": null,
+   "target-type": "work",
+   "end": null,
+   "source-credit": "",
+   "ended": false
+  }
+ ],
+ "artist-credit": [
+  {
+   "name": "Kanye West",
+   "artist": {
+    "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+    "country": "US",
+    "name": "Ye",
+    "type": "Person",
+    "id": "164f0d73-1234-4e2c-8743-d77bf2191051",
+    "sort-name": "Ye",
+    "disambiguation": "formerly Kanye West"
+   },
+   "joinphrase": ""
+  }
+ ],
+ "video": false,
+ "disambiguation": "explicit",
+ "title": "Stronger",
+ "id": "8009d470-912b-42fa-8261-b88c488eb935",
+ "length": 312000
+}
