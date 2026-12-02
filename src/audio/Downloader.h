@@ -34,6 +34,7 @@ struct DownloadRequest {
 
     // ID3 metadata (MP3 mode only).
     std::string title, artist, album, year;
+    std::string key;                  // the musical key as TKEY writes it ("Am"), when ShadeTube knows it; "" = none
     std::vector<uint8_t> coverJpeg;   // optional front-cover APIC
     // Lyrics (MP3 mode only): the plain text goes to an USLT frame, synced lines to a SYLT frame. Empty = none. Lyrics
     // are timed to the song, which is what the file holds once the video's non-music parts are cut: no mapping.

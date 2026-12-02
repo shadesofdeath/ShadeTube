@@ -12,6 +12,7 @@
 #include "app/Snooze.h"
 #include "app/Router.h"
 #include "app/Together.h"
+#include "audio/KeyNotation.h"
 #include "core/Dispatcher.h"
 #include "core/I18n.h"
 #include "core/Log.h"
@@ -575,7 +576,7 @@ TrackTable::TrackTable(Options opts) : opts_(opts) {
     ctx().downloads.subscribe(life_.ref(), [this] { ++dlRev_; });
     // New tempos (app/Bpm): the cells re-read theirs; a sort / range by BPM is applied again.
     bpm::subscribe(life_.ref(), [this] {
-        if (sortKey_ == SortKey::Bpm || bpmHi_ > 0) rebuildView();
+        if (sortKey_ == SortKey::Bpm || sortKey_ == SortKey::Key || bpmHi_ > 0) rebuildView();
         else invalidate();
     });
     // New genres (app/GenreLookup): a "tür:" filter is applied again.
@@ -661,7 +662,8 @@ void TrackTable::runDemoStep(const std::string& step) {
         const bool desc = arg.find(":desc") != std::string::npos;
         const std::string k = arg.substr(0, arg.find(':'));
         const SortKey key = k == "title" ? SortKey::Title : k == "album" ? SortKey::Album : k == "added" ? SortKey::Added
-                            : k == "duration" ? SortKey::Duration : k == "plays" ? SortKey::Plays : k == "bpm" ? SortKey::Bpm : SortKey::None;
+                            : k == "duration" ? SortKey::Duration : k == "plays" ? SortKey::Plays : k == "bpm" ? SortKey::Bpm
+                            : k == "key" ? SortKey::Key : SortKey::None;
         sortBy(key, desc);
     } else if (action == "columns") {
         Settings::get().trackColumns = arg;
@@ -778,8 +780,20 @@ void TrackTable::rebuildView() {
             tempo.assign(tracks_.size(), 0.f);
             for (int i : view_) tempo[i] = bpm::of(tracks_[i]);
         }
+        std::vector<int> wheel;   // Key: the Camelot position (1A 1B 2A 2B ...), -1 = unknown (last both ways)
+        if (sortKey_ == SortKey::Key) {
+            wheel.assign(tracks_.size(), -1);
+            for (int i : view_)
+                if (const int k = bpm::music(tracks_[i]).key; k >= 0)
+                    wheel[i] = audio::key::camelotNumber(k) * 2 + (audio::key::isMinor(k) ? 0 : 1);
+        }
         const auto key = sortKey_;
-        if (key == SortKey::Bpm) {
+        if (key == SortKey::Key) {
+            std::stable_sort(view_.begin(), view_.end(), [&](int a, int b) {
+                if ((wheel[a] >= 0) != (wheel[b] >= 0)) return wheel[a] >= 0;
+                return sortDesc_ ? wheel[a] > wheel[b] : wheel[a] < wheel[b];
+            });
+        } else if (key == SortKey::Bpm) {
             std::stable_sort(view_.begin(), view_.end(), [&](int a, int b) {
                 if ((tempo[a] > 0) != (tempo[b] > 0)) return tempo[a] > 0;
                 return sortDesc_ ? tempo[a] > tempo[b] : tempo[a] < tempo[b];
@@ -797,7 +811,7 @@ void TrackTable::rebuildView() {
             default: return false;
             }
         });
-        if (sortDesc_ && key != SortKey::Bpm) std::reverse(view_.begin(), view_.end());
+        if (sortDesc_ && key != SortKey::Bpm && key != SortKey::Key) std::reverse(view_.begin(), view_.end());
     }
     texts_.clear();
     hover_ = -1;
@@ -836,7 +850,7 @@ uint32_t TrackTable::wantedColumns() const {
     if (opts_.showAlbum) can |= trackcols::Album;
     if (opts_.showAdded) can |= trackcols::Added;
     if (hasPlays_) can |= trackcols::Plays;
-    can |= trackcols::Bpm;   // any list (unknown tempos are empty cells)
+    can |= trackcols::Bpm | trackcols::Key;   // any list (unknown tempos / keys are empty cells)
     const uint32_t shown = can & userCols_;
     return bpmHi_ > 0 ? shown | trackcols::Bpm : shown;   // a BPM range shows the column it filters by
 }
@@ -893,11 +907,14 @@ TrackTable::RowText& TrackTable::rowText(int di) {
         it = texts_.emplace(di, std::move(rt)).first;
     }
     RowText& rt = it->second;
-    if (rt.bpmRev != bpm::revision()) {   // new tempos since: re-read this row's only
+    if (rt.bpmRev != bpm::revision() || rt.keyCamelot != bpm::camelot()) {   // new tempos since: re-read this row's only
         rt.bpmRev = bpm::revision();
+        rt.keyCamelot = bpm::camelot();
         gfx::TextOptions right;
         right.align = gfx::TextAlign::Trailing;
-        rt.bpm = gfx::Text(bpm::label(bpm::of(tracks_[view_[di]])), type::caption, right);
+        const bpm::Music m = bpm::music(tracks_[view_[di]]);
+        rt.bpm = gfx::Text(bpm::label(m.bpm), type::caption, right);
+        rt.key = gfx::Text(bpm::keyText(m.key), type::caption);
     }
     if (rt.dlRev != dlRev_) {   // the downloads changed since: re-read the mark only
         rt.dlRev = dlRev_;
@@ -917,6 +934,7 @@ int TrackTable::headerColumnAt(float x) const {
     if (in(cl.added, cl.addedW)) return static_cast<int>(SortKey::Added);
     if (in(cl.plays, cl.playsW)) return static_cast<int>(SortKey::Plays);
     if (in(cl.bpm, cl.bpmW)) return static_cast<int>(SortKey::Bpm);
+    if (in(cl.key, cl.keyW)) return static_cast<int>(SortKey::Key);
     if (x >= cl.dur - 8 && x < cl.more + trackcols::kActionW) return static_cast<int>(SortKey::Duration);
     return -1;
 }
@@ -934,6 +952,7 @@ void TrackTable::paintHeader(Canvas& c, const Rect& r) {
         hdr_.added = gfx::Text(toUpperTr(tr(L"Eklendi")), type::monoLabel);
         hdr_.plays = gfx::Text(toUpperTr(tr(L"Dinlenme")), type::monoLabel);
         hdr_.bpm = gfx::Text(L"BPM", type::monoLabel);
+        hdr_.key = gfx::Text(toUpperTr(tr(L"Ton")), type::monoLabel);
         hdr_.dur = gfx::Text(toUpperTr(tr(L"Süre")), type::monoLabel);
         hdr_.count = gfx::Text({}, type::monoLabel);
     }
@@ -972,6 +991,7 @@ void TrackTable::paintHeader(Canvas& c, const Rect& r) {
         label(hdr_.bpm, cl.bpm, cl.bpmW, SortKey::Bpm, true);
         if (bpmHi_ > 0) c.fillCircle({cl.bpm + cl.bpmW - std::ceil(hdr_.bpm.measure().w) - 6, y + kHeaderH * 0.5f}, 2.5f, acc.base);   // filtered
     }
+    if (cl.keyW > 0) label(hdr_.key, cl.key, cl.keyW, SortKey::Key);
     label(hdr_.dur, cl.dur, cl.durW, SortKey::Duration, true);
     c.hline(r.x, r.right(), y + kHeaderH, col.hairDefault);
 }
@@ -1031,6 +1051,26 @@ void TrackTable::showColumnsMenu(gfx::Point windowPos) {
     item(tr(L"Eklenme tarihi"), trackcols::Added, opts_.showAdded);
     item(tr(L"Dinlenme sayısı"), trackcols::Plays, hasPlays_);
     item(L"BPM", trackcols::Bpm, true);
+    item(tr(L"Ton"), trackcols::Key, true);
+    if (user & trackcols::Key) {   // how the key reads: Camelot "8A" or "A min" (also in Ayarlar › Yerel müzik)
+        ui::MenuItem notation{tr(L"Ton gösterimi"), "", L"", {}};
+        notation.submenu = [] {
+            std::vector<ui::MenuItem> sub;
+            auto pick = [&](std::wstring label, const char* value) {
+                ui::MenuItem m{std::move(label), "", L"", [value] {
+                                   Settings::get().keyNotation = value;
+                                   Settings::get().markDirty();
+                                   bpm::notifyChanged();
+                               }};
+                m.checked = Settings::get().keyNotation == value || (std::string(value) == "camelot" && bpm::camelot());
+                sub.push_back(std::move(m));
+            };
+            pick(L"Camelot (8A)", "camelot");
+            pick(tr(L"Müzikal (A min)"), "musical");
+            return sub;
+        };
+        items.push_back(std::move(notation));
+    }
     // A BPM range (running, walking, focus): kept until removed, beside the page's search.
     ui::MenuItem range{tr(L"BPM aralığı"), "filter", L"", {}};
     range.submenu = [ref = life_.ref(), this] {
@@ -1248,6 +1288,7 @@ void TrackTable::paintRow(Canvas& c, int i, const Rect& r, const Layout& cl) {
     if (cl.addedW > 0) c.text(tx.added, {cl.added, r.y, cl.addedW, r.h}, col.fgTertiary.mulAlpha(alpha), gfx::VAlign::Center);
     if (cl.playsW > 0) c.text(tx.plays, {cl.plays, r.y, cl.playsW, r.h}, col.fgTertiary.mulAlpha(alpha), gfx::VAlign::Center);
     if (cl.bpmW > 0) c.text(tx.bpm, {cl.bpm, r.y, cl.bpmW, r.h}, col.fgTertiary.mulAlpha(alpha), gfx::VAlign::Center);
+    if (cl.keyW > 0) c.text(tx.key, {cl.key, r.y, cl.keyW, r.h}, col.fgTertiary.mulAlpha(alpha), gfx::VAlign::Center);
 
     // Actions: [add to queue][heart] 03:42 [more]. The heart stays while liked; the others fade and slide in on hover
     // (into room that is always reserved: nothing moves). A "Geliştir" recommendation: "+" (add it to the list) in the

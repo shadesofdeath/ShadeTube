@@ -92,6 +92,7 @@ ShadeTube/
 │                                Tempo (BPM estimate of audio, 3.65), MediaFeed (what a cast device fetches: the
 │                                stream's bytes or decoded PCM as WAV / L16, 3.66)
 │                                Tempo (BPM estimate of audio, 3.65), AutoMix (beat-matched transitions, 3.66)
+│                                Key + KeyNotation (musical key, energy, 3.66)
 │   lyrics/      st_lyrics       LRCLIB client, LRC / Spotify / ID3 lyrics parsers, local lyrics, offsets, translation,
 │                                romanization (Romanize, 3.63); the synchronizer's draft, LRCLIB publishing, Genius'
 │                                lyrics search (3.58), SongFacts (Genius' song page: description + related songs, 3.67)
@@ -137,7 +138,7 @@ ShadeTube/
 │                                Together + TogetherPanel (listen together) on the standalone Jam* core (JamMqtt,
 │                                JamCrypto, JamInvite, JamProtocol, JamSync), Blend + Blends + BlendPage (Blend, 3.50),
 │                                Recognition + RecognizeUi (Şarkıyı tanı, 3.59),
-│                                RuleLists + RuleListsPage + RuleSources (Kurallı listeler, 3.64), Bpm + BpmStore (tempo, 3.65),
+│                                RuleLists + RuleListsPage + RuleSources (Kurallı listeler, 3.64), Bpm + BpmStore (tempo, key, 3.65),
 │                                HomeLayout + HomeCustomize (Ana sayfayı düzenle, the support card; 3.66, 3.70),
 │                                AudioFocus + AudioFocusUi (headphones, calls; 3.67), Snooze (3.68),
 │                                PrivateSession + PrivateSessionUi (Gizli oturum, 3.69),
@@ -146,6 +147,7 @@ ShadeTube/
 │                                ArtistEvents + ArtistEventsUi (concerts and announced releases, 3.66),
 │                                SongInfo + SongInfoUi (Şarkı hakkında, 3.67),
 │                                ContentFilter + ContentFilterUi (İçerik filtreleri), Genres + GenreLookup (genres; 3.66),
+│                                SmartOrder + SmartReorder (Akıllı sırala, 3.66),
 │                                MemDemo (SHADETUBE_MEM_DEMO) + MemProfile (ST_MEMPROFILE builds): memory measurements
 │                st_install      Installer + Updater + Autostart (defined in app/CMakeLists.txt, sources in app/): the
 │                                app and the setup link it
@@ -2701,11 +2703,11 @@ Dev: `SHADETUBE_OVERLAY_DEMO` steps `credits` and `lyricspicker` open the two di
 `ui::paintSkeleton` in `ui/MicroPaint`.
 
 - **Track table columns** (`trackcols::layout`, a pure function of the width): `# | [art] title / artists | album | year
-  | added | plays | BPM | [queue][heart] | duration | [more]`. The right end never moves: the 28 DIP slots of the hover
+  | added | plays | BPM | Ton | [queue][heart] | duration | [more]`. The right end never moves: the 28 DIP slots of the hover
   actions are always reserved, the actions fade in and slide 6 DIP into them (`HoverFade`, 120 ms; instant without
   micro-interactions), the heart stays while liked. As the table narrows the optional columns give way to the title
-  (240 DIP minimum, 200 compact) in this order: plays, BPM, year, added, album, then the queue action; narrowing never
-  brings one back. BPM (3.65) is offered in every list but on only when the user picks it. Which optional columns a list shows is the user's (`Settings::trackColumns`, `"album,added,plays"`; the
+  (240 DIP minimum, 200 compact) in this order: plays, Ton, BPM, year, added, album, then the queue action; narrowing never
+  brings one back. BPM (3.65) and Ton (3.66) are offered in every list but on only when the user picks them. Which optional columns a list shows is the user's (`Settings::trackColumns`, `"album,added,plays"`; the
   column header's context menu toggles them, *Varsayılan sütunlar* resets) intersected with what the list has
   (`Options::showAlbum / showAdded`; *Dinlenme* only when a row has a play count, `Track::listenCount`). There is no
   year or "added by" data in `catalog::Track` yet, so the Year column is laid out but never offered.
@@ -4801,6 +4803,81 @@ sets. `lyrics/WordSources` (the formats, the matching, the sources' order and th
   word (Kuzu Kuzu, Gülpembe, Firuze; Firuze only in Turkey's catalog), KuGou 2 (Şımarık, Kuzu Kuzu), the chain 5.
   Before the catalogs were added Apple found 13 / 20; before KuGou's keyword became "artist - title" it found 4 / 20.
 
+### 3.66 Musical key ("Ton") and Akıllı sırala
+
+The musical key of songs (a column, the rule lists, the tag editor, downloads' tags) and an order of a list that flows
+from song to song by key, tempo and energy, for own playlists, editable Spotify playlists, the queue and the rule
+lists. `audio/Key` (the key and energy estimator; `key_test`), `audio/KeyNotation` (keys as numbers, names, Camelot and
+Open Key codes, compatibility; standalone), `app/SmartOrder` (the order, pure; `key_test order`), `app/SmartReorder`
+(the dialog, the queue's entry). Everything else rides on 3.65's pipeline (`app/Bpm`, `app/BpmStore`): no new worker,
+store or file.
+
+- **Sources**: a key tag (ID3 `TKEY`, Vorbis `INITIALKEY` / `KEY`, MP4 `----:com.apple.iTunes:initialkey`; read and
+  written by `audio/TagWriter` with the tempo tag; `key::parse` takes "Am", "A min", "A minor", "C#m", "E♭", "8A",
+  "1m" / "1d" (Open Key), "C:min"), else ShadeTube's own analysis of the same 70 s excerpt the tempo decodes (one decode
+  for both). Nothing is asked on the network: no catalog offers keys without credentials ShadeTube doesn't have (3.65).
+- **Estimator** (`audio/Key.h` has the details): spectral peaks of 8192-point frames (50 Hz-3.5 kHz, parabolic
+  refinement), the excerpt's tuning against A = 440 as a weighted circular mean, an HPCP-style chroma (each peak adds
+  to the fundamentals it can be the 1st-4th harmonic of, cos² spread, per-frame normalization) and a bass chroma
+  (under 250 Hz); the 24 keys scored by the Pearson correlation with Temperley's and Faraldo's EDMA profiles, averaged,
+  plus a small bonus for the tonic in the bass (tells a key from its relative). No key when the chroma is too flat
+  (noise, drums, speech) or the best correlation is under 0.45. The confidence is that correlation. Energy (0..1, for
+  the curve only): loudness, spectral centroid and onset density mixed 0.45 / 0.25 / 0.30.
+- **Store**: `bpm.json` entries gain `y` (the key as TKEY writes it, `""` = looked at, none found), `ys` (`t` tag /
+  `a` analysis), `yc` (confidence) and `n` (energy). A tag's key beats the analysis'; a tempo tag keeps its entry and
+  the key and energy of a later analysis land on it. Entries without `y` (0.12's file) and files with a tempo tag but
+  no key tag are analysed again by the background worker (`Settings.bpmAnalysis` on). The tag editor's *Ton* field
+  writes the tag and tells the store (`bpm::noteKey`); downloads get `TKEY` when the song's key is known
+  (`audio/Downloader`'s request `key`).
+- **"Ton" column** (`trackcols::Key`, after BPM; dropped right after Plays when narrow; offered in every list through
+  the column header's menu, off by default): Camelot "8A" or "A min" by `Settings::keyNotation` (`"camelot"` /
+  `"musical"`; the column menu's *Ton gösterimi* and Ayarlar › Yerel müzik), sortable in Camelot order with unknown
+  last. Rule lists (3.64): the field *Ton* with *eşittir* / *şununla uyumlu* (the same key, ±1 on the wheel, the relative)
+  / *biliniyor* / *bilinmiyor*, and the sorts *Ton* (Camelot order) and *Akıllı sırala (ton, tempo, enerji)* (the limit takes the
+  newest songs first, then they are put in flow order).
+- **The order** (`flow::order`, `app/SmartOrder.h` has the details): a transition costs 0.55 × the keys' harmonic cost
+  (`key::harmonicCost`: same key 0, relative / one step 0.15, diagonal / two steps 0.45, ... a clash 1; low-confidence
+  keys lean to the neutral 0.35 of an unknown key) + 0.45 × the tempos' (|log2 ratio|, half / double time counted as
+  close, 12 % apart = 1). An energy target starts calm, peaks at 70 % of the list and eases out, spanning the list's own
+  10th-90th percentile energies. Greedy (lowest transition cost + 0.9 × distance from the target), then swaps and 2-opt
+  reversals within 12 places while the total drops. Ties by a hash of the id: the result depends only on the set of
+  songs, so sorting a sorted list changes nothing. Songs with neither a key nor a tempo go to the end in their order
+  (the dialog says so). In the queue the playing song is the anchor for the first transition.
+- **Moves** (`flow::movesFor`): the old order → the new as few block moves as possible: the longest increasing
+  subsequence stays, every other run of rows becomes one move after the row before it (−1 = the top). A shuffled
+  500-row list takes 39 moves. Used for Spotify, whose API moves rows, not orders.
+- **The dialog** (`smartreorder::open(Target)`; 760 DIP, ui::Dialog): a summary line, the energy curve before (a
+  tertiary line) and after (accent) when energies are known, then *Şimdiki sıra* / *Yeni sıra* side by side (virtualized
+  rows: title, artist, the key as a badge, accent when it fits the previous song, BPM in mono; unknown rows faded under
+  a hairline), each headed by its count of compatible key transitions. The order is computed at once up to 400 songs,
+  on a High worker above. *Uygula* is enabled when at least two songs are known and the order differs. After applying,
+  a toast *Yeni sıra uygulandı* with *Eski sıraya dön* puts the old order back through the same path.
+- **Analiz et** (in the dialog, while songs lack a tempo or a key): `bpm::analyseNow(tracks, fetch)` analyses those
+  songs now, ahead of the background rounds and also with the analysis setting off: audio already on this PC (local
+  files, dropped files, downloads, the song cache) at once; with *Bu bilgisayarda olmayanları indir* (shown only when
+  such songs exist; the box states the cost, "~4 MB per song", and the total) the others' YouTube audio is downloaded
+  into the song cache as playing would (a temporary file, deleted after, when the cache is off), one at a time, 3 s
+  apart, waiting while the player opens a song; a failure backs off 15 s, 30 s, 60 s and four in a row end the
+  fetching ("YouTube isteklere yanıt vermiyor"). Below-normal thread priority, a 2 DIP progress line, *Durdur* cancels;
+  closing the dialog cancels a run it started. The preview updates as results land (`bpm::subscribe`).
+- **Entry points**: the "…" menu of own playlists (applied with `Library::reorderPlaylist`, the column sort reset to
+  the list's own order) and of editable Spotify playlists (the whole list is loaded first; the rows move at once on
+  the page, then `Session::moveInPlaylist` per block of `movesFor`, one request after another; a failed request
+  reloads the list and the toast says so); the queue panel's header button and its row menu (`openQueue`: the last run
+  of list songs after the playing one, reordered by `Player::reorderUpcoming`, which refuses unless the same items
+  are still upcoming); the rule lists' sort. Dev: `SHADETUBE_OVERLAY_DEMO` step `smartreorder` opens it for the queue,
+  else for 24 sample songs; `SHADETUBE_KEY_DEBUG=1` prints the key scores and chromas.
+- **Validation** (`key_test`, synthetic, 106 signals): eight chord progressions in all 12 tonics, relative pairs 12 / 12
+  told apart, drums, noise down to 10 dB, 432 Hz / +45 cents tuning and other timbres 10 / 10, noise /
+  drums / silence give no key: 100 / 106 exact (94 %), 5 relative, 1 fifth, MIREX score 0.962. The order: 120 songs'
+  mean transition cost 0.710 → 0.267, a shuffled Camelot wheel 23 / 23 compatible neighbours, the energy curve's
+  shape, determinism. In the app (sandbox): five generated songs in A min / C / E min / G / D min at 96-128 BPM were
+  analysed from the queue by *Analiz et* (all five keys and tempos right) and ordered 9A → 9B → 8B → 8A → 7A; apply and
+  *Eski sıraya dön* checked on the queue and on a local playlist. Real songs were not measured.
+- **Cost**: a 70 s excerpt's key + energy: 204 + 160 ms in Debug, 46 + 44 ms in Release (on top of the decode the
+  tempo already does); a generated WAV through the whole file analysis 372 ms Debug, 67 ms Release. The order: 500
+  songs 113 ms Debug / 11 ms Release, 5 000 songs 1.6 s / 0.18 s.
+
 ## 4. Coding conventions
 
 - C++20, MSVC `/W4 /permissive- /utf-8`. Namespace `st::<module>`. Files `PascalCase.h/.cpp`.
@@ -4862,7 +4939,7 @@ Console programs under `build\<Config>\tests\<module>\`; they print each check a
 | `mp3_probe` | can Media Foundation encode MP3 on this machine | offline |
 | `downloads_test` | MP3 transcode + SponsorBlock trimming on a generated WAV | offline; `--keep` |
 | `localfiles_test` | scanner, tags, covers, index, incremental rescan, `refreshEntry` = what a scan stores, folder tree (natural order, covers, nested / drive roots, 50 000 files timed), files dropped from Explorer + drop rules, MF decode + short playback | offline; `[parent-folder] [--keep]`; extra formats when `ffmpeg` is on PATH |
-| `tags_test` | tag editor core (`audio/TagWriter`) on generated files (every field, the BPM too: ID3 TBPM, MP4 tmpo, Vorbis BPM, changed and removed): MP3 (MF download with APIC / USLT / SYLT / TXXX, hand-built v2.4 + ID3v1, v2.2, no tag, ID3v1 only, padding, unsynchronisation, junk), FLAC (MF encoder, else ffmpeg, plus a hand-built one; padding used / rewritten, no comment block), M4A (MF AAC / ALAC, moov before / after mdat, free box absorbing a change, fragmented MF / ffmpeg files, injected freeform items); Turkish / Japanese text, covers up to ~2 MB, PNG, every other frame / block / item kept, payload SHA-256, the result decodes to the same PCM, the property system's view; corrupt, read-only, in-use, playing (mapped), tampered and changed-meanwhile files, no leftovers | offline; `--keep`; ffmpeg variants when on PATH |
+| `tags_test` | tag editor core (`audio/TagWriter`) on generated files (every field, the BPM and the key too: ID3 TBPM / TKEY, MP4 tmpo / initialkey, Vorbis BPM / INITIALKEY, changed and removed): MP3 (MF download with APIC / USLT / SYLT / TXXX, hand-built v2.4 + ID3v1, v2.2, no tag, ID3v1 only, padding, unsynchronisation, junk), FLAC (MF encoder, else ffmpeg, plus a hand-built one; padding used / rewritten, no comment block), M4A (MF AAC / ALAC, moov before / after mdat, free box absorbing a change, fragmented MF / ffmpeg files, injected freeform items); Turkish / Japanese text, covers up to ~2 MB, PNG, every other frame / block / item kept, payload SHA-256, the result decodes to the same PCM, the property system's view; corrupt, read-only, in-use, playing (mapped), tampered and changed-meanwhile files, no leftovers | offline; `--keep`; ffmpeg variants when on PATH |
 | `playback_test` | blocklist store + rules, `Player::localMimeType`, a real `Player` on generated WAVs (skips, endless hooks, crossfade vs. gapless album, silent ending, 2x speed, a preloaded next track failing after the handoff before it is heard (its file held by an oplock, then empty): followed and skipped; a simulated device outage: one toast, Buffering on the same item and position, an item started meanwhile waits too, no skip, plays on after it), decoding to 48 kHz | offline; `[<audio dir>]`; needs an audio device |
 | `audiodsp_test` | equalizer response / headroom / processing, presets, ReplayGain tag parsing (ID3 / FLAC / MP4), limiter (ceiling, latency, release), time stretch (length, pitch, positions, flush), output-device enumeration | offline |
 | `scrobble_test` | MD5 / Last.fm signatures, listened-time rule, DPAPI store, Discord IPC framing | offline + bogus-credential live checks; `SHADETUBE_DISCORD_APPID` shows a real presence |
@@ -4875,6 +4952,7 @@ Console programs under `build\<Config>\tests\<module>\`; they print each check a
 | `rules_test` | rule-based playlists (`app/RuleLists`, 3.64) and the BPM store (`app/BpmStore`, 3.65): the Tür field (3.66: contains / is / is not over a song's genres, unknown never matches, `refreshGenres` without a merge); definitions round-trip through JSON exactly, hostile / foreign / newer files (unknown fields and operators dropped and counted, limits clamped, the rule cap), de-duplication by id and by song identity across slices and the copy that plays, merged facts, every field and operator (Turkish İ / ı, several artists, unknown values, "never played", playlists, catalogs, BPM), all / any and groups, unfinished rows ignored, sources, every sort key with unknown values last, random orders per day and per song, limits by count and minutes, incremental updates (an identical slice, one slice replaced = one merge, play / liked / downloaded / BPM facts without a merge, revisions, `depsOf`), the BPM store (ids, video, song key, tag over analysis, stamps, forgetting, the file), timings with 5 000 and 50 000 songs | offline; one section by name (`json pool rules order incremental bpm genre timing`) |
 | `contentfilter_test` | İçerik filtreleri (`app/ContentFilter`, 3.66) and genres (`app/Genres`): the AI list's shapes (CSV with a header, quotes, commas in names, BOM, junk rows; links / URIs / ids per line; Spicetify's / loved.music's JSON), Spotify ids, matching (id only for Spotify credits, weak names for other catalogs, ambiguous / short names, name-only entries), corrections and their file (`.bad`), the policy for off / mark / hide and explicit with the blocklist, picking as Radio / smart shuffle do, search results and cards under "Gizle", the cache files and `fetchAiList` with canned answers (fallback source, 304, a truncated answer), genre keys / labels / tag values / aggregation / the artist-genre store | offline; `live` (fetches the real list once and matches known artists) |
 | `tempo_test` | the tempo estimator (`audio/Tempo`, 3.65) on synthetic audio at known tempos: click tracks 60-200 BPM and odd tempos, drum loops (rock, four-on-the-floor, ballads, 70-180 BPM), triplet swing, half-time / drum'n'bass / loud sixteenths traps (the tempo or its octave), noise / silence / a held tone (no tempo), a noise floor, 44.1 kHz, a 1 % drift, sub-integer precision, a generated WAV through `analyzeFile` (decoder, seek, downmix), timing; prints every signal's estimate and the accuracy | offline; `file <path…>` (real files: estimate, decode and analysis time) |
+| `key_test` | the key and energy estimator (`audio/Key`, 3.66) on synthetic audio: chord progressions in all 24 keys, relative major / minor pairs, drums / noise / detuned / other timbres, noise / drums / silence (no key), energy order of quiet / ballad / dance signals, a generated WAV through `tempo::analyzeFile`; key notation (`audio/KeyNotation`: names, Camelot, Open Key, parsing, compatibility); the flow order (`app/SmartOrder`: transition costs, the curve, determinism, unknowns last, the anchor, `movesFor` replayed over random permutations); timing; prints every signal's estimate and the accuracy | offline; one section by name (`notation keys relative robust nokey energy file order timing`); `file <path…>` (real files) |
 | `artistinfo_test` | concerts, upcoming releases and "Şarkı hakkında" (3.66, 3.67) on captured answers: Spotify's overview concerts + pre-release (and the older `preRelease` shape), `ArtistConcerts`, a concert's offers, Genius' search pick + song page (description cleaning, relation groups, translations out, caps), MusicBrainz recording / work relations (samples / remixes by direction, covers and originals), the Spotify url-rel, future release groups; `app/ArtistEvents` (ISO times with offsets, countdowns, city folding and parsing, the cache round trip, the nearby filter, "Yakında" merging and `dateAhead`, `upcomingOf`) and `app/SongInfo` (the Genius → MusicBrainz chain, merging, caching rules, JSON round trip, keys) | offline (fixtures); `live` (read-only: the logged-out Spotify token, ten artists' overviews with their concerts and announced releases, `ArtistConcerts`, one concert's offers, six songs on Genius and MusicBrainz, MusicBrainz' future release groups and a Spotify url-rel; prints the coverage) |
 | `automix_test` | AutoMix (3.66) on synthetic music: beat grids at 90-174 BPM after silent / spoken / pad intros and before beatless outros / fade-outs (tempo, beat phase in ms against the truth, downbeats, the steady span, phrase starts; no beat for a pad, speech, silence), plans (mix points on true downbeats, bars, tempo factor, half / double tempo, every refusal), the crossover and the mixer's gains (flat sum, continuity per sample, equal power, the bass swap, release, the tempo ramp), offline renders as the engine does them (heard beat alignment of the two songs' markers, with and without anchors, the bass swap, levels, no step at the start); `engine`: the real `AudioEngine` on generated WAVs at volume 0 read back through the waveform tap (an AutoMix: switch, positions, clock rate, heard alignment; mixes cut short by a speed change, a seek, an open; a crossfade into a song shorter than the fade and into one with no audio: the regressions of 3.4) | default = offline sections (`grids plans mixer render`); `engine` (needs an audio device); `--out <dir>` writes the renders as WAVs; `songs <dir>` writes the app's listen-test songs |
 | `smartlists_test` | smart lists on synthetic histories: each list's rules and minimums, streams only, podcast / radio ids out, session-based mixes, day seeds, year lists, fresh-song blending, trim, timing with 300 000 plays | offline |
@@ -5016,6 +5094,7 @@ change), `--installed` / `--updated` (notice after an install or update; the set
 | `SHADETUBE_LIST_DEMO` | `<step>;<step>…` run 900 ms after the first track table of the run got rows (3.47): `select=1,3-5` (display rows), `sort=<title\|album\|added\|duration\|plays>[:desc]` (as a header click), `columns=<Settings::trackColumns>`, `next=<rows>` / `enqueue=<rows>`, `queue` (opens the queue panel), `scroll=<dips>`, `dragline=<row>` (the selection shown dragged in front of that row), `fakeplays`. E.g. `local:songs` with `SHADETUBE_PLAY_FILES` and `next=3,4;enqueue=10,11;queue` for the queue's sections |
 | `SHADETUBE_BPM_FAST` | `1`: the BPM worker (3.65) starts at once instead of a minute after startup and analyses back to back (0.5 s apart instead of 12 s): measurements, screenshots of the BPM column |
 | `SHADETUBE_TEMPO_DEBUG` | `1`: the tempo estimator prints its candidates to stderr (`tempo_test file <path>`: the comb peaks, the autocorrelation at P, P/2, 2P, 3P/2, 2P/3) |
+| `SHADETUBE_KEY_DEBUG` | `1`: the key estimator prints the best two keys, the chroma's contrast and tuning, the chroma and the bass chroma to stderr (`key_test file <path>`) |
 | `SHADETUBE_MEMLOG=1` | logs where the memory is every 2 s (`mem` lines; see 3.2) |
 | `SHADETUBE_MEM_DEMO` | `<action>@<ms>[=<arg>];…` or the path of a file of such steps (`;` or new lines, `#` comments), each run `<ms>` after startup (app/MemDemo.h): `route=<r>` (the `--route` forms), `back`, `forward`, `wheel=<n>` (n notches down, negative up), `np`, `npclose`, `next`, `tray`, `show`, `minimize`, `restore`, `mini`, `miniclose`, `trim` (App::trimMemory), `gputrim` (`Device::trimPool`), `gpuclear` (Direct2D's `ClearResources`), `d2dcache=<MB>`, `report[=<label>]` (a categorized report appended to `logs\memreport.txt`, 3.2), `frames=<label>` (only the frame times since the last report), `quit`. E.g. `route@4000=local:songs;wheel@5000=40;report@20000=songs;quit@21000` |
 | `SHADETUBE_MEMPROFILE=1` | in a `-DST_MEMPROFILE=ON` build only: tallies the live `operator new` bytes by call stack; `report` steps then list them by allocating function and stack (3.2). Absolute numbers of such a run are inflated (headers, the table, DbgHelp's symbols after the first report) |
@@ -5070,6 +5149,7 @@ change), `--installed` / `--updated` (notice after an install or update; the set
 | `SHADETUBE_OVERLAY_DEMO` | `<action>@<ms>[=<arg>];…` run `<ms>` after startup (3.36): `menu=x,y` (the track menu of the playing song, else a sample one with two artists, at window DIPs), `sleep=x,y` (the sleep timer menu), `key=<combo>` (posts a plain key to the window: `Down`, `Right`, `Escape`, `S`…; `Tab*6` that many times; with modifiers, `Alt+Down`, `Shift+Tab`, `Shift+F10`, it is sent with them set in the thread's key state), `focus=queue` (the keyboard focus and its ring on the queue panel's row cursor, for the keys after it), `hover=x,y`, `dialog` (a delete confirmation), `toast=<text>` (`!` = error), `toastaction=<text>`, `palette[=<query>]`, `credits` (the "Krediler" dialog of the playing song, else a sample one), `lyricspicker` ("Yanlış sözler mi?" for it), `matchpicker` ("Yanlış eşleşme mi?"), `newplaylist`, `rename`, `details` (only for a playlist that exists), `blendcreate` (the consent dialog; needs listening history), `blendjoin`, `jamjoin`, `ytimport[=deezer\|apple\|tidal]` (that service's link dialog, 3.60), `importmenu=x,y` (the "İçe aktar" menu), `addmenu=x,y` (*Çalma listesine ekle* for a sample song: the filterable menu), `type=<text>` (posts the text as characters: typing into the focused field, e.g. a menu's filter), `clearqueue` (*Sırayı temizle* with its *Geri al* toast), `stats` (logs the acrylic captures so far and the bytes held). E.g. `menu@1500=520,180;key@1900=Down;key@2000=Right` with `--screenshot 3000`; `newplaylist@3000;key@3400=Tab*2` for the focus ring in a dialog |
 | `SHADETUBE_OVERLAY_DEMO` | `<action>@<ms>[=<arg>];…` run `<ms>` after startup (3.36): `menu=x,y` (the track menu of the playing song, else a sample one with two artists, at window DIPs), `sleep=x,y` (the sleep timer menu), `key=<combo>` (posts a plain key to the window: `Down`, `Right`, `Escape`, `S`…; `Tab*6` that many times; with modifiers, `Alt+Down`, `Shift+Tab`, `Shift+F10`, it is sent with them set in the thread's key state), `focus=queue` (the keyboard focus and its ring on the queue panel's row cursor, for the keys after it), `hover=x,y`, `dialog` (a delete confirmation), `toast=<text>` (`!` = error), `toastaction=<text>`, `palette[=<query>]`, `credits` (the "Krediler" dialog of the playing song, else a sample one), `lyricspicker` ("Yanlış sözler mi?" for it), `lyricsync` (the lyrics synchronizer for it, 3.58; `key=Ctrl+Enter` steps on, `key=Space` stamps), `songinfo[=<Artist - Title>]` ("Şarkı hakkında" for the playing song, else a sample one, or that song, 3.67), `matchpicker` ("Yanlış eşleşme mi?"), `newplaylist`, `rename`, `details` (only for a playlist that exists), `blendcreate` (the consent dialog; needs listening history), `blendjoin`, `jamjoin`, `ytimport`, `stats` (logs the acrylic captures so far and the bytes held). E.g. `menu@1500=520,180;key@1900=Down;key@2000=Right` with `--screenshot 3000`; `newplaylist@3000;key@3400=Tab*2` for the focus ring in a dialog |
 | `SHADETUBE_OVERLAY_DEMO` | `<action>@<ms>[=<arg>];…` run `<ms>` after startup (3.36): `menu=x,y` (the track menu of the playing song, else a sample one with two artists, at window DIPs), `sleep=x,y` (the sleep timer menu), `key=<combo>` (posts a plain key to the window: `Down`, `Right`, `Escape`, `S`…; `Tab*6` that many times; with modifiers, `Alt+Down`, `Shift+Tab`, `Shift+F10`, it is sent with them set in the thread's key state), `focus=queue` (the keyboard focus and its ring on the queue panel's row cursor, for the keys after it), `hover=x,y`, `dialog` (a delete confirmation), `toast=<text>` (`!` = error), `toastaction=<text>`, `palette[=<query>]`, `credits` (the "Krediler" dialog of the playing song, else a sample one), `lyricspicker` ("Yanlış sözler mi?" for it), `lyricsync` (the lyrics synchronizer for it, 3.58; `key=Ctrl+Enter` steps on, `key=Space` stamps), `matchpicker` ("Yanlış eşleşme mi?"), `newplaylist`, `rename`, `details` (only for a playlist that exists), `blendcreate` (the consent dialog; needs listening history), `blendjoin`, `jamjoin`, `ytimport`, `queuemenu[=x,y]` (the queue panel picker's menu, 3.66; or at window DIPs), `queuenew`, `queuemove`, `queuedelete` (its dialogs), `stationbuilder[=<id>|first]` ("Radyo oluştur", or a saved station to edit, 3.67), `stationstart=<id>` (plays a saved station), `stats` (logs the acrylic captures so far and the bytes held). E.g. `menu@1500=520,180;key@1900=Down;key@2000=Right` with `--screenshot 3000`; `newplaylist@3000;key@3400=Tab*2` for the focus ring in a dialog |
+| `SHADETUBE_OVERLAY_DEMO` | `<action>@<ms>[=<arg>];…` run `<ms>` after startup (3.36): `menu=x,y` (the track menu of the playing song, else a sample one with two artists, at window DIPs), `sleep=x,y` (the sleep timer menu), `key=<combo>` (posts a plain key to the window: `Down`, `Right`, `Escape`, `S`…; `Tab*6` that many times; with modifiers, `Alt+Down`, `Shift+Tab`, `Shift+F10`, it is sent with them set in the thread's key state), `focus=queue` (the keyboard focus and its ring on the queue panel's row cursor, for the keys after it), `hover=x,y`, `dialog` (a delete confirmation), `toast=<text>` (`!` = error), `toastaction=<text>`, `palette[=<query>]`, `credits` (the "Krediler" dialog of the playing song, else a sample one), `lyricspicker` ("Yanlış sözler mi?" for it), `lyricsync` (the lyrics synchronizer for it, 3.58; `key=Ctrl+Enter` steps on, `key=Space` stamps), `matchpicker` ("Yanlış eşleşme mi?"), `newplaylist`, `rename`, `details` (only for a playlist that exists), `blendcreate` (the consent dialog; needs listening history), `blendjoin`, `jamjoin`, `ytimport`, `smartreorder` (Akıllı sırala for the queue, else 24 sample songs, 3.66), `stats` (logs the acrylic captures so far and the bytes held). E.g. `menu@1500=520,180;key@1900=Down;key@2000=Right` with `--screenshot 3000`; `newplaylist@3000;key@3400=Tab*2` for the focus ring in a dialog |
 | `SHADETUBE_OVERLAY_DEMO` | `<action>@<ms>[=<arg>];…` run `<ms>` after startup (3.36): `menu=x,y` (the track menu of the playing song, else a sample one with two artists, at window DIPs), `sleep=x,y` (the sleep timer menu), `key=<combo>` (posts a plain key to the window: `Down`, `Right`, `Escape`, `S`…; `Tab*6` that many times; with modifiers, `Alt+Down`, `Shift+Tab`, `Shift+F10`, it is sent with them set in the thread's key state), `focus=queue` (the keyboard focus and its ring on the queue panel's row cursor, for the keys after it), `hover=x,y`, `dialog` (a delete confirmation), `toast=<text>` (`!` = error), `toastaction=<text>`, `palette[=<query>]`, `credits` (the "Krediler" dialog of the playing song, else a sample one), `lyricspicker` ("Yanlış sözler mi?" for it), `matchpicker` ("Yanlış eşleşme mi?"), `newplaylist`, `rename`, `details` (only for a playlist that exists), `blendcreate` (the consent dialog; needs listening history), `blendjoin`, `jamjoin`, `ytimport[=deezer\|apple\|tidal]` (that service's link dialog, 3.60), `importmenu=x,y` (the "İçe aktar" menu), `stats` (logs the acrylic captures so far and the bytes held). E.g. `menu@1500=520,180;key@1900=Down;key@2000=Right` with `--screenshot 3000`; `newplaylist@3000;key@3400=Tab*2` for the focus ring in a dialog |
 | `SHADETUBE_OVERLAY_DEMO` | `<action>@<ms>[=<arg>];…` run `<ms>` after startup (3.36): `menu=x,y` (the track menu of the playing song, else a sample one with two artists, at window DIPs), `sleep=x,y` (the sleep timer menu), `key=<combo>` (posts a plain key to the window: `Down`, `Right`, `Escape`, `S`…), `hover=x,y`, `dialog` (a delete confirmation), `toast=<text>` (`!` = error), `toastaction=<text>`, `palette[=<query>]`, `stats` (logs the acrylic captures so far and the bytes held). E.g. `menu@1500=520,180;key@1900=Down;key@2000=Right` with `--screenshot 3000` |
 | `SHADETUBE_ACCOUNT_DEMO` | `<action>@<ms>[=<arg>];…` after startup (3.48): `menu[=x,y]` (the account menu at window DIPs, default under the title bar's tag), `switch[=<id>]` (the next signed-in account, or that one), `signout[=<id>]` (the active one), `add` (the login window), `log` (the active account and its data folder). E.g. `switch@8000;menu@11000` with `--screenshot 12000` |
@@ -5236,6 +5316,13 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   length of the host's mix they hear the next song from its start while the host is already into it (the usual
   correction catches up); not tried with two real clients. Verified on synthetic music (offline renders, the real
   engine, the app in a sandbox with generated WAVs); no listening test with real songs was done during development.
+
+- **Musical key and Akıllı sırala** (3.66): accuracy is measured on synthetic audio only (94 % exact); real songs with
+  modulations, modal or atonal music can get the relative or a fifth, and the confidence is shown nowhere. A key tag
+  without a tempo tag is stored only once the file is analysed (not with the analysis setting off). 0.12's analysed
+  songs are analysed again for their key in the background. A Spotify reorder is several requests: a failure in the
+  middle leaves a partly moved list (the page reloads it). Closing the dialog stops its analysis. In the queue only
+  the last run of list songs is reordered, not songs added by hand. Not in Now Playing's *Hakkında* yet.
 
 - **Spotify internal API.** Pathfinder GraphQL and spclient are the web player's private endpoints and can change
   without notice. Rotated hashes heal themselves (3.5), but a changed request shape (HTTP 400 naming a variable)

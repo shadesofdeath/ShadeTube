@@ -369,7 +369,7 @@ bool isFree(const char* type) { return std::memcmp(type, "free", 4) == 0 || std:
 std::string extensionOf(const fs::path& file) { return lowerAscii(toUtf8(file.extension().wstring())); }
 
 // What the edit touches (text fields), in the order new fields are appended.
-enum Field { kTitle, kArtist, kAlbumArtist, kAlbum, kTrack, kDisc, kYear, kGenre, kBpm, kFieldCount };
+enum Field { kTitle, kArtist, kAlbumArtist, kAlbum, kTrack, kDisc, kYear, kGenre, kBpm, kKey, kFieldCount };
 
 bool edits(const Edit& e, Field f) {
     switch (f) {
@@ -382,6 +382,7 @@ bool edits(const Edit& e, Field f) {
     case kYear: return e.year.has_value();
     case kGenre: return e.genre.has_value();
     case kBpm: return e.bpm.has_value();
+    case kKey: return e.key.has_value();
     default: return false;
     }
 }
@@ -736,6 +737,7 @@ Tags tagsOf(const Parsed& p) {
         } else if (f.id == "TRCK" && first(kTrack) && !v.empty()) std::tie(t.track, t.trackTotal) = numberPair(v[0]);
         else if (f.id == "TPOS" && first(kDisc) && !v.empty()) std::tie(t.disc, t.discTotal) = numberPair(v[0]);
         else if (f.id == "TBPM" && first(kBpm) && !v.empty()) t.bpm = bpmOf(v[0]);
+        else if (f.id == "TKEY" && first(kKey) && !v.empty()) t.key = trim(v[0]);
         else if (f.id == "TYER" && tyer.empty() && !v.empty()) tyer = v[0];
         else if (f.id == "TDRC" && tdrc.empty() && !v.empty()) tdrc = v[0];
     }
@@ -814,6 +816,7 @@ std::vector<std::string> idsOf(Field f) {
     case kYear: return {"TYER", "TDRC"};
     case kGenre: return {"TCON"};
     case kBpm: return {"TBPM"};
+    case kKey: return {"TKEY"};
     default: return {};
     }
 }
@@ -888,6 +891,7 @@ Plan plan(const Parsed& p, const Edit& e, const Tags& current) {
             return next.disc <= 0 ? "" : next.discTotal > 0 ? std::to_string(next.disc) + "/" + std::to_string(next.discTotal)
                                                              : std::to_string(next.disc);
         if (id == "TBPM") return next.bpm > 0 ? std::to_string(next.bpm) : "";
+        if (id == "TKEY") return next.key;
         if (id == "TYER") return next.year > 0 ? withYear("", next.year) : "";
         if (id == "TDRC") return next.year > 0 ? withYear(existing, next.year) : "";
         return {};
@@ -1077,6 +1081,7 @@ std::vector<std::string> keysOf(Field f) {
     case kYear: return {"DATE", "YEAR"};
     case kGenre: return {"GENRE"};
     case kBpm: return {"BPM", "TEMPO"};
+    case kKey: return {"INITIALKEY", "KEY"};
     default: return {};
     }
 }
@@ -1155,7 +1160,7 @@ Tags tagsOf(const Parsed& p) {
     if (const Block* b = vorbisBlock(p)) {
         if (const auto v = parseVorbis(b->data)) {
             std::vector<std::string> artists, genres;
-            std::string date, year, albumArtist, albumArtistAlt;
+            std::string date, year, albumArtist, albumArtistAlt, initialKey, keyAlt;
             int trackTotal = 0, discTotal = 0;
             for (const auto& c : v->comments) {
                 const std::string k = keyOf(c), val = valueOf(c);
@@ -1173,6 +1178,8 @@ Tags tagsOf(const Parsed& p) {
                 else if (k == "DATE" && date.empty()) date = val;
                 else if (k == "YEAR" && year.empty()) year = val;
                 else if ((k == "BPM" || k == "TEMPO") && t.bpm == 0) t.bpm = bpmOf(val);
+                else if (k == "INITIALKEY") initialKey = val;
+                else if (k == "KEY" && keyAlt.empty()) keyAlt = val;
             }
             t.artist = id3::joined(artists);
             t.genre = id3::joined(genres);
@@ -1182,6 +1189,7 @@ Tags tagsOf(const Parsed& p) {
             if (t.track == 0) t.trackTotal = 0;
             if (t.disc == 0) t.discTotal = 0;
             t.year = yearOf(date) ? yearOf(date) : yearOf(year);
+            t.key = !initialKey.empty() ? initialKey : keyAlt;
         }
     }
     if (const int i = coverBlock(p.blocks); i >= 0) t.cover = pictureOf(p.blocks[static_cast<size_t>(i)].data);
@@ -1302,6 +1310,9 @@ Vorbis editedVorbis(Vorbis v, const Edit& e, const Tags& next) {
         case kBpm:
             if (next.bpm > 0) add.push_back("BPM=" + std::to_string(next.bpm));
             break;
+        case kKey:
+            if (!next.key.empty()) add.push_back("INITIALKEY=" + next.key);
+            break;
         default: break;
         }
         v.comments.insert(v.comments.begin() + static_cast<std::ptrdiff_t>(std::min(at, v.comments.size())), add.begin(), add.end());
@@ -1318,7 +1329,7 @@ Plan plan(const Parsed& p, const Edit& e, const Tags& current) {
         picPlaced = true;
         if (e.cover == Edit::Cover::Set && !e.picture.data.empty()) out.push_back({kPicture, pictureBlock(e.picture), 0});
     };
-    const bool textEdit = e.title || e.artist || e.album || e.albumArtist || e.genre || e.track || e.disc || e.year || e.bpm;
+    const bool textEdit = e.title || e.artist || e.album || e.albumArtist || e.genre || e.track || e.disc || e.year || e.bpm || e.key;
     for (size_t i = 0; i < p.blocks.size(); ++i) {
         const Block& b = p.blocks[i];
         if (b.type == kPadding) continue;
@@ -1538,6 +1549,20 @@ std::string text(const Bytes& d) { return trim(std::string(d.begin(), d.end()));
 
 std::string keyOf(const Box& b) { return std::string(b.type, 4); }
 
+// The musical key lives in a freeform item ("----" with mean "com.apple.iTunes" and name "initialkey"); the code below
+// knows it by this pseudo key, every other freeform item by its plain "----".
+const std::string kKeyItem = "----:initialkey";
+std::string itemKey(const Bytes& moov, const Box& it) {
+    if (keyOf(it) != "----") return keyOf(it);
+    for (const auto& c : children(moov, it.content, it.end, false))
+        if (c.is("name") && c.end - c.content > 4) {
+            const std::string name = lowerAscii(std::string(moov.begin() + static_cast<std::ptrdiff_t>(c.content + 4),
+                                                            moov.begin() + static_cast<std::ptrdiff_t>(c.end)));
+            return name == "initialkey" ? kKeyItem : keyOf(it);
+        }
+    return keyOf(it);
+}
+
 const std::string kNam = "\xA9nam", kArt = "\xA9" "ART", kAlb = "\xA9" "alb", kAart = "aART", kGen = "\xA9gen",
                   kGnre = "gnre", kDay = "\xA9" "day", kTrkn = "trkn", kDisk = "disk", kCovr = "covr", kTmpo = "tmpo";
 
@@ -1552,6 +1577,7 @@ std::vector<std::string> keysOf(Field f) {
     case kYear: return {kDay};
     case kGenre: return {kGen, kGnre};
     case kBpm: return {kTmpo};
+    case kKey: return {kKeyItem};
     default: return {};
     }
 }
@@ -1568,7 +1594,7 @@ bool editedItem(const std::string& key, const Edit& e) {
 Tags tagsOf(const Parsed& p) {
     Tags t;
     for (const auto& item : p.items) {
-        const std::string key = keyOf(item);
+        const std::string key = itemKey(p.moov, item);
         const auto d = dataOf(p.moov, item);
         if (!d) continue;
         const auto& [type, v] = *d;
@@ -1588,6 +1614,8 @@ Tags tagsOf(const Parsed& p) {
         } else if (key == kTmpo && t.bpm == 0 && v.size() >= 2) {   // a 16-bit integer (type 21; some writers say 0)
             const int n = static_cast<int>(be16(v.data()));
             t.bpm = n >= 1 && n <= 999 ? n : 0;
+        } else if (key == kKeyItem && t.key.empty()) {
+            t.key = text(v);
         } else if (key == kCovr && !t.cover && !v.empty()) {
             Picture pic;
             pic.data = v;
@@ -1608,6 +1636,19 @@ Bytes item(const std::string& key, uint32_t type, const Bytes& payload) {
     return makeBox(key.c_str(), makeBox("data", data));
 }
 Bytes textItem(const std::string& key, const std::string& v) { return item(key, 1, Bytes(v.begin(), v.end())); }
+// A freeform text item: ----{mean, name, data}.
+Bytes freeformItem(const std::string& mean, const std::string& name, const std::string& v) {
+    Bytes m{0, 0, 0, 0}, n{0, 0, 0, 0}, data{0};
+    append(m, Bytes(mean.begin(), mean.end()));
+    append(n, Bytes(name.begin(), name.end()));
+    putBE24(data, 1);
+    putBE32(data, 0);
+    append(data, Bytes(v.begin(), v.end()));
+    Bytes content = makeBox("mean", m);
+    append(content, makeBox("name", n));
+    append(content, makeBox("data", data));
+    return makeBox("----", content);
+}
 
 // stco / co64 chunk offsets of every track (buffer positions of the entries), for patching and probing.
 struct Offset {
@@ -1699,7 +1740,7 @@ std::vector<Bytes> preserved(const Parsed& p, const Edit& e) {
         for (const auto& c : children(p.moov, p.udta->content, p.udta->end))
             if (!c.is("meta")) out.push_back(slice(p.moov, c));
     for (const auto& it : p.items)
-        if (!editedItem(keyOf(it), e)) out.push_back(slice(p.moov, it));
+        if (!editedItem(itemKey(p.moov, it), e)) out.push_back(slice(p.moov, it));
     return out;
 }
 
@@ -1755,6 +1796,7 @@ Plan plan(Source& s, const Parsed& p, const Edit& e, const Tags& current) {
             putBE16(v, static_cast<uint32_t>(std::min(next.bpm, 999)));
             return item(kTmpo, 21, v);
         }
+        if (key == kKeyItem) return next.key.empty() ? Bytes{} : freeformItem("com.apple.iTunes", "initialkey", next.key);
         if (key == kCovr) {
             if (e.cover != Edit::Cover::Set || e.picture.data.empty()) return {};
             const std::string mime = e.picture.mime.empty() ? mimeOf(e.picture.data) : e.picture.mime;
@@ -1765,7 +1807,7 @@ Plan plan(Source& s, const Parsed& p, const Edit& e, const Tags& current) {
     // Which new key a field's group places (the genre group writes one text item).
     const auto groupOf = [&](const std::string& key) -> std::string { return key == kGnre ? kGen : key; };
     for (const auto& it : p.items) {
-        const std::string key = keyOf(it);
+        const std::string key = itemKey(p.moov, it);
         if (!editedItem(key, e)) {
             append(items, slice(p.moov, it));
             continue;
@@ -1773,7 +1815,7 @@ Plan plan(Source& s, const Parsed& p, const Edit& e, const Tags& current) {
         if (!placed.insert(groupOf(key)).second) continue;
         append(items, newItems(groupOf(key)));
     }
-    for (const std::string& key : {kNam, kArt, kAart, kAlb, kTrkn, kDisk, kDay, kGen, kTmpo, kCovr}) {
+    for (const std::string& key : {kNam, kArt, kAart, kAlb, kTrkn, kDisk, kDay, kGen, kTmpo, kKeyItem, kCovr}) {
         if (!editedItem(key, e) || placed.contains(key)) continue;
         append(items, newItems(key));
     }
@@ -2087,7 +2129,7 @@ bool writableExtension(const fs::path& file) {
 }
 
 bool Edit::empty() const {
-    return !title && !artist && !album && !albumArtist && !genre && !track && !disc && !year && !bpm && cover == Cover::Keep;
+    return !title && !artist && !album && !albumArtist && !genre && !track && !disc && !year && !bpm && !key && cover == Cover::Keep;
 }
 
 std::string normalizeList(const std::string& s) {
@@ -2119,6 +2161,7 @@ Tags applied(Tags t, const Edit& e) {
     }
     if (e.year) t.year = std::max(0, *e.year);
     if (e.bpm) t.bpm = std::clamp(*e.bpm, 0, 999);
+    if (e.key) t.key = trim(*e.key);
     if (e.cover == Edit::Cover::Remove) t.cover.reset();
     else if (e.cover == Edit::Cover::Set) {
         Picture p = e.picture;

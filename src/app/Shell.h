@@ -233,6 +233,7 @@ private:
     std::wstring sectionLabel(bool queued) const;
     gfx::Text title_, meta_, nowLabel_;
     ui::Button *save_, *clear_, *close_;   // close_: the side panel only (the friend / jam panels' header)
+    ui::Button* smart_;                  // Akıllı sırala (app/SmartReorder::openQueue)
     // Several queues (app/QueueSwitcher): the active queue's name on the "ŞİMDİ ÇALIYOR" row, its menu switches /
     // creates / renames / deletes queues. Hidden for a listen-together guest.
     ui::Button* picker_ = nullptr;

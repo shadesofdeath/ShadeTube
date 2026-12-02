@@ -55,6 +55,10 @@ public:
     void jumpTo(int orderIndex);                  // index in upcoming()/play order
     void removeAt(int orderIndex);
     void move(int fromOrderIndex, int toOrderIndex);
+    // Akıllı sırala (app/SmartReorder): the slots after the playing one in a new order, at once (one notify).
+    // `itemsInOrder`: items() indexes, a permutation of what follows the current slot. False when it isn't one, or
+    // while a command filter (Birlikte dinle) decides over the queue.
+    bool reorderUpcoming(const std::vector<int>& itemsInOrder);
     void clearQueue();                            // keeps the current track
     // Undo of clearQueue() (the toast's "Geri al"): `order` and `pos` are order() / currentOrderIndex() from before it.
     // The same item must still be playing from the same items; what was added since goes after the restored order.

@@ -450,6 +450,18 @@ void Player::move(int from, int to) {
     notify();
 }
 
+bool Player::reorderUpcoming(const std::vector<int>& next) {
+    if (pos_ < 0 || (commandFilter && unfiltered_ == 0)) return false;
+    const auto from = order_.begin() + pos_ + 1;
+    if (static_cast<size_t>(order_.end() - from) != next.size() || !std::is_permutation(from, order_.end(), next.begin()))
+        return false;
+    if (std::equal(from, order_.end(), next.begin())) return true;
+    std::copy(next.begin(), next.end(), from);
+    dropPrepared();
+    notify();
+    return true;
+}
+
 void Player::clearQueue() {
     if (filtered(Command::ClearQueue)) return;
     if (pos_ < 0) return;

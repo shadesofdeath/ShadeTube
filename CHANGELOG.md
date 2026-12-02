@@ -164,6 +164,15 @@ All notable changes to ShadeTube, newest first.
   as a smaller line under the main one. A new Settings › Lyrics card lists the sources: switch each on or off and put
   them in the order you want (buttons or Alt+Up / Alt+Down). "Wrong lyrics?" lists their results too, downloads save
   word timing in their .lrc, and songs are matched by title, artist and length so another version's lyrics stay out.
+- **Ton (musical key)**: ShadeTube now knows the key of your songs: from the file's tag when it has one, else from the
+  same analysis that finds the tempo. A new *Ton* column (in any list, from the column header's menu) shows it as a
+  Camelot code ("8A") or by name ("A min"), sorts by it, and rule lists get a *Ton* field ("is", "goes well with") and
+  sorts. Downloads carry the key in their tags and the tag editor can change it.
+- **Akıllı sırala**: put a playlist, an editable Spotify playlist or the queue in an order that flows, by key, tempo and
+  an energy curve that starts calm, builds and eases out. A preview shows the current and the new order side by side
+  with keys, tempos, how many transitions fit and the energy curves; apply it and undo it from the toast. Songs not
+  analysed yet can be analysed on the spot ("Analiz et"), also by fetching their audio (about 4 MB a song, shown
+  before you start); songs still unknown go to the end in their old order. Rule lists can sort this way too.
 
 ## 0.12.0 — 2026-11-27
 

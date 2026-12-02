@@ -1,10 +1,12 @@
 #include "app/Downloads.h"
 
 #include "app/AppContext.h"
+#include "app/Bpm.h"
 #include "app/InternetRadio.h"
 #include "app/LyricsService.h"
 #include "app/SponsorBlock.h"
 #include "audio/Downloader.h"
+#include "audio/KeyNotation.h"
 #include "catalog/TrackKind.h"
 #include "core/FileName.h"
 #include "core/Http.h"
@@ -312,6 +314,8 @@ void DownloadManager::startNext() {
     auto cancel = cancelFlag_;
     const auto ct = cts_->token();
     const auto lyricsQuery = downloadLyricsQuery(track);   // nullopt: lyrics in downloads are off
+    const int musicalKey = bpm::music(track).key;           // into TKEY when known (app/Bpm)
+    const std::string keyTag = musicalKey >= 0 ? audio::key::name(musicalKey) : std::string();
 
     struct Out {
         audio::DownloadStatus status = audio::DownloadStatus::NetworkError;
@@ -326,7 +330,7 @@ void DownloadManager::startNext() {
         Priority::Low, life_.ref(),
         // `matcher` and `cache` belong to App: at exit shutdown() cancels this (the flag stops the transcode, the token
         // the requests) and App waits for the pool before it frees them.
-        [matcher, cache, track, kbps, mp3, trim, lowQ, target, cancel, ct, trackId, lyricsQuery]() -> Out {
+        [matcher, cache, track, kbps, mp3, trim, lowQ, target, cancel, ct, trackId, lyricsQuery, keyTag]() -> Out {
             Out o;
             o.path = target;
             try {
@@ -351,6 +355,7 @@ void DownloadManager::startNext() {
                 req.artist = track.artistLine();
                 req.album = track.album.name;
                 req.year = track.album.name.empty() ? std::string{} : std::string{};
+                req.key = keyTag;
                 if (const auto* img = cancel->load() ? nullptr : pickImage(track.album.images, 300)) {
                     try {
                         const auto resp = http::get(img->url, {}, ct);

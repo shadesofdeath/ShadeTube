@@ -2978,5 +2978,68 @@
   "Kelime kelime": "Word by word",
   "Söz kaynaklarına ulaşılamadı. Bağlantını kontrol et.": "Couldn't reach the lyrics sources. Check your connection.",
   "\"{}\" için söz kaynaklarında bulunan sözler. Seçtiğin sözler bu şarkı için hatırlanır; zamanlama ayarı sıfırlanır.": "Lyrics the lyrics sources have for \"{}\". The ones you pick are remembered for this song, and its timing offset is reset.",
-  "Şarkı sözü kaynakları": "Lyrics sources"
+  "Şarkı sözü kaynakları": "Lyrics sources",
+  "{} şarkının tonu biliniyor.": {
+    "one": "The key of {} song is known.",
+    "other": "The key of {} songs is known."
+  },
+  "Ton gösterimi": "Key notation",
+  "Şarkıların tonu, tempo analizinde aynı sesten ölçülür (ya da dosyanın ton etiketinden okunur). Camelot çarkı uyumlu tonları kolay gösterir: aynı numara, bir yanındaki ya da aynı numaranın öbür harfi.": "A song's key is measured from the same audio as its tempo (or read from the file's key tag). The Camelot wheel makes compatible keys easy to spot: the same number, the one next to it, or the other letter of the same number.",
+  "Müzikal (A min)": "Musical (A min)",
+  "Listenin tamamı yüklenemedi": "Couldn't load the whole list",
+  "Akıllı sırala…": "Smart reorder…",
+  "Ton": "Key",
+  "Listenin tamamı yükleniyor…": "Loading the whole list…",
+  "şununla uyumlu": "is compatible with",
+  "Akıllı sırala (ton, tempo, enerji)": "Smart order (key, tempo, energy)",
+  "Ton seç…": "Choose a key…",
+  "Akıllı sırala": "Smart reorder",
+  "Bu bilgisayarda olmayanları indir": "Download the ones not on this computer",
+  "Analiz et": "Analyze",
+  "Enerji": "Energy",
+  "Şimdiki sıra": "Current order",
+  "{} uyumlu geçiş": {
+    "one": "{} compatible transition",
+    "other": "{} compatible transitions"
+  },
+  "Ton uyumuna, tempoya ve enerjiye göre: sakin başlar, yükselir, yumuşak biter.": "By key compatibility, tempo and energy: starts calm, builds up, ends softly.",
+  "Sıralanıyor…": "Ordering…",
+  "Sıralamak için en az iki şarkının tonu ya da temposu bilinmeli.": "To order them, the key or tempo of at least two songs must be known.",
+  "Liste zaten bu sırada.": "The list is already in this order.",
+  "Tonu ve temposu bilinmeyen {} şarkı sona, eski sıralarıyla eklenir.": {
+    "one": "{} song with no known key or tempo goes to the end, in its old order.",
+    "other": "{} songs with no known key or tempo go to the end, in their old order."
+  },
+  "{} şarkının tonu ya da temposu eksik.": {
+    "one": "The key or tempo of {} song is missing.",
+    "other": "The key or tempo of {} songs is missing."
+  },
+  "Analiz ediliyor: {} / {}": "Analyzing: {} / {}",
+  "{} indirildi": "{} downloaded",
+  "Şarkılar analiz ediliyor.": "Analyzing the songs.",
+  "YouTube istekleri geri çeviriyor; kalanlar indirilmedi. Biraz sonra yeniden dene.": "YouTube is refusing requests; the rest weren't downloaded. Try again a bit later.",
+  "Analiz bitti; {} şarkı analiz edilemedi.": {
+    "one": "Analysis done; {} song couldn't be analyzed.",
+    "other": "Analysis done; {} songs couldn't be analyzed."
+  },
+  "Analiz bitti.": "Analysis done.",
+  "Bütün şarkıların tonu ve temposu biliniyor.": "The key and tempo of every song are known.",
+  "{} şarkı bu bilgisayarda analiz edilir": {
+    "one": "{} song is analyzed on this computer",
+    "other": "{} songs are analyzed on this computer"
+  },
+  "{} şarkının sesi YouTube'dan indirilir: şarkı başına ~{}, toplam ~{}": {
+    "one": "{} song's audio is downloaded from YouTube: ~{} per song, ~{} in total",
+    "other": "{} songs' audio is downloaded from YouTube: ~{} per song, ~{} in total"
+  },
+  "{} şarkı analiz edilemez": {
+    "one": "{} song can't be analyzed",
+    "other": "{} songs can't be analyzed"
+  },
+  "Yeni sıra uygulanamadı": "Couldn't apply the new order",
+  "Yeni sıra uygulandı": "New order applied",
+  "Eski sıraya dön": "Restore order",
+  "Eski sıra geri getirilemedi": "Couldn't restore the old order",
+  "Müzikal ton: \"Am\", \"F#\" ya da Camelot \"8A\". Dosyaya \"Am\" biçiminde yazılır.": "Musical key: \"Am\", \"F#\" or Camelot \"8A\". Written to the file as \"Am\".",
+  "Ton anlaşılamadı: \"Am\", \"F#\" ya da \"8A\" gibi yaz": "Couldn't read the key: write it like \"Am\", \"F#\" or \"8A\""
 }

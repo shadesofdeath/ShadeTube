@@ -157,7 +157,7 @@ size_t takeSinkTag(std::ifstream& in, std::vector<uint8_t>& keep) {
     in.clear();
     in.seekg(0);
     if (!ok) return 0;
-    static constexpr const char* kOurs[] = {"TIT2", "TPE1", "TALB", "TYER", "TSSE", "APIC", "USLT", "SYLT"};
+    static constexpr const char* kOurs[] = {"TIT2", "TPE1", "TALB", "TYER", "TSSE", "APIC", "USLT", "SYLT", "TKEY"};
     size_t pos = 0;
     while (pos + 10 <= size && body[pos] != 0) {   // a zero byte starts the padding
         const uint32_t len = readBE32(&body[pos + 4]);
@@ -196,6 +196,7 @@ std::vector<uint8_t> buildId3(const DownloadRequest& req, const std::vector<uint
     textFrame(frames, "TALB", req.album);
     textFrame(frames, "TYER", req.year.size() >= 4 ? req.year.substr(0, 4) : req.year);
     textFrame(frames, "TSSE", "ShadeTube");
+    textFrame(frames, "TKEY", req.key);
     apicFrame(frames, req.coverJpeg);
     replayGainFrame(frames, req.replayGainDb);
     const auto lyr = id3LyricsFrames(req.lyricsText, req.syncedLyrics);

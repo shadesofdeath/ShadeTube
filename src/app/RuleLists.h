@@ -19,8 +19,8 @@
 // Facts of a merged song: year = any source's known year; added = the earliest addedAt of its library copies; liked =
 // a liked copy or the account's liked ids; downloaded / local file = any copy; playlists = every playlist slice it is
 // in; plays / skips / first / last played = the history's (streams by ListenStats' rule; a skip = a stored play that
-// didn't count as a stream); BPM = app/Bpm (tags or the app's analysis); genres = app/GenreLookup (a local file's genre
-// tag, else its artist's genres: the local files' tags or MusicBrainz).
+// didn't count as a stream); BPM, key ("Ton") and energy = app/Bpm (tags or the app's analysis); genres =
+// app/GenreLookup (a local file's genre tag, else its artist's genres: the local files' tags or MusicBrainz).
 //
 // Unknown values (no year, no BPM, never added): a comparison never matches them, except "bilinmiyor" (Unknown); dates
 // that mean "never" (never played) match "son N günde değil" and "hiç". Sorting puts unknown values last either way.
@@ -57,6 +57,7 @@ enum class Field : uint8_t {
     Liked, Downloaded, LocalFile, Explicit,   // yes / no
     Playlist, Catalog,                        // in a set: a playlist id, a catalog name
     Genre,                                    // text: one of the song's genres (Is / IsNot: a whole genre)
+    Key,                                      // the musical key (`text`: its name, "Am"): Is / Compatible / Known / Unknown
     Count
 };
 enum class Type : uint8_t { Text, Number, Date, Bool, Set };
@@ -69,6 +70,7 @@ enum class Op : uint8_t {
                                                               // = unix seconds of a local midnight)
     Yes, No,                                                  // booleans
     In, NotIn,                                                // sets
+    Compatible,                                               // Key: the same key or a Camelot neighbour (±1, relative)
     Count
 };
 // The operators of a field, in the editor's order, and the one a new rule starts with.
@@ -95,8 +97,10 @@ struct Group {
     bool operator==(const Group&) const = default;
 };
 
+// Key: Camelot order (1A 1B 2A ...). Flow: Akıllı sırala (app/SmartOrder: keys, tempos and an energy curve; the limit
+// takes the newest songs first, then they are put in flow order; `descending` doesn't apply).
 enum class SortKey : uint8_t {
-    Title, Artist, Album, Year, Added, LikedAt, Plays, Skips, LastPlayed, FirstPlayed, Duration, Bpm, Random, Count
+    Title, Artist, Album, Year, Added, LikedAt, Plays, Skips, LastPlayed, FirstPlayed, Duration, Bpm, Random, Key, Flow, Count
 };
 enum class Limit : uint8_t { None, Songs, Minutes };
 
@@ -194,8 +198,17 @@ struct Song {
     std::vector<uint16_t> playlists;   // Pool::playlists() indexes (sorted, unique)
     PlayStats stats;
     float bpm = 0;                     // 0 = unknown
+    int key = -1;                      // the musical key (audio/KeyNotation), -1 = unknown
+    float keyConfidence = 0, energy = -1;
     bool liked = false, downloaded = false, local = false, explicitContent = false;
     std::vector<std::wstring> genres;  // folded (genreFold), empty = unknown
+};
+
+// What app/Bpm knows of a song's music (Pool::setMusic).
+struct MusicFacts {
+    float bpm = 0;
+    int key = -1;
+    float keyConfidence = 0, energy = -1;
 };
 
 // The pool keeps every track once: copies with the same id (a song liked, in two playlists and in the history) share
@@ -217,6 +230,8 @@ public:
     void setLiked(std::unordered_set<std::string> ids);
     void setDownloaded(std::unordered_set<std::string> ids);
     void setBpm(std::function<float(const catalog::Track&, const std::wstring& key)> bpm);
+    // The tempo, key and energy together (replaces setBpm's function).
+    void setMusic(std::function<MusicFacts(const catalog::Track&, const std::wstring& key)> music);
     void refreshBpm();   // the BPM source changed: asks again
     // The genres of a song (asked per copy until one knows any; may return none).
     void setGenres(std::function<std::vector<std::string>(const catalog::Track&)> genres);
@@ -274,7 +289,8 @@ private:
     std::vector<PlaylistRef> playlists_;
     std::unordered_map<std::wstring, PlayStats> stats_;
     std::unordered_set<std::string> liked_, downloaded_;
-    std::function<float(const catalog::Track&, const std::wstring&)> bpm_;
+    std::function<MusicFacts(const catalog::Track&, const std::wstring&)> music_;
+    void applyMusic(Song& s) const;
     std::function<std::vector<std::string>(const catalog::Track&)> genres_;
     std::array<uint64_t, kDeps> rev_{};
     size_t merges_ = 0;

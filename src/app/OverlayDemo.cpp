@@ -11,6 +11,7 @@
 #include "app/QueueSwitcher.h"
 #include "app/Shell.h"
 #include "app/Shortcuts.h"
+#include "app/SmartReorder.h"
 #include "app/SongInfoUi.h"
 #include "app/Stations.h"
 #include "app/Together.h"
@@ -194,6 +195,23 @@ void run(const Step& s) {
         else stations::openBuilder(s.arg == "first" ? std::string() : s.arg);
     } else if (s.action == "stationstart") {
         stations::start(s.arg);   // plays a saved station (LB Radio, the active catalog): the engine end to end
+    } else if (s.action == "smartreorder") {
+        if (smartreorder::queueAvailable()) {
+            smartreorder::openQueue();
+        } else {
+            smartreorder::Target t;
+            t.title = L"Demo";
+            for (int i = 1; i <= 24; ++i) {
+                catalog::Track x;
+                x.id = "overlay-demo-" + std::to_string(i);
+                x.name = "Demo " + std::to_string(i);
+                x.artists = {{"", "ShadeTube"}};
+                x.durationMs = 200000;
+                t.tracks.push_back(std::move(x));
+            }
+            t.apply = [](const std::vector<int>&, std::function<void(bool)> done) { done(true); };
+            smartreorder::open(std::move(t));
+        }
     } else if (s.action == "stats") {
         ST_LOG_INFO("overlaydemo", "acrylic captures {}, bytes held {}", ui::Acrylic::captureCount(), ui::Acrylic::liveBytes());
     } else {

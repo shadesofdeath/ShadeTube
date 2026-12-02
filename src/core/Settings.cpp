@@ -168,6 +168,7 @@ void Settings::load() {
     read(j, "videoH", videoH);
     read(j, "audioCacheMb", audioCacheMb);
     read(j, "bpmAnalysis", bpmAnalysis);
+    read(j, "keyNotation", keyNotation);
     audioCacheMb = std::clamp(audioCacheMb, 0, 100 * 1024);
     read(j, "trackColumns", trackColumns);
     read(j, "visualizerMode", visualizerMode);
@@ -293,6 +294,7 @@ void Settings::save() const {
         {"videoH", videoH},
         {"audioCacheMb", audioCacheMb},
         {"bpmAnalysis", bpmAnalysis},
+        {"keyNotation", keyNotation},
         {"trackColumns", trackColumns},
         {"visualizerMode", visualizerMode},
         {"visualizerLyrics", visualizerLyrics},

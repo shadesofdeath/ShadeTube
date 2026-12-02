@@ -17,6 +17,8 @@
 //                 queuenew / queuemove / queuedelete: its dialogs
 //   stationbuilder[=id|first] the radio builder's dialog: a new station, or the saved one to edit
 //   stationstart=<id> plays that saved station
+//   smartreorder  "Akıllı sırala" (app/SmartReorder) over the queue, else over 24 sample songs (ids overlay-demo-1..24:
+//                 their keys / tempos from the sandbox's bpm.json)
 //   stats         logs the acrylic captures made so far and the bytes held
 namespace st::app::overlaydemo {
 
