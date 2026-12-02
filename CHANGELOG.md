@@ -2,6 +2,16 @@
 
 All notable changes to ShadeTube, newest first.
 
+## 0.13.0 — unreleased
+
+- **Proxy**: Settings › Connections › Proxy now chooses how ShadeTube reaches the internet: System (the Windows proxy
+  setting, as before), Off (always direct), or your own HTTP(S) or SOCKS5 proxy with an optional user name and password
+  (stored encrypted on this PC) and "Bypass local addresses". Everything goes through it — search, playback, video,
+  covers, lyrics, podcasts, radio, the Spotify sign-in window, listen together and Blend, updates — and with SOCKS5 even
+  the name lookups happen on the proxy. If the proxy is down, ShadeTube says so instead of quietly connecting without
+  it. "Test connection" checks the setting against YouTube. Changes apply at once, no restart needed (an open Spotify
+  sign-in window uses them once it is opened again).
+
 ## 0.12.0 — 2026-11-27
 
 - **Two editions: portable and setup**: every release now comes as the portable zip, as before, and as
