@@ -16,6 +16,8 @@
 #include "app/Pages.h"
 #include "app/PodcastUi.h"
 #include "app/Preview.h"
+#include "app/HomeCustomize.h"
+#include "app/PrivateSession.h"
 #include "app/Router.h"
 #include "app/RuleListsPage.h"
 #include "app/Shell.h"
@@ -32,7 +34,9 @@
 #include "core/Log.h"
 #include "core/MemoryStats.h"
 #include "core/Paths.h"
+#include "core/SafeFile.h"
 #include "core/Settings.h"
+#include "core/ThreadPool.h"
 #include "core/Utf.h"
 #include "gfx/Device.h"
 #include "gfx/Icons.h"
@@ -409,6 +413,7 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
         ms.hasTrack = player_ && player_->current();
         // Resolving counts as playing (same as SMTC): the menu then offers "Duraklat".
         ms.playing = player_ && (player_->isPlaying() || player_->status() == player::Status::Resolving);
+        ms.privateSession = privsession::active();
         return ms;
     };
     tray_->onCommand = [this](Tray::Command cmd) {
@@ -427,6 +432,8 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
             else showMain();
             break;
         case Tray::Command::Quit: quit(); break;
+        case Tray::Command::PrivateSession: togglePrivateSession(); break;
+        case Tray::Command::Support: home::openSupportPage(); break;
         }
     };
     syncAccentIcons();   // a fixed accent: the window and tray icons in it before the window shows
@@ -449,6 +456,12 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
         onAccountSwitched();
     };
     c.startSpotifyLogin = [this] { startLogin(); };
+    // A cookie Spotify refused (signed out elsewhere, expired): say so, with the way back in.
+    session_->onExpired = [this](const std::string& accountId) { spotifyExpired(accountId); };
+    // The network coming back: a connect / token renewal waiting for its next try goes at once.
+    netWatch_ = std::make_unique<NetworkWatch>([this] {
+        if (session_) session_->networkChanged();
+    });
     c.showConnect = [this](bool on) {
         if (shell_) shell_->setConnect(on);
     };
@@ -516,6 +529,21 @@ void App::startLogin() {
     });
 }
 
+// Spotify refused an account's cookie (spotify/Session::onExpired): a prompt that stays out of the way, with the login
+// as its action (signing in as the same Spotify user brings that account back with its data). The title bar chip, the
+// account menu and Ayarlar keep saying it until then.
+void App::spotifyExpired(const std::string& accountId) {
+    std::wstring message = tr(L"Spotify oturumu sona erdi");
+    if (const auto* a = session_->accounts().find(accountId); a && session_->signedInAccounts().size() > 1)
+        message += L" (" + toWide(a->label()) + L")";
+    if (window_ && window_->isShown())
+        ui::Toasts::show(window_.get(), message, ui::ToastKind::Warning, tr(L"Tekrar bağlan"), [] {
+            if (ctx().startSpotifyLogin) ctx().startSpotifyLogin();
+        });
+    else
+        toast(message, false, true);   // the mini player's toast / a tray notification
+}
+
 // The active Spotify account changed (a switch, a login of another account, a sign out with another account taking
 // over): the features already reloaded their per-account files (accountEnterHooks). The page on screen is rebuilt when it
 // shows account data (a playlist of the other account may not exist for this one: its page says so); Settings,
@@ -558,11 +586,20 @@ void App::wireSession() {
     });
 }
 
+namespace {
+bool g_servicesKept = false;
+} // namespace
+
+bool App::servicesKept() { return g_servicesKept; }
+
 App::~App() {
+    if (window_) SetPropW(window_->hwnd(), kExitingProp, reinterpret_cast<HANDLE>(1));   // a launch now waits for us
     smtc_.reset();   // while its window still exists; drops any queued button callbacks
     commands::shutdownGlobalHotkeys();
     commands::clearHandlers();   // they capture this
-    persist();       // also stores the mini player position while it is still on screen
+    persist();       // also stores the mini player position while it is still on screen; the persist hooks stop the
+                     // features' long pool work (a sync listing, imports, scans, podcast downloads, video lookups)
+    ctx().downloads.shutdown();   // the active download stops (its record was saved queued just now)
     auto& c = ctx();
     c.openMiniPlayer = nullptr;
     c.miniToast = nullptr;
@@ -581,6 +618,7 @@ App::~App() {
     thumbBar_.reset();
     windowIcon_.reset();   // the class icon back while the window still exists
     winshell::clearWindowIdentity(window_->hwnd());
+    RemovePropW(window_->hwnd(), kExitingProp);
     window_.reset();
     c.window = nullptr;
     player_.reset();
@@ -590,6 +628,25 @@ App::~App() {
     c.discord = nullptr;
     scrobbler_.reset();
     discord_.reset();   // joins the RPC thread promptly; closing the pipe removes the presence
+    // Pool tasks still running may use the services freed below through raw pointers (MatchService, AudioCache, the
+    // Spotify Api): wait for them. The pages are gone (their queued work is skipped) and the long jobs were cancelled
+    // above, so what is left are single requests. One still running after a few seconds keeps the services alive
+    // rather than having them freed under it; main then ends the process.
+    const auto waitStart = std::chrono::steady_clock::now();
+    if (!ThreadPool::shared().waitIdle(std::chrono::seconds(4))) {
+        g_servicesKept = true;
+        ST_LOG_WARN("app", "exit: {} pool task(s) still running after 4 s ({} queued); the services stay until the end",
+                    ThreadPool::shared().running(), ThreadPool::shared().pending());
+        c.matcher = nullptr;
+        c.audioCache = nullptr;
+        c.session = nullptr;
+        (void)matcher_.release();
+        (void)audioCache_.release();
+        (void)session_.release();
+        return;
+    }
+    if (const auto waited = std::chrono::steady_clock::now() - waitStart; waited > std::chrono::milliseconds(100))
+        ST_LOG_INFO("app", "exit: waited {} ms for the pool", std::chrono::duration_cast<std::chrono::milliseconds>(waited).count());
     matcher_.reset();
     c.matcher = nullptr;
     audioCache_.reset();   // after the player: its download threads are joined (flushes the index)
@@ -792,19 +849,28 @@ void App::wirePlayer() {
         const bool station = radio::isStationId(t.id);
         // A podcast episode is no song either: not in the play history, never scrobbled.
         const bool episode = catalog::isPodcastId(t.id);
-        if (!station && !episode) ctx().library.recordPlay(t);
+        // Gizli oturum (app/PrivateSession): nothing of it goes into the history, nor to Last.fm / ListenBrainz.
+        const bool unrecorded = !privsession::records(privsession::Recorder::History);
+        if (!station && !episode && !unrecorded) ctx().library.recordPlay(t);
         if (shell_) {
             if (auto* np = shell_->nowPlayingView(); np && np->visible()) np->onTrackChanged();
         }
         player_->saveSession();
         if (scrobbler_) {
-            if (station || episode) scrobbler_->onStopped();
+            if (station || episode || !privsession::records(privsession::Recorder::Scrobble)) scrobbler_->onStopped();
             else scrobbler_->onTrackStarted(scrobbleTrackFrom(t));
         }
         syncDiscord();
         for (auto& hook : ctx().trackChangedHooks) hook(t);
     };
     player_->onError = [](const std::wstring& msg) { toast(msg, true); };
+    // A private session started: the song playing now stops counting for Last.fm / ListenBrainz and leaves Discord.
+    privsession::onChanged([this] {
+        if (privsession::active() && scrobbler_) scrobbler_->onStopped();
+        syncDiscord();
+        syncTray();
+        if (window_) window_->invalidate();
+    });
     // A song in the song cache keeps its video's SponsorBlock segments: an offline play skips the same parts.
     sponsor_.stored = [this](const std::string& videoId, const std::string& key) {
         return audioCache_ ? audioCache_->sponsor(videoId, key) : std::nullopt;
@@ -854,7 +920,8 @@ void App::syncDiscord() {
     const catalog::Track* t = player_ ? player_->current() : nullptr;
     const auto st = player_ ? player_->status() : player::Status::Idle;
     const bool active = t && (st == player::Status::Playing || st == player::Status::Buffering || st == player::Status::Resolving);
-    if (!active) {   // paused / stopped / error / nothing queued
+    // Paused / stopped / error / nothing queued; or a private session (app/PrivateSession): nothing is shown.
+    if (!active || !privsession::records(privsession::Recorder::Discord)) {
         discord_->clear();
         return;
     }
@@ -1062,6 +1129,7 @@ void App::housekeeping() {
         gfx::Device::get().trim();
         SetProcessWorkingSetSize(GetCurrentProcess(), static_cast<SIZE_T>(-1), static_cast<SIZE_T>(-1));
     }
+    reportDamagedFiles();
     auto& s = Settings::get();
     if (s.consumeDirty()) s.save();
     ctx().library.saveIfDirty();
@@ -1078,8 +1146,9 @@ void App::housekeeping() {
     // The song cache's index: plays and SponsorBlock data only mark it (written on a worker).
     if (audioCache_ && audioCache_->dirty()) background(Priority::Low, [cache = audioCache_.get()] { cache->flush(); });
     if (session_) session_->maybeRefresh();
-    // Dev: --open-link, once a saved Spotify session has finished connecting (its login re-applies the start route).
-    if (!options_.openLink.empty() && session_ && session_->state() != spotify::SessionState::Connecting)
+    // Dev: --open-link, once a saved Spotify session has finished connecting (its login re-applies the start route) or
+    // waits offline for its next try.
+    if (!options_.openLink.empty() && session_ && (session_->state() != spotify::SessionState::Connecting || session_->offline()))
         openLink(links::parse(std::wstring_view(std::exchange(options_.openLink, {}))));
 
     // Started hidden in the tray but the icon never made it (no taskbar after 30 s): show the window minimized, so the
@@ -1351,15 +1420,36 @@ void App::syncTray() {
         tip += L"\n" + toWide(t->name);
         if (const std::string artists = t->artistLine(); !artists.empty()) tip += L" · " + toWide(artists);
     }
+    if (privsession::active()) tip += L"\n" + std::wstring(tr(L"Gizli oturum"));
     tray_->setTooltip(tip);
+}
+
+void App::reportDamagedFiles() {
+    // Files read since the last tick (startup, an account switch) that were damaged: set aside as <name>.corrupt and
+    // the previous copy loaded where there was one (core/SafeFile). Said once, in one toast.
+    const auto incidents = safefile::takeIncidents();
+    if (incidents.empty()) return;
+    std::wstring names;
+    bool restored = true;
+    for (const auto& i : incidents) {
+        const std::wstring name = i.file.filename().wstring();
+        if (names.find(name) == std::wstring::npos) names += (names.empty() ? L"" : L", ") + name;
+        restored = restored && i.restored;
+        ST_LOG_WARN("app", "damaged user file {}: {}{}", toUtf8(i.file.wstring()),
+                    i.keptAs.empty() ? "left in place (not saved over this session)" : "kept as " + toUtf8(i.keptAs.filename().wstring()),
+                    i.restored ? ", the previous copy loaded" : ", no earlier copy");
+    }
+    toast(restored ? i18n::format(tr(L"Bozuk bir kayıt dosyası bulundu ({}); son sağlam kopyası yüklendi."), {names})
+                   : i18n::format(tr(L"Bir kayıt dosyası okunamadı ({}). Bozuk dosya silinmedi, yanında saklandı."), {names}),
+          !restored, true);
 }
 
 void App::persist() {
     // A dev capture (--mini --screenshot) leaves the saved placements alone, like captureScreenshot() promises.
     if (mini_ && options_.screenshotAfterMs <= 0) mini_->savePosition();
     if (player_) player_->saveSession();
-    ctx().library.saveIfDirty();
-    ctx().downloads.saveIfDirty();
+    ctx().library.saveIfDirty(/*now=*/true);
+    ctx().downloads.saveIfDirty(/*now=*/true);
     if (matcher_) matcher_->flush();
     if (audioCache_) audioCache_->flush();
     for (auto& hook : ctx().persistHooks) hook();

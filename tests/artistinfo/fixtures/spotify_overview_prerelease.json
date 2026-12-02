@@ -1,0 +1,117 @@
+{
+ "data": {
+  "artistUnion": {
+   "__typename": "Artist",
+   "id": "6zFYqv1mOsgBRQbae3JJ9e",
+   "uri": "spotify:artist:6zFYqv1mOsgBRQbae3JJ9e",
+   "profile": {
+    "name": "Billy Joel",
+    "verified": false
+   },
+   "stats": {
+    "followers": 8584522,
+    "monthlyListeners": 30369521,
+    "topCities": {
+     "items": [
+      {
+       "city": "Sydney",
+       "country": "AU",
+       "numberOfListeners": 475485,
+       "region": "NSW"
+      },
+      {
+       "city": "London",
+       "country": "GB",
+       "numberOfListeners": 438250,
+       "region": "ENG"
+      },
+      {
+       "city": "Melbourne",
+       "country": "AU",
+       "numberOfListeners": 412136,
+       "region": "VIC"
+      },
+      {
+       "city": "Brisbane",
+       "country": "AU",
+       "numberOfListeners": 351569,
+       "region": "QLD"
+      },
+      {
+       "city": "Mexico City",
+       "country": "MX",
+       "numberOfListeners": 314168,
+       "region": "CMX"
+      }
+     ]
+    },
+    "worldRank": 215
+   },
+   "preReleaseV2": {
+    "data": {
+     "__typename": "Album",
+     "coverArt": {
+      "sources": [
+       {
+        "height": 300,
+        "url": "https://i.scdn.co/image/ab67616d00001e02fe5fe1dc63714fa5c776f3cc",
+        "width": 300
+       },
+       {
+        "height": 64,
+        "url": "https://i.scdn.co/image/ab67616d00004851fe5fe1dc63714fa5c776f3cc",
+        "width": 64
+       },
+       {
+        "height": 640,
+        "url": "https://i.scdn.co/image/ab67616d0000b273fe5fe1dc63714fa5c776f3cc",
+        "width": 640
+       }
+      ]
+     },
+     "name": "Turnstiles (50th Anniversary Edition)",
+     "preReleaseEndDateTime": {
+      "isoString": "2026-12-10T21:00:00Z"
+     },
+     "type": "ALBUM",
+     "uri": "spotify:album:1Q162t1eYPTGNMMeIlPLKg"
+    }
+   },
+   "visuals": {
+    "avatarImage": {
+     "extractedColors": {
+      "colorRaw": {
+       "hex": "#303848"
+      }
+     },
+     "sources": [
+      {
+       "height": 640,
+       "url": "https://i.scdn.co/image/ab6761610000e5ebb34057d59275011032ef8bc8",
+       "width": 640
+      },
+      {
+       "height": 160,
+       "url": "https://i.scdn.co/image/ab6761610000f178b34057d59275011032ef8bc8",
+       "width": 160
+      },
+      {
+       "height": 320,
+       "url": "https://i.scdn.co/image/ab67616100005174b34057d59275011032ef8bc8",
+       "width": 320
+      }
+     ]
+    }
+   },
+   "goods": {
+    "concerts": {
+     "items": [],
+     "totalCount": 0
+    },
+    "merch": {
+     "items": []
+    }
+   }
+  }
+ }
+}

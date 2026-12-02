@@ -6,9 +6,17 @@
 // With Settings::sponsorBlockEnabled, MP3 downloads are trimmed: the matched video's SponsorBlock segments
 // (music_offtopic / sponsor / selfpromo / interaction) are cut out before encoding. A failed lookup never fails
 // the download (it's just not trimmed). Passthrough (.m4a) downloads are never trimmed (no re-encode).
+// Two records can share one file (the Spotify and the YouTube Music copy of a song map to the same Artist \ Album \
+// Title): the second one takes the file the first downloaded, and a file is deleted only with its last record.
+// The user's own queued downloads are kept in downloads.json (a quit or a crash doesn't lose them); at exit the active
+// download stops (shutdown()) and comes back queued at the next start.
+#include "app/DownloadRecords.h"
 #include "catalog/Models.h"
 #include "core/Async.h"
 
+#include <YoutubeExplode/Common/Cancellation.hpp>
+
+#include <atomic>
 #include <functional>
 #include <memory>
 #include <string>
@@ -16,33 +24,14 @@
 
 namespace st::app {
 
-enum class DlState { Queued, Downloading, Done, Failed };
-
-struct DownloadItem {
-    catalog::Track track;
-    DlState state = DlState::Queued;
-    float progress = 0.f;        // 0..1 while Downloading
-    std::string filePath;        // set when Done (UTF-8)
-    std::string error;           // set when Failed
-    int64_t sizeBytes = 0;
-    int64_t addedAt = 0;
-    int cutSegments = 0;         // SponsorBlock segments removed from the file (0 = none / not trimmed)
-    int64_t cutMs = 0;           // audio removed by those cuts, ms
-    bool synced = false;         // queued by the download sync (app/DownloadSync), not by the user; a manual download
-                                 // or a folder add makes it the user's own (sync never deletes those)
-};
-
-struct Collection {
-    std::string id;              // "col:<hex>"
-    std::string name;
-    std::vector<std::string> trackIds;   // ids of downloaded tracks in this collection
-    int64_t createdAt = 0;
-};
-
 class DownloadManager {
 public:
     void load();
-    void saveIfDirty();
+    // downloads.json when something changed: written on a worker, or right away with `now` (exit).
+    void saveIfDirty(bool now = false);
+    // Exit: stops the active download (its worker uses the MatchService / AudioCache App frees next) and starts no
+    // other. Its record stays queued (saveIfDirty(true) ran before).
+    void shutdown();
 
     // Queue one/many tracks (skips tracks already downloaded or queued). Optionally drop them into a
     // collection once finished.
@@ -95,13 +84,16 @@ private:
     std::vector<DownloadItem> items_;
     std::vector<Collection> collections_;
     std::string activeId_;                 // trackId currently downloading ("" = idle)
-    std::shared_ptr<std::atomic<bool>> cancelFlag_;   // for the active download
+    std::shared_ptr<std::atomic<bool>> cancelFlag_;   // for the active download (the transcode)
+    std::shared_ptr<YoutubeExplode::CancellationTokenSource> cts_;   // the same, for its requests
+    bool quitting_ = false;
     Lifetime life_;
     std::vector<std::pair<Lifetime::Ref, std::function<void()>>> listeners_;
     bool dirty_ = false;
 };
 
-// Absolute file path a track would download to (Music\ShadeTube\<Artist>\<Album>\<Title>.<ext>).
+// Absolute file path a track would download to (Music\ShadeTube\<Artist>\<Album>\<Title>.<ext>), every part through
+// st::sanitizeFileName (80 characters).
 std::wstring downloadTargetPath(const catalog::Track& t, bool mp3);
 
 // "2 bölüm kesildi (54 sn)" / "7 bölüm kesildi (3 dk 12 sn)"; "" when nothing was cut.

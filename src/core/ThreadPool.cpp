@@ -46,6 +46,18 @@ size_t ThreadPool::pending() const {
     return lanes_[0].size() + lanes_[1].size() + lanes_[2].size();
 }
 
+size_t ThreadPool::running() const {
+    std::lock_guard lock(mutex_);
+    return running_;
+}
+
+bool ThreadPool::waitIdle(std::chrono::milliseconds timeout) {
+    std::unique_lock lock(mutex_);
+    return idle_.wait_for(lock, timeout, [&] {
+        return running_ == 0 && lanes_[0].empty() && lanes_[1].empty() && lanes_[2].empty();
+    });
+}
+
 void ThreadPool::run(std::stop_token stop) {
     while (true) {
         std::function<void()> task;
@@ -62,6 +74,7 @@ void ThreadPool::run(std::stop_token stop) {
                     break;
                 }
             }
+            ++running_;
         }
         try {
             task();
@@ -69,6 +82,12 @@ void ThreadPool::run(std::stop_token stop) {
             ST_LOG_ERROR("pool", "unhandled task exception: {}", e.what());
         } catch (...) {
             ST_LOG_ERROR("pool", "unhandled non-standard task exception");
+        }
+        task = nullptr;   // its captures go before the task counts as done
+        {
+            std::lock_guard lock(mutex_);
+            --running_;
+            if (running_ == 0 && lanes_[0].empty() && lanes_[1].empty() && lanes_[2].empty()) idle_.notify_all();
         }
     }
 }

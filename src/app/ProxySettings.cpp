@@ -11,6 +11,7 @@
 #include "core/Log.h"
 #include "core/Paths.h"
 #include "core/Proxy.h"
+#include "core/SafeFile.h"
 #include "core/Utf.h"
 #include "ui/TextBox.h"
 
@@ -62,9 +63,10 @@ std::string readPassword() {
 
 // Empty: the file goes.
 bool writePassword(const std::string& secret) {
-    std::error_code ec;
     if (secret.empty()) {
+        std::error_code ec;
         std::filesystem::remove(passwordFile(), ec);
+        std::filesystem::remove(safefile::sibling(passwordFile(), L".tmp"), ec);
         return true;
     }
     DATA_BLOB in{static_cast<DWORD>(secret.size()), reinterpret_cast<BYTE*>(const_cast<char*>(secret.data()))};
@@ -73,23 +75,11 @@ bool writePassword(const std::string& secret) {
         ST_LOG_WARN(kTag, "CryptProtectData failed: {}", GetLastError());
         return false;
     }
-    auto tmp = passwordFile();
-    tmp += L".tmp";
-    bool ok = false;
-    {
-        std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-        if (f) {
-            f.write(reinterpret_cast<const char*>(out.pbData), out.cbData);
-            f.close();
-            ok = !f.fail();
-        }
-    }
+    // Flushed before the rename (core/SafeFile). No .old copy: a removed password must not stay behind.
+    const bool ok = safefile::write(passwordFile(), std::string_view(reinterpret_cast<const char*>(out.pbData), out.cbData),
+                                    {.keepOld = false});
     LocalFree(out.pbData);
-    if (ok) ok = MoveFileExW(tmp.c_str(), passwordFile().c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != FALSE;
-    if (!ok) {
-        ST_LOG_WARN(kTag, "could not write {}", toUtf8(kPasswordFile));
-        std::filesystem::remove(tmp, ec);
-    }
+    if (!ok) ST_LOG_WARN(kTag, "could not write {}", toUtf8(kPasswordFile));
     return ok;
 }
 

@@ -1,6 +1,7 @@
 #include "app/SyncRules.h"
 
 #include "core/Log.h"
+#include "core/SafeFile.h"
 
 #include <algorithm>
 #include <fstream>
@@ -153,34 +154,13 @@ State stateFromJson(const json& j) {
 }
 
 State loadState(const std::filesystem::path& file) {
-    std::ifstream f(file, std::ios::binary);
-    if (!f) return {};
-    json j = json::parse(f, nullptr, false);
-    f.close();
-    if (!j.is_object()) {
-        ST_LOG_WARN("sync", "sync.json is damaged; starting empty (kept as sync.json.bad)");
-        std::error_code ec;
-        auto bad = file;
-        bad += L".bad";
-        std::filesystem::copy_file(file, bad, std::filesystem::copy_options::overwrite_existing, ec);
-        return {};
-    }
-    return stateFromJson(j);
+    // A damaged file is set aside as sync.json.corrupt and the previous copy (.old) loaded; none: empty (core/SafeFile).
+    const auto j = safefile::readJson(file);
+    return j ? stateFromJson(*j) : State{};
 }
 
 bool saveState(const State& s, const std::filesystem::path& file) {
-    auto tmp = file;
-    tmp += L".tmp";
-    {
-        std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-        if (!f) return false;
-        f << toJson(s).dump();
-        f.flush();
-        if (!f) return false;
-    }
-    std::error_code ec;
-    std::filesystem::rename(tmp, file, ec);
-    return !ec;
+    return safefile::write(file, toJson(s).dump(-1, ' ', false, json::error_handler_t::replace));
 }
 
 // ---- Planning ------------------------------------------------------------------------------------------------------

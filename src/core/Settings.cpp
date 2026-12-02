@@ -2,13 +2,13 @@
 
 #include "core/Log.h"
 #include "core/Paths.h"
+#include "core/SafeFile.h"
 
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
-#include <fstream>
 
 namespace st {
 
@@ -27,13 +27,11 @@ static void read(const json& j, const char* key, T& out) {
 }
 
 void Settings::load() {
-    std::ifstream f(paths::settingsFile());
-    if (!f) return;
-    json j = json::parse(f, nullptr, false);
-    if (j.is_discarded() || !j.is_object()) {
-        ST_LOG_WARN("settings", "settings.json is corrupt, using defaults");
-        return;
-    }
+    // A damaged file is set aside as settings.json.corrupt and the previous copy (.old) loaded; with none the defaults
+    // stay, and the next save writes them next to the kept file instead of over it (core/SafeFile).
+    const auto loaded = safefile::readJson(paths::settingsFile());
+    if (!loaded) return;
+    const json& j = *loaded;
     read(j, "volume", volume);
     read(j, "shuffle", shuffle);
     int repeatI = static_cast<int>(repeat), qualityI = static_cast<int>(quality), accentI = static_cast<int>(accentMode);
@@ -79,6 +77,7 @@ void Settings::load() {
     read(j, "lyricsTranslate", lyricsTranslate);
     read(j, "lyricsTranslateTo", lyricsTranslateTo);
     read(j, "lyricsRomanize", lyricsRomanize);
+    read(j, "lyricsSources", lyricsSources);
     read(j, "scrobbleEnabled", scrobbleEnabled);
     read(j, "discordEnabled", discordEnabled);
     read(j, "discordAppId", discordAppId);
@@ -106,9 +105,15 @@ void Settings::load() {
     read(j, "jamName", jamName);
     read(j, "jamBroker", jamBroker);
     read(j, "newReleaseNotifications", newReleaseNotifications);
+    read(j, "artistEvents", artistEvents);
+    read(j, "concertCities", concertCities);
     read(j, "remoteEnabled", remoteEnabled);
     read(j, "remotePort", remotePort);
     read(j, "remoteAddress", remoteAddress);
+    read(j, "castDevice", castDevice);
+    read(j, "castDeviceName", castDeviceName);
+    read(j, "castDeviceAddress", castDeviceAddress);
+    read(j, "castDeviceKind", castDeviceKind);
     if (remotePort < 1024 || remotePort > 65535) remotePort = 48484;
     read(j, "updateCheck", updateCheck);
     read(j, "lastUpdateCheck", lastUpdateCheck);
@@ -120,6 +125,8 @@ void Settings::load() {
     read(j, "eqPreampDb", eqPreampDb);
     read(j, "crossfadeSec", crossfadeSec);
     crossfadeSec = std::clamp(crossfadeSec, 0, 12);
+    read(j, "transition", transition);
+    if (transition != "crossfade" && transition != "smart" && transition != "automix") transition = "smart";
     read(j, "outputDeviceId", outputDeviceId);
     read(j, "outputDeviceName", outputDeviceName);
     read(j, "exclusiveAudio", exclusiveAudio);
@@ -172,6 +179,16 @@ void Settings::load() {
     if (proxyPort < 0 || proxyPort > 65535) proxyPort = 0;
     read(j, "proxyUser", proxyUser);
     read(j, "proxyBypassLocal", proxyBypassLocal);
+    read(j, "pauseOnDeviceLoss", pauseOnDeviceLoss);
+    read(j, "resumeOnDeviceReturn", resumeOnDeviceReturn);
+    read(j, "callAction", callAction);
+    read(j, "privateSessionEnds", privateSessionEnds);
+    read(j, "privateSessionUntil", privateSessionUntil);
+    read(j, "supportCardHiddenAt", supportCardHiddenAt);
+    read(j, "aiFilter", aiFilter);
+    if (aiFilter != "mark" && aiFilter != "hide") aiFilter = "off";
+    read(j, "skipExplicit", skipExplicit);
+    read(j, "genreLookup", genreLookup);
     volume = std::clamp(volume, 0.0f, 1.0f);
 }
 
@@ -208,6 +225,7 @@ void Settings::save() const {
         {"lyricsTranslate", lyricsTranslate},
         {"lyricsTranslateTo", lyricsTranslateTo},
         {"lyricsRomanize", lyricsRomanize},
+        {"lyricsSources", lyricsSources},
         {"scrobbleEnabled", scrobbleEnabled},
         {"discordEnabled", discordEnabled},
         {"discordAppId", discordAppId},
@@ -232,9 +250,15 @@ void Settings::save() const {
         {"jamName", jamName},
         {"jamBroker", jamBroker},
         {"newReleaseNotifications", newReleaseNotifications},
+        {"artistEvents", artistEvents},
+        {"concertCities", concertCities},
         {"remoteEnabled", remoteEnabled},
         {"remotePort", remotePort},
         {"remoteAddress", remoteAddress},
+        {"castDevice", castDevice},
+        {"castDeviceName", castDeviceName},
+        {"castDeviceAddress", castDeviceAddress},
+        {"castDeviceKind", castDeviceKind},
         {"updateCheck", updateCheck},
         {"lastUpdateCheck", lastUpdateCheck},
         {"skippedVersion", skippedVersion},
@@ -243,6 +267,7 @@ void Settings::save() const {
         {"eqGains", eqGains},
         {"eqPreampDb", eqPreampDb},
         {"crossfadeSec", crossfadeSec},
+        {"transition", transition},
         {"outputDeviceId", outputDeviceId},
         {"outputDeviceName", outputDeviceName},
         {"exclusiveAudio", exclusiveAudio},
@@ -283,18 +308,19 @@ void Settings::save() const {
         {"proxyPort", proxyPort},
         {"proxyUser", proxyUser},
         {"proxyBypassLocal", proxyBypassLocal},
+        {"pauseOnDeviceLoss", pauseOnDeviceLoss},
+        {"resumeOnDeviceReturn", resumeOnDeviceReturn},
+        {"callAction", callAction},
+        {"privateSessionEnds", privateSessionEnds},
+        {"privateSessionUntil", privateSessionUntil},
+        {"supportCardHiddenAt", supportCardHiddenAt},
+        {"aiFilter", aiFilter},
+        {"skipExplicit", skipExplicit},
+        {"genreLookup", genreLookup},
     };
-    // Write-then-rename so a crash never leaves a truncated settings file.
-    const auto path = paths::settingsFile();
-    auto tmp = path;
-    tmp += L".tmp";
-    {
-        std::ofstream f(tmp, std::ios::trunc);
-        f << j.dump(2);
-        if (!f) return;
-    }
-    std::error_code ec;
-    std::filesystem::rename(tmp, path, ec);
+    // Flushed .tmp + rename, the previous file kept as .old: a crash or a power cut never leaves a truncated file.
+    if (!safefile::write(paths::settingsFile(), j.dump(2, ' ', false, json::error_handler_t::replace)))
+        ST_LOG_WARN("settings", "settings.json not saved");
 }
 
 void Settings::markDirty() { dirty_ = true; }

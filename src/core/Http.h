@@ -53,16 +53,33 @@ struct HttpError : std::runtime_error {
 // Used so that such URLs cannot make the app send requests into the user's own network.
 bool isLocalHost(std::string_view host, bool resolve = true);
 bool isLocalUrl(std::string_view url, bool resolve = true);   // an http(s) URL whose host isLocalHost()
+// An http(s) URL that may be fetched for an untrusted source: its host is not isLocalHost() (names resolved: worker
+// threads only). The usual Limits::allowUrl.
+bool publicUrl(std::string_view url);
 
-// A GET that gives up early: at most `maxBytes` of (decompressed) body, `timeout` for the whole request, and only a
-// response whose Content-Type `accept` takes (unset = any). Redirects are followed. Worker threads only. Throws
-// std::runtime_error when a limit is hit or the transfer fails, OperationCanceledException when `ct` fires; a non-2xx
-// status comes back in the response (Content-Type is its only header).
+// A Location header against the URL that answered it: absolute, scheme-relative ("//host/x"), absolute-path or
+// relative (dot segments removed). "" for an empty reference.
+std::string resolveUrl(const std::string& base, std::string_view ref);
+
+// A URL getLimited() refused to send a request to (Limits::allowUrl said no).
+struct RefusedUrl : std::runtime_error {
+    using std::runtime_error::runtime_error;
+};
+
+// A GET that gives up early: at most `maxBytes` of (decompressed) body, `timeout` for the whole request (every
+// redirect hop included), and only a response whose Content-Type `accept` takes (unset = any). Redirects are followed
+// here, not by WinHTTP: at most kMaxRedirects, never from https to plain http (that 3xx comes back as it is), and each
+// target must pass `allowUrl` (unset = any) before anything is sent to it, the first URL too: with publicUrl() neither
+// the URL nor a redirect can make it a request into the user's own network. Worker threads only. Throws RefusedUrl for
+// a URL `allowUrl` refuses, std::runtime_error when a limit is hit or the transfer fails, OperationCanceledException
+// when `ct` fires; a non-2xx status comes back in the response (Content-Type is its only header).
 struct Limits {
     size_t maxBytes = 0;
     std::chrono::milliseconds timeout{0};
     std::function<bool(std::string_view contentType)> accept;
+    std::function<bool(const std::string& url)> allowUrl;
 };
+inline constexpr int kMaxRedirects = 10;
 HttpResponse getLimited(const std::string& url, const Limits& limits, const CancellationToken& ct = {});
 
 } // namespace st::http

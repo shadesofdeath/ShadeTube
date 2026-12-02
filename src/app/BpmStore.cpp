@@ -1,5 +1,6 @@
 #include "app/BpmStore.h"
 
+#include "core/SafeFile.h"
 #include "core/Utf.h"
 
 #include <windows.h>
@@ -171,23 +172,13 @@ Store Store::fromJson(const json& j) {
 }
 
 Store Store::load(const std::filesystem::path& file) {
-    std::ifstream f(file, std::ios::binary);
-    if (!f) return {};
-    std::ostringstream ss;
-    ss << f.rdbuf();
-    return fromJson(json::parse(ss.str(), nullptr, false));
+    // A damaged file is set aside (.corrupt) and the previous copy loaded (core/SafeFile).
+    const auto j = safefile::readJson(file, [](const json& v) { return v.is_object() && v.contains("v"); });
+    return j ? fromJson(*j) : Store{};
 }
 
-bool Store::save(const json& j, const std::filesystem::path& file) {
-    auto tmp = file;
-    tmp += L".tmp";
-    {
-        std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-        f << j.dump(-1, ' ', false, json::error_handler_t::replace);
-        f.flush();
-        if (!f) return false;
-    }
-    return MoveFileExW(tmp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+bool Store::save(const json& j, const std::filesystem::path& file, uint64_t ticket) {
+    return safefile::write(file, j.dump(-1, ' ', false, json::error_handler_t::replace), {.ticket = ticket});
 }
 
 uint64_t stampOf(int64_t size, uint64_t mtime) {

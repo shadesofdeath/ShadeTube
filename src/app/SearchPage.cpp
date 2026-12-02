@@ -5,6 +5,7 @@
 #include "app/BrowseModel.h"
 #include "app/BrowseWidgets.h"
 #include "app/Commands.h"
+#include "app/ContentFilter.h"
 #include "app/HomeWidgets.h"
 #include "app/LinkOpener.h"
 #include "app/Links.h"
@@ -78,6 +79,7 @@ struct ResultEntry {
     std::function<void(gfx::Point)> menu;     // context menu (window DIPs); null = none
     std::optional<preview::Target> preview;   // press and hold
     RecentItem recent;                        // what "Son aramalar" keeps once it is opened
+    bool ai = false;                          // İçerik filtreleri: an AI artist / release ("AI" mark on its card)
 };
 
 class SearchPage;
@@ -121,6 +123,7 @@ ResultEntry artistEntry(const Artist& a) {
     e.play = [id] { ctx().router->navigate({RouteKind::Artist, id + "#play"}); };
     e.preview = preview::collectionTarget({RouteKind::Artist, id}, e.title, a.images);
     e.recent = {"artist", id, e.title, {}, a.images, std::nullopt};
+    e.ai = filters::markAi(ArtistRef{a.id, a.name});
     return e;
 }
 
@@ -139,6 +142,7 @@ ResultEntry albumEntry(const Album& a) {
     std::wstring artists;
     for (size_t i = 0; i < a.artists.size() && i < 2; ++i) artists += (i ? L", " : L"") + toWide(a.artists[i].name);
     e.recent = {"album", id, e.title, artists, a.images, std::nullopt};
+    e.ai = filters::policy().ai != filters::AiMode::Off && filters::isAiCredit(a.artists);
     return e;
 }
 
@@ -238,6 +242,7 @@ ResultEntry trackEntry(const SearchResults& r, size_t i) {
     e.images = t.album.images;
     e.open = e.play = [tracks = r.tracks, i] { playSearchTracks(tracks, static_cast<int>(i)); };
     e.recent = trackRecent(t);
+    e.ai = filters::markAi(t);
     return e;
 }
 
@@ -304,7 +309,9 @@ public:
         const Rect pill{r.x + pad, y, kw, 20};
         c.strokePill(pill.inset(0.5f), col.hairStrong);
         c.text(kind_, pill.inset(8, 0), col.fgSecondary, gfx::VAlign::Center);
-        const float sx = pill.right() + 10, sw = r.right() - pad - 48 - 12 - sx;
+        float sx = pill.right() + 10;
+        if (e_.ai) sx += badge::draw(c, sx, pill.cy(), badge::aiLabel(), badge::Tone::Neutral) + 10;   // İçerik filtreleri
+        const float sw = r.right() - pad - 48 - 12 - sx;
         if (!sub_.empty() && sw > 24) c.text(sub_, {sx, y, sw, 20}, col.fgSecondary, gfx::VAlign::Center);
         if (e_.play)
             ui::card::paintPlay(c, playRect(), {h, playHot_.value(), playPress_.value()}, accent().base, accent().hover,
@@ -730,6 +737,8 @@ ResultEntry shelfEntry(const CardItem& it) {
     e.preview = preview::collectionTarget(open, e.title, it.images);
     e.recent = {kind == RouteKind::Album ? "album" : kind == RouteKind::Artist ? "artist" : "playlist", it.id, e.title, e.subtitle,
                 it.images, std::nullopt};
+    e.ai = filters::policy().ai != filters::AiMode::Off &&
+           (e.circle ? filters::isAiArtist({it.id, it.title}) : filters::isAiCredit(it.artists));
     return e;
 }
 const SearchResults* cachedSearch(const std::wstring& q) {
@@ -809,6 +818,7 @@ private:
     static constexpr size_t kOverview = 12;   // rows of each kind in the overview search
     static constexpr int kPage = 30;
     void setResults(SearchResults r) {
+        filters::dropHidden(r);   // İçerik filtreleri' "Gizle": no AI songs, releases or artists
         results_ = std::move(r);
         spotifyResults_ = source::loggedIn();   // the catalog the answer (or the cached one) came from
         ytmResults_ = !spotifyResults_ && source::ytmMode();
@@ -1351,6 +1361,7 @@ MediaCard* SearchPage::addCard(ui::Widget* parent, const ResultEntry& e) {
     if (e.open) card->onOpen = remember(e.open);
     if (e.play && !e.circle) card->onPlay = remember(e.play);   // round cards have no play button
     if (e.menu) card->onContext = e.menu;
+    if (e.ai) card->setMark(&badge::aiLabel());
     card->previewTarget = e.preview;
     nav(card);
     return card;
@@ -1562,6 +1573,7 @@ void SearchPage::loadMore(size_t k) {
                   setLoadMore(moreButton_, true, false);
                   return;
               }
+              filters::dropHidden(r->results);
               const size_t before = kind.count(results_);
               auto merge = [](auto& into, auto& more) {
                   for (auto& v : more)

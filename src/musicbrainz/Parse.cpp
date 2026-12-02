@@ -1,6 +1,7 @@
 #include "musicbrainz/Parse.h"
 
 #include "core/Http.h"
+#include "core/Utf.h"
 
 #include <algorithm>
 #include <array>
@@ -220,6 +221,38 @@ std::vector<std::string> parseTags(const json& entity, size_t max) {
         out.push_back(std::move(n));
     }
     return out;
+}
+
+std::vector<std::string> parseGenres(const json& entity, size_t max) {
+    std::vector<std::pair<int64_t, std::string>> genres;
+    for (const auto& g : arr(entity, "genres")) {
+        std::string name = str(g, "name");
+        const int64_t count = num(g, "count");
+        if (!name.empty() && count >= 1) genres.emplace_back(count, std::move(name));
+    }
+    std::stable_sort(genres.begin(), genres.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    std::vector<std::string> out;
+    for (auto& [c, n] : genres) {
+        if (out.size() >= max || c * 4 < genres.front().first) break;
+        out.push_back(std::move(n));
+    }
+    return out;
+}
+
+std::string pickArtistByName(const json& root, const std::string& name) {
+    const std::wstring want = foldForSearch(toWide(name));
+    std::string best;
+    int64_t bestVotes = 0;
+    for (const auto& a : arr(root, "artists")) {
+        if (num(a, "score") < 90 || foldForSearch(toWide(str(a, "name"))) != want) continue;
+        int64_t votes = 0;
+        for (const auto& t : arr(a, "tags")) votes += std::max<int64_t>(0, num(t, "count"));
+        if (votes > bestVotes) {
+            bestVotes = votes;
+            best = str(a, "id");
+        }
+    }
+    return best;
 }
 
 Artist parseArtist(const json& a) {
@@ -913,6 +946,92 @@ std::vector<Album> parseFreshReleases(const json& root, int limit) {
         out.push_back(std::move(r.album));
     }
     return out;
+}
+
+// ---- Song relations ----------------------------------------------------------------------------------------------
+
+namespace {
+
+RelatedRecording relatedRecording(const json& rec) {
+    RelatedRecording r;
+    r.id = str(rec, "id");
+    r.title = str(rec, "title");
+    r.durationMs = static_cast<int>(num(rec, "length"));
+    const auto credit = parseArtistCredit(get(rec, "artist-credit"));
+    for (const auto& c : arr(rec, "artist-credit")) r.artist += str(c, "name") + str(c, "joinphrase");
+    if (!credit.empty()) r.mainArtist = credit[0].name;
+    if (r.artist.empty()) r.artist = r.mainArtist;
+    return r;
+}
+
+// Folded "title|artist" (ASCII case only: enough to drop MusicBrainz' duplicate recordings of one version).
+std::string relatedKey(const RelatedRecording& r) { return asciiLower(r.title) + "|" + asciiLower(r.mainArtist); }
+
+bool hasAttribute(const json& rel, std::string_view name) {
+    for (const auto& a : arr(rel, "attributes"))
+        if (a.is_string() && a.get<std::string>() == name) return true;
+    return false;
+}
+
+} // namespace
+
+RecordingRelations parseRecordingRelations(const json& recording) {
+    RecordingRelations out;
+    const auto credit = parseArtistCredit(get(recording, "artist-credit"));
+    if (!credit.empty()) out.artist = credit[0].name;
+    std::unordered_set<std::string> seen;
+    for (const auto& rel : arr(recording, "relations")) {
+        const std::string type = str(rel, "type");
+        const bool forward = str(rel, "direction") != "backward";
+        if (type == "performance" && str(rel, "target-type") == "work") {
+            if (const std::string id = str(get(rel, "work"), "id"); !id.empty()) out.workIds.push_back(id);
+            if (hasAttribute(rel, "cover")) out.cover = true;
+            continue;
+        }
+        if (str(rel, "target-type") != "recording") continue;
+        std::vector<RelatedRecording>* list = nullptr;
+        if (type == "samples material") list = forward ? &out.samples : &out.sampledIn;
+        else if (type == "remix") list = forward ? &out.remixOf : &out.remixedBy;
+        if (!list) continue;
+        RelatedRecording r = relatedRecording(get(rel, "recording"));
+        if (r.id.empty() || r.title.empty()) continue;
+        if (!seen.insert(type + (forward ? ">" : "<") + relatedKey(r)).second) continue;
+        list->push_back(std::move(r));
+    }
+    return out;
+}
+
+WorkRecordings parseWorkRecordings(const json& work, const std::string& exceptArtist, size_t max) {
+    WorkRecordings out;
+    std::unordered_set<std::string> coverArtists, originalArtists;
+    const std::string except = asciiLower(exceptArtist);
+    for (const auto& rel : arr(work, "relations")) {
+        if (str(rel, "type") != "performance" || str(rel, "target-type") != "recording") continue;
+        RelatedRecording r = relatedRecording(get(rel, "recording"));
+        if (r.id.empty() || r.title.empty() || r.mainArtist.empty()) continue;
+        const std::string artist = asciiLower(r.mainArtist);
+        if (hasAttribute(rel, "cover")) {
+            if (hasAttribute(rel, "medley") || hasAttribute(rel, "partial") || artist == except) continue;
+            if (out.covers.size() < max && coverArtists.insert(artist).second) out.covers.push_back(std::move(r));
+        } else if (!hasAttribute(rel, "live") && !hasAttribute(rel, "medley") && !hasAttribute(rel, "partial")) {
+            if (out.originals.size() < max && originalArtists.insert(artist).second) out.originals.push_back(std::move(r));
+        }
+    }
+    return out;
+}
+
+std::string spotifyArtistId(const json& artistLookup) {
+    constexpr std::string_view kPrefix = "open.spotify.com/artist/";
+    for (const auto& rel : arr(artistLookup, "relations")) {
+        const std::string url = str(get(rel, "url"), "resource");
+        const auto p = url.find(kPrefix);
+        if (p == std::string::npos) continue;
+        std::string id = url.substr(p + kPrefix.size());
+        if (const auto end = id.find_first_of("/?#"); end != std::string::npos) id.resize(end);
+        if (id.size() == 22 && std::all_of(id.begin(), id.end(), [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0; }))
+            return "spotify:artist:" + id;
+    }
+    return {};
 }
 
 std::vector<Artist> parseSimilarArtists(const json& root, const std::string& selfId, int limit) {

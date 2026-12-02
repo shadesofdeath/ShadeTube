@@ -1,6 +1,7 @@
 #include "app/LibrarySort.h"
 
 #include "app/Shortcuts.h"
+#include "core/SafeFile.h"
 #include "core/Utf.h"
 
 #include <nlohmann/json.hpp>
@@ -351,25 +352,12 @@ Recents Recents::fromJson(std::string_view text) {
     return r;
 }
 
-bool Recents::save(const std::filesystem::path& file) const {
-    auto tmp = file;
-    tmp += L".tmp";
-    {
-        std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-        f << toJson();
-        f.flush();
-        if (!f) return false;
-    }
-    std::error_code ec;
-    std::filesystem::rename(tmp, file, ec);
-    return !ec;
-}
+// core/SafeFile: flushed .tmp + rename, the previous file kept as .old; a damaged file is set aside and .old loaded.
+bool Recents::save(const std::filesystem::path& file) const { return safefile::write(file, toJson()); }
 
 Recents Recents::load(const std::filesystem::path& file) {
-    std::ifstream f(file, std::ios::binary);
-    if (!f) return {};
-    const std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-    return fromJson(text);
+    const auto r = safefile::read(file, [](const std::string& text) { return nlohmann::json::parse(text, nullptr, false).is_object(); });
+    return r.data ? fromJson(*r.data) : Recents{};
 }
 
 // ---- PlayRecency -----------------------------------------------------------------------------------------------------

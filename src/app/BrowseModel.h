@@ -85,7 +85,8 @@ void sortReleases(std::vector<catalog::Album>& releases, Order order);
 // -1 / 0 / 1 on ISO dates of any precision; "" sorts before everything.
 int compareDates(const std::string& a, const std::string& b);
 // The source's latest release when it gave one, else the newest dated album / single / EP; nullopt when none.
-std::optional<catalog::Album> newestRelease(const catalog::ArtistPage& page);
+// `today` (ISO, optional): releases dated after it are announced ones (the artist page's "Yakında"), not the newest.
+std::optional<catalog::Album> newestRelease(const catalog::ArtistPage& page, const std::string& today = {});
 // A MusicBrainz id (an UUID: 8-4-4-4-12 hex digits). Other catalogs' ids (spotify:..., ...) are not.
 bool isMbid(const std::string& id);
 // "Single" / "SINGLE" -> "Single" etc.: the catalog kinds of a release whatever the source's casing ("" -> "Album").

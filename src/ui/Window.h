@@ -51,6 +51,8 @@ public:
     virtual void prepareBackdrop(Canvas&, Window&) {}
     virtual bool exiting() const { return false; }
     virtual bool coversWindow() const { return false; }
+    // The tab stop that gets the focus when the overlay opens; `first` is the first one (the Window's choice).
+    virtual Widget* initialFocus(Widget* first) { return first; }
 };
 
 class Window {
@@ -106,10 +108,27 @@ public:
     void scheduleLayout();
     // Hidden (tray / mini player) or minimized windows never need a frame and never schedule a wake-up, so a
     // window nobody can see costs 0% CPU. WM_PAINT / WM_SIZE on show/restore repaint it.
+    //
+    // The same goes for a shown window nobody can see (userCanSee() false): the session is locked
+    // (WM_WTSSESSION_CHANGE), the display is off (GUID_CONSOLE_DISPLAY_STATE), the window is cloaked (on another
+    // virtual desktop: EVENT_OBJECT_CLOAKED) or other windows cover it completely. Animations, the playing wave and a
+    // blinking caret then cost nothing; the notifications bring the frames back at once (unlock, display on, uncloak),
+    // and so do input, activation and a move of the window itself. DXGI never reports a covered windowed flip-model
+    // swap chain as occluded, so coverage is worked out from the z-order (coveredByOthers): a window that draws checks
+    // every kCoverCheckMs (and kCoverCheckMs / 4 after it lost the activation); a covered one looks again every
+    // kUncoverCheckMs whether part of it shows (no frame drawn then).
     bool needsFrame() const;           // dirty, animating or a scheduled repaint is due
     double nextWakeMs() const;         // absolute time of the next scheduled repaint (or +inf)
     bool isShown() const;              // visible and not minimized
+    bool userCanSee() const;           // shown, and not locked away, dark, cloaked or covered
+    static constexpr double kCoverCheckMs = 1000, kUncoverCheckMs = 250;
+    // The window's area left visible by the windows above it in the z-order (shown, not minimized or cloaked, opaque:
+    // layered windows only with constant full alpha) and within the monitors is empty.
+    bool coveredByOthers() const;
+    // A frame never ends the app: when one throws (device trouble the target could not recover from, a widget's paint),
+    // the target is rebuilt and the frame retried after 50 ms, backing off to 2 s while it keeps failing.
     void render();
+    int failedFrames() const { return failedFrames_; }   // consecutive failed frames (tests)
     // Renders the current UI into a PNG (dev screenshots / docs). Returns false on failure.
     bool renderToPng(const std::wstring& path);
 
@@ -225,6 +244,13 @@ protected:
 
 private:
     LRESULT hitTestNc(POINT screen);
+    void paintFrame();
+    void frameNow();                 // a frame the user asked for (show, restore, resize, WM_PAINT): drawn even if covered
+    void setOccluded(bool on);
+    void setCloaked(bool on);
+    static void visibilityChanged();   // lock / display state: frames back for every window that can be seen
+    static void CALLBACK cloakEvent(HWINEVENTHOOK, DWORD event, HWND hwnd, LONG idObject, LONG idChild, DWORD, DWORD);
+    void placeImeWindows();          // the input method's composition / candidate windows at the focused caret
     Widget* hitTest(Point p);
     void updateHover(Widget* hit);
     void onMouseMessage(UINT msg, WPARAM wp, LPARAM lp);
@@ -285,6 +311,13 @@ private:
     double wakeAt_ = 1e300;
     double lastFrameAt_ = 0;   // frame time of the last render (frameTime())
     double period_ = 0;        // the refresh period frameTime() saw
+    // Seen by nobody (userCanSee) and failed frames (render).
+    bool occluded_ = false, cloaked_ = false;
+    double coverCheckAt_ = 0;  // next coveredByOthers() (inactive and drawing, or covered)
+    int failedFrames_ = 0;
+    double retryAt_ = 0;       // a failed frame is tried again from then on
+    HPOWERNOTIFY displayNotify_ = nullptr;
+    bool sessionNotify_ = false;
 
     Widget* hover_ = nullptr;
     Widget* capture_ = nullptr;

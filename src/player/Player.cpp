@@ -5,6 +5,7 @@
 #include "core/I18n.h"
 #include "core/Log.h"
 #include "core/Paths.h"
+#include "core/SafeFile.h"
 #include "core/Utf.h"
 #include "player/AudioCache.h"
 
@@ -23,9 +24,10 @@ namespace {
 // The (single) player instance, for Win32 timer callbacks.
 Player* g_timerOwner = nullptr;
 constexpr int64_t kPrefetchWindowMs = 25'000;
+constexpr int64_t kAutoMixPrefetchWindowMs = 75'000;   // the next song is analysed for an AutoMix: earlier
 } // namespace
 
-Player::Player(youtube::MatchService& matcher) : matcher_(matcher) {
+audio::EngineEvents Player::makeEvents() {
     audio::EngineEvents ev;
     ev.onState = [this](audio::State s, uint64_t tag) {
         const uint64_t at = GetTickCount64();   // when the engine said so (the UI thread may take a while to hear it)
@@ -37,7 +39,11 @@ Player::Player(youtube::MatchService& matcher) : matcher_(matcher) {
     };
     ev.onTitle = [this](const std::string& title, uint64_t tag) { Dispatcher::post([this, title, tag] { onEngineTitle(title, tag); }); };
     ev.onPreview = [this](audio::State s, uint64_t tag) { Dispatcher::post([this, s, tag] { onEnginePreview(s, tag); }); };
-    engine_ = std::make_unique<audio::AudioEngine>(std::move(ev));
+    return ev;
+}
+
+Player::Player(youtube::MatchService& matcher) : matcher_(matcher) {
+    engine_ = std::make_unique<audio::AudioEngine>(makeEvents());
     allowWebm_ = audio::AudioEngine::supportsWebm();
     const auto& s = Settings::get();
     engine_->setVolume(s.volume);
@@ -58,6 +64,7 @@ Player::~Player() {
     if (resolveCts_) resolveCts_->cancel();
     if (prefetchCts_) prefetchCts_->cancel();
     if (previewCts_) previewCts_->cancel();
+    remote_.reset();
     engine_.reset();   // joins the engine thread before members die
 }
 
@@ -68,19 +75,20 @@ const Track* Player::current() const {
 
 int64_t Player::positionMs() const {
     if (pendingSeekMs_ >= 0) return pendingSeekMs_;
-    if (engine_->currentTag() != currentTag_) return 0;
-    return engine_->positionMs();
+    if (outTag() != currentTag_) return 0;
+    return outPosition();
 }
 
 int64_t Player::durationMs() const {
     if (live_) return 0;
-    const int64_t d = engine_->currentTag() == currentTag_ ? engine_->durationMs() : 0;
+    const int64_t d = outTag() == currentTag_ ? outDuration() : 0;
     if (d > 0) return d;
     const Track* t = current();
     return t ? t->durationMs : 0;
 }
 
 float Player::bufferedFraction() const {
+    if (remote_) return 0.f;
     return engine_->currentTag() == currentTag_ ? engine_->bufferedFraction() : 0.f;
 }
 
@@ -292,7 +300,7 @@ void Player::dropPrepared() {
         prefetchCts_->cancel();
         prefetchCts_.reset();
     }
-    engine_->clearPreload();
+    outClearPreload();
 }
 
 int Player::remainingPlayable(int limit) const {
@@ -452,6 +460,25 @@ void Player::clearQueue() {
     notify();
 }
 
+bool Player::restoreOrder(const std::vector<int>& order, int pos) {
+    const int n = static_cast<int>(items_.size());
+    if (pos_ < 0 || pos < 0 || pos >= static_cast<int>(order.size()) || order[pos] != order_[pos_]) return false;
+    std::vector<char> listed(static_cast<size_t>(n), 0);
+    for (int i : order) {
+        if (i < 0 || i >= n || listed[i]) return false;
+        listed[i] = 1;
+    }
+    if (filtered(Command::Move)) return false;
+    std::vector<int> restored = order;
+    for (int i : order_)
+        if (!listed[i]) restored.push_back(i);   // added after the clear
+    order_ = std::move(restored);
+    pos_ = pos;
+    dropPrepared();
+    notify();
+    return true;
+}
+
 void Player::setShuffle(bool on) {
     if (CommandArgs a{nullptr, on ? 1 : 0}; shuffle_ != on && filtered(Command::Shuffle, a)) return;
     if (shuffle_ == on) return;
@@ -480,6 +507,10 @@ void Player::cycleRepeat() {
 }
 
 void Player::setVolume(float v) {
+    if (remote_) {   // the device's own volume; this PC's stays as it was
+        remote_->setVolume(v);
+        return;
+    }
     engine_->setVolume(v);
     Settings::get().volume = v;
     Settings::get().markDirty();
@@ -510,13 +541,13 @@ float Player::speedFor(const Track& t) {
 
 float Player::speed() const {
     const Track* t = current();
-    return !t || live_ ? 1.f : speedFor(*t);
+    return !t || live_ || remote_ ? 1.f : speedFor(*t);
 }
 
 void Player::setSpeed(float speed) {
     if (CommandArgs a{nullptr, -1, -1, static_cast<int64_t>(speed * 1000)}; filtered(Command::Speed, a)) return;
     const Track* t = current();
-    if (!t || live_) return;
+    if (!t || live_ || remote_) return;
     speed = std::clamp(speed, 0.5f, 3.f);
     auto& s = Settings::get();
     (catalog::isPodcastId(t->id) ? s.podcastSpeed : s.musicSpeed) = speed;
@@ -536,28 +567,33 @@ void Player::togglePause() {
 void Player::play() {
     if (!current() || filtered(Command::Play)) return;
     // Nothing loaded in the engine (restored session, error, end of queue): resolve and start.
-    if (status_ == Status::Error || status_ == Status::Idle || currentTag_ == 0 ||
-        engine_->currentTag() != currentTag_) {
+    if (status_ == Status::Error || status_ == Status::Idle || currentTag_ == 0 || outTag() != currentTag_) {
         loadCurrent(std::max<int64_t>(0, positionMs()), true);
         return;
     }
-    engine_->play();
+    if (remote_) remote_->play();
+    else engine_->play();
 }
 
 void Player::pause() {
     if (filtered(Command::Pause)) return;
-    engine_->pause();
+    if (remote_) remote_->pause();
+    else engine_->pause();
 }
 
 void Player::seek(int64_t ms) {
     if (!current() || live_) return;
     if (CommandArgs a{nullptr, -1, -1, ms}; filtered(Command::Seek, a)) return;
-    ms = std::clamp<int64_t>(ms, 0, std::max<int64_t>(0, durationMs() - 250));
+    // An item whose length is not known yet (resolving, no catalog duration) takes the position as it is: the engine
+    // keeps it within the track once it knows.
+    const int64_t dur = durationMs();
+    ms = dur > 0 ? std::clamp<int64_t>(ms, 0, std::max<int64_t>(0, dur - 250)) : std::max<int64_t>(0, ms);
     if (status_ == Status::Resolving) {
         pendingSeekMs_ = ms;
         return;
     }
-    engine_->seek(ms);
+    if (remote_) remote_->seek(ms);
+    else engine_->seek(ms);
     pendingSeekMs_ = ms;   // shown until the engine reports the new position
     Dispatcher::post([this] { pendingSeekMs_ = -1; });
     notify();
@@ -610,7 +646,7 @@ void Player::advance(bool userInitiated) {
 
 void Player::stopAtEnd() {
     status_ = Status::Idle;
-    engine_->stop();
+    outStop();
     endedAtEnd_ = true;
     notify();
     checkQueueLow();
@@ -644,7 +680,7 @@ void Player::advanceAfterError() {
         ST_LOG_WARN("player", "{} failures in a row: stopping", failStreak_);
         failStreak_ = 0;
         status_ = Status::Idle;
-        engine_->stop();
+        outStop();
         if (onError) onError(tr(L"Çalınabilir şarkı bulunamadı"));
         notify();
         return;
@@ -712,6 +748,7 @@ audio::StreamSource Player::localSource(const std::wstring& path, uint64_t tag, 
 int Player::crossfadeInto(int orderIndex) const {
     const int sec = Settings::get().crossfadeSec;
     const Track* a = current();
+    if (remote_) return 0;   // a cast device plays one item after the other
     if (sec <= 0 || !a || orderIndex < 0 || orderIndex >= static_cast<int>(order_.size()) || orderIndex == pos_) return 0;
     const Track& b = items_[order_[orderIndex]];
     // An album playing in order stays gapless (live records, DJ mixes and concept albums flow into the next track).
@@ -722,6 +759,16 @@ int Player::crossfadeInto(int orderIndex) const {
     if (catalog::isPodcastId(a->id) || catalog::isPodcastId(b.id)) return 0;
     if (speedFor(*a) != 1.f || speedFor(b) != 1.f) return 0;
     return sec * 1000;
+}
+
+audio::Transition Player::transitionFor(const Track& t) const {
+    const auto& s = Settings::get();
+    if (s.transition == "crossfade") return audio::Transition::Crossfade;
+    // AutoMix: songs only (an episode never mixes), and not while following a listen-together host: the host's song
+    // changes are what a guest follows, a beat-matched overlap would only stretch the drift between them.
+    if (s.transition == "automix" && s.crossfadeSec > 0 && !followingHost_ && !catalog::isPodcastId(t.id))
+        return audio::Transition::AutoMix;
+    return audio::Transition::Smart;
 }
 
 void Player::loadCurrent(int64_t startMs, bool autoplay) {
@@ -743,7 +790,7 @@ void Player::loadCurrent(int64_t startMs, bool autoplay) {
         stream_ = prepared_->resolved.stream;
         loadStartedAt_ = autoplay ? GetTickCount64() : 0;
         loadVia_ = "preloaded";
-        engine_->open(prepared_->source, 0, autoplay);
+        outOpen(prepared_->source, *t, 0, autoplay);
         prepared_.reset();
         status_ = Status::Buffering;
         if (onTrackChanged) onTrackChanged(*t);
@@ -838,7 +885,7 @@ void Player::startResolve(int orderIndex, int64_t startMs, bool autoplay, bool b
     loadStartedAt_ = autoplay ? GetTickCount64() : 0;
     loadVia_ = "network";
     pendingSeekMs_ = startMs > 0 ? startMs : -1;
-    engine_->stop();   // release the previous track's buffers right away
+    outStop();   // release the previous track's buffers right away
 
     const Track track = items_[order_[orderIndex]];
 
@@ -859,7 +906,7 @@ void Player::startResolve(int orderIndex, int64_t startMs, bool autoplay, bool b
         s.live = true;
         s.allowLocalNetwork = live->allowLocalNetwork;
         s.tag = tag;
-        engine_->open(s, 0, autoplay);
+        outOpen(s, track, 0, autoplay);
         notify();
         return;
     }
@@ -874,7 +921,8 @@ void Player::startResolve(int orderIndex, int64_t startMs, bool autoplay, bool b
         status_ = Status::Buffering;
         audio::StreamSource s = localSource(localPath, tag, track.durationMs);
         s.speed = speedFor(track);
-        engine_->open(s, startMs, autoplay);
+        s.transition = transitionFor(track);
+        outOpen(s, track, startMs, autoplay);
         notify();
         return;
     }
@@ -885,7 +933,7 @@ void Player::startResolve(int orderIndex, int64_t startMs, bool autoplay, bool b
         match_.reset();
         stream_ = {};
         loadVia_ = "feed";
-        auto open = [this, tag, startMs, autoplay, durationMs = track.durationMs, speed = speedFor(track)](const DirectStream& d) {
+        auto open = [this, tag, startMs, autoplay, track, durationMs = track.durationMs, speed = speedFor(track)](const DirectStream& d) {
             status_ = Status::Buffering;
             audio::StreamSource s;
             s.url = d.url;
@@ -894,7 +942,8 @@ void Player::startResolve(int orderIndex, int64_t startMs, bool autoplay, bool b
             s.durationMsHint = durationMs;
             s.tag = tag;
             s.speed = speed;
-            engine_->open(s, startMs, autoplay);
+            // A seek made while it resolved (seek() keeps it in pendingSeekMs_) wins over the position it started for.
+            outOpen(s, track, pendingSeekMs_ >= 0 ? pendingSeekMs_ : startMs, autoplay);
             notify();
         };
         if (!direct->resolve) {
@@ -924,13 +973,13 @@ void Player::startResolve(int orderIndex, int64_t startMs, bool autoplay, bool b
         return;
     }
 
-    const bool webm = allowWebm_ && Settings::get().quality == AudioQuality::High;
+    const bool webm = webmAllowed() && Settings::get().quality == AudioQuality::High;
     const bool low = Settings::get().quality == AudioQuality::Normal;
     auto token = resolveCts_->token();
     auto* matcher = &matcher_;
     async(
         Priority::High, life_.ref(),
-        [matcher, cache = cache_, track, webm, low, token, bypassStreamCache, canWebm = allowWebm_,
+        [matcher, cache = cache_, track, webm, low, token, bypassStreamCache, canWebm = webmAllowed(),
          drop = std::exchange(dropCacheKey_, {})]() {
             if (cache && !drop.empty()) cache->remove(drop);
             return resolveSong(*matcher, cache, track, webm, low, bypassStreamCache, canWebm, token);
@@ -960,7 +1009,8 @@ void Player::startResolve(int orderIndex, int64_t startMs, bool autoplay, bool b
             status_ = Status::Buffering;
             audio::StreamSource s = sourceFor(*r, tag, track.durationMs, true);
             s.speed = speedFor(track);
-            engine_->open(s, startMs, autoplay);
+            s.transition = transitionFor(track);
+            outOpen(s, track, pendingSeekMs_ >= 0 ? pendingSeekMs_ : startMs, autoplay);   // a seek made meanwhile wins
             notify();
         });
 }
@@ -968,12 +1018,15 @@ void Player::startResolve(int orderIndex, int64_t startMs, bool autoplay, bool b
 void Player::maybePrefetch() {
     // Nothing is preloaded for or after a live item: a station never ends, and opening one early would stream it.
     // A crossfade needs the next track ready, so it implies preloading.
-    const bool preload = Settings::get().preloadNext || Settings::get().crossfadeSec > 0;
+    const bool preload = remote_ || Settings::get().preloadNext || Settings::get().crossfadeSec > 0;
     if (!preload || status_ != Status::Playing || prepared_ || prefetchTag_ || live_) return;
     const int64_t dur = durationMs(), posMs = positionMs();
-    if (dur <= 0 || dur - posMs > kPrefetchWindowMs) return;
+    if (dur <= 0 || dur - posMs > kAutoMixPrefetchWindowMs) return;
     const int nextPos = upcomingSlot();   // blocked items are passed over, like advance()
     if (nextPos < 0) return;
+    // AutoMix analyses both songs (once both are downloaded) and may start mixing up to ~50 s before the end.
+    const bool automix = crossfadeInto(nextPos) > 0 && transitionFor(items_[order_[nextPos]]) == audio::Transition::AutoMix;
+    if (!automix && dur - posMs > kPrefetchWindowMs) return;
     const Track track = items_[order_[nextPos]];
     if (liveStreamFor && liveStreamFor(track)) return;
     if (directStreamFor && directStreamFor(track)) return;   // an episode opens when it starts
@@ -983,9 +1036,10 @@ void Player::maybePrefetch() {
         Prepared p{++tagCounter_, nextPos, track.id, {}};
         p.source = localSource(path, p.tag, track.durationMs);
         p.source.crossfadeMs = crossfadeInto(nextPos);
+        p.source.transition = transitionFor(track);
         p.source.speed = speedFor(track);
         prepared_ = std::move(p);
-        engine_->preload(prepared_->source);
+        outPreload(prepared_->source, track);
         return;
     }
     const uint64_t tag = ++tagCounter_;
@@ -993,7 +1047,7 @@ void Player::maybePrefetch() {
     if (prefetchCts_) prefetchCts_->cancel();
     prefetchCts_ = std::make_shared<YoutubeExplode::CancellationTokenSource>();
     auto token = prefetchCts_->token();
-    const bool webm = allowWebm_ && Settings::get().quality == AudioQuality::High;
+    const bool webm = webmAllowed() && Settings::get().quality == AudioQuality::High;
     const bool low = Settings::get().quality == AudioQuality::Normal;
     auto* matcher = &matcher_;
     // Tied to the track it was issued for: any track change or slot move meanwhile rejects the result.
@@ -1001,7 +1055,7 @@ void Player::maybePrefetch() {
     const int forPos = pos_;
     async(
         Priority::Low, life_.ref(),
-        [matcher, cache = cache_, track, webm, low, token, canWebm = allowWebm_] {
+        [matcher, cache = cache_, track, webm, low, token, canWebm = webmAllowed()] {
             return resolveSong(*matcher, cache, track, webm, low, false, canWebm, token);
         },
         [this, tag, nextPos, track, forTag, forPos](Result<Resolution> r) {
@@ -1015,12 +1069,61 @@ void Player::maybePrefetch() {
             Prepared p{tag, nextPos, track.id, r->r};
             p.source = sourceFor(*r, tag, track.durationMs, true);
             p.source.crossfadeMs = crossfadeInto(nextPos);
+            p.source.transition = transitionFor(track);
             p.source.speed = speedFor(track);
             p.cacheKey = r->cacheKey;
             prepared_ = std::move(p);
-            engine_->preload(prepared_->source);
+            outPreload(prepared_->source, track);
             ST_LOG_DEBUG("player", "preloaded next{}: {}", r->cacheKey.empty() ? "" : " (song cache)", track.name);
         });
+}
+
+// --- output: the engine or a cast device ---------------------------------------------------------------------------
+
+void Player::outOpen(const audio::StreamSource& s, const Track& track, int64_t startMs, bool autoplay) {
+    if (remote_) remote_->open(s, track, startMs, autoplay);
+    else engine_->open(s, startMs, autoplay);
+}
+
+void Player::outPreload(const audio::StreamSource& s, const Track& track) {
+    if (remote_) remote_->preload(s, track);
+    else engine_->preload(s);
+}
+
+void Player::outClearPreload() {
+    if (remote_) remote_->clearPreload();
+    else engine_->clearPreload();
+}
+
+void Player::outStop() {
+    if (remote_) remote_->stop();
+    else engine_->stop();
+}
+
+void Player::setRemoteOutput(std::shared_ptr<RemoteOutput> output, bool keepPlaying) {
+    if (output == remote_) return;
+    stopPreview();
+    // What plays (or was about to) continues on the new output where it is.
+    const bool wasPlaying = isPlaying() || (status_ == Status::Resolving && loadStartedAt_ != 0);
+    const int64_t at = live_ ? 0 : std::max<int64_t>(0, positionMs());
+    const bool loaded = current() && currentTag_ != 0 && status_ != Status::Idle && status_ != Status::Error;
+    dropPrepared();
+    outStop();
+    remote_ = std::move(output);
+    if (remote_) {
+        engine_->stop();
+        remote_->setEvents(makeEvents());
+    }
+    ST_LOG_INFO("player", "output: {}{}", remote_ ? "cast device" : "this PC",
+                loaded ? (wasPlaying && keepPlaying ? ", playing on" : ", paused") : "");
+    if (loaded) {
+        const int keepRetries = retries_;
+        startResolve(pos_, at, wasPlaying && keepPlaying, false);
+        retries_ = keepRetries;
+    } else if (current() && !live_ && at > 0) {
+        pendingSeekMs_ = at;   // a restored / stopped item: play starts it there
+    }
+    notify();
 }
 
 // --- engine events ------------------------------------------------------------------------------------------
@@ -1039,7 +1142,7 @@ void Player::onEngineState(audio::State s, uint64_t tag, uint64_t at) {
         }
         // Catalog items without a duration (manual / restored) learn it from the decoder.
         if (pos_ >= 0 && pos_ < static_cast<int>(order_.size()) && items_[order_[pos_]].durationMs <= 0)
-            items_[order_[pos_]].durationMs = static_cast<int>(engine_->durationMs());
+            items_[order_[pos_]].durationMs = static_cast<int>(outDuration());
         pendingSeekMs_ = -1;
         retries_ = 0;
         failStreak_ = 0;
@@ -1052,35 +1155,44 @@ void Player::onEngineState(audio::State s, uint64_t tag, uint64_t at) {
     notify();
 }
 
+bool Player::followPrepared() {
+    // Its slot is re-checked against the queue (it may have moved, or left).
+    int slot = prepared_->orderIndex;
+    const int n = static_cast<int>(order_.size());
+    if (slot < 0 || slot >= n || items_[order_[slot]].id != prepared_->trackId) {
+        slot = -1;
+        for (int i = std::max(pos_ + 1, 0); i < n && slot < 0; ++i)
+            if (items_[order_[i]].id == prepared_->trackId) slot = i;
+    }
+    if (slot < 0) {
+        prepared_.reset();
+        return false;
+    }
+    pos_ = slot;
+    currentTag_ = prepared_->tag;
+    currentCacheKey_ = prepared_->cacheKey;
+    currentLocal_ = !prepared_->source.localPath.empty() && currentCacheKey_.empty();
+    loadStartedAt_ = 0;   // already audible (or failed before it was)
+    if (currentLocal_) match_.reset();
+    else match_ = prepared_->resolved.match;
+    stream_ = prepared_->resolved.stream;
+    prepared_.reset();
+    retries_ = 0;
+    live_ = false;
+    direct_ = false;
+    clearLiveTitle();
+    return true;
+}
+
 void Player::onEngineEnded(uint64_t finished, uint64_t next) {
     if (finished != currentTag_) return;
     if (next != 0 && prepared_ && prepared_->tag == next) {
-        // Gapless: the engine is already playing the prepared track. Its slot is re-checked against the queue.
-        int slot = prepared_->orderIndex;
-        const int n = static_cast<int>(order_.size());
-        if (slot < 0 || slot >= n || items_[order_[slot]].id != prepared_->trackId) {
-            slot = -1;
-            for (int i = std::max(pos_ + 1, 0); i < n && slot < 0; ++i)
-                if (items_[order_[i]].id == prepared_->trackId) slot = i;
-        }
-        if (slot < 0) {   // the prepared item left the queue: load what really comes next
-            prepared_.reset();
+        // Gapless: the engine is already playing the prepared track.
+        if (!followPrepared()) {   // the prepared item left the queue: load what really comes next
             advance(false);
             return;
         }
-        pos_ = slot;
-        currentTag_ = next;
-        currentCacheKey_ = prepared_->cacheKey;
-        currentLocal_ = !prepared_->source.localPath.empty() && currentCacheKey_.empty();
-        loadStartedAt_ = 0;   // already audible
-        if (currentLocal_) match_.reset();
-        else match_ = prepared_->resolved.match;
-        stream_ = prepared_->resolved.stream;
-        prepared_.reset();
         status_ = Status::Playing;
-        live_ = false;
-        direct_ = false;
-        clearLiveTitle();
         if (const Track* t = current(); t && onTrackChanged) onTrackChanged(*t);
         notify();
         checkQueueLow();
@@ -1090,10 +1202,35 @@ void Player::onEngineEnded(uint64_t finished, uint64_t next) {
 }
 
 void Player::onEngineError(audio::ErrorKind kind, const std::string& message, uint64_t tag) {
-    if (prepared_ && tag == prepared_->tag) {   // preload failed: resolve / open normally when it becomes current
-        preloadFailed_ = prepared_->trackId;
-        prepared_.reset();
+    if (kind == audio::ErrorKind::Device) {
+        // No output device opens (another app holds it exclusively, it was unplugged before Windows picked another
+        // default, there is none): nothing is wrong with the item. The engine reports it once per outage, keeps trying
+        // and shows Loading (Buffering here) meanwhile, so the item, its position and its song-cache file stay, and it
+        // plays on by itself once a device opens. Never a skip, a re-resolve or a dropped cache file.
+        ST_LOG_WARN("player", "audio device unavailable: {}", message);
+        if (onError) onError(tr(L"Ses aygıtı açılamadı — aygıt kullanılabilir olunca çalma sürecek"));
         return;
+    }
+    bool promoted = false;
+    if (prepared_ && tag == prepared_->tag) {
+        // The engine reports errors only for the track it plays (a preload that fails is dropped without an event and
+        // opened anew when its turn comes). So it had moved on to the prepared track at the current one's end, gapless
+        // or crossfading (its onEnded comes only once it is heard), and that failed before a sound of it was heard: a
+        // network drop or a refused stream URL in the last seconds. The player follows it there and handles the failure
+        // as the current item's (retried from its start, the song cache, or skipped).
+        if (!followPrepared()) {   // it left the queue meanwhile: what really comes next
+            ST_LOG_WARN("player", "the next item failed before it was heard (it left the queue): {}", message);
+            advance(false);
+            return;
+        }
+        promoted = true;
+        status_ = Status::Buffering;
+        if (const Track* t = current()) {
+            ST_LOG_WARN("player", "\"{}\" failed after the handoff, before it was heard", t->name);
+            if (onTrackChanged) onTrackChanged(*t);
+        }
+        notify();
+        checkQueueLow();
     }
     if (tag != currentTag_) return;
     ST_LOG_WARN("player", "engine error ({}): {}", static_cast<int>(kind), message);
@@ -1126,7 +1263,7 @@ void Player::onEngineError(audio::ErrorKind kind, const std::string& message, ui
         scheduleErrorAdvance();
         return;
     }
-    const int64_t at = engine_->positionMs();
+    const int64_t at = promoted ? 0 : outPosition();   // the engine's position is still the previous item's
     if (!currentCacheKey_.empty()) {
         // The cached file did not play (damaged since its check, a decoder gone): it goes, and the song is resolved
         // again from the network (refresh: the cache is not asked first), where it was.
@@ -1153,7 +1290,7 @@ void Player::onEngineError(audio::ErrorKind kind, const std::string& message, ui
         scheduleErrorAdvance();
         return;
     }
-    if (kind == audio::ErrorKind::UnsupportedFormat && allowWebm_) {
+    if (kind == audio::ErrorKind::UnsupportedFormat && allowWebm_ && !remote_) {
         // The engine decodes Opus / Vorbis WebM itself, so this is a stream it can't read at all (another codec in
         // WebM, a damaged file): fall back to AAC for the rest of the session.
         allowWebm_ = false;
@@ -1193,34 +1330,14 @@ void Player::clearLiveTitle() {
 // --- session persistence ---------------------------------------------------------------------------------------
 
 void Player::saveSession() const {
-    // Kept tiny on purpose: ids + minimal display data of up to 500 queue items — a window of the play order around
-    // the current track (endless playback grows queues past 500), with the current track's id to re-find it.
-    using json = nlohmann::json;
-    json j;
-    const int total = static_cast<int>(order_.size());
-    const int first = pos_ < 0 ? 0 : std::max(0, std::min(pos_ - 100, total - 500));   // 100 back, up to 500 in all
-    const int last = std::min(total, first + 500);
-    j["pos"] = pos_ < 0 ? 0 : pos_ - first;
-    if (const Track* cur = current()) j["curId"] = cur->id;
-    j["positionMs"] = live_ ? 0 : positionMs();   // a station resumes live
-    j["contextUri"] = context_.uri;
-    j["contextName"] = toUtf8(context_.name);
-    json items = json::array();
-    for (int i = first; i < last; ++i) {
-        const auto& t = items_[order_[i]];
-        json a = json::array();
-        for (const auto& ar : t.artists) a.push_back({{"id", ar.id}, {"n", ar.name}});
-        json imgs = json::array();
-        if (const auto* img = catalog::pickImage(t.album.images, 300)) imgs.push_back({{"u", img->url}, {"w", img->width}});
-        json item{{"id", t.id}, {"n", t.name}, {"d", t.durationMs}, {"a", a}, {"al", t.album.name},
-                  {"ali", t.album.id}, {"img", imgs}, {"e", t.explicitContent}};
-        if (t.recommended) item["rec"] = true;
-        if (t.queued) item["q"] = true;
-        items.push_back(std::move(item));
-    }
-    j["items"] = std::move(items);
-    std::ofstream f(paths::appData() / L"session.json", std::ios::trunc);
-    f << j.dump();
+    // Kept tiny on purpose: ids + minimal display data of up to 500 items per queue — a window of the play order around
+    // the current track (endless playback grows queues past 500), with the current track's id to re-find it. The active
+    // queue is the top level (as before several queues); the others are under "queues" (player/Queues.h).
+    nlohmann::json j = QueueSet::stateToJson(items_, order_, pos_, context_, live_ ? 0 : positionMs(), shuffle_, repeat_);
+    j["queues"] = queues_.toJson();
+    // Saved at exit: core/SafeFile (flushed .tmp + rename, the previous queue kept as .old) - never truncated in place.
+    if (!safefile::write(paths::appData() / L"session.json", j.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace)))
+        ST_LOG_WARN("player", "session.json not saved");
 }
 
 void Player::restoreSession() {
@@ -1229,7 +1346,7 @@ void Player::restoreSession() {
     const bool hadQueue = !items_.empty();
     if (resolveCts_) resolveCts_->cancel();
     dropPrepared();
-    engine_->stop();
+    outStop();
     currentTag_ = 0;
     match_.reset();
     stream_ = {};
@@ -1243,6 +1360,7 @@ void Player::restoreSession() {
     pos_ = -1;
     status_ = Status::Idle;
     context_ = {};
+    queues_ = QueueSet{};
     try {
         restoreSessionFile();
     } catch (const std::exception& e) {   // a hand-edited / foreign session.json (wrong field types): start empty
@@ -1250,57 +1368,202 @@ void Player::restoreSession() {
         items_.clear();
         order_.clear();
         pos_ = -1;
+        queues_ = QueueSet{};
     }
-    if (hadQueue && items_.empty()) notify();
+    if ((hadQueue && items_.empty()) || (items_.empty() && queues_.size() > 1)) notify();
 }
 
 void Player::restoreSessionFile() {
     using json = nlohmann::json;
-    std::ifstream f(paths::appData() / L"session.json");
-    if (!f) return;
-    json j = json::parse(f, nullptr, false);
-    if (!j.is_object() || !j.contains("items") || !j["items"].is_array()) return;
-    std::vector<Track> tracks;
-    for (const auto& it : j["items"]) {
-        Track t;
-        t.id = it.value("id", "");
-        t.name = it.value("n", "");
-        t.durationMs = it.value("d", 0);
-        t.album.name = it.value("al", "");
-        t.album.id = it.value("ali", "");
-        t.explicitContent = it.value("e", false);
-        t.recommended = it.value("rec", false);
-        t.queued = it.value("q", false);
-        for (const auto& a : it.value("a", json::array())) t.artists.push_back({a.value("id", ""), a.value("n", "")});
-        for (const auto& im : it.value("img", json::array())) t.album.images.push_back({im.value("u", ""), im.value("w", 0), im.value("w", 0)});
-        if (!t.name.empty()) tracks.push_back(std::move(t));
-    }
-    if (tracks.empty()) return;
-    items_ = std::move(tracks);
-    order_.resize(items_.size());
-    for (size_t i = 0; i < order_.size(); ++i) order_[i] = static_cast<int>(i);
-    const int n = static_cast<int>(order_.size());
-    pos_ = std::clamp(j.value("pos", 0), 0, n - 1);
-    // Items without a name were dropped above: re-find the saved current track (the nearest copy of its id).
-    if (const std::string curId = j.value("curId", ""); !curId.empty() && items_[pos_].id != curId) {
-        for (int d = 1; d < n; ++d) {
-            if (pos_ - d >= 0 && items_[pos_ - d].id == curId) { pos_ -= d; break; }
-            if (pos_ + d < n && items_[pos_ + d].id == curId) { pos_ += d; break; }
-        }
-    }
-    context_ = {j.value("contextUri", ""), toWide(j.value("contextName", ""))};
-    pendingSeekMs_ = j.value("positionMs", 0LL);
-    live_ = liveStreamFor && liveStreamFor(items_[pos_]).has_value();   // a station: shown live, resumes live
+    // A damaged file is set aside (.corrupt) and the previous copy (.old) loaded (core/SafeFile).
+    const auto loaded = safefile::readJson(paths::appData() / L"session.json", [](const json& v) { return v.is_object(); });
+    if (!loaded) return;
+    const json& j = *loaded;
+    // The other queues (several queues; a session of an older version has none).
+    if (const auto q = j.find("queues"); q != j.end() && !queues_.fromJson(*q))
+        ST_LOG_WARN("player", "session.json: the queue list is unreadable, one queue kept");
+    // The active queue: items without a name are dropped, the current track found again by its id; the item order
+    // comes back from the saved ranks, so an unshuffle after a restart gives the context's order.
+    QueueState s = QueueSet::stateFromJson(j);
+    if (s.items.empty()) return;
+    items_ = std::move(s.items);
+    order_ = std::move(s.order);
+    pos_ = s.pos;
+    context_ = std::move(s.context);
+    pendingSeekMs_ = s.positionMs;
+    live_ = liveStreamFor && liveStreamFor(items_[order_[pos_]]).has_value();   // a station: shown live, resumes live
     if (live_) pendingSeekMs_ = -1;
     status_ = Status::Paused;   // shown in the player bar; pressing play resolves and resumes
     notify();
+}
+
+// --- several queues (player/Queues.h) ------------------------------------------------------------------------------
+// Only the active queue lives in the members above; a switch stores it in the set and installs another one. Everything
+// here goes through the command filter (listen together: a guest never changes the host's queues).
+
+QueueState Player::captureQueue() const {
+    QueueState s;
+    s.items = items_;
+    s.order = order_;
+    s.pos = pos_;
+    s.context = context_;
+    // A station resumes live; a queue that ran out starts its last song again.
+    s.positionMs = live_ || (status_ == Status::Idle && endedAtEnd_) ? 0 : std::max<int64_t>(0, positionMs());
+    s.shuffle = shuffle_;
+    s.repeat = repeat_;
+    return s;
+}
+
+bool Player::playingOrLoading() const {
+    return status_ == Status::Playing || status_ == Status::Buffering ||
+           (status_ == Status::Resolving && loadStartedAt_ != 0);   // resolving to play (not a paused load)
+}
+
+void Player::installQueue(QueueState q, bool autoplay) {
+    if (resolveCts_) resolveCts_->cancel();
+    dropPrepared();
+    engine_->stop();
+    currentTag_ = 0;
+    match_.reset();
+    stream_ = {};
+    currentCacheKey_.clear();
+    loadStartedAt_ = 0;
+    live_ = direct_ = currentLocal_ = false;
+    clearLiveTitle();
+    pendingSeekMs_ = -1;
+    retries_ = 0;
+    failStreak_ = 0;
+    endedAtEnd_ = false;
+    preloadFailed_.clear();
+    const bool any = q.normalize();
+    items_ = std::move(q.items);
+    order_ = std::move(q.order);
+    pos_ = q.pos;
+    context_ = std::move(q.context);
+    shuffle_ = q.shuffle;
+    repeat_ = q.repeat;
+    auto& s = Settings::get();   // the player bar and the next start show the active queue's modes
+    s.shuffle = shuffle_;
+    s.repeat = repeat_;
+    s.markDirty();
+    ++queueGen_;
+    if (!any) {   // an empty queue: nothing plays
+        status_ = Status::Idle;
+        notify();
+        return;
+    }
+    status_ = Status::Paused;
+    if (autoplay) {   // its song from its position (a track change: history, scrobbling and the views follow)
+        loadCurrent(q.positionMs, true);
+        return;
+    }
+    // Paused: shown like a restored session (nothing loads, nothing counts as played); play resolves and resumes there.
+    live_ = liveStreamFor && liveStreamFor(items_[order_[pos_]]).has_value();
+    pendingSeekMs_ = live_ ? -1 : q.positionMs;
+    notify();
+}
+
+bool Player::switchQueue(int index) {
+    if (index < 0 || index >= queues_.size() || index == queues_.active()) return false;
+    if (CommandArgs a{nullptr, index}; filtered(Command::SwitchQueue, a)) return false;
+    const bool autoplay = playingOrLoading();
+    auto next = queues_.activate(index, captureQueue());
+    if (!next) return false;
+    ST_LOG_INFO("player", "switched to queue \"{}\" ({} songs, {})", toUtf8(queues_.displayName(index)), next->items.size(),
+                autoplay ? "playing" : "paused");
+    installQueue(std::move(*next), autoplay);
+    saveSession();
+    return true;
+}
+
+int Player::newQueue(std::wstring name) {
+    if (queues_.full()) return -1;
+    if (CommandArgs a{nullptr, queues_.size()}; filtered(Command::SwitchQueue, a)) return -1;
+    const int index = queues_.add(std::move(name));
+    if (index < 0) return -1;
+    if (auto empty = queues_.activate(index, captureQueue())) installQueue(std::move(*empty), false);
+    saveSession();
+    return index;
+}
+
+int Player::moveUpcomingToNewQueue(std::wstring name) {
+    if (queues_.full() || pos_ < 0 || pos_ + 1 >= static_cast<int>(order_.size())) return -1;
+    if (filtered(Command::EditQueues)) return -1;
+    // The new queue: the upcoming slots in their play order, as items in their item order (an unshuffle there gives the
+    // context's order of what was moved).
+    QueueState moved;
+    std::vector<int> slots(order_.begin() + pos_ + 1, order_.end());
+    std::vector<int> byItem = slots;
+    std::sort(byItem.begin(), byItem.end());
+    std::vector<int> newIndex(items_.size(), -1);
+    for (int item : byItem) {
+        newIndex[static_cast<size_t>(item)] = static_cast<int>(moved.items.size());
+        moved.items.push_back(items_[static_cast<size_t>(item)]);
+    }
+    for (int item : slots) moved.order.push_back(newIndex[static_cast<size_t>(item)]);
+    moved.pos = 0;
+    moved.context = context_;
+    moved.shuffle = shuffle_;
+    moved.repeat = repeat_;
+    const int index = queues_.add(std::move(name), std::move(moved));
+    if (index < 0) return -1;
+    // This queue ends with the playing song (clearQueue's cut, without its filter: this is one command).
+    std::vector<char> keep(items_.size(), 0);
+    for (int i = 0; i <= pos_; ++i) keep[static_cast<size_t>(order_[static_cast<size_t>(i)])] = 1;
+    std::vector<int> remap(items_.size(), -1);
+    std::vector<Track> kept;
+    for (size_t i = 0; i < items_.size(); ++i)
+        if (keep[i]) {
+            remap[i] = static_cast<int>(kept.size());
+            kept.push_back(std::move(items_[i]));
+        }
+    order_.resize(static_cast<size_t>(pos_ + 1));
+    for (int& item : order_) item = remap[static_cast<size_t>(item)];
+    items_ = std::move(kept);
+    dropPrepared();
+    notify();
+    checkQueueLow();   // endless playback may go on from the playing song
+    saveSession();
+    return index;
+}
+
+bool Player::renameQueue(int index, std::wstring name) {
+    if (index < 0 || index >= queues_.size()) return false;
+    if (CommandArgs a{nullptr, index}; filtered(Command::EditQueues, a)) return false;
+    if (!queues_.rename(index, std::move(name))) return false;
+    notify();
+    saveSession();
+    return true;
+}
+
+bool Player::deleteQueue(int index) {
+    if (index < 0 || index >= queues_.size() || queues_.size() <= 1) return false;
+    if (index == queues_.active()) {
+        const int neighbour = index > 0 ? index - 1 : index + 1;
+        if (CommandArgs a{nullptr, neighbour}; filtered(Command::SwitchQueue, a)) return false;
+        const bool autoplay = playingOrLoading();
+        auto next = queues_.activate(neighbour, QueueState{});   // the queue being deleted keeps nothing
+        if (!next) return false;
+        installQueue(std::move(*next), autoplay);
+    } else if (CommandArgs a{nullptr, index}; filtered(Command::EditQueues, a)) {
+        return false;
+    }
+    const bool removed = queues_.remove(index);
+    notify();
+    saveSession();
+    return removed;
+}
+
+int Player::queueSize(int index) const {
+    if (index < 0 || index >= queues_.size()) return 0;
+    return index == queues_.active() ? static_cast<int>(order_.size()) : static_cast<int>(queues_.at(index).state.order.size());
 }
 
 // --- song preview ----------------------------------------------------------------------------------------------
 
 uint64_t Player::startPreview(const Track& track, int64_t startMs, bool keepMainRunning) {
     stopPreview();
-    if (track.name.empty() || !track.playable) return 0;
+    if (track.name.empty() || !track.playable || remote_) return 0;   // nothing over a cast device
     if (liveStreamFor && liveStreamFor(track)) return 0;          // a station has nothing to sample
     if (directStreamFor && directStreamFor(track)) return 0;      // nor is a podcast episode a song
     const uint64_t id = ++previewId_;

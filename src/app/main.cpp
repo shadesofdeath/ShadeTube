@@ -140,13 +140,31 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (mutex) CloseHandle(mutex);
         return 0;
     }
+    // The running instance's window to bring back; none while it is starting (no window yet) or exiting (it marks its
+    // main window kExitingProp, then destroys it, saves and stops its work, and releases the mutex last).
+    const auto liveWindow = [&windowClass]() -> HWND {
+        HWND main = FindWindowW(windowClass.c_str(), L"ShadeTube");
+        if (main && GetPropW(main, st::app::kExitingProp)) return nullptr;
+        return main ? main : FindWindowW(windowClass.c_str(), nullptr);
+    };
+    HWND other = running ? liveWindow() : nullptr;
+    if (running && !other && mutex) {
+        // Wait for its window (starting) or for its mutex (exiting: this launch then becomes the instance).
+        for (const ULONGLONG until = GetTickCount64() + 20000; GetTickCount64() < until;) {
+            const DWORD w = WaitForSingleObject(mutex, 100);
+            if (w == WAIT_OBJECT_0 || w == WAIT_ABANDONED) {
+                running = false;
+                settings.load();   // what the exited instance saved on its way out
+                break;
+            }
+            if ((other = liveWindow()) != nullptr) break;
+        }
+    }
     if (running) {
         // The running instance may be hidden in the tray or replaced by the mini player, so a plain
         // ShowWindow/SetForegroundWindow from here would desync it: ask it to restore itself (App answers
         // kActivateMessage with the mini player if open, else the main window). FindWindow also finds hidden
         // windows; the main window is titled exactly "ShadeTube" (the mini player is "ShadeTube Mini").
-        HWND other = FindWindowW(windowClass.c_str(), L"ShadeTube");
-        if (!other) other = FindWindowW(windowClass.c_str(), nullptr);
         if (other) {
             DWORD pid = 0;
             GetWindowThreadProcessId(other, &pid);
@@ -198,14 +216,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         MessageBoxW(nullptr, text.c_str(), L"ShadeTube", MB_ICONERROR);
         code = 1;
     }
-    // The windows are gone: let a new launch start now, even if worker cleanup below (a scan on a stalled network
-    // drive, an HTTP request) still takes a while.
-    if (mutex) {
-        CloseHandle(mutex);
-        mutex = nullptr;
-    }
+    // The single-instance mutex stays ours until the very end: a launch meanwhile waits for this process (see above)
+    // instead of starting a second instance that would write the same files.
     st::app::proxysettings::uninstallNotices();
     st::Dispatcher::shutdown();
+    // App waited for the pool's tasks in flight (the long ones cancelled) before it freed the services they use. A task
+    // still running, or services App had to keep for one, would only keep a windowless process alive: everything is
+    // saved by now (and every user file is written with a flushed .tmp + rename), so end it.
+    if (!pool->waitIdle(std::chrono::milliseconds(1500)) || st::app::App::servicesKept()) {
+        ST_LOG_WARN("app", "exit {}: {} pool task(s) still running; ending the process", code, pool->running());
+        st::log::shutdown();
+        if (mutex) {
+            ReleaseMutex(mutex);
+            CloseHandle(mutex);
+        }
+        TerminateProcess(GetCurrentProcess(), static_cast<UINT>(code));
+    }
     // Join the workers before the device goes: a queued image decode still uses the WIC factory.
     pool.reset();
     st::ThreadPool::setShared(nullptr);
@@ -213,6 +239,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     ST_LOG_INFO("app", "exit {}", code);
     st::log::shutdown();
     CoUninitialize();
-    if (mutex) CloseHandle(mutex);
+    if (mutex) {
+        ReleaseMutex(mutex);
+        CloseHandle(mutex);
+    }
     return code;
 }

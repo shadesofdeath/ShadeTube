@@ -16,7 +16,12 @@
 //               color (fg.secondary keeps >= 4.5:1); `opaque` (child process, SHADETUBE_ACRYLIC=off): no capture,
 //               no bitmap, an even surface
 //   toasts      a fourth toast sends the oldest out, the stack settles at three
-//   dialog      Enter presses the default button, Escape closes it; both leave through the exit animation
+//   long menu   a menu longer than the window stays inside it and scrolls (End / Home / Down keep the lit item in
+//               view, the wheel scrolls the panel); a filterable one has a filter field with the focus: typing narrows
+//               the list (accent insensitive, pinned items stay), Space types, Enter runs the first match; as a
+//               submenu the field takes the focus and gives it back when the submenu closes
+//   dialog      Enter presses the default button, never a destructive one (it dismisses then; Tab to it and Enter
+//               destroys), Escape closes it; both leave through the exit animation
 //   popups_test [opaque]
 #include "core/Resources.h"
 #include "gfx/Device.h"
@@ -25,6 +30,7 @@
 #include "ui/Acrylic.h"
 #include "ui/Anim.h"
 #include "ui/Popups.h"
+#include "ui/TextBox.h"
 #include "ui/Window.h"
 
 #include <windows.h>
@@ -276,6 +282,127 @@ void testTypeAhead(Window& w) {
     waitFrames(w, 200);
 }
 
+std::vector<MenuItem> longItems(int n, bool pinnedFirst) {
+    std::vector<MenuItem> items;
+    if (pinnedFirst) {
+        items.push_back({L"Yeni çalma listesi…", "plus", L"", [] { g_ran = "yeni"; }});
+        items.back().pinned = true;
+        items.push_back(MenuItem::sep());
+    }
+    for (int i = 1; i <= n; ++i) {
+        const std::wstring name = (i == 17 ? L"Gece Sürüşü " : L"Liste ") + std::to_wstring(i);
+        items.push_back({name, "playlist", L"", [i] { g_ran = "liste" + std::to_string(i); }});
+    }
+    return items;
+}
+
+// Keyboard input as it comes from the message queue: TranslateMessage's WM_CHAR only arrives when the key-down was
+// not taken (the Window drops it otherwise).
+void typeQueued(Window& w, const std::wstring& text) {
+    for (wchar_t ch : text) {
+        const SHORT vk = VkKeyScanW(ch);
+        PostMessageW(w.hwnd(), WM_KEYDOWN, LOBYTE(vk), 1);
+        PostMessageW(w.hwnd(), WM_CHAR, ch, 1);
+        PostMessageW(w.hwnd(), WM_KEYUP, LOBYTE(vk), 0xC0000001);
+        MSG msg;
+        while (PeekMessageW(&msg, w.hwnd(), 0, 0, PM_REMOVE)) DispatchMessageW(&msg);
+    }
+}
+
+void testLongMenu(Window& w) {
+    std::printf("long menu\n");
+    const Rect client = w.clientRect();
+    // 60 items opened in the middle of a 560 DIP window: inside the window, never cut off, scrolls.
+    Menu* m = Menu::open(&w, {300, 200}, longItems(60, false));
+    frames(w, 2);
+    Rect box = m->panelRect(0);
+    CHECK(box.y >= 8 - 0.5f && box.bottom() <= client.h - 8 + 0.5f);
+    CHECK(box.h < 60 * 34);
+    CHECK(m->filterBox(0) == nullptr);   // not opened as filterable
+    // End: the last item lit and scrolled into view; Home back to the top.
+    key(w, VK_END);
+    waitFrames(w, 600);
+    CHECK(m->highlighted(0) == 59);
+    Rect last = m->itemRect(0, 59);
+    CHECK(last.y >= box.y && last.bottom() <= box.bottom() + 0.5f);
+    CHECK(m->scrollOffset(0) > 0);
+    key(w, VK_HOME);
+    waitFrames(w, 600);
+    CHECK(m->highlighted(0) == 0 && m->scrollOffset(0) < 0.5f);
+    // Down past the bottom of the view keeps the lit item visible.
+    for (int i = 0; i < 25; ++i) key(w, VK_DOWN);
+    waitFrames(w, 600);
+    const Rect lit = m->itemRect(0, m->highlighted(0));
+    CHECK(m->highlighted(0) == 25 && lit.y >= box.y && lit.bottom() <= box.bottom() + 0.5f);
+    // The wheel scrolls the panel under the pointer (not the page).
+    key(w, VK_HOME);
+    waitFrames(w, 600);
+    const float s = w.scale();
+    const POINT screen = [&] {
+        POINT pt{static_cast<LONG>(box.cx() * s), static_cast<LONG>(box.cy() * s)};
+        ClientToScreen(w.hwnd(), &pt);
+        return pt;
+    }();
+    w.handleMessageThunk(w.hwnd(), WM_MOUSEWHEEL, MAKEWPARAM(0, -WHEEL_DELTA * 2), MAKELPARAM(screen.x, screen.y));
+    waitFrames(w, 600);
+    CHECK(m->scrollOffset(0) > 34);
+    key(w, VK_ESCAPE);
+    waitFrames(w, 200);
+
+    // A short menu near the bottom still opens upward as before.
+    m = Menu::open(&w, {300, client.h - 40}, sampleItems());
+    frames(w, 2);
+    CHECK(m->panelRect(0).bottom() <= client.h - 40 + 0.5f);
+    key(w, VK_ESCAPE);
+    waitFrames(w, 200);
+
+    // Filterable: a field on top with the focus; typing narrows the list (accent and case insensitive, anywhere in
+    // the label), the pinned item stays, the first real match is lit and Enter runs it.
+    g_ran.clear();
+    m = Menu::open(&w, {300, 60}, longItems(30, true), true);
+    frames(w, 2);
+    TextBox* filter = m->filterBox(0);
+    CHECK(filter != nullptr);
+    CHECK(filter && w.focusedWidget() == filter);
+    const float h0 = m->panelRect(0).h;
+    typeQueued(w, L"surus");
+    frames(w, 1);
+    CHECK(filter && filter->text() == L"surus");
+    CHECK(m->listedItems(0) == 2);   // "Yeni çalma listesi…" and "Gece Sürüşü 17"
+    CHECK(m->highlighted(0) == 18);  // items: [0] Yeni, [1] separator, [2..31] Liste 1..30: 17 is [18]
+    CHECK(m->panelRect(0).h == h0);  // the panel keeps its size while filtering
+    typeQueued(w, L"u 1");           // Space types (it does not run the lit item)
+    CHECK(filter && filter->text() == L"surusu 1");
+    CHECK(m->listedItems(0) == 2);
+    CHECK(g_ran.empty() && w.hasModal());
+    key(w, VK_RETURN);
+    CHECK(g_ran == "liste17");
+    waitFrames(w, 200);
+
+    // As a submenu: the field gets the focus when it opens; Escape closes only the submenu, the focus leaves it.
+    std::vector<MenuItem> root;
+    root.push_back({L"Çal", "", L"", [] {}});
+    root.push_back({L"Çalma listesine ekle…", "playlist", L"", {}});
+    root.back().submenu = [] { return longItems(30, true); };
+    root.back().filterable = true;
+    m = Menu::open(&w, {200, 60}, root);
+    frames(w, 1);
+    key(w, VK_DOWN);
+    key(w, VK_DOWN);
+    key(w, VK_RIGHT);
+    frames(w, 2);
+    CHECK(m->depth() == 2 && m->filterBox(1) != nullptr && w.focusedWidget() == m->filterBox(1));
+    typeQueued(w, L"liste 2");
+    frames(w, 1);
+    CHECK(m->listedItems(1) == 12);   // Liste 2, 20..29 and the pinned item
+    key(w, VK_ESCAPE);
+    frames(w, 2);
+    CHECK(m->depth() == 1 && w.focusedWidget() == nullptr && w.hasModal());
+    key(w, VK_ESCAPE);
+    waitFrames(w, 200);
+    g_ran.clear();
+}
+
 void testExitAndAcrylic(Window& w, bool opaque) {
     std::printf(opaque ? "opaque\n" : "acrylic + exit\n");
     frames(w, 2);
@@ -382,11 +509,26 @@ void testDialog(Window& w) {
     Dialog::confirm(&w, L"Çalma listesi silinsin mi?", L"\"Gece\" kalıcı olarak silinecek.", L"Sil", [] { g_ran = "sil"; }, true);
     frames(w, 2);
     CHECK(w.hasModal());
-    key(w, VK_RETURN);   // the default button: the last one ("Sil")
-    CHECK(g_ran == "sil");
+    key(w, VK_RETURN);   // never the destructive "Sil": Enter dismisses ("Vazgeç")
+    CHECK(g_ran.empty());
     CHECK(!w.hasModal());
     waitFrames(w, 250);
     CHECK(Acrylic::liveBytes() == 0);
+    // Tab to "Sil" (the focus ring shows) and Enter: that destroys, as a click does.
+    Dialog::confirm(&w, L"Çalma listesi silinsin mi?", L"\"Gece\" kalıcı olarak silinecek.", L"Sil", [] { g_ran = "sil"; }, true);
+    frames(w, 2);
+    key(w, VK_TAB);
+    key(w, VK_RETURN);
+    CHECK(g_ran == "sil");
+    CHECK(!w.hasModal());
+    waitFrames(w, 250);
+    // A plain confirm still takes Enter.
+    g_ran.clear();
+    Dialog::confirm(&w, L"Kaydedilsin mi?", L"", L"Kaydet", [] { g_ran = "kaydet"; });
+    frames(w, 2);
+    key(w, VK_RETURN);
+    CHECK(g_ran == "kaydet");
+    waitFrames(w, 250);
     g_ran.clear();
     Dialog* d = Dialog::open(&w, L"Başlık", L"Metin");
     d->addButton(L"Tamam", ButtonKind::Primary, [] { g_ran = "tamam"; });
@@ -446,6 +588,7 @@ int wmain(int argc, wchar_t** argv) {
             testMenuKeys(w);
             testSubmenu(w);
             testTypeAhead(w);
+            testLongMenu(w);
             testExitAndAcrylic(w, false);
             testToasts(w);
             testDialog(w);

@@ -2,6 +2,7 @@
 
 #include "core/Http.h"
 #include "core/Log.h"
+#include "core/SafeFile.h"
 #include "core/Paths.h"
 #include "core/Settings.h"
 
@@ -144,10 +145,10 @@ void MatchService::noteYoutubeLimited() {
 MatchService::~MatchService() { flush(); }
 
 void MatchService::load() {
-    std::ifstream f(cacheFile());
-    if (!f) return;
-    json j = json::parse(f, nullptr, false);
-    if (!j.is_object()) return;
+    // A damaged file is set aside (.corrupt) and the previous copy (.old) loaded (core/SafeFile).
+    const auto loaded = safefile::readJson(cacheFile());
+    if (!loaded) return;
+    const json& j = *loaded;
     std::lock_guard lock(mutex_);
     for (auto& [id, v] : j.items()) {
         if (!v.is_object()) continue;
@@ -166,23 +167,18 @@ void MatchService::load() {
 
 void MatchService::flush() {
     json j = json::object();
+    uint64_t ticket = 0;   // an older snapshot never lands over a newer one
     {
         std::lock_guard lock(mutex_);
         if (!dirty_) return;
         dirty_ = false;
+        ticket = safefile::ticket();
         for (const auto& [id, m] : matches_)
             j[id] = {{"v", m.videoId}, {"t", m.title}, {"c", m.channel}, {"d", m.durationSec},
                      {"s", m.score},   {"m", m.manual}, {"th", m.thumbnailUrl}};
     }
-    auto tmp = cacheFile();
-    tmp += L".tmp";
-    {
-        std::ofstream f(tmp, std::ios::trunc);
-        f << j.dump();
-        if (!f) return;
-    }
-    std::error_code ec;
-    std::filesystem::rename(tmp, cacheFile(), ec);
+    if (!safefile::write(cacheFile(), j.dump(-1, ' ', false, json::error_handler_t::replace), {.ticket = ticket}))
+        ST_LOG_WARN("youtube", "match cache not saved");
 }
 
 std::optional<Match> MatchService::cachedMatch(const std::string& trackId) const {
@@ -551,16 +547,10 @@ Resolved MatchService::resolve(const catalog::Track& track, bool allowWebm, bool
         }
     }
 
-    const auto found = find(toQuery(track), {}, ct);
-    // Try the best candidate, then the next ones if YouTube refuses to play them.
-    std::vector<const yte::Music::TrackCandidate*> order;
-    if (found) {
-        auto add = [&](const yte::Music::TrackCandidate& c) {
-            if (order.size() < 4 && c.video.id().value() != failedId) order.push_back(&c);
-        };
-        add(found->best);
-        for (const auto& other : found->alternatives) add(other);
-    }
+    const yte::Music::TrackMatcherOptions options;   // the matcher's defaults (minimum score 40)
+    const auto found = find(toQuery(track), options, ct);
+    // Try the best candidate, then the next ones that still match if YouTube refuses to play them.
+    const auto order = found ? playOrder(*found, failedId, options.minimumScore) : std::vector<const yte::Music::TrackCandidate*>{};
     if (order.empty()) {
         if (cachedError) std::rethrow_exception(cachedError);
         throw NoMatchError("No YouTube match for \"" + track.name + "\"");
@@ -572,9 +562,9 @@ Resolved MatchService::resolve(const catalog::Track& track, bool allowWebm, bool
         Match m = toMatch(*candidate);
         try {
             auto s = stream(m.videoId, allowWebm, lowQuality, false, ct);
-            // Persist only a match found without doubt: not after a failure that may pass, and not a backup-served
-            // stand-in for a candidate YouTube refused (while YouTube is blocked, it refuses everything).
-            const bool persist = !transient && !(earlierFailure && s.source != "youtube");
+            // Persist only a match found without doubt (keepsMatch): a weaker candidate standing in for a refused
+            // better one plays, but is saved only when it is a confident match itself.
+            const bool persist = keepsMatch(transient, earlierFailure, s.source == "youtube", candidate != &found->best, m.score);
             if (persist && !track.id.empty()) {
                 std::lock_guard lock(mutex_);
                 matches_[track.id] = m;
@@ -599,6 +589,18 @@ Resolved MatchService::resolve(const catalog::Track& track, bool allowWebm, bool
         }
     }
     throw NoMatchError("No playable YouTube match for \"" + track.name + "\"");
+}
+
+std::vector<const yte::Music::TrackCandidate*> MatchService::playOrder(const yte::Music::TrackMatch& found,
+                                                                       const std::string& skipId, double minimumScore,
+                                                                       size_t max) {
+    std::vector<const yte::Music::TrackCandidate*> order;
+    auto add = [&](const yte::Music::TrackCandidate& c) {
+        if (order.size() < max && c.score >= minimumScore && c.video.id().value() != skipId) order.push_back(&c);
+    };
+    add(found.best);
+    for (const auto& other : found.alternatives) add(other);
+    return order;
 }
 
 std::vector<Match> MatchService::candidates(const catalog::Track& track, const CT& ct) {

@@ -1,5 +1,7 @@
 #include "app/NewReleases.h"
 
+#include "core/SafeFile.h"
+
 #include <algorithm>
 #include <cctype>
 #include <chrono>
@@ -211,11 +213,9 @@ Store storeFromJson(const json& j) {
 }
 
 Store load(const fs::path& file) {
-    std::ifstream f(file, std::ios::binary);
-    if (!f) return {};
-    std::stringstream ss;
-    ss << f.rdbuf();
-    return storeFromJson(json::parse(ss.str(), nullptr, false));
+    // A damaged file is set aside (.corrupt) and the previous copy (.old) loaded (core/SafeFile).
+    const auto j = safefile::readJson(file);
+    return j ? storeFromJson(*j) : Store{};
 }
 
 bool save(const Store& s, const fs::path& file) {
@@ -224,16 +224,7 @@ bool save(const Store& s, const fs::path& file) {
     std::erase_if(copy.seen, [&](const std::string& id) {
         return std::none_of(s.items.begin(), s.items.end(), [&](const Item& i) { return i.album.id == id; });
     });
-    const fs::path tmp = fs::path(file).concat(L".tmp");
-    {
-        std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-        if (!f) return false;
-        f << toJson(copy).dump(1);
-        if (!f) return false;
-    }
-    std::error_code ec;
-    fs::rename(tmp, file, ec);
-    return !ec;
+    return safefile::write(file, toJson(copy).dump(1, ' ', false, json::error_handler_t::replace));
 }
 
 int unseenCount(const Store& s, int64_t today) {

@@ -6,6 +6,7 @@
 #include <dxgi1_4.h>
 
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #pragma comment(lib, "d2d1.lib")
@@ -75,6 +76,8 @@ void Device::createDevice() {
     ComPtr<ID2D1DeviceContext> dc;
     check(d2dDevice_->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, &dc), "resource context");
     check(dc.As(&resourceDc_), "ID2D1DeviceContext5");
+    lostNoted_ = false;
+    simRemoved_ = false;
     ++generation_;
     ST_LOG_INFO("gfx", "graphics device created (generation {})", generation_);
 }
@@ -128,6 +131,74 @@ void Device::dropDevice() {
 void Device::recreate() {
     dropDevice();
     createDevice();
+}
+
+bool Device::isLossCode(HRESULT hr) {
+    return hr == D2DERR_RECREATE_TARGET || hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET ||
+           hr == DXGI_ERROR_DEVICE_HUNG || hr == DXGI_ERROR_DRIVER_INTERNAL_ERROR;
+}
+
+HRESULT Device::removedReason() const {
+    if (!d3d_) return S_OK;
+    if (simRemoved_) return DXGI_ERROR_DEVICE_REMOVED;
+    return d3d_->GetDeviceRemovedReason();
+}
+
+bool Device::lost(HRESULT hr) {
+    if (!d3d_) return false;
+    const HRESULT reason = removedReason();
+    if (!isLossCode(hr) && reason == S_OK) return false;
+    if (!lostNoted_)
+        ST_LOG_WARN("gfx", "device lost (0x{:08X}, removed reason 0x{:08X})", static_cast<unsigned>(hr), static_cast<unsigned>(reason));
+    lostNoted_ = true;
+    return true;
+}
+
+bool Device::recoverIfLost() {
+    if (!d3d_) return false;
+    const HRESULT reason = removedReason();
+    if (!lostNoted_ && reason == S_OK) return false;
+    ST_LOG_WARN("gfx", "recreating the lost device (removed reason 0x{:08X})", static_cast<unsigned>(reason));
+    recreate();
+    return true;
+}
+
+// Dev: SHADETUBE_GPU_LOSS=<point>[:<n>][,<point>[:<n>]...] (resize, create, present).
+bool Device::simulatedLossAt(LossPoint point) {
+    struct Arm {
+        LossPoint point = LossPoint::Resize;
+        int at = 1, seen = 0;
+    };
+    static std::vector<Arm> arms = [] {
+        std::vector<Arm> out;
+        wchar_t buf[256]{};
+        if (GetEnvironmentVariableW(L"SHADETUBE_GPU_LOSS", buf, 256) == 0) return out;
+        const std::wstring spec = buf;
+        size_t start = 0;
+        while (start < spec.size()) {
+            const size_t comma = std::min(spec.find(L',', start), spec.size());
+            std::wstring item = spec.substr(start, comma - start);
+            start = comma + 1;
+            Arm a;
+            if (const size_t colon = item.find(L':'); colon != std::wstring::npos) {
+                a.at = std::max(1, _wtoi(item.c_str() + colon + 1));
+                item.resize(colon);
+            }
+            if (item == L"resize") a.point = LossPoint::Resize;
+            else if (item == L"create") a.point = LossPoint::Create;
+            else if (item == L"present") a.point = LossPoint::Present;
+            else continue;
+            out.push_back(a);
+        }
+        return out;
+    }();
+    for (auto& a : arms) {
+        if (a.point != point || ++a.seen != a.at) continue;
+        static const char* const names[] = {"resize", "create", "present"};
+        ST_LOG_WARN("gfx", "dev: simulated device removal at {} #{}", names[static_cast<int>(point)], a.at);
+        simRemoved_ = true;
+    }
+    return simRemoved_;
 }
 
 void Device::release() {
@@ -208,15 +279,17 @@ void WindowTarget::createSwapChain() {
     desc.Flags = DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
 
     ComPtr<IDXGISwapChain1> sc;
+    if (dev.simulatedLossAt(Device::LossPoint::Create)) check(DXGI_ERROR_DEVICE_REMOVED, "CreateSwapChain (simulated loss)");
     if (composition_) {
         try {
             createComposition(factory.Get(), desc, sc);
         } catch (const std::exception&) {
-            ST_LOG_WARN("gfx", "composition swap chain unavailable, using the window swap chain");
             dcompVisual_.Reset();
             dcompTarget_.Reset();
             dcomp_.Reset();
             sc.Reset();
+            if (dev.lost(E_FAIL)) throw;   // a removed device, not DirectComposition: keep composition for the new one
+            ST_LOG_WARN("gfx", "composition swap chain unavailable, using the window swap chain");
             composition_ = false;
         }
     }
@@ -256,46 +329,79 @@ void WindowTarget::resize(UINT w, UINT h, float dpi) {
     height_ = h;
     dpi_ = dpi;
     if (w == 0 || h == 0 || !swapChain_) return;   // no swap chain yet: begin() creates it at this size
-    if (generation_ != Device::get().generation()) {
+    auto& dev = Device::get();
+    if (generation_ != dev.generation()) {
         releaseDeviceResources();
         return;
     }
     dc_->SetTarget(nullptr);
     target_.Reset();
-    HRESULT hr = swapChain_->ResizeBuffers(0, w, h, DXGI_FORMAT_UNKNOWN, DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT);
-    if (FAILED(hr)) {
-        releaseDeviceResources();
-        return;
+    // Called from the window procedure (WM_SIZE, WM_DPICHANGED): nothing may throw from here. A failure drops the swap
+    // chain; a lost device is noted and the next begin() recreates it before it builds a new one.
+    HRESULT hr = dev.simulatedLossAt(Device::LossPoint::Resize)
+                     ? DXGI_ERROR_DEVICE_REMOVED
+                     : swapChain_->ResizeBuffers(0, w, h, DXGI_FORMAT_UNKNOWN, DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT);
+    if (SUCCEEDED(hr)) {
+        try {
+            createTargetBitmap();
+            return;
+        } catch (const std::exception&) {
+            hr = E_FAIL;
+        }
     }
-    createTargetBitmap();
+    ST_LOG_WARN("gfx", "ResizeBuffers failed (0x{:08X})", static_cast<unsigned>(hr));
+    releaseDeviceResources();
+    dev.lost(hr);
 }
 
 ID2D1DeviceContext5* WindowTarget::begin() {
     if (width_ == 0 || height_ == 0) return nullptr;
-    Device::get().ensure();
-    if (!swapChain_ || generation_ != Device::get().generation()) {
+    auto& dev = Device::get();
+    dev.ensure();
+    if (!swapChain_ || generation_ != dev.generation()) {
         releaseDeviceResources();
-        createSwapChain();
-        createTargetBitmap();
+        // A device that went while nothing was drawn (a driver update with the window in the tray, a failed
+        // ResizeBuffers) is only noticed here: recreate it first, and once more if the swap chain still can't be made on
+        // a removed device. Anything else is thrown to Window::render(), which tries again later.
+        dev.recoverIfLost();
+        try {
+            createSwapChain();
+            createTargetBitmap();
+        } catch (const std::exception&) {
+            releaseDeviceResources();
+            if (!dev.recoverIfLost()) throw;
+            createSwapChain();
+            createTargetBitmap();
+        }
     }
     dc_->BeginDraw();
     dc_->SetTransform(D2D1::Matrix3x2F::Identity());
+    drawing_ = true;
     return dc_.Get();
 }
 
 bool WindowTarget::end(UINT syncInterval) {
+    drawing_ = false;
+    auto& dev = Device::get();
     HRESULT hr = dc_->EndDraw();
     if (SUCCEEDED(hr)) {
         DXGI_PRESENT_PARAMETERS params{};
-        hr = swapChain_->Present1(std::clamp(syncInterval, 1u, 4u), 0, &params);
+        hr = dev.simulatedLossAt(Device::LossPoint::Present)
+                 ? DXGI_ERROR_DEVICE_REMOVED
+                 : swapChain_->Present1(std::clamp(syncInterval, 1u, 4u), 0, &params);
     }
-    if (hr == D2DERR_RECREATE_TARGET || hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET) {
-        ST_LOG_WARN("gfx", "device lost (0x{:08X}), recreating", static_cast<unsigned>(hr));
+    if (FAILED(hr) && dev.lost(hr)) {
         releaseDeviceResources();
-        Device::get().recreate();
+        dev.recoverIfLost();
         return false;
     }
     return true;
+}
+
+void WindowTarget::abandon() {
+    if (drawing_ && dc_) dc_->EndDraw();   // whatever it reports: the context goes next
+    drawing_ = false;
+    releaseDeviceResources();
 }
 
 } // namespace st::gfx

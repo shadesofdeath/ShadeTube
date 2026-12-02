@@ -11,13 +11,18 @@
 #include "ui/Micro.h"
 
 #include <dwmapi.h>
+#include <imm.h>
 #include <windowsx.h>
+#include <wtsapi32.h>
 
 #include <algorithm>
 #include <cmath>
+#include <cwchar>
 #include <typeinfo>
 
 #pragma comment(lib, "dwmapi.lib")
+#pragma comment(lib, "imm32.lib")
+#pragma comment(lib, "wtsapi32.lib")
 
 namespace st::ui {
 
@@ -91,6 +96,22 @@ void registerClass() {
 }
 
 constexpr UINT_PTR kHoldTimerId = 0x486F6C64;   // press and hold (onHold)
+
+// Who can see the windows at all, process-wide: the session's lock and the console display. Every Window registers for
+// both notifications (any of them updates these) and is listed for visibilityChanged() and the cloak hook.
+bool g_sessionLocked = false, g_displayOff = false;
+std::vector<Window*>& allWindows() {
+    static std::vector<Window*> list;
+    return list;
+}
+HWINEVENTHOOK g_cloakHook = nullptr;
+// GUID_CONSOLE_DISPLAY_STATE (spelled out: the SDK's needs initguid / powrprof).
+constexpr GUID kConsoleDisplayState = {0x6FE69556, 0x704A, 0x47A0, {0x8F, 0x24, 0xC2, 0x8D, 0x93, 0x6F, 0xDA, 0x47}};
+
+bool cloakedNow(HWND hwnd) {
+    DWORD cloaked = 0;
+    return SUCCEEDED(DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &cloaked, sizeof cloaked)) && cloaked != 0;
+}
 
 MouseButton buttonFor(UINT msg, WPARAM wp) {
     switch (msg) {
@@ -174,6 +195,14 @@ Window::Window(const WindowOptions& options) : options_(options) {
     zoom_ = std::clamp(options.zoom, 0.5f, 3.f);
     tipMaterial_ = std::make_unique<Acrylic>();
     target_ = std::make_unique<gfx::WindowTarget>(hwnd_);
+    // Nobody can see it (userCanSee): the session locked, the display off (sent at once with the current state), the
+    // window cloaked on another virtual desktop.
+    allWindows().push_back(this);
+    sessionNotify_ = WTSRegisterSessionNotification(hwnd_, NOTIFY_FOR_THIS_SESSION) != FALSE;
+    displayNotify_ = RegisterPowerSettingNotification(hwnd_, &kConsoleDisplayState, DEVICE_NOTIFY_WINDOW_HANDLE);
+    if (!g_cloakHook)
+        g_cloakHook = SetWinEventHook(EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED, nullptr, &Window::cloakEvent, 0, 0,
+                                      WINEVENT_OUTOFCONTEXT);
     resized();
     if (options.backdrop) {
         // Before the first frame: the composition swap chain stays for the window's lifetime, so Mica can then go
@@ -191,10 +220,148 @@ Window::~Window() {
     root_.reset();
     graveyard_.clear();
     target_.reset();
+    std::erase(allWindows(), this);
+    if (allWindows().empty() && g_cloakHook) {
+        UnhookWinEvent(g_cloakHook);
+        g_cloakHook = nullptr;
+    }
+    if (displayNotify_) UnregisterPowerSettingNotification(displayNotify_);
     if (hwnd_) {
+        if (sessionNotify_) WTSUnRegisterSessionNotification(hwnd_);
         SetWindowLongPtrW(hwnd_, GWLP_USERDATA, 0);
         DestroyWindow(hwnd_);
     }
+}
+
+void CALLBACK Window::cloakEvent(HWINEVENTHOOK, DWORD event, HWND hwnd, LONG idObject, LONG idChild, DWORD, DWORD) {
+    if (idObject != OBJID_WINDOW || idChild != CHILDID_SELF) return;
+    for (Window* w : allWindows())
+        if (w->hwnd_ == hwnd) w->setCloaked(event == EVENT_OBJECT_CLOAKED);
+}
+
+void Window::setCloaked(bool on) {
+    if (on == cloaked_) return;
+    cloaked_ = on;
+    ST_LOG_INFO("ui", "window {}", on ? "cloaked (another virtual desktop): frames paused" : "uncloaked");
+    if (!on) invalidate();
+}
+
+void Window::setOccluded(bool on) {
+    if (on == occluded_) return;
+    occluded_ = on;
+    ST_LOG_INFO("ui", "window {}", on ? "covered completely: frames paused" : "visible again");
+    coverCheckAt_ = frame::realNow() + (on ? kUncoverCheckMs : kCoverCheckMs);
+    if (!on) invalidate();
+}
+
+void Window::visibilityChanged() {
+    ST_LOG_INFO("ui", "session {}, display {}", g_sessionLocked ? "locked" : "unlocked", g_displayOff ? "off" : "on");
+    if (g_sessionLocked || g_displayOff) return;
+    for (Window* w : allWindows()) {
+        w->occluded_ = false;   // its first frame looks again
+        w->coverCheckAt_ = 0;
+        w->invalidate();
+    }
+}
+
+namespace {
+
+// Whether `h` hides what is below it (the filters of Chromium's occlusion tracker, which has run them on every
+// Windows PC for years): shown, not minimized or cloaked, not click-through, not a tool window or a popup (transient,
+// and often larger than what they draw: overlays, menus) except the taskbar, a layered window only with constant full
+// alpha and no color key, a plain rectangular region.
+bool hidesBelow(HWND h) {
+    if (!IsWindowVisible(h) || IsIconic(h)) return false;
+    const LONG_PTR ex = GetWindowLongPtrW(h, GWL_EXSTYLE), style = GetWindowLongPtrW(h, GWL_STYLE);
+    if (ex & WS_EX_TRANSPARENT) return false;
+    if ((ex & WS_EX_TOOLWINDOW) || (style & WS_POPUP)) {
+        wchar_t cls[32]{};
+        GetClassNameW(h, cls, 32);
+        if (wcscmp(cls, L"Shell_TrayWnd") != 0) return false;
+    }
+    if (ex & WS_EX_LAYERED) {
+        BYTE alpha = 255;
+        DWORD flags = 0;
+        if (!GetLayeredWindowAttributes(h, nullptr, &alpha, &flags)) return false;   // UpdateLayeredWindow: per-pixel alpha
+        if (((flags & LWA_ALPHA) && alpha < 255) || (flags & LWA_COLORKEY)) return false;
+    }
+    if (cloakedNow(h)) return false;
+    HRGN rgn = CreateRectRgn(0, 0, 0, 0);
+    const int kind = GetWindowRgn(h, rgn);
+    DeleteObject(rgn);
+    return kind != COMPLEXREGION;
+}
+
+// What DWM draws of a window (without the invisible resize borders a maximized window also has off screen).
+bool visibleBounds(HWND h, RECT& r) {
+    return SUCCEEDED(DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof r)) || GetWindowRect(h, &r);
+}
+
+BOOL CALLBACK addMonitor(HMONITOR, HDC, LPRECT r, LPARAM screens) {
+    HRGN m = CreateRectRgnIndirect(r);
+    CombineRgn(reinterpret_cast<HRGN>(screens), reinterpret_cast<HRGN>(screens), m, RGN_OR);
+    DeleteObject(m);
+    return TRUE;
+}
+
+} // namespace
+
+bool Window::coveredByOthers() const {
+    RECT mine{};
+    if (!visibleBounds(hwnd_, mine)) return false;
+    HRGN left = CreateRectRgnIndirect(&mine);
+    HRGN screens = CreateRectRgn(0, 0, 0, 0);   // only what is on a monitor can be seen
+    EnumDisplayMonitors(nullptr, nullptr, &addMonitor, reinterpret_cast<LPARAM>(screens));
+    int kind = CombineRgn(left, left, screens, RGN_AND);
+    DeleteObject(screens);
+    // The windows above it, nearest first (bounded: GetWindow loops can meet windows that go away meanwhile).
+    int n = 0;
+    for (HWND h = GetWindow(hwnd_, GW_HWNDPREV); h && kind != NULLREGION && kind != ERROR && n < 4096;
+         h = GetWindow(h, GW_HWNDPREV), ++n) {
+        RECT r{};
+        if (!hidesBelow(h) || !visibleBounds(h, r) || IsRectEmpty(&r)) continue;
+        HRGN o = CreateRectRgnIndirect(&r);
+        kind = CombineRgn(left, left, o, RGN_DIFF);
+        DeleteObject(o);
+    }
+    DeleteObject(left);
+    return kind == NULLREGION;
+}
+
+bool Window::userCanSee() const { return isShown() && !g_sessionLocked && !g_displayOff && !cloaked_ && !occluded_; }
+
+void Window::frameNow() {
+    setOccluded(false);
+    dirty_ = true;
+    render();
+}
+
+void Window::placeImeWindows() {
+    Widget* f = inScope(focus_) ? focus_ : nullptr;
+    Rect r;
+    if (!f || !f->caretRect(r)) return;
+    HIMC imc = ImmGetContext(hwnd_);
+    if (!imc) return;
+    const float s = scale();
+    const LONG x = std::lround(r.x * s), top = std::lround(r.y * s), bottom = std::lround(r.bottom() * s);
+    // The composition string over the caret (its line's top) and the candidate list below the line (or above it: the
+    // excluded rect keeps the line itself free), in about the field's text size.
+    COMPOSITIONFORM cf{};
+    cf.dwStyle = CFS_POINT;
+    cf.ptCurrentPos = {x, top};
+    ImmSetCompositionWindow(imc, &cf);
+    CANDIDATEFORM cand{};
+    cand.dwIndex = 0;
+    cand.dwStyle = CFS_EXCLUDE;
+    cand.ptCurrentPos = {x, bottom};
+    cand.rcArea = {x, top, x + 1, bottom};
+    ImmSetCandidateWindow(imc, &cand);
+    LOGFONTW lf{};
+    lf.lfHeight = -std::max(8L, std::lround(r.h * s * 0.72f));
+    lf.lfCharSet = DEFAULT_CHARSET;
+    wcscpy_s(lf.lfFaceName, L"Segoe UI");
+    ImmSetCompositionFontW(imc, &lf);
+    ImmReleaseContext(hwnd_, imc);
 }
 
 LRESULT Window::handleMessageThunk(HWND hwnd, UINT m, WPARAM w, LPARAM l) {
@@ -388,12 +555,22 @@ void Window::scheduleLayout() {
 bool Window::isShown() const { return IsWindowVisible(hwnd_) && !IsIconic(hwnd_); }
 
 bool Window::needsFrame() const {
-    if (!isShown()) return false;
-    return dirty_ || animating_ || frame::realNow() >= wakeAt_;
+    if (!isShown() || g_sessionLocked || g_displayOff || cloaked_) return false;   // their notifications bring frames back
+    const double now = frame::realNow();
+    if (now < retryAt_) return false;   // the last frame failed: not before its retry time
+    const bool wanted = dirty_ || animating_ || now >= wakeAt_;
+    // Covered: render() first looks whether it still is (no frame drawn then), at most every kUncoverCheckMs.
+    return wanted && (!occluded_ || now >= coverCheckAt_);
 }
 
 // A stale wake-up of a hidden/minimized window would otherwise make the loop spin (timeout 0) forever.
-double Window::nextWakeMs() const { return isShown() ? wakeAt_ : 1e300; }
+double Window::nextWakeMs() const {
+    if (!isShown() || g_sessionLocked || g_displayOff || cloaked_) return 1e300;
+    const double now = frame::realNow();
+    if (now < retryAt_) return retryAt_;
+    if (occluded_) return dirty_ || animating_ ? coverCheckAt_ : std::max(wakeAt_, coverCheckAt_);
+    return wakeAt_;
+}
 
 bool Window::isMaximized() const { return IsZoomed(hwnd_) != FALSE; }
 bool Window::isMinimized() const { return IsIconic(hwnd_) != FALSE; }
@@ -560,8 +737,12 @@ void Window::applyPendingOverlayFocus() {
     int unused = -1;
     collectStops(overlay, true, nullptr, stops, unused);
     if (stops.empty()) return;   // Menu: keys go to the overlay itself
-    setFocus(stops.front());     // Dialog: first field, else first button (ring only in keyboard modality)
-    if (focusVisible_) stops.front()->scrollIntoView();
+    // Dialog: first field, else its default button (ring only in keyboard modality).
+    Widget* first = stops.front();
+    if (auto* layer = dynamic_cast<OverlayLayer*>(overlay)) first = layer->initialFocus(first);
+    if (!first) first = stops.front();
+    setFocus(first);
+    if (focusVisible_) first->scrollIntoView();
 }
 
 void Window::applyFocusRestore() {
@@ -699,6 +880,33 @@ void Window::render() {
         return !layer || !layer->exiting();
     });
     if (!target_ || isMinimized()) return;
+    // Covered (or maybe covered by now: a topmost window covers an active one too): look before drawing, and draw
+    // nothing while it is. The last frame stays on screen for when a part of the window shows again; dirty_ is kept.
+    if (const double now = frame::realNow(); isShown() && (occluded_ || now >= coverCheckAt_)) {
+        const bool covered = coveredByOthers();
+        setOccluded(covered);
+        coverCheckAt_ = now + (covered ? kUncoverCheckMs : kCoverCheckMs);
+        if (covered) return;
+    }
+    try {
+        paintFrame();
+        if (failedFrames_ > 0) ST_LOG_INFO("ui", "frames drawn again after {} failed", failedFrames_);
+        failedFrames_ = 0;
+        retryAt_ = 0;
+    } catch (const std::exception& e) {
+        // Never out of here (the window procedure and the app loop call this; the music plays on): rebuild the target
+        // and try again, 50 ms later at first, then backing off to 2 s while it keeps failing.
+        target_->abandon();
+        ++failedFrames_;
+        const double delay = std::min(2000.0, 50.0 * static_cast<double>(1 << std::min(failedFrames_ - 1, 6)));
+        retryAt_ = frame::realNow() + delay;
+        dirty_ = true;
+        if (failedFrames_ <= 3 || failedFrames_ % 50 == 0)
+            ST_LOG_ERROR("ui", "frame failed ({} in a row, next try in {:.0f} ms): {}", failedFrames_, delay, e.what());
+    }
+}
+
+void Window::paintFrame() {
     frame::begin(frameTime());
     // This frame consumes a wake-up that is due. Clear it before layout and painting: a repaint asked for meanwhile
     // (invalidateAfter, e.g. a debounce or a caret blink) must be kept, not merged into the due one and dropped with it.
@@ -1156,6 +1364,7 @@ void Window::simulateHover(Point windowPos) {
 
 void Window::onMouseMessage(UINT msg, WPARAM wp, LPARAM lp) {
     const Point p = toDip(lp);
+    setOccluded(false);   // the pointer is over it: someone can see it
     switch (msg) {
     case WM_MOUSEMOVE: {
         simulatedHover_ = false;
@@ -1448,7 +1657,7 @@ LRESULT Window::handleMessage(UINT msg, WPARAM wp, LPARAM lp) {
             if (onMinimizeChanged) onMinimizeChanged(minimized);
             if (!minimized) {
                 resized();
-                render();   // live resize runs a modal loop: paint synchronously
+                frameNow();   // live resize runs a modal loop: paint synchronously
             }
         }
         return 0;
@@ -1456,19 +1665,16 @@ LRESULT Window::handleMessage(UINT msg, WPARAM wp, LPARAM lp) {
         PAINTSTRUCT ps;
         BeginPaint(hwnd_, &ps);
         EndPaint(hwnd_, &ps);
-        dirty_ = true;
-        render();
+        frameNow();
         return 0;
     }
     case WM_ERASEBKGND: return 1;
     case WM_SHOWWINDOW:
+        if (wp) setCloaked(cloakedNow(hwnd_));
         // Shown without a swap chain (never drawn, or the graphics were released while nothing was on screen): draw
         // the first frame now, before the window appears, rather than show an empty frame first. Restoring from the
         // taskbar needs no help: WM_SIZE draws synchronously.
-        if (wp && lp == 0 && target_ && !target_->hasSwapChain() && !isMinimized()) {
-            dirty_ = true;
-            render();
-        }
+        if (wp && lp == 0 && target_ && !target_->hasSwapChain() && !isMinimized()) frameNow();
         break;
     case WM_WINDOWPOSCHANGED:
         // Hidden (the tray, the main window behind the mini player): its swap chain goes once the window is off screen,
@@ -1477,6 +1683,35 @@ LRESULT Window::handleMessage(UINT msg, WPARAM wp, LPARAM lp) {
         // window again draws its first frame before it appears (WM_SHOWWINDOW above).
         if ((reinterpret_cast<const WINDOWPOS*>(lp)->flags & SWP_HIDEWINDOW) && target_ && target_->hasSwapChain())
             target_->release();
+        // Moved, raised or resized: draw, and look again later whether it is covered.
+        if (!(reinterpret_cast<const WINDOWPOS*>(lp)->flags & SWP_HIDEWINDOW)) setOccluded(false);
+        break;
+    case WM_WTSSESSION_CHANGE:
+        if (wp == WTS_SESSION_LOCK || wp == WTS_SESSION_UNLOCK) {
+            const bool locked = wp == WTS_SESSION_LOCK;
+            if (locked != g_sessionLocked) {
+                g_sessionLocked = locked;
+                visibilityChanged();
+            }
+        }
+        break;
+    case WM_POWERBROADCAST:
+        if (wp == PBT_POWERSETTINGCHANGE) {
+            const auto* ps = reinterpret_cast<const POWERBROADCAST_SETTING*>(lp);
+            if (ps && ps->PowerSetting == kConsoleDisplayState && ps->DataLength >= sizeof(DWORD)) {
+                DWORD state = 1;   // 0 off, 1 on, 2 dimmed (still seen)
+                memcpy(&state, ps->Data, sizeof state);
+                if (const bool off = state == 0; off != g_displayOff) {
+                    g_displayOff = off;
+                    visibilityChanged();
+                }
+            }
+            return TRUE;
+        }
+        break;
+    case WM_IME_STARTCOMPOSITION:
+    case WM_IME_COMPOSITION:
+        placeImeWindows();   // then DefWindowProc: the composition window, the result as WM_CHARs
         break;
     case WM_SETTINGCHANGE:
         // Transparency effects ("ImmersiveColorSet") or high contrast (SPI_SETHIGHCONTRAST) changed: Mica follows.
@@ -1485,7 +1720,13 @@ LRESULT Window::handleMessage(UINT msg, WPARAM wp, LPARAM lp) {
         break;
     case WM_ACTIVATE:
         active_ = LOWORD(wp) != WA_INACTIVE;
-        if (!active_) consumedVk_ = 0;   // its key-up goes to another window
+        if (active_) {
+            setOccluded(false);   // brought to the front: draw at once
+        } else {
+            consumedVk_ = 0;   // its key-up goes to another window
+            // Another window came to the front, maybe over this one: look once it has opened.
+            coverCheckAt_ = std::min(coverCheckAt_, frame::realNow() + kCoverCheckMs / 4);
+        }
         invalidate();
         break;
     case WM_SETCURSOR:

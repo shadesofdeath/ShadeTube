@@ -146,6 +146,12 @@ public:
     void scrollIntoView() { scrollIntoView(focusRect()); }
     // Focused with the ring visible (keyboard modality) - for controls that also restyle themselves.
     bool keyboardFocused() const;
+    // Text input: the caret's rect in window DIPs while the widget has focus (the Window puts an input method's
+    // composition and candidate windows there). False: no caret.
+    virtual bool caretRect(Rect& windowRect) const {
+        (void)windowRect;
+        return false;
+    }
 
     void focus();
 

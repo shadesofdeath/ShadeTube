@@ -9,11 +9,18 @@
 //  - LineMotion: every line's emphasis (1 = the sung line) and brightness follow the sung line through their own
 //    animations, so a line change - or several in a row, or a seek - never snaps: each value turns from wherever it is.
 //    Hareketi azalt / Windows' animation effects off: at once.
+//  - The karaoke fill (fillRows): lyrics with word times fill word by word, smoothly through the word being sung
+//    (pixel-linear between its start and end); Hareketi azalt: a whole word at once. Lines without word times keep
+//    each view's own look.
+//  - Duets: a line of the other voice goes to the other side (voiceAlign); background vocals are a smaller line under
+//    the main one (SubLines with a fill).
 #include "gfx/Canvas.h"
 #include "gfx/Text.h"
 #include "gfx/TextShape.h"
+#include "lyrics/Lyrics.h"
 #include "ui/Anim.h"
 
+#include <cstdint>
 #include <span>
 #include <vector>
 
@@ -75,17 +82,58 @@ void draw(Canvas& c, gfx::Text& text, gfx::TextShape& shape, float width, const 
 void drawFill(Canvas& c, gfx::Text& text, gfx::TextShape& shape, float width, const Place& at, std::span<const float> fill,
               const Color& sung, const Color& rest, float feather);
 
-// Smaller lines under the lyric lines (the translation, the romanization): one text per lyric line ("" = none under
-// it), measured once per width, drawn through their shapes. A line scrolled away releases its layout and shape.
+// ---- The karaoke fill ------------------------------------------------------------------------------------------------
+
+// A word as the fill sees it: `len` UTF-16 units from `start` of its line's text (its trailing spaces left out), sung
+// from `t0` to `t1` (ms on the song's clock).
+struct TimedRange {
+    uint32_t start = 0, len = 0;
+    int t0 = 0, t1 = 0;
+};
+// The words of a line: each sung to its end (Word::endMs), else until the next word starts, else until `lineEnd`
+// (at most ~110 ms a character, 400 ms at least). Empty = the line has no word times. Pure.
+std::vector<TimedRange> wordRanges(const std::vector<lyrics::Word>& words, int lineEnd);
+// A line's own end: its endMs, else the next line's start (`next`, -1 = none), else 8 s on.
+int lineEnd(const lyrics::Line& line, int next);
+
+// Where the fill stands at `posMs` in `layout` (the line's text, `len` UTF-16 units), per visual row: the layout x it
+// has reached (> 1e8 = the whole row, < -1e8 = none of it), for drawFill. Words: pixel-linear through the word being
+// sung, its whole width once it ends, held through the pauses between words; `steps` (Hareketi azalt): a word fills at
+// once when it starts. Returns false (and `fill` empty) when the layout can't be measured.
+bool fillRows(IDWriteTextLayout* layout, uint32_t len, std::span<const TimedRange> words, int posMs, bool steps,
+              std::vector<float>& fill);
+// The same for a sweep of the whole text: `frac` (0..1) of its width.
+bool sweepRows(IDWriteTextLayout* layout, uint32_t len, float frac, std::vector<float>& fill);
+// When the fill next changes at a step (Hareketi azalt): the next word start after `posMs`; -1 = none.
+int nextWordStart(std::span<const TimedRange> words, int posMs);
+// The line is being sung word by word at `posMs`: from its first word's start to its last word's end.
+bool singing(std::span<const TimedRange> words, int posMs);
+
+// A line on its singer's side in a duet (`duet`: Lyrics::duet()): Voice::One leading, Voice::Two trailing, both voices
+// `both`. Lyrics without a second voice keep `normal`.
+gfx::TextAlign voiceAlign(lyrics::Voice v, bool duet, gfx::TextAlign normal, gfx::TextAlign both);
+// The scale anchor's x for a line aligned `a` in `width` (a line grows from its own side).
+float anchorX(gfx::TextAlign a, float width);
+
+// Smaller lines under the lyric lines (the translation, the romanization, background vocals): one text per lyric line
+// ("" = none under it), measured once per width, drawn through their shapes. A line scrolled away releases its layout
+// and shape.
 class SubLines {
 public:
     void set(const std::vector<std::wstring>& lines, const gfx::TextStyle& style, gfx::TextAlign align);
+    // Each line aligned on its own (a duet's lines on their singers' sides); `align` shorter than `lines`: Leading.
+    void set(const std::vector<std::wstring>& lines, const gfx::TextStyle& style, const std::vector<gfx::TextAlign>& align);
     void clear();
     void setStyle(const gfx::TextStyle& style);
     bool any() const { return !text_.empty(); }
     bool has(size_t i) const { return i < text_.size() && !text_[i].empty(); }
     float height(size_t i, float width);   // the text's height at `width`; 0 = nothing under line i
     void draw(Canvas& c, size_t i, float width, const Place& at, const Color& color);
+    // With the karaoke fill (background vocals): `fill` from fillRows on layout(i, width).
+    void drawFill(Canvas& c, size_t i, float width, const Place& at, std::span<const float> fill, const Color& sung,
+                  const Color& rest, float feather);
+    IDWriteTextLayout* layout(size_t i, float width);   // nullptr = nothing under line i
+    uint32_t length(size_t i) const;                     // UTF-16 units
     void release(size_t i);
 
 private:

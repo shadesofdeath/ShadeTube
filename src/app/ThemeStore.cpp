@@ -1,6 +1,7 @@
 #include "app/ThemeStore.h"
 
 #include "core/Log.h"
+#include "core/SafeFile.h"
 #include "core/Utf.h"
 
 #include <algorithm>
@@ -31,24 +32,9 @@ bool readSmallFile(const fs::path& file, std::string& out, size_t limit) {
     return static_cast<size_t>(f.gcount()) == size;
 }
 
-bool writeFileAtomic(const fs::path& file, std::string_view text) {
-    std::error_code ec;
-    fs::create_directories(file.parent_path(), ec);
-    fs::path tmp = file;
-    tmp += L".tmp";
-    {
-        std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-        if (!f) return false;
-        f.write(text.data(), static_cast<std::streamsize>(text.size()));
-        if (!f) return false;
-    }
-    fs::rename(tmp, file, ec);
-    if (ec) {
-        fs::remove(tmp, ec);
-        return false;
-    }
-    return true;
-}
+// core/SafeFile: flushed to the disk before the rename (a power cut never leaves a theme of zeros). No .old copy: a
+// theme file that does not parse is listed as broken and left alone (never overwritten by a load).
+bool writeFileAtomic(const fs::path& file, std::string_view text) { return safefile::write(file, text, {.keepOld = false}); }
 
 ThemeStore::ThemeStore(fs::path folder, AssetLoader assets) : folder_(std::move(folder)), assets_(std::move(assets)) {
     reload();

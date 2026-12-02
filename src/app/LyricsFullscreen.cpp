@@ -33,25 +33,6 @@ LyricsFullscreen* g_view = nullptr;
 constexpr float kTopH = 64, kFooterH = 96;
 constexpr double kControlsIdleMs = 2500;
 
-// Hit-test boxes of the text range [pos, pos + len) of `layout`, one per visual line (layout coordinates).
-std::vector<DWRITE_HIT_TEST_METRICS> rangeBoxes(IDWriteTextLayout* layout, UINT32 pos, UINT32 len) {
-    std::vector<DWRITE_HIT_TEST_METRICS> m;
-    if (!layout || len == 0) return m;
-    UINT32 n = 0;
-    layout->HitTestTextRange(pos, len, 0, 0, nullptr, 0, &n);
-    if (n == 0) return m;
-    m.resize(n);
-    if (FAILED(layout->HitTestTextRange(pos, len, 0, 0, m.data(), n, &n))) n = 0;
-    m.resize(n);
-    return m;
-}
-
-float widthOf(const std::vector<DWRITE_HIT_TEST_METRICS>& boxes) {
-    float w = 0;
-    for (const auto& b : boxes) w += b.width;
-    return w;
-}
-
 } // namespace
 
 // ---- Opening / closing -----------------------------------------------------------------------------------------
@@ -174,6 +155,10 @@ void LyricsFullscreen::load() {
     romanization_.clear();
     trans_.clear();
     roman_.clear();
+    bg_.clear();
+    words_.clear();
+    bgWords_.clear();
+    aligns_.clear();
     active_ = -1;
     hoverLine_ = -1;
     manualUntil_ = 0;
@@ -212,10 +197,31 @@ void LyricsFullscreen::load() {
               }
               gfx::TextOptions wrap;
               wrap.wrap = true;
-              wrap.align = gfx::TextAlign::Center;
               lines_.clear();
               lines_.reserve(lyrics_.lines.size());
-              for (const auto& l : lyrics_.lines) lines_.emplace_back(l.text.empty() ? L"♪" : toWide(l.text), style_, wrap);
+              // Word times for the fill, background vocals under their line, a duet's voices on their sides.
+              const size_t n = lyrics_.lines.size();
+              const bool duet = lyrics_.duet();
+              words_.assign(n, {});
+              bgWords_.assign(n, {});
+              aligns_.assign(n, gfx::TextAlign::Center);
+              std::vector<std::wstring> bg(n);
+              for (size_t i = 0; i < n; ++i) {
+                  const auto& l = lyrics_.lines[i];
+                  const int end = lyricsview::lineEnd(l, i + 1 < n ? lyrics_.lines[i + 1].timeMs : -1);
+                  if (lyrics_.synced) {
+                      words_[i] = lyricsview::wordRanges(l.words, end);
+                      bgWords_[i] = lyricsview::wordRanges(l.bg, std::max(end, l.bg.empty() ? 0 : l.bg.back().endMs));
+                  }
+                  aligns_[i] = lyricsview::voiceAlign(l.voice, duet, gfx::TextAlign::Center, gfx::TextAlign::Center);
+                  bg[i] = toWide(l.bgText);
+                  wrap.align = aligns_[i];
+                  lines_.emplace_back(l.text.empty() ? L"♪" : toWide(l.text), style_, wrap);
+              }
+              if (std::any_of(bg.begin(), bg.end(), [](const std::wstring& s) { return !s.empty(); }))
+                  bg_.set(bg, bgStyle_, aligns_);
+              else
+                  bg_.clear();
               shapes_.assign(lines_.size(), {});
               lineH_.assign(lines_.size(), -1.f);
               motion_.reset(lines_.size());
@@ -238,9 +244,9 @@ void LyricsFullscreen::rebuildSubLines() {
         for (size_t i = 0; i < lines_.size(); ++i) v.push_back(toWide(source.line(i)));
         return v;
     };
-    if (romanization_.shown()) roman_.set(lines(romanization_), subStyle_, gfx::TextAlign::Center);
+    if (romanization_.shown()) roman_.set(lines(romanization_), subStyle_, aligns_);
     else roman_.clear();
-    if (translation_.shown()) trans_.set(lines(translation_), subStyle_, gfx::TextAlign::Center);
+    if (translation_.shown()) trans_.set(lines(translation_), subStyle_, aligns_);
     else trans_.clear();
     invalidate();
 }
@@ -248,7 +254,12 @@ void LyricsFullscreen::rebuildSubLines() {
 float LyricsFullscreen::subHeight(int i, float width) {
     const float gap = std::round(style_.size * 0.16f);
     const float r = roman_.height(static_cast<size_t>(i), width), t = trans_.height(static_cast<size_t>(i), width);
-    return (r > 0 ? gap + r : 0) + (t > 0 ? gap + t : 0);
+    return bgHeight(i, width) + (r > 0 ? gap + r : 0) + (t > 0 ? gap + t : 0);
+}
+
+float LyricsFullscreen::bgHeight(int i, float width) {
+    const float h = bg_.height(static_cast<size_t>(i), width);
+    return h > 0 ? std::round(style_.size * 0.12f) + h : 0;
 }
 
 void LyricsFullscreen::syncControls() {
@@ -296,6 +307,9 @@ void LyricsFullscreen::layout() {
         subStyle_ = {std::round(size * 0.5f), 600, 1.2f, -0.01f};
         trans_.setStyle(subStyle_);
         roman_.setStyle(subStyle_);
+        // Background vocals a little larger than those, in the lines' weight.
+        bgStyle_ = {std::round(size * 0.6f), 700, 1.18f, -0.02f};
+        bg_.setStyle(bgStyle_);
     }
     const float pad = std::max(48.f, r.w * 0.08f);
     const float w = std::min(r.w - pad * 2, 1200.f);
@@ -374,52 +388,17 @@ void LyricsFullscreen::sweepRows(int i, float width, int posMs, std::vector<floa
     fill.clear();
     const auto& line = lyrics_.lines[i];
     auto& text = lines_[i];
+    if (line.text.empty()) return;
     auto* layout = text.layout(width);
-    const UINT32 len = static_cast<UINT32>(text.text().size());
-    const auto boxes = rangeBoxes(layout, 0, len);
-    const float total = widthOf(boxes);
-    if (total <= 0 || line.text.empty()) return;
+    const auto len = static_cast<uint32_t>(text.text().size());
+    if (!words_[i].empty()) {   // word by word (whole words at once with Hareketi azalt)
+        lyricsview::fillRows(layout, len, words_[i], posMs, ui::motion::reduced(), fill);
+        return;
+    }
     const int next = i + 1 < static_cast<int>(lyrics_.lines.size()) ? lyrics_.lines[i + 1].timeMs : line.timeMs + 8000;
-    float sweep = 0;
-    if (!line.words.empty()) {
-        // Word k is being sung: the fill runs through its characters until the next word starts.
-        int k = -1;
-        for (int w = 0; w < static_cast<int>(line.words.size()); ++w)
-            if (line.words[w].timeMs <= posMs) k = w;
-        if (k >= 0) {
-            UINT32 start = 0;
-            for (int w = 0; w < k; ++w) start += static_cast<UINT32>(toWide(line.words[w].text).size());
-            const UINT32 wlen = static_cast<UINT32>(toWide(line.words[k].text).size());
-            const int t0 = line.words[k].timeMs;
-            const int t1 = k + 1 < static_cast<int>(line.words.size())
-                               ? line.words[k + 1].timeMs
-                               : std::min(next, t0 + std::max(400, static_cast<int>(wlen) * 110));
-            const float frac = t1 > t0 ? std::clamp(static_cast<float>(posMs - t0) / static_cast<float>(t1 - t0), 0.f, 1.f) : 1.f;
-            const float chars = std::min(static_cast<float>(len), static_cast<float>(start) + frac * static_cast<float>(wlen));
-            const UINT32 whole = static_cast<UINT32>(chars);
-            sweep = widthOf(rangeBoxes(layout, 0, whole));
-            if (whole < len) sweep += (chars - static_cast<float>(whole)) * widthOf(rangeBoxes(layout, whole, 1));
-        }
-    } else {
-        const int dur = std::max(250, std::min(next - line.timeMs - 150, std::max(1500, static_cast<int>(len) * 80)));
-        sweep = total * std::clamp(static_cast<float>(posMs - line.timeMs) / static_cast<float>(dur), 0.f, 1.f);
-    }
-    // Boxes come one per visual row (left to right); a row's fill is where the sweep has reached in it.
-    UINT32 rows = 0;
-    layout->GetLineMetrics(static_cast<DWRITE_LINE_METRICS*>(nullptr), 0, &rows);
-    std::vector<DWRITE_LINE_METRICS> metrics(rows);
-    if (rows == 0 || FAILED(layout->GetLineMetrics(metrics.data(), rows, &rows))) return;
-    fill.assign(rows, -1e9f);
-    float acc = 0;
-    for (const auto& b : boxes) {
-        float top = 0;
-        size_t row = 0;
-        for (; row + 1 < rows && top + metrics[row].height * 0.5f < b.top; ++row) top += metrics[row].height;
-        const float cover = std::clamp(sweep - acc, 0.f, b.width);
-        if (cover >= b.width - 0.01f) fill[row] = std::max(fill[row], 1e9f);
-        else if (cover > 0) fill[row] = std::max(fill[row], b.left + cover);
-        acc += b.width;
-    }
+    int dur = std::max(250, std::min(next - line.timeMs - 150, std::max(1500, static_cast<int>(len) * 80)));
+    if (line.endMs > line.timeMs) dur = std::max(250, line.endMs - line.timeMs);   // the source says when it ends
+    lyricsview::sweepRows(layout, len, static_cast<float>(posMs - line.timeMs) / static_cast<float>(dur), fill);
 }
 
 void LyricsFullscreen::paintLyrics(Canvas& c, const Rect& area) {
@@ -508,6 +487,7 @@ void LyricsFullscreen::paintLyrics(Canvas& c, const Rect& area) {
             shapes_[i].reset();
             trans_.release(li);
             roman_.release(li);
+            bg_.release(li);
             continue;
         }
         // Lines near the band's edges fade out.
@@ -518,10 +498,14 @@ void LyricsFullscreen::paintLyrics(Canvas& c, const Rect& area) {
         if (i == hoverLine_ && synced && i != active_) colr = col.fgPrimary.withAlpha(std::max(0.7f, colr.a));
         colr = colr.mulAlpha(fade);
         const float scale = emphasis ? ui::lerp(kRestScale, 1.f, e) : 1.f;
-        const lyricsview::Place at{{lr.x, lr.y}, scale, {area.w * 0.5f, 0}};
+        const gfx::TextAlign align = li < aligns_.size() ? aligns_[li] : gfx::TextAlign::Center;
+        const lyricsview::Place at{{lr.x, lr.y}, scale, {lyricsview::anchorX(align, area.w), 0}};
         // The karaoke fill: the sung line fills with the accent behind a soft edge; a line handing over keeps its
-        // fill while it eases back, the accent fading with it.
-        if (synced && e > 0.01f && !ui::motion::reduced()) {
+        // fill while it eases back, the accent fading with it. Word-timed lines fill word by word (with Hareketi
+        // azalt a whole word at once); lines timed per line sweep, not at all with Hareketi azalt.
+        const bool wordTimed = li < words_.size() && !words_[li].empty();
+        const bool filled = synced && e > 0.01f && (wordTimed || !ui::motion::reduced());
+        if (filled) {
             if (i == active_) sweepRows(i, area.w, pos + 150, fill_);
             else fill_.assign(64, i < active_ ? 1e9f : -1e9f);   // sung before / after a seek back
             lyricsview::drawFill(c, lines_[i], shapes_[i], area.w, at, fill_, Color::lerp(colr, accentC.mulAlpha(fade), e), colr,
@@ -529,9 +513,26 @@ void LyricsFullscreen::paintLyrics(Canvas& c, const Rect& area) {
         } else {
             lyricsview::draw(c, lines_[i], shapes_[i], area.w, at, colr);
         }
-        // Romanization, then translation, under the line (full size, not scaled).
         float sy = lr.y + mainH(i, e);
         const float subGap = std::round(style_.size * 0.16f);
+        // Background vocals right under the line: smaller and dimmer, filling with their own word times.
+        if (bg_.has(li)) {
+            sy += std::round(style_.size * 0.12f);
+            const lyricsview::Place bat{{lr.x, sy}, 1.f, {}};
+            const Color bgc = colr.mulAlpha(0.62f);
+            if (filled && li < bgWords_.size() && !bgWords_[li].empty()) {
+                if (i == active_)
+                    lyricsview::fillRows(bg_.layout(li, area.w), bg_.length(li), bgWords_[li], pos + 150, ui::motion::reduced(), bgFill_);
+                else
+                    bgFill_.assign(64, i < active_ ? 1e9f : -1e9f);
+                bg_.drawFill(c, li, area.w, bat, bgFill_, Color::lerp(bgc, accentC.mulAlpha(fade * 0.85f), e), bgc, feather * 0.6f);
+            } else {
+                bg_.draw(c, li, area.w, bat, bgc);
+            }
+            sy += bg_.height(li, area.w);
+        }
+        // Romanization, then translation, under the line (full size, not scaled). A romanized line is not filled word
+        // by word: its words don't line up with the source's.
         if (roman_.has(li)) {
             sy += subGap;
             roman_.draw(c, li, area.w, {{lr.x, sy}}, colr.mulAlpha(0.72f));
@@ -543,9 +544,15 @@ void LyricsFullscreen::paintLyrics(Canvas& c, const Rect& area) {
         }
     }
     c.popClip();
-    // The fill's soft edge moves smoothly at ~60 frames a second while it plays (each one a few draw calls).
+    // The fill's soft edge moves smoothly at ~60 frames a second while it plays (each one a few draw calls); with
+    // Hareketi azalt a word-timed line steps at its next word.
     if (synced && p && p->isPlaying()) {
-        if (auto* w = window()) w->invalidateAfter(ui::motion::reduced() ? 250 : 16);
+        double next = ui::motion::reduced() ? 250 : 16;
+        if (ui::motion::reduced() && active_ >= 0 && active_ < static_cast<int>(words_.size())) {
+            if (const int w = lyricsview::nextWordStart(words_[active_], pos + 150); w >= 0)
+                next = std::clamp(static_cast<double>(w - (pos + 150)), 16.0, 250.0);
+        }
+        if (auto* w = window()) w->invalidateAfter(next);
     }
 }
 

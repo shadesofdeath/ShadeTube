@@ -55,7 +55,8 @@ struct Engine {
     std::string listing;                  // the rule being listed ("" = none)
     int spotifyListed = 0;                // Spotify listings in this pass (the next one waits a moment first)
     bool capHit = false;                  // a plan in this pass left tracks out for the storage cap
-    std::shared_ptr<CTS> cts;             // cancels listings (logout)
+    std::shared_ptr<CTS> cts;             // cancels listings (logout, exit)
+    bool quitting = false;                // exit: the listing in flight was cancelled, no other starts
     int64_t spotifyRetryAt = 0;           // after a 429: no Spotify listing before this (unix seconds)
     // Conditions.
     bool capReached = false;              // the last pass hit the storage cap
@@ -190,6 +191,13 @@ struct Listing {
     std::vector<Image> images;
 };
 
+// Worker thread: a pause the listing's token ends early (an exit or a logout doesn't wait it out).
+void pauseFor(std::chrono::milliseconds ms, const CT& ct) {
+    for (auto left = ms; left.count() > 0 && !ct.isCancellationRequested(); left -= std::chrono::milliseconds(50))
+        std::this_thread::sleep_for(std::min(left, std::chrono::milliseconds(50)));
+    ct.throwIfCancellationRequested();
+}
+
 // Worker thread: every page of a Spotify playlist / Liked Songs, a short pause between pages (rate limits).
 Listing listSpotifyPlaylist(spotify::Api* api, const std::string& uri, bool liked, const CT& ct) {
     Listing l;
@@ -205,7 +213,7 @@ Listing listSpotifyPlaylist(spotify::Api* api, const std::string& uri, bool like
         for (auto& t : p.items) l.tracks.push_back(std::move(t));
         if (next <= offset || next >= total) break;
         offset = next;
-        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        pauseFor(std::chrono::milliseconds(300), ct);
     }
     if (!liked) {
         l.name = meta.name;
@@ -400,10 +408,11 @@ void beginListing(const Rule& r) {
     const CT ct = e.cts ? e.cts->token() : CT{};
     auto cts = e.cts;
     const std::string user = accounts::currentUser();   // the account the listing runs under
+    // `api` belongs to the Session App frees at exit: the exit cancels `ct` (persist hook) and App waits for the pool.
     async(
         Priority::Low, e.life.ref(),
         [api, id, kind, pause, ct] {
-            if (pause) std::this_thread::sleep_for(std::chrono::milliseconds(1500));   // one collection at a time, gently
+            if (pause) pauseFor(std::chrono::milliseconds(1500), ct);   // one collection at a time, gently
             if (kind == Kind::Album) return listAlbum(api, id, ct);
             if (kind == Kind::Playlist && ytm::isYtmId(id)) return listYtmPlaylist(id, ct);
             if (!api) throw spotify::ApiError(401, "not logged in");
@@ -430,7 +439,7 @@ void beginListing(const Rule& r) {
 
 void listNext() {
     auto& e = engine();
-    if (!e.running) return;
+    if (!e.running || e.quitting) return;
     while (!e.pass.empty()) {
         const std::string id = e.pass.front();
         e.pass.pop_front();
@@ -446,7 +455,7 @@ void listNext() {
 
 void startPass(std::vector<std::string> ids) {
     auto& e = engine();
-    if (e.running || ids.empty()) return;
+    if (e.running || e.quitting || ids.empty()) return;
     e.running = true;
     e.pass.assign(ids.begin(), ids.end());
     e.spotifyListed = 0;
@@ -1175,7 +1184,14 @@ void initDownloadSync() {
     ST_LOG_INFO("sync", "{} rule(s)", e.state.rules.size());
     ctx().downloads.syncAllowed = [] { return sync::allowedNow(); };
     ctx().housekeepingHooks.push_back([] { sync::tick(); });
-    ctx().persistHooks.push_back([] { sync::save(); });
+    ctx().persistHooks.push_back([] {
+        sync::save();
+        // Exit: a listing in flight stops (its worker uses the Spotify Api App frees next) and no other starts; the
+        // rule keeps its last listing.
+        auto& en = sync::engine();
+        en.quitting = true;
+        if (en.cts) en.cts->cancel();
+    });
     ctx().library.subscribe(e.life.ref(), [] { sync::onLibraryChanged(); });
     if (auto* sess = ctx().session) {
         sess->subscribe(e.life.ref(), [] {

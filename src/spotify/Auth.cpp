@@ -4,6 +4,7 @@
 #include "core/Log.h"
 #include "spotify/Totp.h"
 
+#include <YoutubeExplode/Exceptions.hpp>
 #include <nlohmann/json.hpp>
 
 #include <chrono>
@@ -94,51 +95,83 @@ int64_t fetchServerTimeSeconds(const CT& ct) {
     return nowMs() / 1000;
 }
 
-namespace {
-
+// `spDc` empty: the logged-out web player's token (reason=init, no cookie).
 TokenBundle requestToken(const std::string& spDc, const Nuance& nuance, const CT& ct) {
     const int64_t serverTime = fetchServerTimeSeconds(ct);
     const std::string code = totp(nuance.secret, serverTime);
 
     std::string url = kTokenUrl;
-    url += "?reason=transport&productType=web-player";
+    url += spDc.empty() ? "?reason=init&productType=web-player" : "?reason=transport&productType=web-player";
     url += "&totp=" + code;
     url += "&totpServer=" + code;
     url += "&totpVer=" + std::to_string(nuance.version);
 
     auto headers = browserHeaders();
-    headers.emplace_back("Cookie", "sp_dc=" + spDc + ";");
+    if (!spDc.empty()) headers.emplace_back("Cookie", "sp_dc=" + spDc + ";");
 
-    const auto resp = http::get(url, headers, ct);
+    http::HttpResponse resp;
+    try {
+        resp = http::get(url, headers, ct);
+    } catch (const YoutubeExplode::Exceptions::OperationCanceledException&) {
+        throw;
+    } catch (const std::exception& e) {
+        throw AuthError(std::string("token request failed: ") + e.what(), false, 0);
+    }
     if (!resp.isSuccessStatusCode())
-        throw std::runtime_error("token endpoint HTTP " + std::to_string(resp.statusCode));
+        throw AuthError("token endpoint HTTP " + std::to_string(resp.statusCode), false, resp.statusCode);
 
     const auto j = json::parse(resp.body, nullptr, false);
-    if (!j.is_object() || !j.contains("accessToken"))
-        throw std::runtime_error("token response missing accessToken");
+    if (!j.is_object() || !j.contains("accessToken")) throw AuthError("token response missing accessToken", false, resp.statusCode);
 
     TokenBundle t;
     t.accessToken = j.value("accessToken", std::string{});
     t.expiresAtMs = j.value("accessTokenExpirationTimestampMs", int64_t{0});
     t.anonymous = j.value("isAnonymous", false);
-    if (t.accessToken.empty()) throw std::runtime_error("empty accessToken");
+    if (t.accessToken.empty()) throw AuthError("empty accessToken", false, resp.statusCode);
     return t;
 }
 
-} // namespace
+TokenBundle fetchAnonymousToken(const CT& ct) {
+    try {
+        return requestToken({}, fetchNuance(false, ct), ct);
+    } catch (const std::exception& e) {
+        if (ct.isCancellationRequested()) throw;
+        ST_LOG_WARN("spotify", "anonymous token attempt 1 failed ({}); retrying with fresh nuance", e.what());
+        return requestToken({}, fetchNuance(true, ct), ct);
+    }
+}
 
 TokenBundle fetchAccessToken(const std::string& spDc, const CT& ct) {
-    if (spDc.empty()) throw std::runtime_error("sp_dc cookie is empty");
+    if (spDc.empty()) throw AuthError("sp_dc cookie is empty", true);
 
+    const Nuance first = fetchNuance(false, ct);
+    std::string why = "anonymous token";
+    int status = 200;
     try {
-        TokenBundle t = requestToken(spDc, fetchNuance(false, ct), ct);
-        if (t.anonymous) throw std::runtime_error("anonymous token (sp_dc rejected)");
+        TokenBundle t = requestToken(spDc, first, ct);
+        if (!t.anonymous) return t;
+    } catch (const AuthError& e) {
+        // No answer, a server error or a rate limit: another secret changes nothing, and the next try comes later.
+        if (e.status == 0 || e.status == 408 || e.status == 429 || e.status >= 500) throw;
+        why = e.what();
+        status = e.status;
+    }
+    // Rejected: a freshly rotated TOTP secret (HTTP 400, seen 2026-12-02 for a wrong one), or the cookie (HTTP 401 for a
+    // made-up sp_dc, or an anonymous token). Once more with the gist's newest secret, if it is newer.
+    const auto refusal = [](int s) { return s == 200 || s == 401; };   // 200: the anonymous token
+    const Nuance fresh = fetchNuance(true, ct);
+    if (fresh.version == first.version && fresh.secret == first.secret) {
+        if (refusal(status)) throw AuthError("sp_dc rejected or expired (" + why + "), sign in again", true, status);
+        throw AuthError(why, false, status);
+    }
+    ST_LOG_WARN("spotify", "token attempt 1 failed ({}); retrying with nuance v{}", why, fresh.version);
+    try {
+        TokenBundle t = requestToken(spDc, fresh, ct);
+        if (t.anonymous) throw AuthError("sp_dc rejected or expired (anonymous token), sign in again", true, 200);
         return t;
-    } catch (const std::exception& e) {
-        ST_LOG_WARN("spotify", "token attempt 1 failed ({}); retrying with fresh nuance", e.what());
-        TokenBundle t = requestToken(spDc, fetchNuance(true, ct), ct);
-        if (t.anonymous) throw std::runtime_error("anonymous token (sp_dc rejected or expired) — re-login needed");
-        return t;
+    } catch (const AuthError& e) {
+        if (e.refused || e.status != 401) throw;
+        throw AuthError("sp_dc rejected or expired (" + std::string(e.what()) + "), sign in again", true, 401);
     }
 }
 

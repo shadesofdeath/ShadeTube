@@ -3,6 +3,7 @@
 #include "app/AppContext.h"
 #include "app/DiscordRpc.h"
 #include "app/MiniPlayer.h"
+#include "app/NetworkWatch.h"
 #include "app/Router.h"
 #include "app/Scrobbler.h"
 #include "app/SponsorBlock.h"
@@ -61,12 +62,19 @@ bool resolveLightTheme(ThemeMode mode);
 // Registered window message a second launch posts to the running instance (main.cpp): restore the app from the
 // tray / mini player. Both the main window and the mini player answer it.
 inline constexpr wchar_t kActivateMessage[] = L"ShadeTube.Activate";
+// Window property the main window gets when the app starts exiting: a second launch then waits for the mutex (and
+// starts once this instance has ended) instead of activating a window that is about to go.
+inline constexpr wchar_t kExitingProp[] = L"ShadeTube.Exiting";
 
 class App {
 public:
     explicit App(LaunchOptions options);
+    // Exit: saves everything, stops the long pool work (the active download, a sync listing, imports...), waits for the
+    // pool's tasks in flight, then frees the services they use. A task still running after a few seconds keeps them
+    // alive instead (servicesKept()): main then ends the process once the rest is closed.
     ~App();
     int run();
+    static bool servicesKept();
 
 private:
     void showShell();
@@ -74,6 +82,7 @@ private:
     void wireSession();
     void startLogin();
     void onAccountSwitched();    // the active Spotify account changed (app/Accounts)
+    void spotifyExpired(const std::string& accountId);   // Spotify refused the account's cookie: "Tekrar bağlan" prompt
     void syncAccent(const catalog::Track& t);
     void showMatchPicker(const catalog::Track& t);
     bool handleKey(const ui::KeyEvent& e);
@@ -105,6 +114,7 @@ private:
     void postCommand(winshell::Command c);  // runCommand() outside the current window message
     void applyTheme();           // live theme switch: palette, accent, every window, tray menus
     void persist();              // flush everything to disk (exit / Windows session end)
+    void reportDamagedFiles();   // core/SafeFile found a damaged user file: one toast (housekeeping)
 
     LaunchOptions options_;
     std::unique_ptr<youtube::MatchService> matcher_;
@@ -112,6 +122,7 @@ private:
     std::unique_ptr<player::Player> player_;
     SponsorBlock sponsor_;               // UI thread; follows player_->currentMatch()
     std::unique_ptr<spotify::Session> session_;
+    std::unique_ptr<NetworkWatch> netWatch_;   // the network coming back: the session's waiting retry goes at once
     std::unique_ptr<ui::Window> window_;
     std::unique_ptr<Router> router_;
     std::unique_ptr<Smtc> smtc_;         // Windows media flyout / lock screen / media keys

@@ -595,9 +595,9 @@ static void testBridge() {
     CHECK(bridgePort() != 0 && sessionKind() == SessionKind::Bridge && bridgeProxyName() == L"127.0.0.1:" + std::to_wstring(bridgePort()));
     CHECK(browserArguments().starts_with(L"--proxy-server=http://127.0.0.1:" + std::to_wstring(bridgePort())));
     // WebView2 resolves no names itself and sends no DNS over HTTPS or WebRTC UDP past the proxy.
-    CHECK(browserArguments().contains(L"\"--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1\""));
-    CHECK(browserArguments().contains(L"--disable-features=DnsOverHttps"));
-    CHECK(browserArguments().contains(L"--force-webrtc-ip-handling-policy=disable_non_proxied_udp"));
+    CHECK(browserArguments().find(L"\"--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1\"") != std::wstring::npos);
+    CHECK(browserArguments().find(L"--disable-features=DnsOverHttps") != std::wstring::npos);
+    CHECK(browserArguments().find(L"--force-webrtc-ip-handling-policy=disable_non_proxied_udp") != std::wstring::npos);
     {
         const Got g = wget(originUrl("origin.test", "/a?x=1"));
         CHECK(g.status == 200 && g.body == "origin:/a?x=1");

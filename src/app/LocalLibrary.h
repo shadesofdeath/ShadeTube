@@ -3,7 +3,7 @@
 //
 // local::scan() walks the folders recursively on worker threads (never the UI thread), reads the tags of new or
 // changed files through the Windows property system (System.Title, Music.Artist, Music.AlbumArtist,
-// Music.AlbumTitle, Music.TrackNumber, Music.DiscNumber, Media.Duration, Media.Year; the file name "Artist - Title"
+// Music.AlbumTitle, Music.TrackNumber, Music.DiscNumber, Media.Duration, Media.Year, Music.Genre; the file name "Artist - Title"
 // is the fallback) and copies embedded cover art (System.ThumbnailStream: ID3 APIC / MP4 covr / FLAC PICTURE /
 // WM/Picture) once into a cover folder; files without one use the folder's cover.jpg / folder.jpg. The index
 // (%LOCALAPPDATA%\ShadeTube\local-library.json: path, size, mtime + tags) lets a rescan skip unchanged files.
@@ -55,6 +55,8 @@ struct Entry {
     bool tagged = false;                 // the title came from the file's tags
     std::wstring cover;                  // image file, "" = none
     bool embeddedCover = false;          // `cover` is our extracted copy (else the user's own folder image)
+    std::vector<std::string> genres;     // the genre tag (ID3 TCON / MP4 / WMA: Music.Genre; Vorbis GENRE), split
+    bool genresRead = true;              // false: an index row from before genres were read (the next scan reads it)
 };
 
 struct ScanStats {

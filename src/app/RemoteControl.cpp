@@ -9,6 +9,7 @@
 // change (a playerChangedHooks entry, coalesced per UI turn), "pos" once a second only while a phone has the event
 // stream open (the server's tick), with the synced lyrics line when the lyrics are at hand.
 #include "app/AppContext.h"
+#include "app/Casting.h"
 #include "app/Commands.h"
 #include "app/InternetRadio.h"
 #include "app/LyricsService.h"
@@ -447,6 +448,7 @@ private:
         s.accentDark = {hex(dark.base), hex(dark.onAccent)};
         s.accentLight = {hex(light.base), hex(light.onAccent)};
         s.contextName = toUtf8(p->context().name);
+        if (cast::link() == cast::Link::Connected) s.castDevice = toUtf8(cast::deviceName());
         return s;
     }
 

@@ -95,6 +95,7 @@ std::string stateJson(const NowPlaying& s, const CoverMapper& covers) {
         {"hasNext", s.hasNext},
         {"context", s.contextName},
     };
+    if (!s.castDevice.empty()) j["device"] = s.castDevice;   // cast to device: the page names it
     if (!s.accentDark.base.empty() && !s.accentLight.base.empty())
         j["accent"] = {{"dark", {{"base", s.accentDark.base}, {"on", s.accentDark.on}}},
                        {"light", {{"base", s.accentLight.base}, {"on", s.accentLight.on}}}};
