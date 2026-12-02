@@ -165,6 +165,13 @@ void Settings::load() {
     read(j, "trackColumns", trackColumns);
     read(j, "visualizerMode", visualizerMode);
     read(j, "visualizerLyrics", visualizerLyrics);
+    read(j, "proxyMode", proxyMode);
+    if (proxyMode != "off" && proxyMode != "http" && proxyMode != "socks5") proxyMode = "system";
+    read(j, "proxyHost", proxyHost);
+    read(j, "proxyPort", proxyPort);
+    if (proxyPort < 0 || proxyPort > 65535) proxyPort = 0;
+    read(j, "proxyUser", proxyUser);
+    read(j, "proxyBypassLocal", proxyBypassLocal);
     volume = std::clamp(volume, 0.0f, 1.0f);
 }
 
@@ -271,6 +278,11 @@ void Settings::save() const {
         {"trackColumns", trackColumns},
         {"visualizerMode", visualizerMode},
         {"visualizerLyrics", visualizerLyrics},
+        {"proxyMode", proxyMode},
+        {"proxyHost", proxyHost},
+        {"proxyPort", proxyPort},
+        {"proxyUser", proxyUser},
+        {"proxyBypassLocal", proxyBypassLocal},
     };
     // Write-then-rename so a crash never leaves a truncated settings file.
     const auto path = paths::settingsFile();

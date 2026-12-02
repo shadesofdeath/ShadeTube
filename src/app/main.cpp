@@ -3,6 +3,7 @@
 #include "app/Autostart.h"
 #include "app/Installer.h"
 #include "app/JamInvite.h"
+#include "app/ProxySettings.h"
 #include "app/ThemeStudio.h"
 #include "app/WinShell.h"
 #include "core/CrashHandler.h"
@@ -168,11 +169,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                                                             : std::string("Windows default: sandbox profile"));
     if (options.crashTest) st::crash::crashForTest();
     st::ui::motion::setReduced(settings.reduceMotion);
+    st::app::proxysettings::applySaved();   // the app-wide proxy, before the first request
 
     // Network-bound pool: a few more threads than cores is fine, bounded to keep memory low.
     auto pool = std::make_unique<st::ThreadPool>(std::clamp(std::thread::hardware_concurrency(), 4u, 8u));
     st::ThreadPool::setShared(pool.get());
     st::Dispatcher::init();
+    st::app::proxysettings::installNotices();
 
     int code = 0;
     try {
@@ -201,6 +204,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         CloseHandle(mutex);
         mutex = nullptr;
     }
+    st::app::proxysettings::uninstallNotices();
     st::Dispatcher::shutdown();
     // Join the workers before the device goes: a queued image decode still uses the WIC factory.
     pool.reset();

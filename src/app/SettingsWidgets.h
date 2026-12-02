@@ -58,6 +58,12 @@ public:
         return c;
     }
     float controlWidth() const { return natural_ ? std::max(controlW_, std::ceil(natural_())) : controlW_; }
+    // A description that changes (a test result): the row grows or shrinks with it.
+    void setDescription(std::wstring desc) {
+        desc_.setText(std::move(desc));
+        requestLayout();
+        invalidate();
+    }
     float preferredHeight(float w) override { return std::max(64.f, 22 + 20 + desc_.measure(w - controlWidth() - 48).h + 18); }
     void layout() override {
         if (!control_) return;
@@ -243,5 +249,6 @@ void buildPreviewRows(ui::Column* c, const std::function<void()>& rebuild);     
 void buildThemeStudioRows(ui::Column* c, const std::function<void()>& rebuild);       // Görünüm   (app/ThemeStudioUi.cpp)
 void buildVideoRows(ui::Column* c, const std::function<void()>& rebuild);             // OYNATMA   (app/VideoMode.cpp)
 void buildSongNotificationRow(ui::Column* c, const std::function<void()>& rebuild);   // PENCERE   (app/SongNotifier.cpp)
+void buildProxyRows(ui::Column* c, const std::function<void()>& rebuild);             // Bağlantılar (app/ProxySettings.cpp)
 
 } // namespace st::app

@@ -122,6 +122,7 @@ add_executable(ShadeTube WIN32
     PodcastsPage.cpp PodcastUi.h
     PodcastsSpotify.cpp PodcastsSpotify.h
     ProfilePage.cpp
+    ProxySettings.cpp ProxySettings.h
     Podcasts.cpp Podcasts.h
     InternetRadio.cpp InternetRadio.h
     JamCrypto.cpp JamCrypto.h

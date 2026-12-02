@@ -1,0 +1,353 @@
+// Ayarlar › Bağlantılar › Proxy (core/Proxy): Sistem / Kapalı / HTTP / SOCKS5, the server, an optional user name and
+// password, "Yerel adresleri atla" and a connection test. Everything applies at once (core/Proxy picks the session per
+// request; streams and listen together reconnect): the mode and the toggle as they change, the text fields on Enter
+// or with the test (typing a host or a port must not reconnect the app on every key).
+#include "app/ProxySettings.h"
+
+#include "app/SettingsWidgets.h"
+#include "core/Async.h"
+#include "core/Dispatcher.h"
+#include "core/I18n.h"
+#include "core/Log.h"
+#include "core/Paths.h"
+#include "core/Proxy.h"
+#include "core/Utf.h"
+#include "ui/TextBox.h"
+
+#include <windows.h>
+#include <dpapi.h>
+
+#include <algorithm>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <memory>
+#include <optional>
+#include <string>
+
+#pragma comment(lib, "crypt32.lib")
+
+namespace st::app {
+
+namespace {
+
+constexpr char kTag[] = "proxy";
+constexpr wchar_t kPasswordFile[] = L"proxy.dat";   // in the profile, DPAPI (this Windows user only)
+
+std::filesystem::path passwordFile() { return paths::appData() / kPasswordFile; }
+
+// The password of the saved setting (startup and UI thread).
+std::string& savedPassword() {
+    static std::string p;
+    return p;
+}
+
+std::string readPassword() {
+    std::ifstream f(passwordFile(), std::ios::binary);
+    if (!f) return {};
+    std::string enc((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    if (enc.empty()) return {};
+    DATA_BLOB in{static_cast<DWORD>(enc.size()), reinterpret_cast<BYTE*>(enc.data())};
+    DATA_BLOB out{};
+    if (!CryptUnprotectData(&in, nullptr, nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &out)) {
+        ST_LOG_WARN(kTag, "the saved proxy password could not be decrypted ({})", GetLastError());
+        return {};
+    }
+    std::string secret(reinterpret_cast<const char*>(out.pbData), out.cbData);
+    SecureZeroMemory(out.pbData, out.cbData);
+    LocalFree(out.pbData);
+    return secret;
+}
+
+// Empty: the file goes.
+bool writePassword(const std::string& secret) {
+    std::error_code ec;
+    if (secret.empty()) {
+        std::filesystem::remove(passwordFile(), ec);
+        return true;
+    }
+    DATA_BLOB in{static_cast<DWORD>(secret.size()), reinterpret_cast<BYTE*>(const_cast<char*>(secret.data()))};
+    DATA_BLOB out{};
+    if (!CryptProtectData(&in, L"ShadeTube proxy", nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &out)) {
+        ST_LOG_WARN(kTag, "CryptProtectData failed: {}", GetLastError());
+        return false;
+    }
+    auto tmp = passwordFile();
+    tmp += L".tmp";
+    bool ok = false;
+    {
+        std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
+        if (f) {
+            f.write(reinterpret_cast<const char*>(out.pbData), out.cbData);
+            f.close();
+            ok = !f.fail();
+        }
+    }
+    LocalFree(out.pbData);
+    if (ok) ok = MoveFileExW(tmp.c_str(), passwordFile().c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != FALSE;
+    if (!ok) {
+        ST_LOG_WARN(kTag, "could not write {}", toUtf8(kPasswordFile));
+        std::filesystem::remove(tmp, ec);
+    }
+    return ok;
+}
+
+proxy::Config configFromSettings() {
+    const auto& s = Settings::get();
+    proxy::Config c;
+    c.mode = proxy::parseMode(s.proxyMode).value_or(proxy::Mode::System);
+    c.host = s.proxyHost;
+    c.port = static_cast<uint16_t>(std::clamp(s.proxyPort, 0, 65535));
+    c.user = s.proxyUser;
+    if (!c.user.empty()) c.password = savedPassword();
+    c.bypassLocal = s.proxyBypassLocal;
+    return c;
+}
+
+void applySettings() { proxy::configure(configFromSettings()); }
+
+// What the user reads for a failure of the proxy itself (toasts, the test row).
+std::wstring problemText(proxy::Problem p) {
+    switch (p) {
+    case proxy::Problem::Unusable: return tr(L"Proxy ayarı eksik: sunucu adını ve portunu yaz.");
+    case proxy::Problem::NameNotFound: return tr(L"Proxy sunucusu bulunamadı: adını denetle.");
+    case proxy::Problem::Unreachable: return tr(L"Proxy sunucusuna bağlanılamıyor: çalıştığından ve portun doğru olduğundan emin ol.");
+    case proxy::Problem::Timeout: return tr(L"Proxy sunucusu yanıt vermiyor.");
+    case proxy::Problem::AuthRequired: return tr(L"Proxy sunucusu kullanıcı adı ve şifre istiyor.");
+    case proxy::Problem::AuthFailed: return tr(L"Proxy sunucusu kullanıcı adını ya da şifreyi kabul etmedi.");
+    case proxy::Problem::Protocol: return tr(L"Bu sunucu seçilen türde bir proxy gibi yanıt vermiyor: HTTP mi, SOCKS5 mi?");
+    case proxy::Problem::Refused: return tr(L"Proxy sunucusu bu bağlantıyı reddetti.");
+    default: return {};
+    }
+}
+
+// Two fields side by side in one row's control slot: the second has a fixed width (`secondW`), or both share it.
+class FieldPair : public ui::Widget {
+public:
+    FieldPair(float secondW, std::wstring firstHint, std::wstring secondHint) : secondW_(secondW) {
+        first = add<ui::TextBox>(ui::TextBox::Look::Field, std::move(firstHint));
+        second = add<ui::TextBox>(ui::TextBox::Look::Field, std::move(secondHint));
+    }
+    ui::TextBox* first = nullptr;
+    ui::TextBox* second = nullptr;
+    void layout() override {
+        const Rect r = rect();
+        constexpr float gap = 8;
+        const float sw = secondW_ > 0 ? secondW_ : (r.w - gap) / 2;
+        first->setRect({0, 0, r.w - sw - gap, r.h});
+        second->setRect({r.w - sw, 0, sw, r.h});
+    }
+
+private:
+    float secondW_;
+};
+
+// The test row: its description shows the result; the Lifetime keeps a late result away from a rebuilt page.
+class TestRow : public SettingRow {
+public:
+    using SettingRow::SettingRow;
+    Lifetime life;
+};
+
+// The text fields as typed and not yet applied.
+struct Draft {
+    ui::TextBox* host = nullptr;
+    ui::TextBox* port = nullptr;
+    ui::TextBox* user = nullptr;
+    ui::TextBox* password = nullptr;
+    ui::Button* test = nullptr;
+    TestRow* testRow = nullptr;
+    bool dirty = false;
+
+    void markDirty() {
+        if (dirty) return;
+        dirty = true;
+        test->setLabel(tr(L"Uygula ve test et"));
+        testRow->requestLayout();
+    }
+
+    // Saves and applies the fields. `report`: a toast for invalid input or for the change itself. False: invalid.
+    bool apply(bool report) {
+        std::string h = toUtf8(host->text());
+        h.erase(0, h.find_first_not_of(" \t"));
+        while (!h.empty() && (h.back() == ' ' || h.back() == '\t' || h.back() == '/')) h.pop_back();
+        // A pasted URL: its scheme goes ("socks5://host:1080").
+        for (const char* scheme : {"http://", "https://", "socks5h://", "socks5://", "socks://"})
+            if (const size_t n = std::strlen(scheme); h.size() > n && _strnicmp(h.c_str(), scheme, n) == 0) {
+                h.erase(0, n);
+                break;
+            }
+        std::string p = toUtf8(port->text());
+        std::erase_if(p, [](char ch) { return ch == ' ' || ch == '\t'; });
+        auto target = proxy::parseAuthority(h);
+        bool valid = target.has_value();
+        if (valid && !p.empty()) {
+            const bool digits = p.size() <= 5 && std::all_of(p.begin(), p.end(), [](char ch) { return ch >= '0' && ch <= '9'; });
+            const int n = digits ? std::stoi(p) : 0;
+            valid = n >= 1 && n <= 65535;
+            if (valid) target->port = static_cast<uint16_t>(n);
+        }
+        if (valid && target->port == 0) valid = false;   // "host" alone: the port is missing
+        host->setError(!valid);
+        port->setError(!valid);
+        if (!valid) {
+            if (report) toast(tr(L"Geçersiz proxy sunucusu: bir ad ya da IP adresi ve 1-65535 arası bir port yaz."), true);
+            return false;
+        }
+        // The fields show what is kept ("host:port" typed in one goes into both).
+        host->setText(toWide(target->host));
+        port->setText(std::to_wstring(target->port));
+
+        auto& s = Settings::get();
+        std::string u = toUtf8(user->text());
+        u.erase(0, u.find_first_not_of(" \t"));
+        while (!u.empty() && (u.back() == ' ' || u.back() == '\t')) u.pop_back();
+        const std::string typed = toUtf8(password->text());
+        std::string pw = u.empty() ? std::string() : (typed.empty() ? savedPassword() : typed);   // empty: the saved one stays
+        if (pw != savedPassword()) {
+            if (!writePassword(pw)) {
+                if (report) toast(tr(L"Şifre kaydedilemedi."), true);
+                return false;
+            }
+            savedPassword() = pw;
+        }
+        SecureZeroMemory(pw.data(), pw.size());
+        password->setText({});
+        password->setPlaceholder(savedPassword().empty() ? tr(L"Şifre") : tr(L"Şifre kayıtlı"));
+        s.proxyHost = target->host;
+        s.proxyPort = target->port;
+        s.proxyUser = u;
+        s.markDirty();
+        applySettings();
+        dirty = false;
+        test->setLabel(tr(L"Bağlantıyı test et"));
+        testRow->requestLayout();
+        if (report) toast(tr(L"Proxy ayarı uygulandı"));
+        return true;
+    }
+};
+
+void runTest(const std::shared_ptr<Draft>& draft) {
+    if (draft->dirty && !draft->apply(true)) return;
+    TestRow* row = draft->testRow;
+    ui::Button* button = draft->test;
+    row->setDescription(tr(L"Sınanıyor…"));
+    button->setEnabled(false);
+    const bool named = proxy::named();
+    async(
+        Priority::Normal, row->life.ref(), [] { return proxy::test(); },
+        [row, button, named](Result<proxy::TestResult> r) {
+            button->setEnabled(true);
+            if (r && r->ok) {
+                row->setDescription(i18n::format(tr(L"Bağlantı çalışıyor: YouTube {} ms'de yanıt verdi."), {std::to_wstring(r->ms)}));
+                return;
+            }
+            std::wstring text;
+            if (r && named && r->report.problem != proxy::Problem::None) text = problemText(r->report.problem);
+            if (text.empty()) text = named ? tr(L"Proxy üzerinden YouTube'a ulaşılamadı.") : tr(L"YouTube'a ulaşılamadı: internet bağlantını denetle.");
+            row->setDescription(text);
+        });
+}
+
+} // namespace
+
+void buildProxyRows(ui::Column* c, const std::function<void()>& rebuild) {
+    const auto& s = Settings::get();
+    const proxy::Mode mode = proxy::parseMode(s.proxyMode).value_or(proxy::Mode::System);
+    settingsSubheading(c, tr(L"Proxy"));
+    auto* row = c->add<SettingRow>(
+        tr(L"Bağlantı yolu"),
+        tr(L"Sistem: Windows'un proxy ayarı. Kapalı: her zaman doğrudan. HTTP ya da SOCKS5 seçersen uygulamanın bütün "
+           L"bağlantıları (Spotify girişi ve birlikte dinle dahil) o sunucudan geçer; sunucuya ulaşılamazsa istekler "
+           L"doğrudan gitmez, başarısız olur. Yeniden başlatma gerekmez; açık bir Spotify giriş penceresi yeni ayarı "
+           L"yeniden açılınca kullanır."));
+    const std::vector<std::wstring> modes{tr(L"Sistem"), tr(L"Kapalı"), L"HTTP", L"SOCKS5"};   // protocol names stay
+    auto* seg = row->control<Segmented>(Segmented(modes, 0).naturalWidth(), modes, static_cast<int>(mode));
+    seg->onChange = [rebuild](int i) {
+        static const proxy::Mode kModes[] = {proxy::Mode::System, proxy::Mode::Off, proxy::Mode::Http, proxy::Mode::Socks5};
+        auto& st = Settings::get();
+        const bool namedBefore = proxy::Config{proxy::parseMode(st.proxyMode).value_or(proxy::Mode::System)}.named();
+        st.proxyMode = proxy::modeName(kModes[i]);
+        st.markDirty();
+        applySettings();
+        // The server rows exist only for HTTP / SOCKS5 (and their port hint follows the kind).
+        if (namedBefore || proxy::Config{kModes[i]}.named()) rebuild();
+    };
+
+    auto draft = std::make_shared<Draft>();
+    if (mode == proxy::Mode::Http || mode == proxy::Mode::Socks5) {
+        auto* server = c->add<SettingRow>(
+            tr(L"Sunucu"),
+            tr(L"Proxy sunucusunun adı ya da IP adresi ve portu. Enter'a basınca ya da bağlantıyı test edince hemen "
+               L"geçerli olur.") +
+                (mode == proxy::Mode::Socks5 ? L" " + std::wstring(tr(L"Adlar sunucuda çözülür: bu bilgisayar DNS sorgusu yapmaz."))
+                                             : std::wstring()));
+        auto* pair = server->control<FieldPair>(320.f, 84.f, tr(L"Sunucu adı ya da IP"),
+                                                mode == proxy::Mode::Socks5 ? L"1080" : L"8080");
+        draft->host = pair->first;
+        draft->port = pair->second;
+        draft->host->setText(toWide(s.proxyHost));
+        if (s.proxyPort > 0) draft->port->setText(std::to_wstring(s.proxyPort));
+
+        auto* cred = c->add<SettingRow>(
+            tr(L"Kullanıcı adı ve şifre"),
+            tr(L"Sunucu istiyorsa. Şifre bu bilgisayarda şifrelenmiş olarak saklanır; kullanıcı adını silersen şifre de "
+               L"silinir."));
+        auto* creds = cred->control<FieldPair>(320.f, 0.f, tr(L"Kullanıcı adı"),
+                                               savedPassword().empty() ? tr(L"Şifre") : tr(L"Şifre kayıtlı"));
+        draft->user = creds->first;
+        draft->password = creds->second;
+        draft->password->setMasked(true);
+        draft->user->setText(toWide(s.proxyUser));
+
+        settingsToggle(c, tr(L"Yerel adresleri atla"),
+                       tr(L"Bu bilgisayardaki ve yerel ağdaki adresler (192.168.x.x, .local adları, noktasız adlar) proxy'ye "
+                          L"uğramadan doğrudan bağlanır."),
+                       s.proxyBypassLocal, [](bool on) {
+                           Settings::get().proxyBypassLocal = on;
+                           applySettings();
+                       });
+    }
+
+    auto* testRow = c->add<TestRow>(tr(L"Bağlantı testi"), tr(L"Bu ayarla YouTube'a bir istek gönderilir."));
+    draft->testRow = testRow;
+    draft->test = testRow->control<ui::Button>(160.f, ui::ButtonKind::Secondary, tr(L"Bağlantıyı test et"), "refresh");
+    draft->test->onClick = [draft] { runTest(draft); };
+    if (draft->host) {
+        for (ui::TextBox* box : {draft->host, draft->port, draft->user, draft->password}) {
+            box->onChange = [draft](const std::wstring&) { draft->markDirty(); };
+            box->onSubmit = [draft](const std::wstring&) { draft->apply(true); };
+        }
+    }
+}
+
+namespace proxysettings {
+
+void applySaved() {
+    if (!Settings::get().proxyUser.empty()) savedPassword() = readPassword();
+    applySettings();
+}
+
+void installNotices() {
+    proxy::setListener([](const proxy::Report& r) {
+        const proxy::Problem problem = r.problem;
+        Dispatcher::post([problem] {
+            // One toast for a run of failures (every request fails the same way while the proxy is down).
+            static ULONGLONG lastAt = 0;
+            static proxy::Problem last = proxy::Problem::None;
+            const ULONGLONG now = GetTickCount64();
+            if (lastAt && now - lastAt < (problem == last ? 60'000u : 8'000u)) return;
+            lastAt = now;
+            last = problem;
+            if (!ctx().window) return;
+            toast(problemText(problem), true);
+        });
+    });
+}
+
+void uninstallNotices() { proxy::setListener(nullptr); }
+
+} // namespace proxysettings
+
+} // namespace st::app

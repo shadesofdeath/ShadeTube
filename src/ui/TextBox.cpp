@@ -20,8 +20,14 @@ TextBox::TextBox(Look look, std::wstring placeholder) : look_(look) {
 void TextBox::setText(std::wstring text, bool notify) {
     text_ = std::move(text);
     caret_ = anchor_ = text_.size();
-    shown_.setText(text_);
+    shown_.setText(display());
     if (notify && onChange) onChange(text_);
+    invalidate();
+}
+
+void TextBox::setMasked(bool on) {
+    masked_ = on;
+    shown_.setText(display());
     invalidate();
 }
 
@@ -82,7 +88,7 @@ void TextBox::onFocusChanged(bool f) {
 }
 
 void TextBox::changed() {
-    shown_.setText(text_);
+    shown_.setText(display());
     blinkStart_ = frame::realNow();
     if (onChange) onChange(text_);
     invalidate();
@@ -107,12 +113,14 @@ void TextBox::insert(const std::wstring& s) {
 }
 
 size_t TextBox::wordLeft(size_t i) const {
+    if (masked_) return 0;   // a password gives away no word boundaries
     while (i > 0 && std::iswspace(text_[i - 1])) --i;
     while (i > 0 && !std::iswspace(text_[i - 1])) --i;
     return i;
 }
 
 size_t TextBox::wordRight(size_t i) const {
+    if (masked_) return text_.size();
     while (i < text_.size() && !std::iswspace(text_[i])) ++i;
     while (i < text_.size() && std::iswspace(text_[i])) ++i;
     return i;
@@ -189,9 +197,9 @@ bool TextBox::onKeyDown(const KeyEvent& e) {
         HWND hwnd = w ? w->hwnd() : nullptr;
         switch (e.vk) {
         case 'A': selectAll(); return true;
-        case 'C': if (hasSelection()) setClipboardText(hwnd, text_.substr(a, b - a)); return true;
+        case 'C': if (hasSelection() && !masked_) setClipboardText(hwnd, text_.substr(a, b - a)); return true;
         case 'X':
-            if (hasSelection()) {
+            if (hasSelection() && !masked_) {
                 setClipboardText(hwnd, text_.substr(a, b - a));
                 eraseSelection();
                 changed();

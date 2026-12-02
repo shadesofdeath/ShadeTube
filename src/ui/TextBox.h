@@ -24,6 +24,8 @@ public:
     void setPlaceholder(std::wstring p) { placeholder_.setText(std::move(p)); }
     void selectAll();
     void setError(bool e) { error_ = e; invalidate(); }
+    // A password field: dots instead of the text, nothing copied or cut out of it, one "word" for Ctrl+arrows.
+    void setMasked(bool on);
 
     float preferredHeight(float) override { return look_ == Look::Search ? 48.f : 44.f; }
     void paint(Canvas& c) override;
@@ -49,6 +51,7 @@ private:
     size_t wordLeft(size_t i) const;
     size_t wordRight(size_t i) const;
     bool hasSelection() const { return anchor_ != caret_; }
+    std::wstring display() const { return masked_ ? std::wstring(text_.size(), L'\u2022') : text_; }
 
     Look look_;
     std::wstring text_;
@@ -58,6 +61,7 @@ private:
     float scrollX_ = 0;
     double blinkStart_ = 0;
     bool error_ = false;
+    bool masked_ = false;
     Anim hover_, focusA_;
 };
 

@@ -161,6 +161,14 @@ struct Settings {
     // lyric line shows.
     std::string visualizerMode = "ring";
     bool visualizerLyrics = true;
+    // App-wide proxy (core/Proxy, app/ProxySettings): "system" (Windows' setting) | "off" | "http" | "socks5", the
+    // server, an optional user name (the password is kept DPAPI-encrypted in proxy.dat, never here) and whether this
+    // PC's own network goes direct.
+    std::string proxyMode = "system";
+    std::string proxyHost;
+    int proxyPort = 0;
+    std::string proxyUser;
+    bool proxyBypassLocal = false;
 
     static Settings& get();
     void load();
