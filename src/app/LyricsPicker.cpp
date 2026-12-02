@@ -21,8 +21,12 @@
 #include "ui/TextBox.h"
 #include "ui/Window.h"
 
+#ifdef _WIN32
 #include <shobjidl.h>
 #include <wrl/client.h>
+#else
+#include "ui/FileDialog.h"
+#endif
 
 #include <algorithm>
 #include <future>
@@ -32,7 +36,9 @@ namespace st::app {
 
 using gfx::accent;
 using gfx::colors;
+#ifdef _WIN32
 using Microsoft::WRL::ComPtr;
+#endif
 using Kind = lyrics::Choice::Kind;
 namespace type = gfx::type;
 
@@ -50,6 +56,13 @@ std::wstring durationHint(int hitSec, int songSec) {
 
 // .lrc / .txt picker (IFileOpenDialog) owned by the main window. Modal: call it posted (outside a widget event).
 std::wstring pickLyricsFile() {
+#ifndef _WIN32
+    ui::filedialog::Options o;
+    o.title = tr(L"Söz dosyası seç");
+    o.filters = {{tr(L"Şarkı sözleri (.lrc, .txt)"), {L"*.lrc", L"*.txt"}}, {tr(L"Tüm dosyalar"), {L"*"}}};
+    const auto files = ui::filedialog::open(ctx().window, o);
+    return files.empty() ? std::wstring() : files[0].wstring();
+#else
     ComPtr<IFileOpenDialog> dlg;
     if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dlg)))) return {};
     FILEOPENDIALOGOPTIONS opts = 0;
@@ -67,6 +80,7 @@ std::wstring pickLyricsFile() {
     std::wstring file = path;
     CoTaskMemFree(path);
     return file;
+#endif
 }
 
 // The file picker, then the copy into the profile (worker), then the choice.

@@ -32,10 +32,17 @@
 
 #include <nlohmann/json.hpp>
 
+#ifdef _WIN32
 #include <shellapi.h>
 #include <shlobj.h>
 #include <shobjidl.h>
 #include <wrl/client.h>
+#else
+#include "app/WinCompat_linux.h"
+#include "ui/FileDialog.h"
+
+#include <glib.h>   // g_get_user_special_dir
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -54,7 +61,9 @@ using catalog::Image;
 using catalog::Track;
 using gfx::accent;
 using gfx::colors;
+#ifdef _WIN32
 using Microsoft::WRL::ComPtr;
+#endif
 using ui::Button;
 using ui::ButtonKind;
 namespace type = gfx::type;
@@ -922,6 +931,17 @@ void exportDefinition(const std::string& id) {
         const List* l = find(id);
         if (!l) return;
         const Definition def = l->def;
+#ifndef _WIN32
+        ui::filedialog::Options o;
+        o.title = tr(L"Kuralları dışa aktar");
+        o.acceptLabel = tr(L"Dışa aktar");
+        o.fileName = safeFileName(toWide(def.name));
+        o.filters = {{tr(L"ShadeTube kurallı liste (JSON)"), {L"*.json"}}};
+        o.defaultExtension = L"json";
+        if (const char* docs = g_get_user_special_dir(G_USER_DIRECTORY_DOCUMENTS)) o.folder = docs;
+        const std::filesystem::path file = ui::filedialog::save(ctx().window, o);
+        if (file.empty()) return;
+#else
         ComPtr<IFileSaveDialog> dlg;
         if (FAILED(CoCreateInstance(CLSID_FileSaveDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dlg)))) return;
         const std::wstring kind = tr(L"ShadeTube kurallı liste (JSON)");
@@ -942,6 +962,7 @@ void exportDefinition(const std::string& id) {
         if (FAILED(dlg->GetResult(&item)) || FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) || !path) return;
         const std::filesystem::path file = path;
         CoTaskMemFree(path);
+#endif
         std::ofstream f(file, std::ios::binary | std::ios::trunc);
         f << toJson(def).dump(2, ' ', false, json::error_handler_t::replace);
         f.flush();
@@ -974,6 +995,14 @@ Definition starter() {
 
 void importDefinition() {
     Dispatcher::post([] {
+#ifndef _WIN32
+        ui::filedialog::Options o;
+        o.title = tr(L"Kurallı liste dosyası seç");
+        o.filters = {{tr(L"ShadeTube kurallı liste (JSON)"), {L"*.json"}}, {tr(L"Tüm dosyalar"), {L"*"}}};
+        const auto files = ui::filedialog::open(ctx().window, o);
+        if (files.empty()) return;
+        const std::filesystem::path file = files[0];
+#else
         ComPtr<IFileOpenDialog> dlg;
         if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dlg)))) return;
         FILEOPENDIALOGOPTIONS opts = 0;
@@ -989,6 +1018,7 @@ void importDefinition() {
         if (FAILED(dlg->GetResult(&item)) || FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) || !path) return;
         const std::filesystem::path file = path;
         CoTaskMemFree(path);
+#endif
         std::ifstream f(file, std::ios::binary);
         std::ostringstream ss;
         ss << f.rdbuf();
