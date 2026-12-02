@@ -5217,8 +5217,10 @@ desktop file, the metainfo, the icons, the Flatpak, the GTK application id; the 
   under QEMU/KVM, QMP screenshots; the harness is a development aid outside the repository): the 26.04 .deb installs
   with apt (it pulls the FFmpeg 62 libraries) and starts; the AppImage (built on 24.04) starts from the user's home
   with the system's GTK 4.22 and its own FFmpeg 7.1; the Flatpak installs the GNOME 51 runtime + codecs-extra from
-  Flathub and starts in the sandbox. The 24.04 .deb, the .rpm (on Ubuntu) and every package's metadata were checked
-  in WSL Ubuntu 24.04.
+  Flathub and starts in the sandbox. The 24.04 .deb installs into a fresh minimal Ubuntu 24.04 (debootstrap, main +
+  universe) with every library found; Flathub's linter passes the manifest and the metainfo (its repo check only
+  misses the screenshots, which a local offline build cannot fetch); the offline tests pass with the AppImage's FFmpeg
+  7.1 build (`codecs`, `downloads`, `audiodsp`) as with the system's.
 
 ## 4. Coding conventions
 
