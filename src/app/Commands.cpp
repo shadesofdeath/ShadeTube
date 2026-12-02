@@ -21,6 +21,10 @@
 #include <set>
 #include <unordered_map>
 
+#ifndef _WIN32
+#include "ui/Platform.h"   // ui::sys::keyDown (GetKeyState's stand-in), the VK_* names
+#endif
+
 namespace st::app::commands {
 
 namespace {
@@ -189,7 +193,11 @@ bool dispatchKey(const ui::KeyEvent& e, Scope scope, bool inTextField) {
     c.ctrl = e.ctrl;
     c.alt = e.alt;
     c.shift = e.shift;
+#ifdef _WIN32
     c.win = GetKeyState(VK_LWIN) < 0 || GetKeyState(VK_RWIN) < 0;
+#else
+    c.win = ui::sys::keyDown(VK_LWIN) || ui::sys::keyDown(VK_RWIN);
+#endif
     std::string id = shortcuts::actionFor(Settings::get().shortcuts, c, false);
     if (id.empty())   // the keypad's + / - / 0 and the layout's "+" key act as Plus / Minus / 0 (zoom), unless bound
         if (const auto alt = shortcuts::fallback(c)) id = shortcuts::actionFor(Settings::get().shortcuts, *alt, false);

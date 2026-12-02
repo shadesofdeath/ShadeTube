@@ -15,6 +15,13 @@ All notable changes to ShadeTube, newest first.
   M4A, FLAC, WAV and Ogg files play, downloads are saved as MP3, the tag editor works on MP3 / FLAC / M4A files, song
   recognition listens to the system sound or the microphone, and pausing when headphones are unplugged or a call
   starts works there too. Exclusive mode and video mode stay Windows-only for now.
+- **Linux port, the desktop side**: the parts that connect ShadeTube to a Linux desktop are ready and tested. The
+  playing song shows in the desktop's media controls (GNOME's media card and lock screen, KDE, the media keys,
+  playerctl), which can also pause, skip, seek, change the volume, shuffle and repeat. Song notifications have "Next"
+  and "Like"; the tray icon appears on desktops that show tray icons (KDE, Cinnamon, XFCE; GNOME with the AppIndicator
+  extension); ShadeTube can start at sign-in. Spotify sign-in opens in its own window, links open in the running
+  ShadeTube, and Discord shows what you listen to. Casting, the phone remote and Listen Together work as on Windows.
+  Updates come from your package manager, Flathub or a new AppImage; ShadeTube tells you when a new version is out.
 
 ## 0.13.0 — 2026-12-03
 

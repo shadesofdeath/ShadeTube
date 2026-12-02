@@ -21,6 +21,7 @@ set(_linux_tests
     audiodsp
     autoeq
     automix
+    cast
     codecs
     coreport
     credits

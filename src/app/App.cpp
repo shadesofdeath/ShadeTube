@@ -637,6 +637,9 @@ bool App::servicesKept() { return g_servicesKept; }
 
 App::~App() {
     if (window_) SetPropW(window_->hwnd(), kExitingProp, reinterpret_cast<HANDLE>(1));   // a launch now waits for us
+#ifndef _WIN32
+    instance::beginExit();   // the same on Linux (quit() did it already unless another way ended the loop)
+#endif
     smtc_.reset();   // while its window still exists; drops any queued button callbacks
     commands::shutdownGlobalHotkeys();
     commands::clearHandlers();   // they capture this

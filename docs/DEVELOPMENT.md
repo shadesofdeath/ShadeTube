@@ -5202,6 +5202,82 @@ split per platform (`Foo.cpp` shared, `Foo_win.cpp` / `Foo_linux.cpp`). Windows 
   back, the microphone path through `PULSE_SOURCE`), the AudioFocus watcher with a null sink of headphone form factor
   and a phone-role recording of its monitor; public Icecast MP3 / AAC stations and an HLS stream played on the null
   backend.
+### 3.86 Linux port — os
+
+The app's system integration on Linux, everything that isn't drawing: what Windows does with Win32, WinRT, WebView2
+and DPAPI. Windows builds and behaves as before. The Linux files sit next to the Windows ones as `*_linux.cpp` (listed
+per platform in `src/app/CMakeLists.txt`, the binary is `shadetube`); shared files keep small `#ifdef _WIN32` parts.
+
+- **One instance** (`app/Instance.h`, `main_linux.cpp`): a `GtkApplication` (id `io.github.shadesofdeath.ShadeTube`,
+  `SHADETUBE_APP_ID` for tests) owns that name on the session bus. A second launch hands over what it was started for
+  and exits: nothing → the window comes back, `--open-link <url>` or a bare link (the desktop file's `%U`) → it opens,
+  `--command play-pause|next|previous|mini` → it runs. App sets the handlers; what arrives while it is still starting
+  waits for them. On the way out (`quit()`, and the first lines of `~App` like `kExitingProp` on Windows)
+  `instance::beginExit()` gives the name up, so a later launch becomes the next instance and waits up to 20 s for the
+  old process's `instance.lock`. `restart()` starts the program with `--restart-after <pid>` (an AppImage from its own
+  file, `$APPIMAGE`).
+- **Media controls** (`app/Smtc`, `Smtc_linux.cpp`): an MPRIS 2.2 player, `org.mpris.MediaPlayer2.ShadeTube` (a
+  second copy, e.g. `--preview`: `.instance<pid>`), seen by GNOME's media card and lock screen, the media keys
+  (gsd-media-keys), KDE, waybar and playerctl. It publishes the metadata (title, artists, album, length, track id, the
+  cover as a `file://` URL: fetched through the app's own HTTP stack and proxy into `<cache>/mpris`, since desktops
+  read local files reliably), the playback state, position (`Seeked` on jumps), next / previous, volume, shuffle and
+  repeat. Every method and writable property goes back to the player: Play / Pause / PlayPause / Stop / Next /
+  Previous / Seek / SetPosition (ignored for another track id), Volume, Shuffle, LoopStatus, Raise, Quit and OpenUri
+  (a `shadetube:` / Spotify / YouTube link). Changes go out as one `PropertiesChanged` per main-loop turn. The extra
+  setters and callbacks exist on Windows too and do nothing there (SMTC has no such fields).
+- **Notifications** (`SongNotifier_linux.cpp`, `Tray::balloon`): `GNotification` through the GtkApplication (GNOME's
+  `org.gtk.Notifications`, the portal in a Flatpak, `org.freedesktop.Notifications` elsewhere). The song notification
+  (id `song`) is replaced by the next song and withdrawn when the song would have ended and at exit; its buttons are
+  `app.song-next` / `app.song-like` with the song's key as the target (a stale notification never acts on another
+  song), its body `app.show-window`. Shown only when no ShadeTube window has the focus and the mini player is hidden (a
+  Wayland app can't tell whether another window covers it); Do Not Disturb is the desktop's.
+- **Tray** (`Tray_linux.cpp`, `StatusNotifier_linux.cpp`): a StatusNotifierItem with a `com.canonical.dbusmenu` menu
+  (`/MenuBar`, the same entries as on Windows, refreshed on `AboutToShow`) and icon pixmaps of 22 to 64 px from the app's
+  SVG; a click shows the window. It needs a watcher (KDE, Cinnamon, XFCE, waybar; GNOME only with the AppIndicator
+  extension) and registers again when the watcher restarts. Without one `Tray::added()` and `Tray::shownInDesktop()`
+  are false: App never hides to a tray nobody can see, and Ayarlar hides "close to tray" and "start in tray".
+- **Opening things** (`SystemOpen_linux.cpp`): URLs with `GtkUriLauncher`, files and folders with `GtkFileLauncher`
+  (the OpenURI portal in a Flatpak, the desktop's default apps otherwise), "show in folder" through
+  `org.freedesktop.FileManager1.ShowItems`. `ms-settings:` links (Windows' Settings pages) are dropped; a URL given to
+  `sysopen::path` opens as a URL, as `ShellExecuteW` does.
+- **Spotify sign-in** (`LoginWindow_linux.cpp`): a GTK window with a WebKitGTK 6.0 web view and the WebView2 flow:
+  accounts.spotify.com in a network session of its own, kept in the login's folder; after each load and cookie change
+  the cookie manager is asked for open.spotify.com's cookies, and `sp_dc` closes the window. The app's proxy is given
+  to the session (Sistem: the desktop's own setting). `SHADETUBE_LOGIN_URL` / `SHADETUBE_LOGIN_COOKIE_URL` point it at
+  a local page: `login_test` serves one that sets a fake `sp_dc`.
+- **Start at sign-in** (`Autostart_linux.cpp`): an XDG autostart entry,
+  `~/.config/autostart/io.github.shadesofdeath.ShadeTube.desktop` with `Exec="<exe>" --autostart` (`$APPIMAGE` or
+  `/proc/self/exe`). The desktop's own switch for it (`Hidden` / `X-GNOME-Autostart-enabled=false`) shows in Ayarlar as
+  the blocked state, like Windows' Startup apps. In a Flatpak the Background portal writes the entry. A sandbox profile
+  never touches it (`SHADETUBE_AUTOSTART_DIR` names a test folder).
+- **Network** (`NetworkWatch_linux.cpp`): `GNetworkMonitor` (NetworkManager, the portal in a Flatpak, netlink
+  otherwise); a change with the network available, or connectivity becoming full, fires once for changes close
+  together.
+- **Discord** (`DiscordRpc.cpp`): the IPC is a unix socket, `discord-ipc-0..9` in `$XDG_RUNTIME_DIR`, its Flatpak
+  (`app/com.discordapp.Discord`, `app/dev.vencord.Vesktop`) and Snap (`snap.discord`) folders, `$TMPDIR` and `/tmp`.
+- **LAN and the brokers** (Cast, the phone remote, listen together): POSIX sockets under the Winsock names
+  (`app/SocketCompat_linux.h`; sends use `MSG_NOSIGNAL`), TLS through OpenSSL with the system's CA store
+  (`NetStream_linux`: CASTV2, the MQTT brokers over `wss://`) and the RFC 6455 client `WebSocketClient_linux` over
+  core/Proxy. Listen together's cryptography is OpenSSL with Windows' wire formats (`JamCrypto_linux.cpp`: AES-256-GCM
+  as nonce ‖ ciphertext ‖ tag, P-256 public keys as X ‖ Y, SHA-256(Z ‖ label) as CNG's `BCRYPT_KDF_HASH`), so Windows and
+  Linux share a session. What `JamCrypto::protect` and `RemoteAuth` keep on disk is sealed by `core/Secret` (3.83).
+- **Updates** (`Updater.cpp`, `AboutSettings`): the check and the "new version" notice stay, installing doesn't (the
+  package manager, Flathub or a new AppImage does that): the notice opens the release page. The running version is the
+  build's (`ST_APP_VERSION`). `Installer_linux.cpp`: no install of our own, so never "Kurulu" / "Uygulamayı kaldır";
+  the exe's location, the command line and starting a process (now, or once this one has exited).
+- **Windows-only features** are left out of the Linux UI: global hotkeys (the desktop's own shortcut settings can run
+  `shadetube --command next`), the taskbar buttons and jump list, the in-app installer; texts that name Windows have
+  Linux wording ("Oturum açınca başlat").
+- **Tests on Linux**: `smtc_test` (MPRIS through a second bus connection: every property and method, the cover file,
+  the name given up), `login_test` (the web view against the local fake page; `--shot <png>` saves the window),
+  `desktop_test` (mock StatusNotifierWatcher, Notifications and FileManager1 services on the session bus; links and
+  files opened by a test handler from a temporary XDG folder; the autostart entry), `jam_test`, `remote_test`, and
+  `cast_test` once `st_audio` builds. `scrobble_test`'s Discord part uses a fake unix socket. They need a session bus
+  and a display (WSLg is enough) and a sandbox profile.
+- **Packaging**: the desktop file `io.github.shadesofdeath.ShadeTube.desktop` (the app id, which MPRIS' `DesktopEntry`
+  and the notifications refer to) with `Exec=shadetube %U` and `MimeType=x-scheme-handler/shadetube;`. A Flatpak needs
+  `--own-name=org.mpris.MediaPlayer2.ShadeTube`, `--talk-name=org.kde.StatusNotifierWatcher` (the tray) and access
+  to Discord's socket (`--filesystem=xdg-run/discord-ipc-0` or the Discord Flatpak's `xdg-run/app/com.discordapp.Discord`).
 
 ## 4. Coding conventions
 
@@ -5400,6 +5476,9 @@ change), `--installed` / `--updated` (notice after an install or update; the set
 | `SHADETUBE_INSTANCE_CLASS`, `SHADETUBE_INSTANCE_MUTEX` | how the uninstaller recognizes a running ShadeTube |
 | `SHADETUBE_SPDC` | `sp_dc` cookie for the live `spotify_test` modes (never printed) |
 | `SHADETUBE_DISCORD_APPID` | Discord application id for `scrobble_test`'s live presence |
+| `SHADETUBE_APP_ID` | Linux: the GtkApplication / D-Bus name instead of `io.github.shadesofdeath.ShadeTube` (a second instance beside a running one, tests; 3.86) |
+| `SHADETUBE_AUTOSTART_DIR` | Linux: the folder of the autostart entry instead of `~/.config/autostart` (3.86); without it a sandbox profile never touches the real entry |
+| `SHADETUBE_LOGIN_URL`, `SHADETUBE_LOGIN_COOKIE_URL` | Linux: the sign-in window's start page and the URL whose cookies are read, instead of Spotify's (a local test page; 3.86) |
 | `SHADETUBE_RUN_KEY` | HKCU key used instead of `…\CurrentVersion\Run` for *Start with Windows* (its `StartupApproved` stand-in is a subkey); without it a sandbox profile never touches the real value |
 | `SHADETUBE_DRAG_DEMO` | `x,y[,queue][,drop]`: 2.5 s after startup drags the first Liked Songs to window DIPs x,y and holds (for `--screenshot`) or drops them a second later; `queue` opens the queue panel first |
 | `SHADETUBE_DRAG_DEMO_FILES` | `path\|path`: with `SHADETUBE_DRAG_DEMO`, drags these files / folders as if from Explorer (a playlist file opens the import preview) |
@@ -5535,6 +5614,13 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   `playback_test` and `preview_test` are not ported yet (live radio was checked with real Icecast / HLS stations
   through `codecs_test --live` on the null backend). The Ayarlar texts that name Windows (the output
   device's fallback, the call setting's note) still say Windows on Linux.
+- **Linux port — os** (3.86): the tray needs a StatusNotifierItem watcher (stock GNOME has none: no tray icon, and the
+  close / start to tray options are hidden there). No global hotkeys of our own (Wayland gives apps none; the
+  desktop's shortcut settings can run `shadetube --command …`). No in-app update or uninstall. Whether a window is
+  covered by another isn't known on Wayland: the song notification only checks the focus. Listen together between
+  Windows and Linux relies on OpenSSL's ECDH + SHA-256(Z ‖ label) matching CNG's `BCRYPT_KDF_HASH` (same inputs by the
+  spec, not yet tried across the two). The public EMQX broker's retained messages failed in `jam_test live` on both
+  systems (the broker's side).
 - **Windows nobody can see** (3.3): the cover check looks at whole windows above ours; a window that is opaque but
   has a region (`SetWindowRgn`) or a layered one that paints opaque at full alpha counts as covering by its frame
   bounds, and a translucent one never covers. A covered window is checked every 250 ms, so a covering window that
