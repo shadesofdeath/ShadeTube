@@ -44,7 +44,7 @@ kalır.
   başlatmada sürer.
 - 📱 **Telefondan kumanda** — QR kodu tara, aynı Wi-Fi'daki telefonunun tarayıcısından ShadeTube'u yönet: çalma, ses,
   sıra, arama, kitaplığın. Hiçbir şey yüklemen gerekmez.
-- 📺 **Cihaza yayınla** — Chromecast'te, Google / Nest hoparlörde, Android TV'de, DLNA TV ya da alıcıda veya Sonos
+- 📺 **Cihazda çal** — Chromecast'te, Google / Nest hoparlörde, Android TV'de, DLNA TV ya da alıcıda veya Sonos
   hoparlörde çal; ShadeTube kumanda olarak kalır (kuyruk, ileri sarma, ses, sözler), "Bu bilgisayar" çalmayı aynı
   saniyeden geri getirir.
 - 🎵 **YouTube Music kataloğu** — Spotify hesabın yok mu? YouTube Music'i gez: arama, albümler, tam diskografisiyle

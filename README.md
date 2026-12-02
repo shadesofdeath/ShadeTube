@@ -140,8 +140,8 @@ starts instantly and stays light.
 - 🧩 **Rule-based playlists** — "liked, played fewer than 10 times, 150–175 BPM": lists that fill themselves from your
   rules and stay up to date.
 - 🥁 **BPM** — the tempo of your songs as a column, for sorting and filtering; read from tags or measured on your PC.
-- 🎼 **Key & smart order** — the musical key of your songs (Camelot "8A" or "A min") as a column and a rule field;
-  "Smart order" sorts a playlist or the queue so keys, tempos and energy flow, with a preview and undo.
+- 🎼 **Key & Smart reorder** — the musical key of your songs (Camelot "8A" or "A min") as a column and a rule field;
+  "Smart reorder" sorts a playlist or the queue so keys, tempos and energy flow, with a preview and undo.
 - 🌈 **Visualizer** — a full-screen view in the cover's colours: spectrum, ring, wave or aurora (press V).
 - ⚡ **Light and self-updating** — a ~17 MB exe; take the portable zip that runs without installing, or the setup
   that installs it for your user (no admin). New versions update in place.
