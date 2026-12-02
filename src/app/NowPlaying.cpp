@@ -20,6 +20,7 @@
 #include "app/Shell.h"
 #include "app/SmartShuffle.h"
 #include "app/Source.h"
+#include "app/SystemOpen.h"
 #include "app/Together.h"
 #include "app/VideoMode.h"
 #include "app/VideoView.h"
@@ -1762,7 +1763,7 @@ float NowPlayingView::paintAboutStation(Canvas& c, float x, float y, float w) {
         if (const size_t slash = host.find(L'/'); slash != std::wstring::npos) host.resize(slash);
         if (host.rfind(L"www.", 0) == 0) host = host.substr(4);
         const std::wstring url = toWide(s->homepage);
-        paintLink(c, host, tx, ty + 2, [url] { ShellExecuteW(nullptr, L"open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL); });
+        paintLink(c, host, tx, ty + 2, [url] { sysopen::url(url); });
         ty += 24;
     }
     paintLink(c, tr(L"Radyo"), tx, ty + 2, [] { ctx().router->navigate({RouteKind::Radio}); });

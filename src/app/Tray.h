@@ -9,11 +9,19 @@
 //
 // Owns a hidden top-level window for the callbacks (a message-only window would miss the "TaskbarCreated"
 // broadcast that tells us to re-add the icon after Explorer restarts). UI thread only.
+//
+// Linux (Tray_linux.cpp): a StatusNotifierItem (org.kde.StatusNotifierItem + a com.canonical.dbusmenu menu) when the
+// desktop has a StatusNotifierWatcher (KDE, Ubuntu's GNOME with its AppIndicator extension, ...); added() is false on a
+// desktop without one (stock GNOME), so "close to tray" stays off there. balloon() is a desktop notification
+// (GNotification) either way.
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <string>
 
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 namespace st::app {
 
@@ -47,6 +55,7 @@ public:
     std::function<void(Command)> onCommand;
 
 private:
+#ifdef _WIN32
     static LRESULT CALLBACK wndProc(HWND, UINT, WPARAM, LPARAM);
     LRESULT handle(UINT msg, WPARAM wp, LPARAM lp);
     bool add();                                    // NIM_ADD + NIM_SETVERSION (logs the result)
@@ -56,8 +65,15 @@ private:
 
     HWND hwnd_ = nullptr;
     HICON icon_ = nullptr;
-    uint32_t accent_;                              // the icon's color (setAccent)
     UINT taskbarCreated_ = 0;
+#else
+public:
+    struct Impl;
+private:
+    std::unique_ptr<Impl> impl_;
+    void run(const std::function<void()>& fn) const;
+#endif
+    uint32_t accent_;                              // the icon's color (setAccent)
     std::wstring tip_;
     bool added_ = false;
 };

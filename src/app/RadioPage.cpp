@@ -10,6 +10,7 @@
 #include "app/PrivateSession.h"
 #include "app/Shell.h"
 #include "app/Stations.h"
+#include "app/SystemOpen.h"
 #include "app/Updater.h"
 #include "core/I18n.h"
 #include "core/Log.h"
@@ -121,7 +122,7 @@ std::vector<ui::MenuItem> stationMenuItems(const Station& s) {
     if (isHttpUrl(s.homepage)) {
         const std::wstring url = toWide(s.homepage);
         items.push_back({tr(L"Web sitesini aç"), "external-link", L"",
-                         [url] { ShellExecuteW(nullptr, L"open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL); }});
+                         [url] { sysopen::url(url); }});
     }
     if (const std::string stream = radio::streamUrl(s); !stream.empty()) {
         items.push_back({tr(L"Yayın adresini kopyala"), "link", L"", [stream] {

@@ -9,6 +9,7 @@
 #include "app/Router.h"
 #include "app/SongInfo.h"
 #include "app/Source.h"
+#include "app/SystemOpen.h"
 #include "catalog/TrackKind.h"
 #include "core/I18n.h"
 #include "core/Utf.h"
@@ -34,7 +35,7 @@ namespace type = gfx::type;
 namespace {
 
 void openUrl(const std::string& url) {
-    if (url.rfind("https://", 0) == 0) ShellExecuteW(nullptr, L"open", toWide(url).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    if (url.rfind("https://", 0) == 0) sysopen::url(url);
 }
 
 // One related song: its cover (when the source has one), the title over "artist · year", and a note while it is

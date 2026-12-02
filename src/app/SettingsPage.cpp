@@ -9,6 +9,7 @@
 #include "app/SettingsWidgets.h"
 #include "app/Social.h"
 #include "app/Source.h"
+#include "app/SystemOpen.h"
 #include "core/CrashHandler.h"
 #include "core/I18n.h"
 #include "core/Paths.h"
@@ -738,7 +739,7 @@ private:
                     sc2->lastfmBeginAuth([](std::string url, std::string err) {
                         // `err` is a message for the user: Scrobbler translates it where it is produced.
                         if (!err.empty()) return toast(toWide(err), true);
-                        ShellExecuteW(nullptr, L"open", toWide(url).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+                        sysopen::url(url);
                         toast(tr(L"Tarayıcıda erişime izin ver, sonra \"Onayladım\"a bas."));
                     });
                 };

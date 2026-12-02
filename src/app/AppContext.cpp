@@ -18,6 +18,7 @@
 #include "app/Source.h"
 #include "app/Stations.h"
 #include "app/Preview.h"
+#include "app/SystemOpen.h"
 #include "app/TagEditor.h"
 #include "catalog/TrackKind.h"
 #include "core/I18n.h"
@@ -1018,8 +1019,7 @@ void showTrackMenu(const std::vector<Track>& picked, gfx::Point windowPos, const
         const std::wstring path = LocalLibrary::get().pathFor(track.id);
         if (!path.empty()) {
             items.push_back({tr(L"Dosya konumunu aç"), "folder", L"", [path] {
-                                 const std::wstring arg = L"/select,\"" + path + L"\"";
-                                 ShellExecuteW(nullptr, L"open", L"explorer.exe", arg.c_str(), nullptr, SW_SHOWNORMAL);
+                                 sysopen::reveal(path);
                              }});
             fileGroup = true;
         }
@@ -1041,8 +1041,7 @@ void showTrackMenu(const std::vector<Track>& picked, gfx::Point windowPos, const
                          downloaded ? "downloaded" : "download", L"", [downloadable, downloaded] {
                              if (downloaded) {
                                  if (const auto* it = ctx().downloads.item(downloadable.front().id); it && !it->filePath.empty()) {
-                                     const std::wstring arg = L"/select,\"" + toWide(it->filePath) + L"\"";
-                                     ShellExecuteW(nullptr, L"open", L"explorer.exe", arg.c_str(), nullptr, SW_SHOWNORMAL);
+                                     sysopen::reveal(toWide(it->filePath));
                                  }
                                  return;
                              }

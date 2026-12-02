@@ -190,6 +190,7 @@ add_executable(ShadeTube WIN32
     SponsorBlock.cpp SponsorBlock.h
     StatsPage.cpp
     SyncRules.cpp SyncRules.h
+    SystemOpen.cpp SystemOpen.h     # URLs / files / folders to the desktop (ShellExecuteW; SystemOpen_linux.cpp)
     SystemSettings.cpp
     TagEditor.cpp TagEditor.h
     ThemeStore.cpp ThemeStore.h

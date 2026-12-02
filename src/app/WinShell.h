@@ -23,9 +23,15 @@
 // carries it out after startup (LaunchOptions::command).
 //
 // Standalone module (tests/winshell compiles it): core/*, app/Installer and the Windows SDK only. UI thread unless noted.
+//
+// Linux (WinShell_linux.cpp): only the platform-neutral part below exists (the commands, the logo accent, currentExe);
+// the taskbar toolbar, jump list and window identity have no counterpart there (the desktop file and the GtkApplication
+// carry the app's identity; `--command` launches go through app/Instance).
+#ifdef _WIN32
 #include <windows.h>
 #include <shobjidl.h>
 #include <wrl/client.h>
+#endif
 
 #include <array>
 #include <cstdint>
@@ -45,6 +51,15 @@ namespace winshell {
 enum class Command : int { None = 0, PlayPause = 1, Next = 2, Previous = 3, Mini = 4 };
 Command parseCommand(std::wstring_view name);         // "play-pause" / "next" / "previous" / "mini"; None otherwise
 const wchar_t* commandName(Command c);                // the inverse ("" for None)
+
+// The logo mark's own accent (fill of assets/logo/logo-mark.svg). The title bar, the window icons and the tray icon
+// draw the mark with this color swapped for the app's accent (it follows the playing song's cover).
+inline constexpr uint32_t kLogoAccent = 0xDDFF47;
+
+bool registrationAllowed();            // not a sandbox profile, or a test AUMID (Linux: never: nothing to register)
+std::filesystem::path currentExe();
+
+#ifdef _WIN32
 Command commandFromArgs(const wchar_t* commandLine);  // `--command <name>` on a command line (GetCommandLineW())
 
 // Registered window message a `--command` launch posts to the running instance: wParam = Command.
@@ -58,8 +73,6 @@ bool forwardCommand(Command c, const wchar_t* windowClass = L"ShadeTube.Window")
 bool setProcessAppId();                // SetCurrentProcessExplicitAppUserModelID, before any window; true when set
 void setWindowIdentity(HWND hwnd);     // AUMID + RelaunchCommand / RelaunchDisplayNameResource / RelaunchIconResource
 void clearWindowIdentity(HWND hwnd);   // before the window is destroyed (the shell asks for VT_EMPTY)
-bool registrationAllowed();            // not a sandbox profile, or a test AUMID
-std::filesystem::path currentExe();
 // The exe's icon (resource 1) at 256 px as PNG bytes (its PNG image as is; any other image encoded with WIC).
 std::vector<uint8_t> appIconPng();
 // Registry key + IconUri PNG + Start menu shortcut. Any thread (initializes COM when needed); logs what it changed.
@@ -82,9 +95,6 @@ struct IcoImage {
 std::vector<uint8_t> icoFile(const std::vector<IcoImage>& images);   // .ico bytes (32-bit BMP entries)
 
 // ---- The app icon in the accent ----
-// The logo mark's own accent (fill of assets/logo/logo-mark.svg). The title bar, the window icons and the tray icon
-// draw the mark with this color swapped for the app's accent (it follows the playing song's cover).
-inline constexpr uint32_t kLogoAccent = 0xDDFF47;
 // The design's app icon (the mark on its dark tile, as assets/app.ico) with the mark's accent replaced by `rgb`,
 // px x px: top-down 0xAARRGGBB, straight alpha. Empty on failure. Any thread with COM initialized.
 std::vector<uint32_t> renderAppIcon(int px, uint32_t rgb);
@@ -201,6 +211,7 @@ private:
     bool added_ = false;
     bool updateFailureLogged_ = false;
 };
+#endif // _WIN32
 
 } // namespace winshell
 } // namespace st::app

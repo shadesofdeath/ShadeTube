@@ -1,5 +1,6 @@
 // Theme studio: which theme each mode uses, live switching, the accent source, corners, the UI font, custom theme files.
 // See ThemeStudio.h; the widgets are in ThemeStudioUi.cpp.
+#include "app/SystemOpen.h"
 #include "app/ThemeStudio.h"
 
 #include "app/App.h"
@@ -104,8 +105,7 @@ std::wstring errorText(const ThemeStore::ImportResult& r) {
 
 void showFileToast(const std::wstring& message, const std::filesystem::path& file) {
     ui::Toasts::show(ctx().window, message, ui::ToastKind::Success, tr(L"Dosyayı göster"), [file] {
-        const std::wstring arg = L"/select,\"" + file.wstring() + L"\"";
-        ShellExecuteW(nullptr, L"open", L"explorer.exe", arg.c_str(), nullptr, SW_SHOWNORMAL);
+        sysopen::reveal(file.wstring());
     });
 }
 
