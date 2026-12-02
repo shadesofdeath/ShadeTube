@@ -18,7 +18,8 @@
 // with the track's duration, played for this time only. StreamInfo::source tells which one served a stream and is
 // logged for every track. A YouTube 429 leaves YouTube alone for 3 minutes while the backup is on. Turning the backup
 // off / changing it drops every stream it served. A stand-in found after a failure that may pass is played but not
-// persisted as the track's match.
+// persisted as the track's match. When YouTube refuses the best candidate, only the others that still score as a match
+// are tried, and one becomes the saved match only when it is a confident match (playOrder, keepsMatch).
 //
 // Blocking and thread-safe: call from worker threads.
 #include "catalog/Models.h"
@@ -152,6 +153,23 @@ public:
     // Test hook (set before use): replaces the check of a YouTube stream URL; (url, content length) -> HTTP status, 0 =
     // could not tell.
     void setUrlCheck(std::function<int(const std::string&, int64_t)> check) { urlCheck_ = std::move(check); }
+
+    // The candidates resolve() tries in turn when YouTube refuses to play one (region lock, removed, age gate): the best,
+    // then the alternatives that are still a match (score >= `minimumScore`; the ranking puts other songs, covers and
+    // karaoke below it, often below zero), never `skipId`, at most `max`.
+    static std::vector<const YoutubeExplode::Music::TrackCandidate*> playOrder(const YoutubeExplode::Music::TrackMatch& found,
+                                                                                 const std::string& skipId, double minimumScore,
+                                                                                 size_t max = 4);
+    // A candidate that plays in place of a refused better one becomes the track's saved match only from this score up
+    // (a confident match: title, artist and length agree); below it, it plays this time only and the next play matches
+    // again.
+    static constexpr double kConfidentScore = 60;
+    // Whether the candidate resolve() plays becomes the track's saved match: not after a failure that may pass
+    // (`transient`), not a backup-served stream standing in for a video YouTube refused (while YouTube is blocked it
+    // refuses everything), and a `fallback` (not the ranking's best) only as a confident match.
+    static bool keepsMatch(bool transient, bool earlierFailure, bool servedByYoutube, bool fallback, double score) {
+        return !transient && !(earlierFailure && !servedByYoutube) && (!fallback || score >= kConfidentScore);
+    }
 
 private:
     void load();
