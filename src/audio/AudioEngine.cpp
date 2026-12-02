@@ -24,7 +24,16 @@
 // Crossfade: when the preloaded track asks for one (StreamSource::crossfadeMs) and the current track has that much
 // left, the preloaded track becomes `cur` and the old one keeps playing as `fading`, mixed under it with equal-power
 // curves until it ends; positions and the transition event follow the incoming track from the first mixed block. A
-// pause / seek / open / stop during the mix captures both into the tail and drops the outgoing track.
+// pause / seek / open / stop during the mix captures both into the tail and drops the outgoing track. An incoming track
+// that ends before the fade does leaves the outgoing one fading under the track after it (at full level), or alone.
+//
+// AutoMix (StreamSource::transition, audio/AutoMix): a MixJob thread decodes the outgoing song's end and the incoming
+// song's start once both are downloaded and finds their beat grids; the engine thread then plans the transition (mix-out
+// frame of cur, mix-in frame of next), seeks next to its mix-in point and stops reading cur exactly at the mix-out frame.
+// There next becomes cur, read through the stretcher at the plan's tempo (beat anchors keep its beats on the grid), the
+// old cur becomes `fading` at 1x, and automix::Mixer mixes the two through their crossovers (curPath / fadingPath). After
+// the overlap cur's tempo glides back to 1 and it stays on its crossover's allpass until the next fade boundary. No plan
+// (no beat, tempos far apart), a job not done in time, or a missed mix-out point: the smart crossfade instead.
 //
 // DSP order per block: crossfade mix -> equalizer -> spectrum -> volume / fades / loudness gain; then the whole device
 // block through the look-ahead limiter (audio/Limiter: -0.3 dBFS ceiling, 5 ms late) instead of hard clipping.
@@ -39,6 +48,7 @@
 // stops reading it, so positions stay), a live one keeps being read at 0 (it stays live).
 #include "audio/AudioEngine.h"
 
+#include "audio/AutoMix.h"
 #include "audio/Limiter.h"
 #include "audio/LiveStream.h"
 #include "audio/ProgressiveBuffer.h"
@@ -61,6 +71,7 @@
 #include <cstring>
 #include <deque>
 #include <format>
+#include <limits>
 #include <mutex>
 #include <numbers>
 #include <optional>
@@ -140,6 +151,74 @@ struct Voice {
     bool eqSynced = false;
 };
 
+// AutoMix analysis of one transition, on its own thread (below normal priority): waits until both songs are downloaded
+// (so its reads never block on, or redirect, the playing track's download), decodes the outgoing song's last
+// automix::kTailSeconds and the incoming one's first kHeadSeconds and finds their beat grids. The engine thread polls
+// `done`; a dropped job is cancelled and destroyed once done (its thread joined then, never waited for).
+struct MixJob {
+    MixJob(const Track& outTrack, const Track& inTrack, HANDLE wakeEvent)
+        : outTag(outTrack.tag()), inTag(inTrack.tag()), outBuf(outTrack.buffer()), inBuf(inTrack.buffer()),
+          outMime(outTrack.source().mimeType), inMime(inTrack.source().mimeType), wake(wakeEvent) {
+        thread = std::thread([this] { run(); });
+    }
+    ~MixJob() {
+        cancel.store(true);
+        if (thread.joinable()) thread.join();
+    }
+    MixJob(const MixJob&) = delete;
+    MixJob& operator=(const MixJob&) = delete;
+
+    const uint64_t outTag, inTag;
+    const std::shared_ptr<ProgressiveBuffer> outBuf, inBuf;
+    const std::string outMime, inMime;
+    HANDLE wake;
+    std::atomic<bool> cancel{false}, done{false};
+    // Valid once done (written by the job thread before `done`).
+    automix::Grid out, in;
+    double outDuration = 0, inDuration = 0;
+    std::string error;
+    double seconds = 0;   // how long the analysis took (log)
+    std::thread thread;
+
+private:
+    bool downloaded(const std::shared_ptr<ProgressiveBuffer>& b) {
+        while (!cancel.load()) {
+            if (!b || b->failed()) return false;
+            if (b->length() > 0 && b->fraction() >= 0.9999f) return true;
+            Sleep(50);
+        }
+        return false;
+    }
+    void run() {
+        SetThreadDescription(GetCurrentThread(), L"st-automix");
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+        const HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        const HRESULT mf = MFStartup(MF_VERSION, MFSTARTUP_LITE);
+        if (!downloaded(inBuf) || !downloaded(outBuf)) {
+            error = cancel.load() ? "cancelled" : "download failed";
+        } else {
+            const ULONGLONG t0 = GetTickCount64();
+            const automix::Decoded b = automix::decodeMono(inBuf, inMime, 0, automix::kHeadSeconds, &cancel);
+            const automix::Decoded a =
+                b.error.empty() ? automix::decodeMono(outBuf, outMime, -automix::kTailSeconds, automix::kTailSeconds, &cancel)
+                                : automix::Decoded{};
+            if (!b.error.empty()) error = "incoming song: " + b.error;
+            else if (!a.error.empty()) error = "outgoing song: " + a.error;
+            else {
+                in = automix::analyze(b.mono.data(), b.mono.size(), b.from, automix::Span::First);
+                out = automix::analyze(a.mono.data(), a.mono.size(), a.from, automix::Span::Last);
+                inDuration = b.duration;
+                outDuration = a.duration;
+            }
+            seconds = static_cast<double>(GetTickCount64() - t0) / 1000.0;
+        }
+        if (SUCCEEDED(mf)) MFShutdown();
+        if (SUCCEEDED(co)) CoUninitialize();
+        done.store(true, std::memory_order_release);
+        SetEvent(wake);
+    }
+};
+
 } // namespace
 
 struct AudioEngine::Impl {
@@ -217,7 +296,26 @@ struct AudioEngine::Impl {
     float fadingGain = 1.f;           // loudness gain of the outgoing track
     float xfadeIn = 1.f;              // current curve value of the incoming track
     int64_t xfadeTotal = 0, xfadeDone = 0;   // frames
+    uint64_t xfadeInTag = 0;          // the incoming track (a track after it, when it ended early, plays at full level)
     std::vector<float> mixBuf;
+
+    // AutoMix (see the header comment).
+    std::unique_ptr<MixJob> mixJob;                     // analysis for cur -> next
+    std::vector<std::unique_ptr<MixJob>> retiredJobs;   // dropped, destroyed once done
+    enum class MixPlan { None, Waiting, Armed, Given };   // Given: no AutoMix for this next (fallback / used)
+    MixPlan mixPlan = MixPlan::None;
+    automix::Plan plan;
+    automix::Grid planIn;             // the incoming song's grid (beat anchors)
+    int64_t mixOutFrame = -1, mixInFrame = -1;   // cur's frame the mix starts at / next's frame it starts from
+    bool nextSeeked = false;          // next was moved to its mix-in point
+    bool automixing = false;          // the running mix (xfading) is an AutoMix
+    automix::Mixer mixer;             // its gains and tempo (runs on through the tempo ramp after the overlap)
+    automix::Crossover curPath, fadingPath;   // cur's / fading's crossover (engaged: their audio runs through it)
+    std::atomic<bool> mixAudible{false};      // AudioEngine::automixing()
+    std::vector<float> mixOut;
+    // The natural end (endPending) of a track that never had a run (it decoded to nothing): the transition into it is
+    // fired with its end, onEnded(endFinishedTag, endTag) before onEnded(endTag, 0).
+    uint64_t endFinishedTag = 0, endTag = 0;
 
     // Preview voice (see the header comment).
     Voice pv, pvOut;                  // the preview, and a replaced one still fading out
@@ -287,6 +385,8 @@ struct AudioEngine::Impl {
         retire(fading);
         retire(pv.track);
         retire(pvOut.track);
+        dropMixJob();
+        retiredJobs.clear();   // ~MixJob joins (quick: cancelled, and its reads fail on the cancelled buffers)
         retired.clear();  // ~Track joins (quick: everything is cancelled)
         out.reset();
         {
@@ -304,6 +404,7 @@ struct AudioEngine::Impl {
         if (out->running()) t = 100;  // safety net; the WASAPI event normally fires every ~10 ms
         if (phase == Phase::Active && rebuffer != Rebuffer::None) t = std::min<DWORD>(t, 40);
         if (!retired.empty()) t = std::min<DWORD>(t, 15);
+        if (!retiredJobs.empty()) t = std::min<DWORD>(t, 50);
         if (deviceLost) t = std::min<DWORD>(t, 500);
         if (pvPhase == PreviewPhase::Loading) t = std::min<DWORD>(t, 40);
         return t;
@@ -314,9 +415,11 @@ struct AudioEngine::Impl {
         handleDeviceChange();
         checkTracks();
         checkPreview();
+        planAutoMix();
         if (out->running()) renderAvailable();
         maybeStartOrStop();
         reap();
+        std::erase_if(retiredJobs, [](const std::unique_ptr<MixJob>& j) { return j->done.load(std::memory_order_acquire); });
         if (cur && cur->tag() == tag.load()) {
             durMs.store(cur->durationMs());
             if (cur->live() && events.onTitle) {
@@ -338,13 +441,18 @@ struct AudioEngine::Impl {
             case Command::Type::Open: cmdOpen(c.source, c.ms, c.autoplay); break;
             case Command::Type::Preload: {
                 retire(next);
+                resetAutoMix();
                 RatePolicy r = rates;
                 // Exclusive mode: a track crossfading in is resampled to the rate that plays, so the two can mix.
                 if (!r.fixed && c.source.crossfadeMs > 0 && cur && !cur->live() && cur->formatReady()) r = {cur->sampleRate()};
                 next = makeTrack(c.source, 0, std::move(r));
+                startAutoMixJob();
                 break;
             }
-            case Command::Type::ClearPreload: retire(next); break;
+            case Command::Type::ClearPreload:
+                retire(next);
+                resetAutoMix();
+                break;
             case Command::Type::Play: cmdPlay(); break;
             case Command::Type::Pause: cmdPause(); break;
             case Command::Type::Toggle:
@@ -354,7 +462,11 @@ struct AudioEngine::Impl {
             case Command::Type::Stop: cmdStop(); break;
             case Command::Type::Seek: cmdSeek(c.ms); break;
             case Command::Type::SetDevice: cmdSetDevice(c.device); break;
-            case Command::Type::SetSpeed: curSpeed = std::clamp(c.speed, 0.5f, 3.f); break;
+            case Command::Type::SetSpeed:
+                curSpeed = std::clamp(c.speed, 0.5f, 3.f);
+                // A beat-matched mix can't follow: the outgoing song fades out within 0.3 s, the tempo glides back.
+                if (automixing && curSpeed != 1.f) mixer.release(0.3);
+                break;
             case Command::Type::OpenPreview: cmdOpenPreview(c.source, c.ms, c.autoplay); break;
             case Command::Type::StopPreview: cmdStopPreview(); break;
             case Command::Type::SetExclusive: cmdSetExclusive(c.autoplay); break;
@@ -418,12 +530,14 @@ struct AudioEngine::Impl {
         if (next && s.tag != 0 && next->tag() == s.tag && next->source().url == s.url &&
             next->source().localPath == s.localPath && !next->failed()) {
             track = std::move(next);
-            if (startMs > 0) track->seek(startMs);
+            if (startMs > 0 || nextSeeked) track->seek(startMs);   // (AutoMix may have moved it to its mix-in point)
         } else {
             track = makeTrack(s, startMs);
         }
+        resetAutoMix();
         retire(cur);
         cur = std::move(track);
+        engageCurPath();
         phase = Phase::Active;
         wantPlay = autoplay;
         if (cur->live() && !autoplay) cur->setLivePaused(true);
@@ -435,6 +549,7 @@ struct AudioEngine::Impl {
         curSpeed = cur->live() ? 1.f : std::clamp(cur->source().speed, 0.5f, 3.f);
         beginRebuffer(Rebuffer::Open);
         publishTrack(s.tag, std::max<int64_t>(0, startMs), cur->durationMs(), cur.get());
+        startAutoMixJob();   // a preloaded track that stays next
     }
 
     void cmdPlay() {
@@ -466,6 +581,8 @@ struct AudioEngine::Impl {
         ++serial;
         retire(cur);
         retire(next);
+        resetAutoMix();
+        curPath.reset();
         phase = Phase::None;
         wantPlay = false;
         endPending = false;
@@ -485,8 +602,10 @@ struct AudioEngine::Impl {
         curEndFrame = -1;
         silentRun = 0;
         stretch.clear();
+        if (mixPlan == MixPlan::Armed) mixPlan = MixPlan::Waiting;   // planned again from the new position
         phase = Phase::Active;
         endPending = false;
+        endFinishedTag = 0;
         beginRebuffer(Rebuffer::Seek);
         posMs.store(ms);
         setClock(tag.load(), static_cast<double>(ms), 0);
@@ -531,6 +650,7 @@ struct AudioEngine::Impl {
 
     void clearTransitions() {
         pendingFinishedTag = 0;
+        endFinishedTag = 0;
         for (auto& r : runs) r.finishedTag = 0;
     }
 
@@ -612,19 +732,31 @@ struct AudioEngine::Impl {
     }
 
     // Current track reached its end while feeding: continue with the preloaded one if possible.
+    // A mix still running (the incoming track was shorter than the fade) goes on: the outgoing track keeps fading under
+    // the next track (at full level, xfadeInTag) or alone once nothing follows (render()).
     bool advance() {
         const uint64_t finished = cur->tag();
-        endCrossfade();   // the incoming track of a mix ended already (shorter than the fade)
         curEndFrame = -1;
         silentRun = 0;
         if (next && next->failed()) retire(next);
+        // The incoming song of an AutoMix ended inside its own overlap (a plan from a wrong duration): the outgoing one
+        // fades out within 50 ms (mixAutoMix). Otherwise a tempo ramp of the song that ended ends with it.
+        if (automixing) mixer.release(0.05);
+        else mixer.stop();
+        curPath.reset();
+        if (mixPlan != MixPlan::None) resetAutoMix();   // a plan for the track that just ended (next back to its start)
         if (!next) {
             phase = Phase::Ended;
             endPending = true;
+            // A transition into this track that was never heard (it had no audio): fired with the end.
+            endFinishedTag = pendingFinishedTag != finished ? pendingFinishedTag : 0;
+            endTag = finished;
+            pendingFinishedTag = 0;
             return false;
         }
         retire(cur);
         cur = std::move(next);
+        engageCurPath();
         stretch.clear();   // the finished track's input has all been played (readCur flushed it)
         curSpeed = std::clamp(cur->source().speed, 0.5f, 3.f);
         pendingFinishedTag = finished;
@@ -758,21 +890,19 @@ struct AudioEngine::Impl {
     // Moves ~10 ms of the current audio into `tail` with a fade-out, so the caller can change
     // state immediately without an audible click.
     void captureTail() {
-        if (!out->running() || !tail.empty() || !feedingNow() || fade <= 0.f) return;
+        if (!out->running() || !tail.empty() || fade <= 0.f) return;
+        if (!feedingNow()) return captureFadingTail();
         const uint32_t ch = out->channels();
         const size_t n = static_cast<size_t>(out->sampleRate() * kFadeSeconds);
         tail.resize(n * ch);
         int64_t pos = 0;
-        const float speed = stretching() ? curSpeed : 1.f;
+        const float speed = static_cast<float>(stretching() ? tempoNow() : 1.0);
         const size_t got = readCur(tail.data(), n, pos, ch, out->sampleRate());
         tail.resize(got * ch);
         if (got == 0) return;
         tailSpeed = speed;
-        float gain = gainOf(*cur) * duckGain();   // ducked under a preview: it fades out from there
-        if (xfading) {   // the outgoing track of a running mix fades out with it
-            mixCrossfade(tail.data(), got, ch, out->sampleRate());
-            gain = duckGain();
-        }
+        // The outgoing track of a running mix fades out with it; ducked under a preview: it fades out from there.
+        const float gain = mixCur(tail.data(), got, ch, out->sampleRate()) * duckGain();
         syncEq();
         eq.process(tail.data(), got);
         for (size_t i = 0; i < got; ++i) {
@@ -783,6 +913,27 @@ struct AudioEngine::Impl {
         tailTag = cur->tag();
         tailPos = pos;
         tailSerial = serial;
+        fade = 0.f;
+    }
+
+    // The outgoing track of a mix still fading alone (the incoming one ended, nothing followed): its ~10 ms tail too.
+    void captureFadingTail() {
+        if (!xfading || !fading || !out->isOpen()) return;
+        const uint32_t ch = out->channels(), rate = out->sampleRate();
+        const size_t n = static_cast<size_t>(rate * kFadeSeconds);
+        tail.assign(n * ch, 0.f);
+        mixFading(tail.data(), n, ch, rate);
+        syncEq();
+        eq.process(tail.data(), n);
+        for (size_t i = 0; i < n; ++i) {
+            const float g = fade * duckGain() * (1.f - static_cast<float>(i + 1) / static_cast<float>(n));
+            for (uint32_t c = 0; c < ch; ++c) tail[i * ch + c] *= g;
+        }
+        tailDone = 0;
+        tailTag = 0;
+        tailPos = -1;   // heard as silence: no track position
+        tailSerial = serial;
+        tailSpeed = 1.f;
         fade = 0.f;
     }
 
@@ -819,17 +970,23 @@ struct AudioEngine::Impl {
 
     float gainOf(const Track& t) const { return dbToGain(t.gainDb()); }
 
-    // cur plays through the time-stretcher: at another speed than 1, or while it still holds audio after a change back.
-    bool stretching() const { return cur && !cur->live() && (curSpeed != 1.f || !stretch.empty()); }
+    // cur's tempo: its speed, times AutoMix's tempo factor while cur is the incoming song of one (overlap and ramp).
+    double tempoNow() const {
+        const double mix = mixer.running() && cur && cur->tag() == xfadeInTag ? mixer.tempo() : 1.0;
+        return static_cast<double>(curSpeed) * mix;
+    }
 
-    // Reads cur's next frames, at its speed. Back at 1x the stretcher first hands out what it still holds, then reads go
+    // cur plays through the time-stretcher: at another tempo than 1, or while it still holds audio after a change back.
+    bool stretching() const { return cur && !cur->live() && (tempoNow() != 1.0 || !stretch.empty()); }
+
+    // Reads cur's next frames, at its tempo. Back at 1x the stretcher first hands out what it still holds, then reads go
     // straight to the track again (seamless: the stretcher only ever buffers the track's next frames).
     size_t readCur(float* dst, size_t n, int64_t& pos, uint32_t ch, uint32_t rate) {
         Track* t = cur.get();
         if (!stretching()) return t->read(dst, n, pos, ch, rate);
         stretch.configure(rate, ch);
-        if (curSpeed != 1.f) {
-            stretch.setTempo(curSpeed);
+        if (const double tempo = tempoNow(); tempo != 1.0) {
+            stretch.setTempo(tempo);
             return stretch.process(dst, n, pos,
                                    [t, ch, rate](float* d, size_t k, int64_t& fp) { return t->read(d, k, fp, ch, rate); },
                                    [t] { return t->decoderEnded(); });
@@ -860,47 +1017,208 @@ struct AudioEngine::Impl {
         eqChannels = out->channels();
     }
 
-    // Starts a crossfade into the preloaded track once the current one is within its fade length of the end.
+    // ---- AutoMix planning ---------------------------------------------------------------------------
+    // The job for cur -> next: when next asks for AutoMix and both are seekable downloads / files.
+    void startAutoMixJob() {
+        if (mixJob || mixPlan != MixPlan::None) return;
+        if (!cur || !next || cur->live() || next->live() || !cur->buffer() || !next->buffer()) return;
+        if (next->source().transition != Transition::AutoMix || next->source().crossfadeMs <= 0) return;
+        mixJob = std::make_unique<MixJob>(*cur, *next, wake);
+        mixPlan = MixPlan::Waiting;
+    }
+
+    void dropMixJob() {
+        if (!mixJob) return;
+        mixJob->cancel.store(true);
+        retiredJobs.push_back(std::move(mixJob));
+    }
+
+    // Forgets the planning for cur -> next (not a mix that is running): next goes back to its start if it was moved.
+    void resetAutoMix() {
+        dropMixJob();
+        if (next && nextSeeked) next->seek(0);
+        nextSeeked = false;
+        mixPlan = MixPlan::None;
+        mixOutFrame = mixInFrame = -1;
+    }
+
+    // No AutoMix for this next: the smart crossfade takes over (from its start, if it was moved).
+    void giveUpAutoMix(const char* why) {
+        if (mixPlan == MixPlan::Given) return;
+        if (cur && next) ST_LOG_INFO("audio", "automix {} -> {}: {}; smart crossfade instead", cur->tag(), next->tag(), why);
+        dropMixJob();
+        if (next && nextSeeked) next->seek(0);
+        nextSeeked = false;
+        mixPlan = MixPlan::Given;
+        mixOutFrame = mixInFrame = -1;
+    }
+
+    // Once the job is done and cur's position known: the plan, next moved to (just before) its mix-in point.
+    void planAutoMix() {
+        if (mixPlan != MixPlan::Waiting || !mixJob || !mixJob->done.load(std::memory_order_acquire)) return;
+        if (!cur || !next || cur->tag() != mixJob->outTag || next->tag() != mixJob->inTag) return resetAutoMix();
+        if (!cur->formatReady() || !formatMatches(*cur) || curEndFrame < 0) return;   // positions in output frames
+        if (!mixJob->error.empty()) return giveUpAutoMix(mixJob->error.c_str());
+        const uint32_t rate = cur->sampleRate();
+        const double now = static_cast<double>(curEndFrame) / rate;
+        const double outDur = cur->durationMs() > 0 ? static_cast<double>(cur->durationMs()) / 1000.0 : mixJob->outDuration;
+        const double inDur = next->durationMs() > 0 ? static_cast<double>(next->durationMs()) / 1000.0 : mixJob->inDuration;
+        const automix::Plan p = automix::plan(mixJob->out, outDur, now + 1.0, mixJob->in, inDur);
+        ST_LOG_INFO("audio", "automix {} -> {}: analysed in {:.1f} s: {:.2f} BPM (beat {:.1f} ms rms) -> {:.2f} BPM ({:.1f} ms)",
+                    cur->tag(), next->tag(), mixJob->seconds, mixJob->out.bpm, mixJob->out.gridErrorMs, mixJob->in.bpm,
+                    mixJob->in.gridErrorMs);
+        if (!p.ok) return giveUpAutoMix(p.reason.c_str());
+        plan = p;
+        planIn = mixJob->in;
+        mixOutFrame = std::llround(p.outAt * rate);
+        const int64_t inFrame = std::llround(p.inAt * rate);
+        // The read position must land a little before the mix-in point (less the stretcher's lead): startAutoMix()
+        // drops the frames up to it exactly.
+        if (!nextSeeked || inFrame != mixInFrame) {
+            next->seek(std::max<int64_t>(0, static_cast<int64_t>(std::floor(p.inAt * 1000.0)) - 40));
+            nextSeeked = true;
+        }
+        mixInFrame = inFrame;
+        mixPlan = MixPlan::Armed;
+        ST_LOG_INFO("audio", "automix {} -> {}: out at {:.3f} s, in at {:.3f} s, {} bars ({:.1f} s), tempo x{:.4f}, ramp {:.1f} s",
+                    cur->tag(), next->tag(), p.outAt, p.inAt, p.bars, p.length, p.speed, p.ramp);
+    }
+
+    // At cur's mix-out frame (render() stops reading there): next becomes cur, at the plan's tempo from its mix-in point.
+    // False: it can't (the smart crossfade may still follow).
+    bool startAutoMix(uint32_t rate) {
+        const uint32_t ch = out->channels();
+        if (curEndFrame > mixOutFrame + rate / 200) {
+            giveUpAutoMix("the mix-out point went by");
+            return false;
+        }
+        if (curSpeed != 1.f || !stretch.empty() || next->source().speed != 1.f) {
+            giveUpAutoMix("not at 1x");
+            return false;
+        }
+        stretch.configure(rate, ch);
+        stretch.setTempo(plan.speed);
+        const int64_t lead = plan.speed != 1.0 ? std::llround(stretch.meanLead()) : 0;
+        // (A first beat right at the file's start has no frames before it: it comes that little late.)
+        const int64_t target = std::max<int64_t>(0, mixInFrame - lead);
+        int64_t at = 0;
+        float none = 0;
+        next->read(&none, 0, at, ch, rate);   // its read position
+        if (at > target + rate / 500) {
+            giveUpAutoMix("the incoming song is past its mix-in point");
+            return false;
+        }
+        const size_t skip = static_cast<size_t>(target - at);
+        if (next->available() < skip + rate / 4 && !next->decoderEnded()) {
+            giveUpAutoMix("the incoming song isn't decoded ahead");
+            return false;
+        }
+        if (skip > 0) next->skipSilence(std::numeric_limits<float>::infinity(), skip);   // drops exactly `skip` frames
+
+        fadingPath = curPath;   // its crossover goes with it (engaged when it came in through AutoMix mode)
+        fadingPath.configure(rate, ch);
+        const bool outEngaged = fadingPath.engaged();
+        fading = std::move(cur);
+        fadingGain = gainOf(*fading);
+        cur = std::move(next);
+        curPath.reset();
+        curPath.configure(rate, ch);
+        curPath.engage();
+        stretch.clear();
+        stretch.setTempo(plan.speed);
+        stretch.setAnchors(automix::beatFrames(planIn, plan, rate));
+        mixer.start(plan, rate, ch, outEngaged);
+        automixing = true;
+        xfading = true;
+        xfadeIn = 0.f;
+        xfadeInTag = cur->tag();
+        xfadeTotal = mixer.overlapFrames();
+        xfadeDone = 0;
+        pendingFinishedTag = fading->tag();
+        curEndFrame = -1;
+        silentRun = 0;
+        dropMixJob();
+        mixPlan = MixPlan::Given;
+        nextSeeked = false;
+        mixOutFrame = mixInFrame = -1;
+        ST_LOG_INFO("audio", "automix {} -> {}: mixing {} bars at x{:.4f}{}", fading->tag(), cur->tag(), plan.bars, plan.speed,
+                    outEngaged ? "" : " (outgoing enters its crossover)");
+        return true;
+    }
+
+    // Starts a crossfade into the preloaded track once the current one is within its fade length of the end (AutoMix:
+    // at its planned mix-out point).
     void maybeStartCrossfade(uint32_t rate) {
         if (xfading || !next || !cur || cur->live() || next->live() || next->failed()) return;
         if (curSpeed != 1.f || !stretch.empty() || next->source().speed != 1.f) return;
         const int ms = next->source().crossfadeMs;
         if (ms <= 0 || !next->formatReady() || !formatMatches(*next)) return;
+        // A track that decoded to nothing can't be mixed in: the current one plays out and hands over gaplessly.
+        if (next->decoderEnded() && next->available() == 0) return;
         const int64_t dur = cur->durationMs();
         if (dur <= 0 || curEndFrame < 0) return;
+        const Transition kind = next->source().transition;
+        if (kind == Transition::AutoMix && mixPlan == MixPlan::Armed) {
+            if (curEndFrame < mixOutFrame) return;   // render() stops reading cur exactly there
+            if (startAutoMix(rate)) return;
+        }
         const int64_t remaining = dur * rate / 1000 - curEndFrame;
         int64_t length = int64_t(ms) * rate / 1000;
-        // A silent ending (a fade-out that is over, a video's quiet outro) needn't be sat through: hand over now.
-        const bool silentEnd = silentRun >= kSilentTailMs * rate / 1000 && remaining <= kSilentTailWindowMs * rate / 1000;
+        // Smart: a silent ending (a fade-out that is over, a video's quiet outro) needn't be sat through: hand over now.
+        const bool smart = kind != Transition::Crossfade;
+        const bool silentEnd =
+            smart && silentRun >= kSilentTailMs * rate / 1000 && remaining <= kSilentTailWindowMs * rate / 1000;
         if (silentEnd) length = std::min<int64_t>(remaining, rate / 2);
         else if (remaining > length || remaining < rate / 5) return;   // not yet, or too late to be worth it: gapless
+        if (kind == Transition::AutoMix && mixPlan != MixPlan::Given) giveUpAutoMix("no plan in time");
         // The incoming track must be decoded ahead, or the mix would stall right away.
         if (next->available() < std::min<size_t>(next->capacity() / 2, rate / 4) && !next->decoderEnded()) return;
+        fadingPath = curPath;
         fading = std::move(cur);
         fadingGain = gainOf(*fading);
         cur = std::move(next);
-        cur->skipSilence(kSilence, static_cast<size_t>(kSkipLeadMs * rate / 1000));   // start at its first sound
+        engageCurPath();
+        if (smart) cur->skipSilence(kSilence, static_cast<size_t>(kSkipLeadMs * rate / 1000));   // start at its first sound
         silentRun = 0;
         xfading = true;
         xfadeTotal = silentEnd ? length : remaining;
         xfadeDone = 0;
         xfadeIn = 0.f;
+        xfadeInTag = cur->tag();
         pendingFinishedTag = fading->tag();
         curEndFrame = -1;
         ST_LOG_DEBUG("audio", "crossfade {} -> {} over {} ms{}", fading->tag(), cur->tag(), xfadeTotal * 1000 / rate,
                      silentEnd ? " (silent ending)" : "");
     }
 
-    // Mixes the outgoing track under `p` (frames of the incoming one) with equal-power curves, both loudness gains
-    // included. When the outgoing track runs out (or stalls) early, the incoming one rises to full level in 50 ms.
-    void mixCrossfade(float* p, size_t frames, uint32_t ch, uint32_t rate) {
-        size_t have = 0;
-        if (fading) {
-            mixBuf.resize(frames * ch);
-            int64_t unused = 0;
-            have = fading->read(mixBuf.data(), frames, unused, ch, rate);
+    // cur starts afresh (open, seek, a handoff): in AutoMix mode it plays through its crossover's allpass from its first
+    // frame, so an AutoMix out of it later needs no switch into it.
+    void engageCurPath() {
+        curPath.reset();
+        if (cur && !cur->live() && cur->source().transition == Transition::AutoMix) curPath.engage();   // configured at use
+    }
+
+    // The fading track's next `frames` into mixBuf (through its crossover when it runs through one); how many it had.
+    size_t readFading(size_t frames, uint32_t ch, uint32_t rate) {
+        if (!fading) return 0;
+        mixBuf.resize(frames * ch);
+        int64_t unused = 0;
+        const size_t have = fading->read(mixBuf.data(), frames, unused, ch, rate);
+        if (have > 0 && fadingPath.engaged() && !automixing) {
+            fadingPath.configure(rate, ch);
+            fadingPath.pass(mixBuf.data(), have);
         }
-        const float gainIn = gainOf(*cur);
+        return have;
+    }
+
+    // Mixes the outgoing track under `p` (frames of cur) with equal-power curves, both loudness gains included. When the
+    // outgoing track runs out (or stalls) early, the incoming one rises to full level in 50 ms. `solo`: `p` is silence
+    // (nothing plays after the incoming track ended); only the outgoing track's part goes in.
+    void mixCrossfade(float* p, size_t frames, uint32_t ch, uint32_t rate, bool solo) {
+        const size_t have = readFading(frames, ch, rate);
+        const bool incoming = !solo && cur && cur->tag() == xfadeInTag;
+        const float gainIn = solo ? 0.f : gainOf(*cur);
+        if (!solo) passCur(p, frames, ch, rate);
         const float ramp = 1.f / (0.05f * static_cast<float>(rate));
         constexpr double kHalfPi = std::numbers::pi / 2;
         const double total = static_cast<double>(std::max<int64_t>(1, xfadeTotal));
@@ -913,7 +1231,7 @@ struct AudioEngine::Impl {
             } else {
                 xfadeIn = std::min(1.f, xfadeIn + ramp);
             }
-            const float gIn = xfadeIn * gainIn;
+            const float gIn = incoming ? xfadeIn * gainIn : gainIn;
             float* s = p + i * ch;
             if (i < have) {
                 const float* o = mixBuf.data() + i * ch;
@@ -924,13 +1242,73 @@ struct AudioEngine::Impl {
         }
         xfadeDone += static_cast<int64_t>(frames);
         if (fading && (have < frames || xfadeDone >= xfadeTotal)) retire(fading);
-        if (!fading && xfadeIn >= 1.f) xfading = false;
+        if (!fading && (xfadeIn >= 1.f || !incoming)) xfading = false;
     }
 
+    // The same for an AutoMix: automix::Mixer over the incoming song (through curPath) and the outgoing one (through
+    // fadingPath). Once the incoming song has ended (it was shorter than its plan said), the outgoing one fades out within
+    // 50 ms under whatever follows (at full level).
+    void mixAutoMix(float* p, size_t frames, uint32_t ch, uint32_t rate, bool solo) {
+        const size_t have = readFading(frames, ch, rate);
+        if (have < frames) mixer.release(0.05);   // the outgoing song ran out or stalls: the incoming one comes up
+        const bool incoming = !solo && cur && cur->tag() == xfadeInTag;
+        if (incoming) {
+            mixer.mix(p, frames, mixBuf.data(), have, gainOf(*cur), fadingGain, curPath, fadingPath);
+        } else {
+            mixOut.resize(frames * ch);
+            mixer.mixOutOnly(mixOut.data(), frames, mixBuf.data(), have, fadingGain, fadingPath);
+            if (!solo) passCur(p, frames, ch, rate);
+            const float g = solo ? 0.f : gainOf(*cur);
+            for (size_t i = 0; i < frames * ch; ++i) p[i] = p[i] * g + mixOut[i];
+        }
+        xfadeDone += static_cast<int64_t>(frames);
+        if (fading && (have < frames || !mixer.overlapping())) retire(fading);
+        if (!mixer.overlapping()) {
+            xfading = false;
+            automixing = false;
+            fadingPath.reset();
+            if (!incoming) mixer.stop();   // the tempo ramp belonged to the song that ended
+        }
+    }
+
+    // cur's frames just read (`p`, `frames`) with the running mix or through its crossover. Returns the loudness gain
+    // still to apply (1 when the mix applied it).
+    float mixCur(float* p, size_t frames, uint32_t ch, uint32_t rate) {
+        if (xfading) {
+            if (automixing) mixAutoMix(p, frames, ch, rate, false);
+            else mixCrossfade(p, frames, ch, rate, false);
+            return 1.f;
+        }
+        if (mixer.running()) {   // an AutoMix's tempo ramp after the overlap
+            mixer.advance(frames);
+            if (!mixer.ramping()) mixer.stop();
+        }
+        passCur(p, frames, ch, rate);
+        return gainOf(*cur);
+    }
+
+    // cur's frames through its crossover's allpass, when it runs through one.
+    void passCur(float* p, size_t frames, uint32_t ch, uint32_t rate) {
+        if (!curPath.engaged()) return;
+        curPath.configure(rate, ch);
+        curPath.pass(p, frames);
+    }
+
+    // The outgoing track of a mix whose incoming track ended with nothing after it: it fades on alone into `p` (silence).
+    void mixFading(float* p, size_t frames, uint32_t ch, uint32_t rate) {
+        if (automixing) mixAutoMix(p, frames, ch, rate, true);
+        else mixCrossfade(p, frames, ch, rate, true);
+    }
+
+    // A fade boundary (pause, seek, open, stop, an error): the outgoing track goes (its last 10 ms are in the tail),
+    // cur's tempo is its speed again.
     void endCrossfade() {
         retire(fading);
         xfading = false;
         xfadeIn = 1.f;
+        automixing = false;
+        mixer.stop();
+        fadingPath.reset();
     }
 
     void render(float* dst, uint32_t n) {
@@ -946,7 +1324,8 @@ struct AudioEngine::Impl {
             std::memcpy(dst, tail.data() + tailDone * ch, size_t(k) * ch * sizeof(float));
             spectrum.push(dst, k, ch);
             applyGain(dst, k, ch, rate, volTarget, false, 1.f);
-            addRun(written, k, tailTag, tailPos + static_cast<int64_t>(tailDone * tailSpeed), rate, tailSerial, 0, tailSpeed);
+            const int64_t at = tailPos >= 0 ? tailPos + static_cast<int64_t>(tailDone * tailSpeed) : -1;
+            addRun(written, k, tailPos >= 0 ? tailTag : 0, at, rate, tailSerial, 0, tailSpeed);
             tailDone += k;
             done += k;
             lastRealEnd = written + done + limiter.latencyFrames();   // it leaves the limiter that much later
@@ -961,18 +1340,18 @@ struct AudioEngine::Impl {
             Track& t = *cur;
             float* p = dst + size_t(done) * ch;
             int64_t pos = 0;
-            const float speed = stretching() ? curSpeed : 1.f;
-            const size_t got = readCur(p, n - done, pos, ch, rate);
+            const float speed = static_cast<float>(stretching() ? tempoNow() : 1.0);
+            size_t want = n - done;
+            // An AutoMix is planned: cur is read up to its mix-out frame exactly, the mix starts there.
+            if (mixPlan == MixPlan::Armed && !xfading && curEndFrame >= 0 && curEndFrame < mixOutFrame && !stretching())
+                want = static_cast<size_t>(std::min<int64_t>(static_cast<int64_t>(want), mixOutFrame - curEndFrame));
+            const size_t got = readCur(p, want, pos, ch, rate);
             if (got > 0) {
                 curEndFrame = pos + static_cast<int64_t>(got);
                 float peak = 0;
                 for (size_t i = 0; i < got * ch; ++i) peak = std::max(peak, std::fabs(p[i]));
                 silentRun = peak < kSilence ? silentRun + static_cast<int64_t>(got) : 0;
-                float gain = gainOf(t);
-                if (xfading) {
-                    mixCrossfade(p, got, ch, rate);
-                    gain = 1.f;
-                }
+                const float gain = mixCur(p, got, ch, rate);
                 eq.process(p, got);
                 spectrum.push(p, got, ch);
                 applyGain(p, got, ch, rate, volTarget, true, gain);
@@ -993,10 +1372,22 @@ struct AudioEngine::Impl {
         }
 
         if (done < n) {
-            std::memset(dst + size_t(done) * ch, 0, size_t(n - done) * ch * sizeof(float));
-            spectrum.pushSilence(n - done);
-            addRun(written + done, n - done, 0, -1, rate, serial, 0);
+            float* p = dst + size_t(done) * ch;
+            const uint32_t rest = n - done;
+            std::memset(p, 0, size_t(rest) * ch * sizeof(float));
+            if (xfading && fading && phase == Phase::Ended && out->isOpen()) {
+                // The incoming track ended with nothing after it: the outgoing one fades on alone.
+                mixFading(p, rest, ch, rate);
+                eq.process(p, rest);
+                spectrum.push(p, rest, ch);
+                applyGain(p, rest, ch, rate, volTarget, false, duckGain());
+                lastRealEnd = written + n + limiter.latencyFrames();
+            } else {
+                spectrum.pushSilence(rest);
+            }
+            addRun(written + done, rest, 0, -1, rate, serial, 0);
         }
+        mixAudible.store(automixing, std::memory_order_relaxed);
         mixPreview(dst, n, ch, rate, volTarget);
         limiter.process(dst, n);
         written += n;
@@ -1238,6 +1629,11 @@ struct AudioEngine::Impl {
         }
         if (endPending && played >= lastRealEnd) {
             endPending = false;
+            if (endFinishedTag != 0) {   // a track without audio: the handoff into it was never heard, fire it now
+                const uint64_t finished = std::exchange(endFinishedTag, 0);
+                publishTrack(endTag, 0, 0, nullptr);
+                if (events.onEnded) events.onEnded(finished, endTag);
+            }
             if (durMs.load() > 0) posMs.store(durMs.load());
             publishState();
             if (events.onEnded) events.onEnded(tag.load(), 0);
@@ -1374,6 +1770,8 @@ float AudioEngine::bufferedFraction() const {
     std::lock_guard lock(impl_->bufferMutex);
     return impl_->audibleBuffer ? impl_->audibleBuffer->fraction() : 0.f;
 }
+
+bool AudioEngine::automixing() const { return impl_->mixAudible.load(std::memory_order_relaxed); }
 
 bool AudioEngine::spectrum(float* bands, int count) const {
     if (!bands || count <= 0) return false;
