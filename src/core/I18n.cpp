@@ -4,7 +4,15 @@
 #include "core/Resources.h"
 #include "core/Utf.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <glib.h>
+
+#include <cstdio>
+#include <cstdlib>
+#include <cwchar>
+#endif
 
 #include <nlohmann/json.hpp>
 
@@ -83,6 +91,7 @@ const Language* byCode(std::string_view code) {
     return nullptr;
 }
 
+#ifdef _WIN32
 // Windows' display language ("pt-PT" -> "pt"), else English for everyone else.
 const Language* fromWindows() {
     ULONG count = 0, size = 0;
@@ -104,6 +113,103 @@ std::wstring localeString(LCTYPE type) {
     const int n = GetLocaleInfoEx(localeName(), type, buf, 128);
     return n > 1 ? std::wstring(buf, static_cast<size_t>(n - 1)) : std::wstring();
 }
+#else
+// The session's language (GLib reads $LANGUAGE, $LC_ALL, $LC_MESSAGES, $LANG: "pt_BR.UTF-8" -> "pt"), else English.
+const Language* fromWindows() {
+    for (const char* const* names = g_get_language_names(); names && *names; ++names) {
+        std::string code;
+        for (const char* c = *names; *c && *c != '_' && *c != '.' && *c != '@' && *c != '-'; ++c)
+            code += static_cast<char>(std::tolower(static_cast<unsigned char>(*c)));
+        if (code == "c" || code == "posix") continue;
+        if (const Language* l = byCode(code)) return l;
+    }
+    return byCode("en");
+}
+
+// Locale data exactly as Windows gives it for our UI locales (checked with `coreport_test locale` on Windows; month
+// abbreviations without their trailing dot). Linux
+// systems often have only C.UTF-8 / en_US installed, so the data travels with the app instead of coming from glibc.
+struct LocaleData {
+    const char* code;
+    const wchar_t* monthAbbrev[12];
+    const wchar_t* month[12];
+    const wchar_t* weekday[7];   // Sunday first
+    const wchar_t* thousand;
+    wchar_t decimal;
+};
+
+constexpr LocaleData kLocaleData[] = {
+    {"tr",
+     {L"Oca", L"Şub", L"Mar", L"Nis", L"May", L"Haz", L"Tem", L"Ağu", L"Eyl", L"Eki", L"Kas", L"Ara"},
+     {L"Ocak", L"Şubat", L"Mart", L"Nisan", L"Mayıs", L"Haziran", L"Temmuz", L"Ağustos", L"Eylül", L"Ekim", L"Kasım", L"Aralık"},
+     {L"Pazar", L"Pazartesi", L"Salı", L"Çarşamba", L"Perşembe", L"Cuma", L"Cumartesi"},
+     L".", L','},
+    {"en",
+     {L"Jan", L"Feb", L"Mar", L"Apr", L"May", L"Jun", L"Jul", L"Aug", L"Sep", L"Oct", L"Nov", L"Dec"},
+     {L"January", L"February", L"March", L"April", L"May", L"June", L"July", L"August", L"September", L"October",
+      L"November", L"December"},
+     {L"Sunday", L"Monday", L"Tuesday", L"Wednesday", L"Thursday", L"Friday", L"Saturday"},
+     L",", L'.'},
+    {"de",
+     {L"Jan", L"Feb", L"Mrz", L"Apr", L"Mai", L"Jun", L"Jul", L"Aug", L"Sep", L"Okt", L"Nov", L"Dez"},
+     {L"Januar", L"Februar", L"März", L"April", L"Mai", L"Juni", L"Juli", L"August", L"September", L"Oktober",
+      L"November", L"Dezember"},
+     {L"Sonntag", L"Montag", L"Dienstag", L"Mittwoch", L"Donnerstag", L"Freitag", L"Samstag"},
+     L".", L','},
+    {"es",
+     {L"ene", L"feb", L"mar", L"abr", L"may", L"jun", L"jul", L"ago", L"sep", L"oct", L"nov", L"dic"},
+     {L"enero", L"febrero", L"marzo", L"abril", L"mayo", L"junio", L"julio", L"agosto", L"septiembre", L"octubre",
+      L"noviembre", L"diciembre"},
+     {L"domingo", L"lunes", L"martes", L"miércoles", L"jueves", L"viernes", L"sábado"},
+     L".", L','},
+    {"fr",
+     {L"janv", L"févr", L"mars", L"avr", L"mai", L"juin", L"juil", L"août", L"sept", L"oct", L"nov", L"déc"},
+     {L"janvier", L"février", L"mars", L"avril", L"mai", L"juin", L"juillet", L"août", L"septembre", L"octobre",
+      L"novembre", L"décembre"},
+     {L"dimanche", L"lundi", L"mardi", L"mercredi", L"jeudi", L"vendredi", L"samedi"},
+     L" ", L','},
+    {"pt",
+     {L"jan", L"fev", L"mar", L"abr", L"mai", L"jun", L"jul", L"ago", L"set", L"out", L"nov", L"dez"},
+     {L"janeiro", L"fevereiro", L"março", L"abril", L"maio", L"junho", L"julho", L"agosto", L"setembro", L"outubro",
+      L"novembro", L"dezembro"},
+     {L"domingo", L"segunda-feira", L"terça-feira", L"quarta-feira", L"quinta-feira", L"sexta-feira", L"sábado"},
+     L".", L','},
+    {"ru",
+     {L"янв", L"фев", L"мар", L"апр", L"май", L"июн", L"июл", L"авг", L"сен", L"окт", L"ноя", L"дек"},
+     {L"Январь", L"Февраль", L"Март", L"Апрель", L"Май", L"Июнь", L"Июль", L"Август", L"Сентябрь", L"Октябрь",
+      L"Ноябрь", L"Декабрь"},
+     {L"воскресенье", L"понедельник", L"вторник", L"среда", L"четверг", L"пятница", L"суббота"},
+     L" ", L','},
+    {"uk",
+     {L"Січ", L"Лют", L"Бер", L"Кві", L"Тра", L"Чер", L"Лип", L"Сер", L"Вер", L"Жов", L"Лис", L"Гру"},
+     {L"січень", L"лютий", L"березень", L"квітень", L"травень", L"червень", L"липень", L"серпень", L"вересень",
+      L"жовтень", L"листопад", L"грудень"},
+     {L"неділя", L"понеділок", L"вівторок", L"середа", L"четвер", L"п'ятниця", L"субота"},
+     L" ", L','},
+    {"id",
+     {L"Jan", L"Feb", L"Mar", L"Apr", L"Mei", L"Jun", L"Jul", L"Agu", L"Sep", L"Okt", L"Nov", L"Des"},
+     {L"Januari", L"Februari", L"Maret", L"April", L"Mei", L"Juni", L"Juli", L"Agustus", L"September", L"Oktober",
+      L"November", L"Desember"},
+     {L"Minggu", L"Senin", L"Selasa", L"Rabu", L"Kamis", L"Jumat", L"Sabtu"},
+     L".", L','},
+    {"ja",
+     {L"1", L"2", L"3", L"4", L"5", L"6", L"7", L"8", L"9", L"10", L"11", L"12"},
+     {L"1月", L"2月", L"3月", L"4月", L"5月", L"6月", L"7月", L"8月", L"9月", L"10月", L"11月", L"12月"},
+     {L"日曜日", L"月曜日", L"火曜日", L"水曜日", L"木曜日", L"金曜日", L"土曜日"},
+     L",", L'.'},
+    {"ko",
+     {L"1", L"2", L"3", L"4", L"5", L"6", L"7", L"8", L"9", L"10", L"11", L"12"},
+     {L"1월", L"2월", L"3월", L"4월", L"5월", L"6월", L"7월", L"8월", L"9월", L"10월", L"11월", L"12월"},
+     {L"일요일", L"월요일", L"화요일", L"수요일", L"목요일", L"금요일", L"토요일"},
+     L",", L'.'},
+};
+
+const LocaleData& localeData() {
+    for (const auto& d : kLocaleData)
+        if (std::string_view(d.code) == g_lang->code) return d;
+    return kLocaleData[0];
+}
+#endif
 
 } // namespace
 
@@ -124,9 +230,14 @@ void init(std::string_view code) {
     // Dev / translators: SHADETUBE_I18N_DIR=<folder with <code>.json> is read instead of the embedded copy, so a
     // translation can be checked in the app without rebuilding.
     std::string disk;
+#ifdef _WIN32
     wchar_t dir[MAX_PATH];
     if (const DWORD n = GetEnvironmentVariableW(L"SHADETUBE_I18N_DIR", dir, MAX_PATH); n > 0 && n < MAX_PATH) {
         if (FILE* f = _wfopen((std::wstring(dir) + L"\\" + file).c_str(), L"rb")) {
+#else
+    if (const char* dir = std::getenv("SHADETUBE_I18N_DIR"); dir && *dir) {
+        if (FILE* f = std::fopen((std::string(dir) + "/" + toUtf8(file)).c_str(), "rb")) {
+#endif
             char buf[65536];
             for (size_t got; (got = fread(buf, 1, sizeof buf, f)) > 0;) disk.append(buf, got);
             fclose(f);
@@ -205,24 +316,40 @@ std::wstring plural(const wchar_t* turkish, long long n, std::initializer_list<s
 
 std::wstring monthAbbrev(int month) {
     if (month < 1 || month > 12) return {};
+#ifdef _WIN32
     std::wstring s = localeString(LOCALE_SABBREVMONTHNAME1 + static_cast<LCTYPE>(month - 1));
+#else
+    std::wstring s = localeData().monthAbbrev[month - 1];
+#endif
     while (!s.empty() && s.back() == L'.') s.pop_back();   // "sept." -> "sept"
     return s;
 }
 
 std::wstring monthName(int month) {
     if (month < 1 || month > 12) return {};
+#ifdef _WIN32
     return localeString(LOCALE_SMONTHNAME1 + static_cast<LCTYPE>(month - 1));
+#else
+    return localeData().month[month - 1];
+#endif
 }
 
 std::wstring weekdayName(int weekday) {
     if (weekday < 0 || weekday > 6) return {};
+#ifdef _WIN32
     // LOCALE_SDAYNAME1 is Monday ... LOCALE_SDAYNAME7 Sunday.
     return localeString(LOCALE_SDAYNAME1 + static_cast<LCTYPE>(weekday == 0 ? 6 : weekday - 1));
+#else
+    return localeData().weekday[weekday];
+#endif
 }
 
 std::wstring number(int64_t n) {
+#ifdef _WIN32
     std::wstring sep = localeString(LOCALE_STHOUSAND);
+#else
+    std::wstring sep = localeData().thousand;
+#endif
     if (sep.empty()) sep = L".";
     const std::wstring digits = std::to_wstring(n < 0 ? -n : n);
     std::wstring out;
@@ -234,8 +361,12 @@ std::wstring number(int64_t n) {
 }
 
 wchar_t decimalSeparator() {
+#ifdef _WIN32
     const std::wstring s = localeString(LOCALE_SDECIMAL);
     return s.empty() ? L',' : s[0];
+#else
+    return localeData().decimal;
+#endif
 }
 
 } // namespace st::i18n

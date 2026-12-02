@@ -1,0 +1,383 @@
+// core/Http on Linux: the shared transport and getLimited() on libcurl, with the behavior of the WinHTTP ones
+// (Http_win.cpp): redirects, gzip / deflate (and whatever else libcurl decodes), no cookies, HTTP/2 when offered, a 20 s
+// connect / stall timeout, cancellation, the app-wide proxy (core/Proxy: applyToCurl per request). One libcurl share
+// (DNS cache, TLS sessions, connection pool) for every request of the process, as the WinHTTP session was.
+#include "core/Http.h"
+
+#include "core/HttpInternal.h"
+#include "core/Log.h"
+#include "core/Proxy.h"
+
+#include <YoutubeExplode/Exceptions.hpp>
+
+#include <curl/curl.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cstdlib>
+#include <format>
+#include <memory>
+#include <mutex>
+
+namespace st::http {
+
+namespace {
+
+using detail::kUserAgent;
+using detail::startsWithNoCase;
+using Clock = std::chrono::steady_clock;
+
+// SHADETUBE_OFFLINE: a proxy whose name never resolves (".invalid", RFC 6761), so every request fails the way it does
+// on a PC without a connection: at the name lookup.
+constexpr char kDeadProxy[] = "http://shadetube-offline.invalid:9";
+
+void globalInit() {
+    static std::once_flag once;
+    std::call_once(once, [] { curl_global_init(CURL_GLOBAL_DEFAULT); });
+}
+
+// The process-wide share. libcurl calls lock / unlock per data kind; one mutex each.
+class Share {
+public:
+    static CURLSH* get() {
+        static Share s;
+        return s.share_;
+    }
+
+private:
+    Share() {
+        globalInit();
+        share_ = curl_share_init();
+        curl_share_setopt(share_, CURLSHOPT_LOCKFUNC, &Share::lock);
+        curl_share_setopt(share_, CURLSHOPT_UNLOCKFUNC, &Share::unlock);
+        curl_share_setopt(share_, CURLSHOPT_USERDATA, this);
+        curl_share_setopt(share_, CURLSHOPT_SHARE, CURL_LOCK_DATA_DNS);
+        curl_share_setopt(share_, CURLSHOPT_SHARE, CURL_LOCK_DATA_SSL_SESSION);
+        curl_share_setopt(share_, CURLSHOPT_SHARE, CURL_LOCK_DATA_CONNECT);
+    }
+    static void lock(CURL*, curl_lock_data data, curl_lock_access, void* self) {
+        static_cast<Share*>(self)->mutex_[static_cast<size_t>(data) % kLocks].lock();
+    }
+    static void unlock(CURL*, curl_lock_data data, void* self) {
+        static_cast<Share*>(self)->mutex_[static_cast<size_t>(data) % kLocks].unlock();
+    }
+    static constexpr size_t kLocks = 8;
+    CURLSH* share_ = nullptr;
+    std::mutex mutex_[kLocks];
+};
+
+struct Easy {
+    CURL* h = nullptr;
+    curl_slist* headers = nullptr;
+    Easy() {
+        globalInit();
+        h = curl_easy_init();
+    }
+    ~Easy() {
+        if (h) curl_easy_cleanup(h);
+        if (headers) curl_slist_free_all(headers);
+    }
+    Easy(const Easy&) = delete;
+    Easy& operator=(const Easy&) = delete;
+};
+
+// Settings every request shares: the share, no signals, the proxy (or the dead one for SHADETUBE_OFFLINE).
+void common(CURL* h, const std::string& url) {
+    curl_easy_setopt(h, CURLOPT_SHARE, Share::get());
+    curl_easy_setopt(h, CURLOPT_URL, url.c_str());
+    curl_easy_setopt(h, CURLOPT_NOSIGNAL, 1L);
+#if LIBCURL_VERSION_NUM >= 0x075500
+    curl_easy_setopt(h, CURLOPT_PROTOCOLS_STR, "http,https");
+    curl_easy_setopt(h, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
+#endif
+    curl_easy_setopt(h, CURLOPT_ACCEPT_ENCODING, "");   // decode whatever comes; our Accept-Encoding header says what
+    curl_easy_setopt(h, CURLOPT_SUPPRESS_CONNECT_HEADERS, 1L);
+    if (simulatedOffline()) curl_easy_setopt(h, CURLOPT_PROXY, kDeadProxy);
+    else proxy::applyToCurl(h, url);
+}
+
+// ---- the shared transport ---------------------------------------------------------------------------------------
+
+struct Transfer {
+    HttpResponse* response;
+    const CancellationToken* ct;
+};
+
+size_t onHeader(char* data, size_t size, size_t count, void* user) {
+    auto* t = static_cast<Transfer*>(user);
+    std::string_view line(data, size * count);
+    while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) line.remove_suffix(1);
+    if (line.starts_with("HTTP/")) {   // a new response (a redirect's, 100 Continue): start over
+        t->response->headers.clear();
+        return size * count;
+    }
+    const size_t colon = line.find(':');
+    if (colon != std::string_view::npos) {
+        auto trim = [](std::string_view s) {
+            while (!s.empty() && (s.front() == ' ' || s.front() == '\t')) s.remove_prefix(1);
+            while (!s.empty() && (s.back() == ' ' || s.back() == '\t')) s.remove_suffix(1);
+            return std::string(s);
+        };
+        t->response->headers.emplace_back(trim(line.substr(0, colon)), trim(line.substr(colon + 1)));
+    }
+    return size * count;
+}
+
+size_t onBody(char* data, size_t size, size_t count, void* user) {
+    auto* t = static_cast<Transfer*>(user);
+    if (t->ct->isCancellationRequested()) return 0;
+    t->response->body.append(data, size * count);
+    return size * count;
+}
+
+int onProgress(void* user, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
+    return static_cast<Transfer*>(user)->ct->isCancellationRequested() ? 1 : 0;
+}
+
+class CurlClient final : public YoutubeExplode::Http::IHttpClient {
+public:
+    HttpResponse send(const HttpRequest& request, const CancellationToken& ct) override {
+        ct.throwIfCancellationRequested();
+        Easy e;
+        if (!e.h) throw YoutubeExplode::Exceptions::HttpRequestException("libcurl unavailable");
+        HttpResponse response;
+        Transfer t{&response, &ct};
+        for (const auto& [name, value] : request.headers) e.headers = curl_slist_append(e.headers, (name + ": " + value).c_str());
+        e.headers = curl_slist_append(e.headers, "Expect:");   // no "100-continue" round trip for POST bodies
+        CURL* h = e.h;
+        common(h, request.url);
+        curl_easy_setopt(h, CURLOPT_HTTPHEADER, e.headers);
+        curl_easy_setopt(h, CURLOPT_FOLLOWLOCATION, 1L);
+        curl_easy_setopt(h, CURLOPT_MAXREDIRS, static_cast<long>(kMaxRedirects));
+        curl_easy_setopt(h, CURLOPT_HEADERFUNCTION, &onHeader);
+        curl_easy_setopt(h, CURLOPT_HEADERDATA, &t);
+        curl_easy_setopt(h, CURLOPT_WRITEFUNCTION, &onBody);
+        curl_easy_setopt(h, CURLOPT_WRITEDATA, &t);
+        curl_easy_setopt(h, CURLOPT_NOPROGRESS, 0L);
+        curl_easy_setopt(h, CURLOPT_XFERINFOFUNCTION, &onProgress);
+        curl_easy_setopt(h, CURLOPT_XFERINFODATA, &t);
+        // WinHTTP's 20 s per step: the connection, then a transfer that stalls (no byte for 20 s) fails.
+        curl_easy_setopt(h, CURLOPT_CONNECTTIMEOUT_MS, 20000L);
+        curl_easy_setopt(h, CURLOPT_LOW_SPEED_LIMIT, 1L);
+        curl_easy_setopt(h, CURLOPT_LOW_SPEED_TIME, 20L);
+
+        std::string method = request.method;
+        for (char& c : method) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        if (method == "POST") {
+            curl_easy_setopt(h, CURLOPT_POST, 1L);
+            curl_easy_setopt(h, CURLOPT_POSTFIELDSIZE_LARGE, static_cast<curl_off_t>(request.body.size()));
+            curl_easy_setopt(h, CURLOPT_POSTFIELDS, request.body.data());
+        } else if (method == "HEAD") {
+            curl_easy_setopt(h, CURLOPT_NOBODY, 1L);
+        } else if (method != "GET") {
+            curl_easy_setopt(h, CURLOPT_CUSTOMREQUEST, method.c_str());
+            if (!request.body.empty()) {
+                curl_easy_setopt(h, CURLOPT_POSTFIELDSIZE_LARGE, static_cast<curl_off_t>(request.body.size()));
+                curl_easy_setopt(h, CURLOPT_POSTFIELDS, request.body.data());
+            }
+        }
+
+        const CURLcode code = curl_easy_perform(h);
+        long status = 0;
+        curl_easy_getinfo(h, CURLINFO_RESPONSE_CODE, &status);
+        response.statusCode = static_cast<int>(status);
+        if (ct.isCancellationRequested()) throw YoutubeExplode::Exceptions::OperationCanceledException();
+        if (code != CURLE_OK)
+            throw YoutubeExplode::Exceptions::HttpRequestException(
+                std::format("HTTP request to '{}' failed: {}", request.url, curl_easy_strerror(code)), response.statusCode);
+        return response;
+    }
+};
+
+// ---- getLimited -------------------------------------------------------------------------------------------------
+
+struct Limited {
+    const Limits* limits;
+    const CancellationToken* ct;
+    HttpResponse response;
+    std::string location, contentType;
+    long long contentLength = -1;
+    bool headDone = false;
+    enum class Stop { None, Redirect, Status, Type, TooLarge } stop = Stop::None;
+};
+
+bool redirectStatus(int s) { return s == 301 || s == 302 || s == 303 || s == 307 || s == 308; }
+
+size_t limitedHeader(char* data, size_t size, size_t count, void* user) {
+    auto* l = static_cast<Limited*>(user);
+    const size_t n = size * count;
+    std::string_view line(data, n);
+    while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) line.remove_suffix(1);
+    if (line.starts_with("HTTP/")) {
+        // "HTTP/1.1 200 OK", "HTTP/2 200"
+        const size_t sp = line.find(' ');
+        l->response.statusCode = sp == std::string_view::npos ? 0 : std::atoi(std::string(line.substr(sp + 1, 3)).c_str());
+        l->location.clear();
+        l->contentType.clear();
+        l->contentLength = -1;
+        return n;
+    }
+    if (line.empty()) {   // the end of the head: decide before any body byte comes
+        if (l->response.statusCode == 100) return n;   // "100 Continue": the real answer follows
+        l->headDone = true;
+        const int s = l->response.statusCode;
+        if (redirectStatus(s)) l->stop = Limited::Stop::Redirect;
+        else if (s < 200 || s >= 300) l->stop = Limited::Stop::Status;
+        else if (l->limits->accept && !l->limits->accept(l->contentType)) l->stop = Limited::Stop::Type;
+        else if (l->contentLength > static_cast<long long>(l->limits->maxBytes)) l->stop = Limited::Stop::TooLarge;
+        return l->stop == Limited::Stop::None ? n : 0;   // 0 = abort (CURLE_WRITE_ERROR): nothing more is read
+    }
+    const size_t colon = line.find(':');
+    if (colon == std::string_view::npos) return n;
+    std::string name(line.substr(0, colon));
+    for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    std::string_view value = line.substr(colon + 1);
+    while (!value.empty() && (value.front() == ' ' || value.front() == '\t')) value.remove_prefix(1);
+    while (!value.empty() && (value.back() == ' ' || value.back() == '\t')) value.remove_suffix(1);
+    if (name == "location") l->location = value;
+    else if (name == "content-type") l->contentType = value;
+    else if (name == "content-length") l->contentLength = std::atoll(std::string(value).c_str());
+    return n;
+}
+
+size_t limitedBody(char* data, size_t size, size_t count, void* user) {
+    auto* l = static_cast<Limited*>(user);
+    const size_t n = size * count;
+    if (l->ct->isCancellationRequested()) return 0;
+    if (l->response.body.size() + n > l->limits->maxBytes) {
+        l->stop = Limited::Stop::TooLarge;
+        return 0;
+    }
+    l->response.body.append(data, n);
+    return n;
+}
+
+int limitedProgress(void* user, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
+    return static_cast<Limited*>(user)->ct->isCancellationRequested() ? 1 : 0;
+}
+
+// The scheme and host of an http(s) URL as libcurl's URL parser reads them; false for anything else.
+bool crack(const std::string& url, std::string& host, bool& secure) {
+    CURLU* u = curl_url();
+    if (!u) return false;
+    bool ok = curl_url_set(u, CURLUPART_URL, url.c_str(), 0) == CURLUE_OK;
+    char* scheme = nullptr;
+    char* h = nullptr;
+    if (ok) ok = curl_url_get(u, CURLUPART_SCHEME, &scheme, 0) == CURLUE_OK && curl_url_get(u, CURLUPART_HOST, &h, 0) == CURLUE_OK;
+    if (ok) {
+        const std::string_view s(scheme);
+        ok = (s == "http" || s == "https") && h && *h;
+        secure = s == "https";
+        if (ok) host = h;
+    }
+    curl_free(scheme);
+    curl_free(h);
+    curl_url_cleanup(u);
+    return ok;
+}
+
+} // namespace
+
+bool simulatedOffline() {
+    static const bool offline = [] {
+        const char* v = std::getenv("SHADETUBE_OFFLINE");
+        const bool on = v && v[0] == '1';
+        if (on) ST_LOG_WARN("http", "SHADETUBE_OFFLINE: every request of the shared transport fails as if offline");
+        return on;
+    }();
+    return offline;
+}
+
+std::shared_ptr<YoutubeExplode::Http::IHttpClient> client() {
+    static const auto instance = std::make_shared<CurlClient>();
+    return instance;
+}
+
+bool isLocalUrl(std::string_view url, bool resolve) {
+    std::string host;
+    bool secure = false;
+    if (!crack(std::string(url), host, secure)) return false;
+    return isLocalHost(host, resolve);
+}
+
+HttpResponse getLimited(const std::string& firstUrl, const Limits& limits, const CancellationToken& ct) {
+    ct.throwIfCancellationRequested();
+    const auto deadline = Clock::now() + limits.timeout;
+    auto left = [&](const char* stage) -> long {
+        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now()).count();
+        if (ms <= 0) throw std::runtime_error(std::format("{} timed out", stage));
+        return static_cast<long>(std::min<long long>(ms, 60000));
+    };
+
+    // Redirects are followed by this loop (libcurl's own following is off): each target is checked before a request
+    // goes to it (a public favicon or feed answering 302 to http://192.168.1.1/... must not reach the user's network).
+    std::string url = firstUrl;
+    for (int hop = 0;; ++hop) {
+        std::string host;
+        bool secure = false;
+        if (!crack(url, host, secure)) throw std::runtime_error(hop == 0 ? "invalid URL" : "invalid redirect");
+        if (limits.allowUrl && !limits.allowUrl(url))
+            throw RefusedUrl(std::format("{}{} refused", hop == 0 ? "" : "redirect to ", host));
+
+        Easy e;
+        if (!e.h) throw std::runtime_error("libcurl unavailable");
+        CURL* h = e.h;
+        Limited l{&limits, &ct, {}, {}, {}, -1, false, Limited::Stop::None};
+        common(h, url);
+        const long t = left("connect");
+        curl_easy_setopt(h, CURLOPT_TIMEOUT_MS, t);
+        curl_easy_setopt(h, CURLOPT_CONNECTTIMEOUT_MS, t);
+        curl_easy_setopt(h, CURLOPT_FOLLOWLOCATION, 0L);
+        // Wikimedia wants the client named (its User-Agent policy; a browser-like agent from a non-browser gets 429),
+        // as MusicBrainz does: every hop on its hosts gets that agent (the redirect to upload.wikimedia.org too).
+        auto endsWith = [&host](std::string_view s) {
+            if (host.size() < s.size()) return false;
+            return startsWithNoCase(std::string_view(host).substr(host.size() - s.size()), s);
+        };
+        const bool wiki = endsWith("wikimedia.org") || endsWith("wikipedia.org") || endsWith("wikidata.org");
+        curl_easy_setopt(h, CURLOPT_USERAGENT, wiki ? "ShadeTube/0.11 ( https://github.com/shadesofdeath/ShadeTube )" : kUserAgent);
+        e.headers = curl_slist_append(e.headers, "Accept-Encoding: gzip, deflate");   // the cap counts decoded bytes
+        curl_easy_setopt(h, CURLOPT_HTTPHEADER, e.headers);
+        curl_easy_setopt(h, CURLOPT_HEADERFUNCTION, &limitedHeader);
+        curl_easy_setopt(h, CURLOPT_HEADERDATA, &l);
+        curl_easy_setopt(h, CURLOPT_WRITEFUNCTION, &limitedBody);
+        curl_easy_setopt(h, CURLOPT_WRITEDATA, &l);
+        curl_easy_setopt(h, CURLOPT_NOPROGRESS, 0L);
+        curl_easy_setopt(h, CURLOPT_XFERINFOFUNCTION, &limitedProgress);
+        curl_easy_setopt(h, CURLOPT_XFERINFODATA, &l);
+
+        const CURLcode code = curl_easy_perform(h);
+        ct.throwIfCancellationRequested();
+        HttpResponse& response = l.response;
+        switch (l.stop) {
+        case Limited::Stop::Redirect: {
+            // As WinHTTP's default policy did: never from https down to plain http (that answer comes back as it is).
+            std::string next = resolveUrl(url, l.location);
+            if (!next.empty() && !(secure && startsWithNoCase(next, "http://"))) {
+                if (hop >= kMaxRedirects) throw std::runtime_error("too many redirects");
+                url = std::move(next);
+                continue;
+            }
+            response.body.clear();
+            response.headers = {{"Content-Type", l.contentType}};
+            return response;
+        }
+        case Limited::Stop::Status:
+            response.body.clear();
+            response.headers = {{"Content-Type", l.contentType}};
+            return response;
+        case Limited::Stop::Type: throw std::runtime_error(std::format("unexpected content type \"{}\"", l.contentType));
+        case Limited::Stop::TooLarge: throw std::runtime_error("response too large");
+        case Limited::Stop::None: break;
+        }
+        if (code != CURLE_OK) {
+            const char* stage = l.headDone ? "read" : "connect";
+            if (code == CURLE_OPERATION_TIMEDOUT) throw std::runtime_error(std::format("{} timed out", stage));
+            throw std::runtime_error(std::format("{} failed ({})", stage, curl_easy_strerror(code)));
+        }
+        response.headers = {{"Content-Type", l.contentType}};
+        return response;
+    }
+}
+
+} // namespace st::http

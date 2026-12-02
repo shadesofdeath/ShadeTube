@@ -8,4 +8,4 @@ add_library(xiph_vorbis STATIC
     lib/smallft.c lib/synthesis.c lib/vorbisfile.c lib/window.c)
 target_include_directories(xiph_vorbis PUBLIC include PRIVATE lib)
 target_link_libraries(xiph_vorbis PUBLIC xiph_ogg)
-target_compile_options(xiph_vorbis PRIVATE /W0)
+target_compile_options(xiph_vorbis PRIVATE $<IF:$<C_COMPILER_ID:MSVC>,/W0,-w>)
