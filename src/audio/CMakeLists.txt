@@ -35,6 +35,7 @@ add_library(st_audio STATIC
     LiveDecoder.cpp LiveDecoder.h               # one compressed frame at a time (MFT / FFmpeg; Opus / Vorbis built in)
     HttpStream.h                                # sequential HTTP reader for live streams
     MediaFeed.cpp MediaFeed.h                   # cast to device: a track's bytes as served (original / WAV / L16)
+    TagWriter.cpp TagWriter.h                   # tag editor core: ID3v2 / FLAC / MP4 read + safe rewrite
 )
 if(WIN32)
     target_sources(st_audio PRIVATE
@@ -42,7 +43,6 @@ if(WIN32)
         MfByteStream.cpp MfByteStream.h         # IMFByteStream over the buffer
         Decoder_win.cpp                         # MF Source Reader
         WasapiOutput.cpp WasapiOutput.h         # WASAPI event-driven render client (shared / exclusive)
-        TagWriter.cpp TagWriter.h               # tag editor core: ID3v2 / FLAC / MP4 read + safe rewrite
         LiveDecoder_win.cpp                     # decoder MFTs
         HttpStream_win.cpp                      # WinHTTP (+ socket for "ICY 200 OK")
     )
@@ -53,6 +53,7 @@ if(WIN32)
 else()
     # FFmpeg (system libraries, LGPL, linked dynamically): demuxing + decoding (Decoder, LiveDecoder), resampling to
     # the device rate, MP3 encoding for downloads (libmp3lame inside libavcodec), AES-128 for HLS (libavutil).
+    # OpenSSL: SHA-256 of the audio payload (TagWriter). GLib (through st_core): Latin-1 best fit (TagWriter).
     pkg_check_modules(ST_FFMPEG REQUIRED IMPORTED_TARGET GLOBAL libavformat libavcodec libswresample libavutil)
     add_subdirectory(${PROJECT_SOURCE_DIR}/external/miniaudio ${CMAKE_BINARY_DIR}/external/miniaudio EXCLUDE_FROM_ALL)
     target_sources(st_audio PRIVATE
@@ -67,6 +68,6 @@ else()
     )
     target_link_libraries(st_audio
         PUBLIC st_core
-        PRIVATE miniaudio PkgConfig::ST_FFMPEG CURL::libcurl Threads::Threads
+        PRIVATE miniaudio PkgConfig::ST_FFMPEG CURL::libcurl OpenSSL::Crypto Threads::Threads
                 xiph_opusfile xiph_vorbis xiph_opus xiph_ogg)
 endif()
