@@ -17,8 +17,15 @@ else
 fi
 # Arguments that select a program's offline mode (docs/DEVELOPMENT.md 5.2); the others are offline by default.
 declare -A ARGS=([spotify]=offline [musicbrainz]=--offline)
+# Programs that need the network (real YouTube streams) and have no offline mode: skipped unless ST_TESTS_ONLINE=1
+# (CI runners are often refused by YouTube).
+declare -A ONLINE=([audio]=1)
 failed=0
+skipped=0
 for t in "${TESTS[@]}"; do
+    if [ -n "${ONLINE[$t]:-}" ] && [ "${ST_TESTS_ONLINE:-0}" != 1 ]; then
+        echo "SKIP $t (needs the network; ST_TESTS_ONLINE=1 runs it)"; skipped=$((skipped + 1)); continue
+    fi
     exe="$(find "$BUILD/tests/$t" -maxdepth 1 -type f -executable -name '*_test' 2>/dev/null | head -1)"
     if [ -z "$exe" ]; then echo "FAIL $t: no *_test program in $BUILD/tests/$t"; failed=$((failed + 1)); continue; fi
     profile="$(mktemp -d)"
@@ -31,5 +38,5 @@ for t in "${TESTS[@]}"; do
     rm -rf "$profile"
     if [ "$code" = 0 ]; then echo "PASS $t"; else echo "FAIL $t (exit $code)"; failed=$((failed + 1)); fi
 done
-echo "${#TESTS[@]} test programs, $failed failed"
+echo "${#TESTS[@]} test programs, $failed failed, $skipped skipped"
 exit "$failed"
