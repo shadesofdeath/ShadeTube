@@ -6,9 +6,14 @@
 #include "core/Utf.h"
 
 #include <nlohmann/json.hpp>
+#ifndef _WIN32
+#include <glib.h>
+#endif
+#ifdef _WIN32
 #include <windows.h>
 #include <elscore.h>
 #include <elssrvc.h>
+#endif
 
 #include <algorithm>
 #include <cstdio>
@@ -134,6 +139,123 @@ std::string googleRequest(const std::string& text, const std::string& target, co
     return r.body;
 }
 
+#ifndef _WIN32
+// Latin-script languages the app translates, told apart by their most frequent short words (lyrics are full of them).
+// Words shared by several languages count for each.
+struct Stopwords {
+    const char* lang;
+    const char* words;
+};
+constexpr Stopwords kStopwords[] = {
+    {"en", "the and you to of in it is my me that for on with your be are was we all don can what this so but not have "
+           "know just when like now will never i a love"},
+    {"de", "ich du und die der das nicht ist mich mir dich dir ein eine es zu wir sie mit auf wie was nur noch den dem "
+           "sind war kann mein dein nie immer auch wenn aber dass"},
+    {"es", "el la de que y en no me te mi tu un una es lo se por con para yo como pero si todo quiero al del los las "
+           "más sin"},
+    {"fr", "je tu le la les de et un une est pas que qui ne me te moi toi mon ma dans pour sur avec nous vous il elle "
+           "ce plus tout au des du"},
+    {"pt", "eu você que não de e o a os as um uma é me te meu minha do da no na com para por mais mas se tudo quero "
+           "vou sem"},
+    {"it", "io tu che non di e il la lo gli un una è mi ti me te mio mia per con nel della del ma se come più sei "
+           "sono ancora"},
+    {"nl", "ik je jij de het een en niet is van dat mijn me mij jou op in met voor zijn wat ook maar nog wel als er "
+           "naar zo"},
+    {"tr", "bir ve ben sen bu da de ne ama için gibi çok beni seni benim senin her yok var mi mı değil kadar daha "
+           "hiç şimdi bana sana"},
+    {"id", "aku kau kamu yang dan di ini itu tak tidak dengan untuk akan ada cinta dia kita kami hati saja sudah "
+           "bisa karena jangan dari ke"},
+    {"pl", "nie i w się na to że z jest ja ty mnie cię mi ci do jak co tak ale już o po mój moja tylko czy"},
+};
+
+// The Latin-script language with clearly the most of its short words in `text` ("" when none stands out).
+std::string latinByWords(const std::wstring& text) {
+    std::vector<std::string> words;
+    std::string word;
+    auto flush = [&] {
+        if (!word.empty()) words.push_back(std::move(word));
+        word.clear();
+    };
+    for (const wchar_t c : text) {
+        if (g_unichar_isalpha(static_cast<gunichar>(c)) || g_unichar_ismark(static_cast<gunichar>(c))) {
+            char buf[8];
+            const int n = g_unichar_to_utf8(g_unichar_tolower(static_cast<gunichar>(c)), buf);
+            word.append(buf, static_cast<size_t>(n));
+        } else {
+            flush();
+        }
+    }
+    flush();
+    for (auto& w : words) {   // "é" typed as e + U+0301 is the same word
+        if (gchar* n = g_utf8_normalize(w.c_str(), -1, G_NORMALIZE_NFC)) {
+            w = n;
+            g_free(n);
+        }
+    }
+    std::string best, second;
+    size_t bestHits = 0, secondHits = 0;
+    for (const auto& [lang, list] : kStopwords) {
+        size_t hits = 0;
+        const std::string padded = " " + std::string(list) + " ";
+        for (const auto& w : words)
+            if (padded.find(" " + w + " ") != std::string::npos) ++hits;
+        if (hits > bestHits) {
+            second = best;
+            secondHits = bestHits;
+            best = lang;
+            bestHits = hits;
+        } else if (hits > secondHits) {
+            second = lang;
+            secondHits = hits;
+        }
+    }
+    if (bestHits >= 3 && bestHits * 4 >= secondHits * 5) return best;   // at least 3 hits and 25 % ahead
+    return {};
+}
+
+// Linux has no Extended Linguistic Services: the writing system decides where it is enough (Hangul, kana, Arabic,
+// Devanagari, Thai, Greek, Hebrew, Han without kana; Cyrillic with Ukrainian-only letters); Latin text by its Turkish-only
+// letters, else by the short words of the Latin languages the app translates; "" when unsure (the translation is still
+// offered and Google detects the source).
+std::string elsDetect(const std::wstring& text) {
+    size_t hangul = 0, kana = 0, han = 0, cyr = 0, ukr = 0, arabic = 0, deva = 0, thai = 0, greek = 0, hebrew = 0,
+           latin = 0, turkish = 0;
+    for (const wchar_t c : text) {
+        if (c >= 0xAC00 && c <= 0xD7A3) ++hangul;
+        else if (c >= 0x3040 && c <= 0x30FF) ++kana;
+        else if (c >= 0x4E00 && c <= 0x9FFF) ++han;
+        else if (c >= 0x0400 && c <= 0x04FF) {
+            ++cyr;
+            if (c == 0x0456 || c == 0x0457 || c == 0x0454 || c == 0x0491 || c == 0x0406 || c == 0x0407 || c == 0x0404 ||
+                c == 0x0490)   // і ї є ґ І Ї Є Ґ
+                ++ukr;
+        } else if (c >= 0x0600 && c <= 0x06FF) ++arabic;
+        else if (c >= 0x0900 && c <= 0x097F) ++deva;
+        else if (c >= 0x0E00 && c <= 0x0E7F) ++thai;
+        else if (c >= 0x0370 && c <= 0x03FF) ++greek;
+        else if (c >= 0x0590 && c <= 0x05FF) ++hebrew;
+        else if ((c >= L'a' && c <= L'z') || (c >= L'A' && c <= L'Z') || (c >= 0xC0 && c <= 0x24F)) {
+            ++latin;
+            if (c == 0x011F || c == 0x011E || c == 0x015F || c == 0x015E || c == 0x0131 || c == 0x0130) ++turkish;   // ğ Ğ ş Ş ı İ
+        }
+    }
+    const size_t letters = hangul + kana + han + cyr + arabic + deva + thai + greek + hebrew + latin;
+    if (letters == 0) return {};
+    const auto most = [&](size_t n) { return n * 2 > letters; };
+    if (most(hangul)) return "ko";
+    if (kana > 0 && most(kana + han)) return "ja";
+    if (most(han)) return "zh";
+    if (most(cyr)) return ukr > 0 ? "uk" : "ru";
+    if (most(arabic)) return "ar";
+    if (most(deva)) return "hi";
+    if (most(thai)) return "th";
+    if (most(greek)) return "el";
+    if (most(hebrew)) return "he";
+    if (most(latin) && turkish * 50 >= latin) return "tr";
+    if (most(latin)) return latinByWords(text);
+    return {};
+}
+#else
 // Windows' Extended Linguistic Services language detection (offline). Its first answer is the most likely language.
 std::string elsDetect(const std::wstring& text) {
     if (text.empty()) return {};
@@ -155,6 +277,7 @@ std::string elsDetect(const std::wstring& text) {
     MappingFreeServices(services);
     return out;
 }
+#endif
 
 } // namespace
 
@@ -187,9 +310,13 @@ const std::vector<std::string>* ownTranslation(const Lyrics& l, const std::strin
 bool translatable(std::string_view line) {
     const std::wstring w = toWide(trim(line));
     if (w.empty()) return false;
+#ifndef _WIN32
+    return std::any_of(w.begin(), w.end(), [](wchar_t c) { return g_unichar_isalpha(static_cast<gunichar>(c)) != 0; });
+#else
     std::vector<WORD> types(w.size());
     if (!GetStringTypeW(CT_CTYPE1, w.c_str(), static_cast<int>(w.size()), types.data())) return true;
     return std::any_of(types.begin(), types.end(), [](WORD t) { return (t & C1_ALPHA) != 0; });
+#endif
 }
 
 std::optional<std::pair<std::string, std::string>> parseGoogle(const std::string& body) {

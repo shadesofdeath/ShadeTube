@@ -2,6 +2,7 @@
 
 #include "catalog/TrackKind.h"
 #include "core/Dispatcher.h"
+#include "core/Env.h"
 #include "core/I18n.h"
 #include "core/Log.h"
 #include "core/Paths.h"
@@ -14,6 +15,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cwctype>
 #include <fstream>
 #include <random>
@@ -21,8 +23,21 @@
 namespace st::player {
 
 namespace {
-// The (single) player instance, for Win32 timer callbacks.
+// The (single) player instance, for the timer callbacks.
 Player* g_timerOwner = nullptr;
+#ifndef _WIN32
+uint64_t g_prefetchTick = 0;   // Dispatcher::postDelayed id of the next prefetch check
+#endif
+
+// Milliseconds of a monotonic clock (Windows: GetTickCount64, as before).
+uint64_t tickMs() {
+#ifdef _WIN32
+    return GetTickCount64();
+#else
+    return static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
+#endif
+}
 constexpr int64_t kPrefetchWindowMs = 25'000;
 constexpr int64_t kAutoMixPrefetchWindowMs = 75'000;   // the next song is analysed for an AutoMix: earlier
 } // namespace
@@ -30,7 +45,7 @@ constexpr int64_t kAutoMixPrefetchWindowMs = 75'000;   // the next song is analy
 audio::EngineEvents Player::makeEvents() {
     audio::EngineEvents ev;
     ev.onState = [this](audio::State s, uint64_t tag) {
-        const uint64_t at = GetTickCount64();   // when the engine said so (the UI thread may take a while to hear it)
+        const uint64_t at = tickMs();   // when the engine said so (the UI thread may take a while to hear it)
         Dispatcher::post([this, s, tag, at] { onEngineState(s, tag, at); });
     };
     ev.onEnded = [this](uint64_t f, uint64_t n) { Dispatcher::post([this, f, n] { onEngineEnded(f, n); }); };
@@ -53,13 +68,29 @@ Player::Player(youtube::MatchService& matcher) : matcher_(matcher) {
     ST_LOG_INFO("player", "webm/opus decode supported: {}", allowWebm_);
     // Prefetch check every second (cheap; only does work near the end of a track).
     g_timerOwner = this;
+#ifdef _WIN32
     timer_ = SetTimer(nullptr, 0, 1000, [](HWND, UINT, UINT_PTR, DWORD) {
         if (g_timerOwner) g_timerOwner->maybePrefetch();
     });
+#else
+    static void (*arm)() = nullptr;
+    arm = [] {
+        g_prefetchTick = Dispatcher::postDelayed(std::chrono::seconds(1), [] {
+            if (!g_timerOwner) return;
+            g_timerOwner->maybePrefetch();
+            arm();
+        });
+    };
+    arm();
+#endif
 }
 
 Player::~Player() {
+#ifdef _WIN32
     if (timer_) KillTimer(nullptr, timer_);
+#else
+    Dispatcher::cancelDelayed(g_prefetchTick);
+#endif
     g_timerOwner = nullptr;
     if (resolveCts_) resolveCts_->cancel();
     if (prefetchCts_) prefetchCts_->cancel();
@@ -540,8 +571,8 @@ void Player::applyAudioSettings() {
     engine_->setOutputDevice(toWide(s.outputDeviceId));
     // SHADETUBE_EXCLUSIVE=1 / 0 overrides the setting (the player test programs and a sandboxed app in exclusive mode).
     static const int forced = [] {
-        wchar_t v[4] = {};
-        return GetEnvironmentVariableW(L"SHADETUBE_EXCLUSIVE", v, 4) ? (v[0] == L'1' ? 1 : 0) : -1;
+        const std::string v = envVar("SHADETUBE_EXCLUSIVE");
+        return v.empty() ? -1 : (v[0] == '1' ? 1 : 0);
     }();
     engine_->setExclusive(forced >= 0 ? forced == 1 : s.exclusiveAudio);
 }
@@ -672,11 +703,18 @@ void Player::stopAtEnd() {
 
 void Player::scheduleErrorAdvance() {
     errorTag_ = currentTag_;
+#ifdef _WIN32
     SetTimer(nullptr, 0, 1500, [](HWND, UINT, UINT_PTR id, DWORD) {
         KillTimer(nullptr, id);
         // Only if the failed load is still the current one (the user may have picked another track meanwhile).
         if (Player* p = g_timerOwner; p && p->status_ == Status::Error && p->currentTag_ == p->errorTag_) p->advanceAfterError();
     });
+#else
+    Dispatcher::postDelayed(std::chrono::milliseconds(1500), [] {
+        // Only if the failed load is still the current one (the user may have picked another track meanwhile).
+        if (Player* p = g_timerOwner; p && p->status_ == Status::Error && p->currentTag_ == p->errorTag_) p->advanceAfterError();
+    });
+#endif
 }
 
 // A track failed for good (no YouTube match, unreadable file, stream error): go on with the next track the player may
@@ -806,7 +844,7 @@ void Player::loadCurrent(int64_t startMs, bool autoplay) {
         if (currentLocal_) match_.reset();
         else match_ = prepared_->resolved.match;
         stream_ = prepared_->resolved.stream;
-        loadStartedAt_ = autoplay ? GetTickCount64() : 0;
+        loadStartedAt_ = autoplay ? tickMs() : 0;
         loadVia_ = "preloaded";
         outOpen(prepared_->source, *t, 0, autoplay);
         prepared_.reset();
@@ -900,7 +938,7 @@ void Player::startResolve(int orderIndex, int64_t startMs, bool autoplay, bool b
     status_ = Status::Resolving;
     match_.reset();
     currentCacheKey_.clear();
-    loadStartedAt_ = autoplay ? GetTickCount64() : 0;
+    loadStartedAt_ = autoplay ? tickMs() : 0;
     loadVia_ = "network";
     pendingSeekMs_ = startMs > 0 ? startMs : -1;
     outStop();   // release the previous track's buffers right away

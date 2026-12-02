@@ -92,21 +92,21 @@ set(ST_LINUX_core ON)
 
 set(ST_LINUX_catalog ON)
 
-set(ST_LINUX_musicbrainz OFF)
+set(ST_LINUX_musicbrainz ON)
 
-set(ST_LINUX_spotify OFF)
+set(ST_LINUX_spotify ON)
 
-set(ST_LINUX_youtube OFF)
+set(ST_LINUX_youtube ON)
 
-set(ST_LINUX_ytmusic OFF)
+set(ST_LINUX_ytmusic ON)
 
 set(ST_LINUX_audio ON)
 
 set(ST_LINUX_recognize ON)
 
-set(ST_LINUX_lyrics OFF)
+set(ST_LINUX_lyrics ON)
 
-set(ST_LINUX_player OFF)
+set(ST_LINUX_player ON)   # links st_audio: a Linux program using st_player needs ST_LINUX_audio ON
 
 set(ST_LINUX_gfx OFF)
 

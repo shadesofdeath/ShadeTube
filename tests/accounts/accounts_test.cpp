@@ -14,13 +14,7 @@
 //      cookie marks the account expired once and sends nothing more until a new login; failing renewals back off; eight
 //      requests that get 401 together share one renewal; a refused renewal expires the account; a connect / renewal
 //      under way when the network comes back that then fails is tried again at once, not after a new wait.
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
+#include "../TestEnv.h"
 
 #include "core/Dispatcher.h"
 #include "core/ThreadPool.h"
@@ -319,12 +313,8 @@ static bool pumpUntil(const std::function<bool()>& done, int ms = 5000) {
     const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
     while (!done()) {
         if (std::chrono::steady_clock::now() > until) return false;
-        MSG msg;
-        while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
-            TranslateMessage(&msg);
-            DispatchMessageW(&msg);
-        }
-        Sleep(2);
+        testenv::pumpUi();
+        testenv::sleepMs(2);
     }
     return true;
 }
@@ -500,13 +490,9 @@ static bool tickUntil(Session& s, const std::function<bool()>& done, int ms) {
     const auto until = Clock::now() + Ms(ms);
     while (!done()) {
         if (Clock::now() > until) return false;
-        MSG msg;
-        while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
-            TranslateMessage(&msg);
-            DispatchMessageW(&msg);
-        }
+        testenv::pumpUi();
         s.maybeRefresh();
-        Sleep(10);
+        testenv::sleepMs(10);
     }
     return true;
 }
@@ -602,7 +588,7 @@ static void testNetworkBackMidAttempt() {
         const bool up = networkUp;
         if (hold) {
             held = true;
-            while (hold) Sleep(1);
+            while (hold) testenv::sleepMs(1);
             held = false;
         }
         return up;
@@ -741,7 +727,7 @@ static void testTokenRenewal() {
         const int n = ++fetches;
         if (mode == 0) throw AuthError("token request failed: no network", false, 0);
         if (mode == 2) throw AuthError("sp_dc rejected (token endpoint HTTP 401)", true, 401);
-        Sleep(150);   // the other requests' 401s arrive meanwhile
+        testenv::sleepMs(150);   // the other requests' 401s arrive meanwhile
         TokenBundle t;
         t.accessToken = "fresh-" + std::to_string(n);
         t.expiresAtMs = 0;
@@ -824,9 +810,7 @@ static void testTokenRenewal() {
 }
 
 int main() {
-    wchar_t tmp[MAX_PATH];
-    GetTempPathW(MAX_PATH, tmp);
-    g_base = fs::path(tmp) / (L"shadetube-accounts-test-" + std::to_wstring(GetCurrentProcessId()));
+    g_base = testenv::tempDir() / (L"shadetube-accounts-test-" + std::to_wstring(testenv::pid()));
     std::error_code ec;
     fs::remove_all(g_base, ec);
     ThreadPool pool(4);

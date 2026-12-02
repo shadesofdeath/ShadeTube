@@ -22,8 +22,7 @@
 #include "spotify/SpotifyApi.h"
 
 #include <nlohmann/json.hpp>
-#include <windows.h>
-#include <shellapi.h>
+#include "../TestEnv.h"
 
 #include <chrono>
 #include <cstdio>
@@ -322,13 +321,11 @@ static void testCache() {
 static void testLive() {
     std::printf("live\n");
     // The arguments as UTF-8 (char** argv is in the ANSI code page: "Şımarık" would not survive it).
-    int argc = 0;
-    LPWSTR* wargv = CommandLineToArgvW(GetCommandLineW(), &argc);
-    auto arg = [&](int i, const char* fallback) { return i < argc ? toUtf8(wargv[i]) : std::string(fallback); };
+    const std::vector<std::string> args = testenv::args();
+    auto arg = [&](size_t i, const char* fallback) { return i < args.size() ? args[i] : std::string(fallback); };
     const std::string artist = arg(2, "Queen");
     const std::string title = arg(3, "Bohemian Rhapsody");
     const int seconds = std::atoi(arg(4, "355").c_str());
-    LocalFree(wargv);
     try {
         const auto recs = mb::findRecordings(title, artist, seconds * 1000);
         std::printf("  musicbrainz recordings for %s - %s:", artist.c_str(), title.c_str());
@@ -381,14 +378,12 @@ static void testLive() {
 }
 
 int main(int argc, char** argv) {
-    SetConsoleOutputCP(CP_UTF8);
-    wchar_t tmp[MAX_PATH];
-    GetTempPathW(MAX_PATH, tmp);
-    g_dir = fs::path(tmp) / (L"shadetube_credits_test_" + std::to_wstring(GetCurrentProcessId()));
+    testenv::utf8Console();
+    g_dir = testenv::tempDir() / (L"shadetube_credits_test_" + std::to_wstring(testenv::pid()));
     std::error_code ec;
     fs::remove_all(g_dir, ec);
     fs::create_directories(g_dir, ec);
-    SetEnvironmentVariableW(L"SHADETUBE_DATA_DIR", g_dir.c_str());   // before anything asks paths::appData()
+    testenv::setEnv("SHADETUBE_DATA_DIR", g_dir);   // before anything asks paths::appData()
 
     testModel();
     testSpotify();
