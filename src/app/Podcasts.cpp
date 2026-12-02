@@ -912,6 +912,14 @@ Show parseFeed(std::string_view xml, const std::string& feedUrl) {
         e.season = std::max(0, std::atoi(item.childText("itunes:season").c_str()));
         e.number = std::max(0, std::atoi(item.childText("itunes:episode").c_str()));
         e.explicitContent = truthy(item.childText("itunes:explicit"));
+        for (const auto& c : item.children) {
+            if (c.name == "podcast:chapters" && e.chaptersUrl.empty()) {
+                if (std::string url = trim(c.attr("url")); isHttpUrl(url)) e.chaptersUrl = std::move(url);
+            } else if (c.name == "podcast:transcript" && e.transcripts.size() < 4) {
+                TranscriptLink t{trim(c.attr("url")), asciiLower(trim(c.attr("type"))), asciiLower(trim(c.attr("language")))};
+                if (isHttpUrl(t.url) && t.url.size() < 2048) e.transcripts.push_back(std::move(t));
+            }
+        }
         show.episodes.push_back(std::move(e));
         if (show.episodes.size() >= kMaxEpisodes) break;
     }
@@ -1156,6 +1164,17 @@ json toJson(const Episode& e) {
     if (e.season > 0) j["season"] = e.season;
     if (e.number > 0) j["ep"] = e.number;
     if (e.explicitContent) j["explicit"] = true;
+    if (!e.chaptersUrl.empty()) j["chapters"] = e.chaptersUrl;
+    if (!e.transcripts.empty()) {
+        json list = json::array();
+        for (const auto& t : e.transcripts) {
+            json o = {{"url", t.url}};
+            if (!t.type.empty()) o["type"] = t.type;
+            if (!t.language.empty()) o["lang"] = t.language;
+            list.push_back(std::move(o));
+        }
+        j["transcripts"] = std::move(list);
+    }
     return j;
 }
 
@@ -1177,6 +1196,13 @@ Episode episodeFromJson(const json& j) {
     e.season = static_cast<int>(std::clamp<int64_t>(num64(j, "season"), 0, 100000));
     e.number = static_cast<int>(std::clamp<int64_t>(num64(j, "ep"), 0, 1000000));
     e.explicitContent = flag(j, "explicit");
+    if (std::string c = str(j, "chapters"); isHttpUrl(c)) e.chaptersUrl = std::move(c);
+    if (const auto it = j.find("transcripts"); it != j.end() && it->is_array())
+        for (const auto& o : *it) {
+            if (!o.is_object() || e.transcripts.size() >= 4) continue;
+            TranscriptLink t{str(o, "url"), str(o, "type"), str(o, "lang")};
+            if (isHttpUrl(t.url)) e.transcripts.push_back(std::move(t));
+        }
     if (e.guid.empty() || e.feedUrl.empty() || !isHttpUrl(e.url)) throw PodcastError("episode: missing guid / feed / url");
     if (!isHttpUrl(e.image)) e.image.clear();
     return e;
@@ -1696,6 +1722,36 @@ Client::Media Client::resolveMedia(const std::string& url, bool allowLocal, cons
     return m;
 }
 
+std::string Client::fetchText(const std::string& url, size_t maxBytes, const CancellationToken& ct) {
+    return get(url, maxBytes, false, ct, false);
+}
+
+std::string Client::fetchHead(const std::string& url, size_t bytes, bool allowLocal, const CancellationToken& ct) {
+    if (!isHttpUrl(url)) throw PodcastError("not an http(s) address");
+    if (!allowLocal && http::isLocalUrl(url, true)) throw PodcastError("an address on the local network");
+    if (bytes == 0) return {};
+    ct.throwIfCancellationRequested();
+    Response r = openGet(impl_->mediaSession(), url, std::format(L"Range: bytes=0-{}\r\n", bytes - 1));
+    if (!allowLocal && r.finalUrl != url && http::isLocalUrl(r.finalUrl, true)) throw PodcastError("redirected to the local network");
+    if (r.status != 200 && r.status != 206) throw PodcastError(std::format("HTTP {}", r.status));
+    if (htmlPage(r.contentType)) throw PodcastError("a web page, not audio");
+    std::string out;
+    out.reserve(std::min<size_t>(bytes, 4u << 20));
+    std::vector<char> buf(64 * 1024);
+    while (out.size() < bytes) {
+        ct.throwIfCancellationRequested();
+        DWORD available = 0;
+        if (!WinHttpQueryDataAvailable(r.req, &available)) throw winHttpError("read");
+        if (available == 0) break;
+        DWORD got = 0;
+        const DWORD want = static_cast<DWORD>(std::min<size_t>({available, buf.size(), bytes - out.size()}));
+        if (!WinHttpReadData(r.req, buf.data(), want, &got)) throw winHttpError("read");
+        if (got == 0) break;
+        out.append(buf.data(), got);
+    }
+    return out;
+}
+
 int64_t Client::download(const std::string& url, const fs::path& target, bool allowLocal,
                          const std::function<void(int64_t, int64_t)>& progress, const std::atomic<bool>& cancel) {
     const Media media = resolveMedia(url, allowLocal);
@@ -1849,6 +1905,7 @@ void Store::load(const fs::path& file) {
     known_.clear();
     knownOrder_.clear();
     spotify_.clear();
+    shows_.clear();
     dirty_ = false;
     ++revision_;
     std::ifstream f(file, std::ios::binary);
@@ -1899,6 +1956,16 @@ void Store::load(const fs::path& file) {
                 }
                 if (spotify_.size() >= kMaxSpotifyLinks) break;
             }
+        if (j.contains("shows") && j["shows"].is_object())
+            for (const auto& [feed, o] : j["shows"].items()) {
+                if (!isHttpUrl(feed) || !o.is_object()) continue;
+                ShowPrefs p;
+                p.trimSilence = static_cast<int>(std::clamp<int64_t>(o.contains("trim") ? num64(o, "trim") : -1, -1, 1));
+                p.voiceBoost = static_cast<int>(std::clamp<int64_t>(o.contains("voice") ? num64(o, "voice") : -1, -1, 1));
+                p.savedMs = std::max<int64_t>(0, num64(o, "saved"));
+                if (p != ShowPrefs{}) shows_[feed] = p;
+                if (shows_.size() >= kMaxShowPrefs) break;
+            }
     } catch (const std::exception& e) {
         // Kept as podcasts.json.bad, so the next save (which writes only what could be read) loses nothing.
         f.close();
@@ -1934,8 +2001,16 @@ bool Store::save() {
     for (const auto& e : queue_) queue.push_back(storedEpisode(e));
     json links = json::object();
     for (const auto& [uri, l] : spotify_) links[uri] = spotifyLinkJson(l);
+    json shows = json::object();
+    for (const auto& [feed, p] : shows_) {
+        json o = json::object();
+        if (p.trimSilence >= 0) o["trim"] = p.trimSilence;
+        if (p.voiceBoost >= 0) o["voice"] = p.voiceBoost;
+        if (p.savedMs > 0) o["saved"] = p.savedMs;
+        shows[feed] = std::move(o);
+    }
     const json j = {{"version", 1},           {"subscriptions", std::move(subs)}, {"episodes", std::move(eps)},
-                    {"queue", std::move(queue)}, {"spotify", std::move(links)}};
+                    {"queue", std::move(queue)}, {"spotify", std::move(links)},       {"shows", std::move(shows)}};
     const std::string data = j.dump(-1, ' ', false, json::error_handler_t::replace);
     auto tmp = file_;
     tmp += L".tmp";
@@ -2253,6 +2328,35 @@ void Store::rejectSpotifyLink(const std::string& showUri, int64_t now) {
     l.checkedAt = now;
     ++revision_;
     dirty_ = true;
+}
+
+Store::ShowPrefs Store::showPrefs(const std::string& feedUrl) const {
+    const auto it = shows_.find(feedUrl);
+    return it == shows_.end() ? ShowPrefs{} : it->second;
+}
+
+void Store::setShowSpeech(const std::string& feedUrl, int trimSilence, int voiceBoost) {
+    if (!isHttpUrl(feedUrl)) return;
+    ShowPrefs p = showPrefs(feedUrl);
+    p.trimSilence = std::clamp(trimSilence, -1, 1);
+    p.voiceBoost = std::clamp(voiceBoost, -1, 1);
+    if (p == showPrefs(feedUrl)) return;
+    if (p == ShowPrefs{}) shows_.erase(feedUrl);
+    else if (shows_.size() < kMaxShowPrefs || shows_.contains(feedUrl)) shows_[feedUrl] = p;
+    changed();
+}
+
+void Store::addSavedTime(const std::string& feedUrl, int64_t ms) {
+    if (ms <= 0 || !isHttpUrl(feedUrl)) return;
+    if (!shows_.contains(feedUrl) && shows_.size() >= kMaxShowPrefs) return;
+    shows_[feedUrl].savedMs += ms;
+    dirty_ = true;   // saved with the next save; no listeners (it grows while playing)
+}
+
+int64_t Store::totalSavedMs() const {
+    int64_t total = 0;
+    for (const auto& [feed, p] : shows_) total += p.savedMs;
+    return total;
 }
 
 Store& store() {

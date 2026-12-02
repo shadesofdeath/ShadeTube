@@ -11,11 +11,21 @@
 //   spotify  : Spotify shows -> directory entries (matchScore, bestMatch) and the links kept in podcasts.json
 //   store    : subscriptions, positions / played / resume, "continue listening", downloads, new-episode counts, the
 //              queue window, persistence, the state bound, a damaged file kept as podcasts.json.bad
+//   chapters : Podcasting 2.0 JSON chapters, ID3v2.3 CHAP / CTOC (a real episode's tag, pictures left out) and v2.4
+//              (syncsafe sizes, encodings, WXXX links, the top-level table of contents, unsynchronisation), MP4 Nero
+//              chapters, ordering / ends, the chapter at a position, truncated input
+//   transcripts: SRT (speaker prefixes), WebVTT (voices, word times, NOTE / STYLE), Podcasting 2.0 JSON (word segments
+//              grouped into sentences), HTML (cite / time / p), plain text; the format from type / extension
+//   extras   : <podcast:chapters> / <podcast:transcript> in a feed and through the store's JSON; per-show speech
+//              settings and the time silence trimming saved (podcasts.json)
 //   live     : (`podcasts_test live`) search, charts, lookup, a real feed, its newest episode's audio (redirects, length),
-//              a resumed partial download and findFeed (a known show, one that doesn't exist, the spacing of its requests)
+//              a resumed partial download, findFeed (a known show, one that doesn't exist, the spacing of its requests) and
+//              Buzzcast's Podcasting 2.0 extras (JSON chapters = the ID3 CHAP frames of the audio's head, a transcript)
 //
 // Temporary files go to a folder next to the exe (removed at the end).
+#include "app/PodcastChapters.h"
 #include "app/Podcasts.h"
+#include "id3_chapters_fixture.h"
 #include "core/Utf.h"
 
 #include <windows.h>
@@ -705,9 +715,341 @@ static void testLive() {
         std::printf("  FAIL findFeed: %s\n", ex.what());
         ++g_failures;
     }
+    // Podcasting 2.0 extras of a real feed (Buzzcast): the JSON chapters, the same chapters as ID3 CHAP frames in the
+    // audio's head (range requests), a transcript.
+    try {
+        const auto show = c.feed("https://feeds.buzzsprout.com/231452.rss", false, false);
+        const podcast::Episode* e = nullptr;
+        for (const auto& ep : show.episodes)
+            if (!ep.chaptersUrl.empty() && !ep.transcripts.empty()) {
+                e = &ep;
+                break;
+            }
+        CHECK(e != nullptr);
+        if (e) {
+            const auto json = podcast::parseChaptersJson(c.fetchText(e->chaptersUrl, 1 << 20));
+            std::string head = c.fetchHead(e->url, 64 * 1024, false);
+            const size_t tag = podcast::id3TagSize(head);
+            if (tag > head.size()) head = c.fetchHead(e->url, tag, false);
+            const auto id3 = podcast::parseId3Chapters(head);
+            std::printf("  Buzzcast \"%s\": %zu JSON chapters, ID3 tag %zu bytes with %zu chapters\n", e->title.substr(0, 40).c_str(),
+                        json.size(), tag, id3.size());
+            CHECK(!json.empty() && id3.size() == json.size());
+            if (!json.empty() && id3.size() == json.size()) CHECK(id3.back().startMs / 1000 == json.back().startMs / 1000);
+            const auto& t = e->transcripts.front();
+            const auto cues = podcast::parseTranscript(c.fetchText(t.url, 4 << 20), podcast::transcriptFormat(t.type, t.url));
+            std::printf("  transcript (%s): %zu cues\n", t.type.c_str(), cues.size());
+            CHECK(cues.size() > 20);
+        }
+    } catch (const std::exception& ex) {
+        std::printf("  FAIL Buzzcast extras: %s\n", ex.what());
+        ++g_failures;
+    }
     // Local addresses are refused unless allowed.
     CHECK(throwsPodcastError([&] { c.feed("http://127.0.0.1:9/feed.xml", true, false); }));
     CHECK(throwsPodcastError([&] { c.resolveMedia("http://192.168.1.1/a.mp3", false); }));
+}
+
+// ---- chapters / transcripts (app/PodcastChapters) and the per-show speech settings ------------------------------------
+
+static std::string be32s(uint32_t v) {
+    return {static_cast<char>(v >> 24), static_cast<char>(v >> 16), static_cast<char>(v >> 8), static_cast<char>(v)};
+}
+static std::string box(const char* type, const std::string& body) { return be32s(static_cast<uint32_t>(body.size() + 8)) + type + body; }
+// An ID3v2 frame: plain size (v2.3) or syncsafe (v2.4).
+static std::string id3Frame(const char* id, const std::string& body, int version) {
+    const uint32_t n = static_cast<uint32_t>(body.size());
+    const std::string size = version == 4 ? std::string{static_cast<char>((n >> 21) & 0x7F), static_cast<char>((n >> 14) & 0x7F),
+                                                        static_cast<char>((n >> 7) & 0x7F), static_cast<char>(n & 0x7F)}
+                                          : be32s(n);
+    return std::string(id) + size + std::string(2, '\0') + body;
+}
+static std::string id3Tag(const std::string& frames, int version, unsigned char flags = 0) {
+    const uint32_t n = static_cast<uint32_t>(frames.size());
+    return std::string("ID3") + static_cast<char>(version) + '\0' + static_cast<char>(flags) + static_cast<char>((n >> 21) & 0x7F) +
+           static_cast<char>((n >> 14) & 0x7F) + static_cast<char>((n >> 7) & 0x7F) + static_cast<char>(n & 0x7F) + frames;
+}
+static std::string chapFrame(const std::string& id, uint32_t start, uint32_t end, const std::string& sub, int version) {
+    return id3Frame("CHAP", id + '\0' + be32s(start) + be32s(end) + be32s(0xFFFFFFFF) + be32s(0xFFFFFFFF) + sub, version);
+}
+
+static void testChapters() {
+    std::printf("chapters\n");
+    using namespace podcast;
+    // Podcasting 2.0 JSON (Buzzcast's file, plus a hidden entry, links, a picture and junk entries).
+    auto json = parseChaptersJson(R"J({"version":"1.2.0","chapters":[{"startTime":0.0,"title":"Black Friday Marketing Mania"},
+        {"startTime":146.0,"title":"Adapting Your Content To Ad Skipping","url":"https://www.buzzsprout.com","img":"https://x.example/a.jpg"},
+        {"startTime":200.5,"title":"A picture change","toc":false},{"startTime":"oops"},{"title":"no start"},
+        {"startTime":302.25,"title":"  Dynamic   Content  ","url":"javascript:alert(1)","endTime":400},
+        {"startTime":1085.0,"title":"Post Show"}]})J");
+    CHECK(json.size() == 4);
+    if (json.size() == 4) {
+        CHECK(json[1].startMs == 146000 && json[1].url == "https://www.buzzsprout.com" && json[1].image == "https://x.example/a.jpg");
+        CHECK(json[2].startMs == 302250 && json[2].title == "Dynamic Content" && json[2].url.empty() && json[2].endMs == 400000);
+    }
+    finishChapters(json, 1418000);
+    CHECK(json.size() == 4 && json[0].endMs == 146000 && json[2].endMs == 1085000 && json[3].endMs == 1418000);
+    CHECK(chapterAt(json, 0) == 0 && chapterAt(json, 145999) == 0 && chapterAt(json, 146000) == 1 && chapterAt(json, 5'000'000) == 3);
+    CHECK(parseChaptersJson("").empty() && parseChaptersJson("[1,2]").empty() && parseChaptersJson("{\"chapters\":5}").empty());
+
+    // finish: sorted, duplicates and negatives out, a single chapter is no list.
+    std::vector<Chapter> unsorted = {{5000, -1, "B"}, {0, -1, ""}, {0, -1, "A"}, {-5, -1, "neg"}, {9000, -1, "C"}};
+    finishChapters(unsorted, 0);
+    CHECK(unsorted.size() == 3 && unsorted[0].title == "A" && unsorted[1].title == "B" && unsorted[2].endMs == -1);
+    std::vector<Chapter> one = {{0, -1, "Only"}};
+    finishChapters(one, 1000);
+    CHECK(one.empty());
+    CHECK(chapterAt({}, 100) == -1 && chapterAt(unsorted, -1) == -1);
+
+    // ID3v2.3: the real tag of a Buzzcast episode (pictures left out).
+    const std::string_view fixture(reinterpret_cast<const char*>(kId3ChaptersFixture), kId3ChaptersFixtureSize);
+    CHECK(id3TagSize(fixture) == kId3ChaptersFixtureSize);
+    CHECK(id3TagSize(fixture.substr(0, 10)) == kId3ChaptersFixtureSize);   // the header is enough
+    auto id3 = parseId3Chapters(fixture);
+    std::printf("        ID3 fixture: %zu chapters\n", id3.size());
+    CHECK(id3.size() == 6);
+    if (id3.size() == 6) {
+        CHECK(id3[0].startMs == 0 && id3[0].title == "Black Friday Marketing Mania" && id3[0].url.empty());
+        CHECK(id3[1].startMs == 146000 && id3[1].endMs == 302000 && id3[1].title == "Adapting Your Content To Ad Skipping");
+        CHECK(id3[5].startMs == 1085000 && id3[5].title == "Post Show: No Ghosts In Charleston");
+    }
+    finishChapters(id3, 0);
+    CHECK(id3.size() == 6 && id3[5].endMs == -1);
+    // ... the same chapters as the feed's JSON.
+    CHECK(id3.size() == 6 && json.size() == 4 && id3[1].title == json[1].title && id3[5].startMs == json[3].startMs);
+
+    // ID3v2.4: syncsafe sizes, UTF-8 / Latin-1 titles, a WXXX link, a CTOC that lists only two (and in another order),
+    // a nested non-top-level CTOC ignored, a compressed frame skipped.
+    {
+        const std::string w = id3Frame("WXXX", std::string("\x03link", 5) + std::string(1, '\0') + "https://example.org/c2", 4);
+        const std::string tag = id3Tag(
+            id3Frame("TIT2", "\x03Show title", 4) +
+                id3Frame("CTOC", std::string("sub\0\x01\x01" "c1\0", 9), 4) +
+                id3Frame("CTOC", std::string("top\0\x03\x02" "c2\0c1\0", 12), 4) +
+                chapFrame("c1", 0, 60000, id3Frame("TIT2", "\x03" "Giri\xC5\x9F", 4), 4) +
+                chapFrame("c2", 60000, 120000, id3Frame("TIT2", std::string("\x00" "Caf\xE9", 5), 4) + w, 4) +
+                chapFrame("c3", 120000, 180000, id3Frame("TIT2", "\x03Not listed", 4), 4),
+            4);
+        auto v4 = parseId3Chapters(tag);
+        CHECK(v4.size() == 2);
+        if (v4.size() == 2) {
+            CHECK(v4[0].title == "Caf\xC3\xA9" && v4[0].url == "https://example.org/c2" && v4[0].startMs == 60000);
+            CHECK(v4[1].title == "Giri\xC5\x9F");
+        }
+        finishChapters(v4, 180000);
+        CHECK(v4.size() == 2 && v4[0].title == "Giri\xC5\x9F" && v4[1].endMs == 180000);
+        // Without a CTOC: every CHAP. UTF-16 little-endian with a BOM; tag-level unsynchronisation (v2.3).
+        const std::string utf16 = std::string("\x01\xFF\xFE" "A\0\xFF\0", 7);   // "A" U+00FF
+        std::string frames = chapFrame("a", 1000, 2000, id3Frame("TIT2", utf16, 3), 3) + chapFrame("b", 3000, 4000, id3Frame("TIT2", std::string("\x00" "B", 2), 3), 3);
+        // Unsynchronise: every 0xFF gets a 0x00 after it.
+        std::string uns;
+        for (char c : frames) {
+            uns += c;
+            if (static_cast<unsigned char>(c) == 0xFF) uns += '\0';
+        }
+        auto v3 = parseId3Chapters(id3Tag(uns, 3, 0x80));
+        CHECK(v3.size() == 2 && v3[0].title == "A\xC3\xBF" && v3[1].startMs == 3000);
+        CHECK(parseId3Chapters("ID3").empty() && parseId3Chapters("not a tag at all").empty());
+        CHECK(id3TagSize(std::string_view("ID3\x04\0\0\x80\0\0\0", 10)) == 0);   // not syncsafe: no tag
+        // Truncated: what is complete is read, nothing crashes.
+        for (size_t cut = 10; cut < tag.size(); cut += 7) parseId3Chapters(std::string_view(tag).substr(0, cut));
+    }
+
+    // MP4 Nero chapters (moov / udta / chpl, version 1).
+    {
+        std::string chpl = std::string("\x01\0\0\0", 4) + std::string(4, '\0') + '\x03';
+        auto entry = [](uint64_t ms, const std::string& title) {
+            const uint64_t t = ms * 10000;
+            return be32s(static_cast<uint32_t>(t >> 32)) + be32s(static_cast<uint32_t>(t)) + static_cast<char>(title.size()) + title;
+        };
+        chpl += entry(0, "Intro") + entry(95500, "Main topic") + entry(3'600'000, "Ende");
+        const std::string file = box("ftyp", "M4A \0\0\0\0") + box("moov", box("mvhd", std::string(100, '\0')) + box("udta", box("chpl", chpl)));
+        auto mp4 = parseMp4Chapters(file);
+        CHECK(mp4.size() == 3 && mp4[1].startMs == 95500 && mp4[1].title == "Main topic" && mp4[2].startMs == 3'600'000);
+        CHECK(parseMp4Chapters(box("moov", box("udta", box("chpl", chpl)))).size() == 3);   // the moov box itself
+        CHECK(parseMp4Chapters(box("ftyp", "x") + box("mdat", std::string(50, 'x'))).empty());
+        for (size_t cut = 0; cut < file.size(); cut += 5) parseMp4Chapters(std::string_view(file).substr(0, cut));
+    }
+}
+
+static void testTranscripts() {
+    std::printf("transcripts\n");
+    using namespace podcast;
+    CHECK(transcriptFormat("application/x-subrip", "") == TranscriptFormat::Srt);
+    CHECK(transcriptFormat("application/srt", "") == TranscriptFormat::Srt);
+    CHECK(transcriptFormat("text/vtt; charset=utf-8", "") == TranscriptFormat::Vtt);
+    CHECK(transcriptFormat("application/json", "") == TranscriptFormat::Json);
+    CHECK(transcriptFormat("TEXT/HTML", "") == TranscriptFormat::Html);
+    CHECK(transcriptFormat("", "https://x.example/t.VTT?sig=1") == TranscriptFormat::Vtt);
+    CHECK(transcriptFormat("", "https://x.example/t.srt") == TranscriptFormat::Srt);
+    CHECK(transcriptFormat("application/pdf", "https://x.example/t.pdf") == TranscriptFormat::None);
+    CHECK(transcriptPreference(TranscriptFormat::Vtt) > transcriptPreference(TranscriptFormat::Srt) &&
+          transcriptPreference(TranscriptFormat::Srt) > transcriptPreference(TranscriptFormat::Json) &&
+          transcriptPreference(TranscriptFormat::Json) > transcriptPreference(TranscriptFormat::Html) &&
+          transcriptPreference(TranscriptFormat::None) == 0);
+
+    // SRT (Buzzcast's): speaker prefixes, two-line cues, CRLF, a BOM, a cue without an index.
+    const auto srt = parseTranscript("\xEF\xBB\xBF" "1\r\n00:00:00,080 --> 00:00:00,800\r\nKevin: Hey Jordan.\r\n\r\n2\r\n00:00:01,360 --> 00:00:02,000\r\n"
+                                     "Jordan: Hey.\r\n\r\n3\r\n00:00:03,600 --> 00:00:06,400\r\nKevin: I've just opening my\r\ncomputer.\r\n\r\n"
+                                     "00:01:02,000 --> 01:00:03,500\r\n<i>Music</i> &amp; more\r\n\r\nnot a cue\r\n",
+                                     TranscriptFormat::Srt);
+    CHECK(srt.size() == 4);
+    if (srt.size() == 4) {
+        CHECK(srt[0].startMs == 80 && srt[0].endMs == 800 && srt[0].speaker == "Kevin" && srt[0].text == "Hey Jordan.");
+        CHECK(srt[2].text == "I've just opening my computer." && srt[2].speaker == "Kevin");
+        CHECK(srt[3].startMs == 62000 && srt[3].endMs == 3'603'500 && srt[3].text == "Music & more" && srt[3].speaker.empty());
+    }
+    // WebVTT: voices, a header with metadata, NOTE / STYLE blocks, cue ids, settings, short times, inline word times.
+    const auto vtt = parseTranscript("WEBVTT - Buzzcast\nKind: captions\n\nNOTE a comment\nspanning lines\n\nSTYLE\n::cue { color: red }\n\n"
+                                     "intro\n00:00.080 --> 00:00.800 align:start position:10%\n<v Kevin>Hey Jordan.</v>\n\n"
+                                     "00:00:01.360 --> 00:00:02.000\n<v.loud Jordan Smith>Hey.\n\n"
+                                     "00:00:03.600 --> 00:00:06.400\n<v Kevin><00:00:03.600>I've <00:00:04.240>just <c.x>opening</c> <00:00:05.120>my\ncomputer.\n",
+                                     TranscriptFormat::Vtt);
+    CHECK(vtt.size() == 3);
+    if (vtt.size() == 3) {
+        CHECK(vtt[0].startMs == 80 && vtt[0].endMs == 800 && vtt[0].speaker == "Kevin" && vtt[0].text == "Hey Jordan.");
+        CHECK(vtt[1].speaker == "Jordan Smith" && vtt[1].text == "Hey.");
+        CHECK(vtt[2].text == "I've just opening my computer.");
+        CHECK(vtt[2].words.size() == 3 && vtt[2].words[1].startMs == 4240 && vtt[2].words[1].text == "just opening" &&
+              vtt[2].words[2].text == "my computer.");
+    }
+    // Podcasting 2.0 JSON: word segments grouped into sentences, speaker turns, pauses; whole-phrase segments as they are.
+    const auto js = parseTranscript(R"({"version":"1.0.0","segments":[
+        {"speaker":"Kevin","startTime":0.08,"endTime":0.32,"body":"Hey"},{"speaker":"Kevin","startTime":0.32,"endTime":0.4,"body":" "},
+        {"speaker":"Kevin","startTime":0.4,"endTime":0.8,"body":"Jordan."},{"speaker":"Jordan","startTime":1.36,"endTime":2.0,"body":"Hey."},
+        {"speaker":"Kevin","startTime":3.6,"endTime":4.0,"body":"I've"},{"speaker":"Kevin","startTime":4.24,"endTime":4.56,"body":"just"},
+        {"speaker":"Kevin","startTime":7.0,"endTime":7.5,"body":"opening"},
+        {"speaker":"Kevin","startTime":8.0,"endTime":12.0,"body":"A whole sentence segment &amp; more."},
+        {"startTime":"bad","body":"x"},{"speaker":"Kevin","startTime":13.0,"body":"End"}]})",
+                                    TranscriptFormat::Json);
+    std::printf("        JSON: %zu cues\n", js.size());
+    CHECK(js.size() == 6);
+    if (js.size() == 6) {
+        CHECK(js[0].text == "Hey Jordan." && js[0].startMs == 80 && js[0].endMs == 800 && js[0].words.size() == 2 && js[0].words[1].startMs == 400);
+        CHECK(js[1].speaker == "Jordan" && js[1].text == "Hey." && js[1].words.empty());
+        CHECK(js[2].text == "I've just" && js[2].startMs == 3600);     // a pause over 1.5 s ends it
+        CHECK(js[3].text == "opening" && js[3].startMs == 7000);
+        CHECK(js[4].text == "A whole sentence segment & more." && js[4].endMs == 12000);
+        CHECK(js[5].text == "End" && js[5].startMs == 13000);
+    }
+    // HTML (Buzzsprout's): cite / time / p, entities, an h2 heading ignored; and HTML without times (untimed).
+    const auto html = parseTranscript(R"(<h2 id="a"><a href="#a">Black Friday</a></h2>
+        <cite>Kevin:</cite>
+      <time>0:00</time>
+      <p>
+          Hey   Jordan.
+      </p>
+        <cite>Jordan</cite>
+      <time>1:02:03</time>
+      <P>I&#39;ve <b>just</b> &amp; more&nbsp;here.</P>)",
+                                      TranscriptFormat::Html);
+    CHECK(html.size() == 2);
+    if (html.size() == 2) {
+        CHECK(html[0].startMs == 0 && html[0].speaker == "Kevin" && html[0].text == "Hey Jordan." && html[0].endMs == 3'723'000);
+        CHECK(html[1].startMs == 3'723'000 && html[1].speaker == "Jordan" && html[1].text == "I've just & more here.");
+    }
+    const auto untimed = parseTranscript("<p>One.</p><p>Two.</p>", TranscriptFormat::Html);
+    CHECK(untimed.size() == 2 && untimed[0].startMs == -1);
+    const auto text = parseTranscript("First line\r\n\r\n  Second  line \n", TranscriptFormat::Text);
+    CHECK(text.size() == 2 && text[1].text == "Second line" && text[1].startMs == -1);
+    CHECK(parseTranscript("garbage", TranscriptFormat::Json).empty());
+    CHECK(parseTranscript("", TranscriptFormat::Srt).empty());
+    CHECK(parseTranscript("<html>404</html>", TranscriptFormat::Vtt).empty());
+
+    // As lyrics: a speaker change starts its line with "Name: "; word times kept when they spell the line; a long timed
+    // cue (some transcripts time paragraphs) cut into lines of about 90 characters at sentence ends / between words.
+    if (vtt.size() == 3) {
+        const auto lyr = transcriptToLyrics(vtt);
+        CHECK(lyr.synced && lyr.lines.size() == 3);
+        if (lyr.lines.size() == 3) {
+            CHECK(lyr.lines[0].text == "Kevin: Hey Jordan." && lyr.lines[0].timeMs == 80);
+            CHECK(lyr.lines[1].text == "Jordan Smith: Hey.");
+            CHECK(lyr.lines[2].text == "Kevin: I've just opening my computer." && lyr.lines[2].words.size() == 3 &&
+                  lyr.lines[2].words[0].text == "Kevin: I've " && lyr.lines[2].words[2].text == "my computer.");
+        }
+    }
+    {
+        Cue c;
+        c.startMs = 10'000;
+        c.endMs = 40'000;
+        c.speaker = "Alban";
+        c.text = "This one runs long. It keeps going with a second sentence that is quite a bit longer than the first one, "
+                 "and then a third clause follows it without any full stop at all until the very end of the paragraph here.";
+        Cue next;
+        next.startMs = 40'000;
+        next.speaker = "Alban";
+        next.text = "Short.";
+        const auto lyr = transcriptToLyrics({c, next});
+        std::printf("        long cue: %zu lines\n", lyr.lines.size());
+        CHECK(lyr.lines.size() >= 3 && lyr.lines.back().text == "Short." && lyr.lines.back().timeMs == 40'000);
+        bool ordered = true, short_ = true;
+        std::string rebuilt;
+        for (size_t i = 0; i + 1 < lyr.lines.size(); ++i) {
+            if (i > 0 && lyr.lines[i].timeMs <= lyr.lines[i - 1].timeMs) ordered = false;
+            if (lyr.lines[i].text.size() > 100) short_ = false;
+            rebuilt += (i ? " " : "") + lyr.lines[i].text;
+        }
+        CHECK(ordered && short_ && lyr.lines[0].timeMs == 10'000 && lyr.lines[lyr.lines.size() - 2].timeMs < 40'000);
+        CHECK(rebuilt == "Alban: " + c.text);
+        CHECK(lyr.lines[0].text == "Alban: This one runs long.");   // a sentence end past a quarter of the length
+        CHECK(lyr.lines.size() >= 2 && lyr.lines[1].timeMs > 10'000 && lyr.lines[1].text.rfind("It keeps going", 0) == 0);
+    }
+}
+
+static void testExtrasModel() {
+    std::printf("feed extras + show settings\n");
+    const char* feed = R"(<rss xmlns:podcast="https://podcastindex.org/namespace/1.0"><channel><title>S</title>
+      <item><title>E</title><guid>g1</guid><enclosure url="https://x.example/e.mp3" type="audio/mpeg"/>
+        <podcast:chapters url="https://x.example/ch.json" type="application/json+chapters"/>
+        <podcast:transcript url="https://x.example/t.vtt" type="text/vtt"/>
+        <podcast:transcript url="https://x.example/t.srt" type="application/x-subrip" language="EN"/>
+        <podcast:transcript url="ftp://x.example/t.json" type="application/json"/>
+      </item>
+      <item><title>F</title><guid>g2</guid><enclosure url="https://x.example/f.mp3"/>
+        <pc:chapters xmlns:pc="https://podcastindex.org/namespace/1.0" url="https://x.example/f.json"/></item></channel></rss>)";
+    const auto show = podcast::parseFeed(feed, "https://x.example/feed");
+    CHECK(show.episodes.size() == 2);
+    if (show.episodes.size() == 2) {
+        const auto& e = show.episodes[0].guid == "g1" ? show.episodes[0] : show.episodes[1];
+        const auto& f = show.episodes[0].guid == "g1" ? show.episodes[1] : show.episodes[0];
+        CHECK(e.chaptersUrl == "https://x.example/ch.json");
+        CHECK(e.transcripts.size() == 2 && e.transcripts[0].type == "text/vtt" && e.transcripts[1].language == "en");
+        CHECK(f.chaptersUrl == "https://x.example/f.json");   // another prefix for the namespace
+        // Kept through the store's JSON.
+        const auto back = podcast::episodeFromJson(podcast::toJson(e));
+        CHECK(back.chaptersUrl == e.chaptersUrl && back.transcripts == e.transcripts);
+    }
+    // Per-show speech settings and the saved time.
+    const fs::path file = g_dir / "podcasts_prefs.json";
+    std::error_code ec;
+    fs::remove(file, ec);
+    podcast::Store s;
+    s.load(file);
+    int notified = 0;
+    auto owner = std::make_shared<char>();
+    s.subscribe(owner, [&] { ++notified; });
+    const std::string a = "https://x.example/a", b = "https://x.example/b";
+    CHECK(s.showPrefs(a) == podcast::Store::ShowPrefs{});
+    s.setShowSpeech(a, 1, -1);
+    s.setShowSpeech(a, 1, -1);   // unchanged: no notice
+    CHECK(notified == 1 && s.showPrefs(a).trimSilence == 1 && s.showPrefs(a).voiceBoost == -1);
+    s.setShowSpeech(b, 0, 1);
+    s.addSavedTime(a, 1500);
+    s.addSavedTime(a, 2500);
+    s.addSavedTime(b, 1000);
+    s.addSavedTime("not a url", 1000);
+    s.addSavedTime(a, -5);
+    CHECK(notified == 2);   // the saved time calls no listener
+    CHECK(s.showPrefs(a).savedMs == 4000 && s.totalSavedMs() == 5000 && s.dirty());
+    s.setShowSpeech("ftp://x", 1, 1);
+    CHECK(s.save());
+    podcast::Store r;
+    r.load(file);
+    CHECK(r.showPrefs(a).trimSilence == 1 && r.showPrefs(a).voiceBoost == -1 && r.showPrefs(a).savedMs == 4000);
+    CHECK(r.showPrefs(b).trimSilence == 0 && r.showPrefs(b).voiceBoost == 1 && r.totalSavedMs() == 5000);
+    // Back to the general settings with no saved time: the entry goes.
+    r.setShowSpeech(b, -1, -1);
+    CHECK(r.showPrefs(b).savedMs == 1000);   // the saved time stays
 }
 
 int main(int argc, char** argv) {
@@ -730,6 +1072,9 @@ int main(int argc, char** argv) {
     testModel();
     testStore();
     testSpotifyMatch();
+    testChapters();
+    testTranscripts();
+    testExtrasModel();
     if (live) testLive();
 
     fs::remove_all(g_dir, ec);
