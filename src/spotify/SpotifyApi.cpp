@@ -208,9 +208,42 @@ void Api::setCredentials(std::string accessToken, std::string spDc) {
     spDc_ = std::move(spDc);
 }
 
+void Api::setAccessToken(std::string accessToken) {
+    std::lock_guard lock(mutex_);
+    accessToken_ = std::move(accessToken);
+}
+
 bool Api::hasCredentials() const {
     std::lock_guard lock(mutex_);
     return !accessToken_.empty();
+}
+
+void Api::setTokenRenewer(std::function<std::string(const std::string&)> renew) {
+    std::lock_guard lock(mutex_);
+    renew_ = std::move(renew);
+}
+
+void Api::setTransport(std::shared_ptr<YoutubeExplode::Http::IHttpClient> transport) {
+    std::lock_guard lock(mutex_);
+    transport_ = std::move(transport);
+}
+
+http::HttpResponse Api::send(const http::HttpRequest& request, const CT& ct) {
+    std::shared_ptr<YoutubeExplode::Http::IHttpClient> transport;
+    {
+        std::lock_guard lock(mutex_);
+        transport = transport_;
+    }
+    return transport ? transport->send(request, ct) : http::send(request, ct);
+}
+
+std::string Api::renewToken(const std::string& stale) {
+    std::function<std::string(const std::string&)> renew;
+    {
+        std::lock_guard lock(mutex_);
+        renew = renew_;
+    }
+    return renew ? renew(stale) : std::string();
 }
 
 // Self-healing: when Pathfinder rejects the op's hash (HTTP 412 "Invalid query hash": Spotify purged that document
@@ -228,7 +261,8 @@ json Api::query(const std::string& operationName, const json& variables, const C
     std::string hash = registry.hash(operationName);
     if (hash.empty()) throw ApiError(0, "Spotify " + operationName + ": no persisted-query hash known");
 
-    for (int attempt = 0;; ++attempt) {
+    bool healed = false, renewed = false;   // each retry at most once
+    for (;;) {
         json body = {
             {"variables", variables},
             {"operationName", operationName},
@@ -249,13 +283,21 @@ json Api::query(const std::string& operationName, const json& variables, const C
         if (acceptLanguage && *acceptLanguage) r.headers.push_back({"Accept-Language", acceptLanguage});
         r.body = body.dump();
 
-        const auto resp = http::send(r, ct);
+        const auto resp = send(r, ct);
+        if (resp.statusCode == 401 && !renewed) {   // the token: a renewed one, once (see setTokenRenewer)
+            renewed = true;
+            if (std::string fresh = renewToken(token); !fresh.empty() && fresh != token) {
+                ST_LOG_INFO("spotify", "{}: HTTP 401, once more with a renewed token", operationName);
+                token = std::move(fresh);
+                continue;
+            }
+        }
         auto j = resp.isSuccessStatusCode() ? json::parse(resp.body, nullptr, false) : json();
         const bool gqlErrors = at(j, "errors").is_array() && !at(j, "errors").empty();
         if (resp.isSuccessStatusCode() && !gqlErrors) {
             if (j.is_discarded()) throw ApiError(resp.statusCode, "Spotify " + operationName + ": invalid JSON");
             if (!at(j, "data").is_object()) throw ApiError(resp.statusCode, "Spotify " + operationName + ": no data");
-            if (attempt > 0) ST_LOG_INFO("spotify", "{} succeeded with the refreshed hash", operationName);
+            if (healed) ST_LOG_INFO("spotify", "{} succeeded with the refreshed hash", operationName);
             return j["data"];
         }
 
@@ -264,7 +306,8 @@ json Api::query(const std::string& operationName, const json& variables, const C
         const std::string shortDetail = detail.substr(0, std::min<size_t>(detail.size(), 700));
         std::string variable;
         const QueryFailure kind = classifyFailure(resp.statusCode, detail, &variable);
-        if (kind == QueryFailure::HashRejected && attempt == 0) {
+        if (kind == QueryFailure::HashRejected && !healed) {
+            healed = true;
             ST_LOG_WARN("spotify", "{} HTTP {}: persisted-query hash {}... rejected ({})", operationName, resp.statusCode,
                         hash.substr(0, 8), shortDetail);
             const std::string fresh = registry.heal(operationName, hash, ct);   // blocking (worker thread)
@@ -283,7 +326,7 @@ json Api::query(const std::string& operationName, const json& variables, const C
         } else if (kind != QueryFailure::HashRejected) {
             ST_LOG_WARN("spotify", "{} HTTP {} vars={} body={}", operationName, resp.statusCode, variables.dump(),
                         shortDetail);
-        } else if (attempt > 0) {
+        } else {   // the healed hash was rejected as well
             ST_LOG_WARN("spotify", "{}: the refreshed hash {}... was rejected too (HTTP {})", operationName,
                         hash.substr(0, 8), resp.statusCode);
         }
@@ -446,7 +489,13 @@ json Api::spclient(const char* method, const std::string& url, const json* body,
         r.headers.push_back({"Content-Type", "application/json;charset=UTF-8"});
         r.body = body->dump();
     }
-    const auto resp = http::send(r, ct);
+    auto resp = send(r, ct);
+    if (resp.statusCode == 401) {   // a renewed token, once (see setTokenRenewer)
+        if (std::string fresh = renewToken(token); !fresh.empty() && fresh != token) {
+            r.headers[0].second = "Bearer " + fresh;
+            resp = send(r, ct);
+        }
+    }
     const std::string host = "https://spclient.wg.spotify.com";
     const std::string path = url.rfind(host, 0) == 0 ? url.substr(host.size()) : url;
     const std::string where = std::string(method) + " " + path.substr(0, path.find('?'));
@@ -581,7 +630,13 @@ std::string Api::uploadPlaylistImage(const std::vector<uint8_t>& jpeg, const CT&
         {"Referer", "https://open.spotify.com/"},
     };
     r.body.assign(reinterpret_cast<const char*>(jpeg.data()), jpeg.size());
-    const auto resp = http::send(r, ct);
+    auto resp = send(r, ct);
+    if (resp.statusCode == 401) {   // a renewed token, once (see setTokenRenewer)
+        if (std::string fresh = renewToken(token); !fresh.empty() && fresh != token) {
+            r.headers[0].second = "Bearer " + fresh;
+            resp = send(r, ct);
+        }
+    }
     if (!resp.isSuccessStatusCode()) {
         ST_LOG_WARN("spotify", "image upload HTTP {} body={}", resp.statusCode,
                     resp.body.substr(0, std::min<size_t>(resp.body.size(), 300)));

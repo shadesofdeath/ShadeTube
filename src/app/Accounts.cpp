@@ -98,7 +98,11 @@ std::vector<ui::MenuItem> menuItems() {
         m.icon = "user";
         m.checked = s->loggedIn() && a.id == s->activeAccountId();
         if (s->switchingTo() == a.id) m.shortcut = tr(L"Bağlanıyor…");
-        m.action = [id = a.id] { switchTo(id); };
+        else if (s->expired(a.id)) m.shortcut = tr(L"Oturum sona erdi");
+        else if (a.id == s->activeAccountId() && s->offline()) m.shortcut = tr(L"Çevrimdışı");
+        // Spotify refused its cookie: the login (the same Spotify user signs this account in again).
+        if (s->expired(a.id)) m.action = [] { add(); };
+        else m.action = [id = a.id] { switchTo(id); };
         items.push_back(std::move(m));
     }
     // Without Spotify the chip names the open catalog ("AÇIK KATALOG · MUSICBRAINZ"): pick it here, as in Ayarlar ›
@@ -148,15 +152,18 @@ namespace {
 // One signed-in account that is not the active one: avatar, name, user name, "Geç" and "Çıkış yap".
 class AccountRow : public ui::Widget, public SettingsSearchable {
 public:
-    AccountRow(const spotify::Account& a, bool connecting)
+    AccountRow(const spotify::Account& a, bool connecting, bool expired)
         : id_(a.id), image_(a.image), name_(toWide(a.label()), type::body),
           detail_(connecting ? std::wstring(tr(L"Bağlanıyor…"))
+                  : expired ? std::wstring(tr(L"Oturum sona erdi"))
                   : a.username.empty() || a.username == a.name ? std::wstring(tr(L"Bu PC'de oturumu açık"))
                                                                : L"@" + toWide(a.username),
                   type::secondary) {
         hitTestVisible = false;
-        switch_ = add<Button>(ButtonKind::Secondary, tr(L"Geç"), "users");
-        switch_->onClick = [id = id_] { accounts::switchTo(id); };
+        // Spotify refused its cookie: "Tekrar bağlan" opens the login instead of a switch that can't work.
+        switch_ = add<Button>(ButtonKind::Secondary, expired ? tr(L"Tekrar bağlan") : tr(L"Geç"), expired ? "spotify-link" : "users");
+        if (expired) switch_->onClick = [] { accounts::add(); };
+        else switch_->onClick = [id = id_] { accounts::switchTo(id); };
         out_ = add<Button>(ButtonKind::Ghost, tr(L"Çıkış yap"), "logout");
         out_->onClick = [id = id_] { accounts::signOut(id); };
         switch_->setEnabled(!connecting);
@@ -199,13 +206,15 @@ void buildSettingsRows(ui::Column* c, const std::function<void()>&) {
     auto* s = ctx().session;
     if (!s) return;
     const auto signedIn = s->signedInAccounts();
-    const std::string active = s->loggedIn() ? s->activeAccountId() : std::string{};
+    // The account the row above is about (on, connecting / waiting offline at startup, or refused) is not listed again.
+    const bool aboveIsActive = s->loggedIn() || s->state() == spotify::SessionState::Connecting || s->expired();
+    const std::string active = aboveIsActive ? s->activeAccountId() : std::string{};
     std::vector<spotify::Account> others;
     for (const auto& a : signedIn)
         if (a.id != active) others.push_back(a);
     if (!others.empty()) {
         settingsSubheading(c, tr(L"Bu PC'deki diğer hesaplar"));
-        for (const auto& a : others) c->add<AccountRow>(a, s->switchingTo() == a.id);
+        for (const auto& a : others) c->add<AccountRow>(a, s->switchingTo() == a.id, s->expired(a.id));
     }
     if (!s->loggedIn() && signedIn.empty()) return;   // logged out: "Spotify ile bağlan" above is the way in
     auto* row = c->add<SettingRow>(
@@ -227,9 +236,15 @@ AccountChip::AccountChip() : text_({}, type::monoLabel) {
 
 void AccountChip::sync() {
     std::wstring label = source::sourceLabel();
-    if (auto* s = ctx().session; s && !s->switchingTo().empty())
+    if (auto* s = ctx().session; s && !s->switchingTo().empty()) {
         if (const auto* a = s->accounts().find(s->switchingTo()))
             label = toUpperTr(i18n::format(tr(L"{} hesabına geçiliyor…"), {toWide(a->label())}));
+    } else if (s && !s->activeAccountId().empty()) {
+        // Connection trouble of the active account, in place of the name / the open catalog until it is over.
+        if (s->expired()) label = L"SPOTIFY · " + toUpperTr(tr(L"Oturum sona erdi"));
+        else if (s->offline()) label = L"SPOTIFY · " + toUpperTr(tr(L"Çevrimdışı"));
+        else if (s->state() == spotify::SessionState::Connecting) label = L"SPOTIFY · " + toUpperTr(tr(L"Bağlanıyor…"));
+    }
     if (label != label_) {
         const bool first = label_.empty();
         label_ = label;

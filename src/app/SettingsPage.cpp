@@ -244,6 +244,21 @@ private:
         c = card("spotify", "spotify-link", tr(L"Spotify hesabı"), tr(L"Hesap bağlantısı ve yeni çıkan bildirimleri"));
         {
             auto* sess = ctx().session;
+            // Connection trouble of the account on: Spotify refused its cookie (sign in again), or Spotify can't be
+            // reached right now (the session keeps trying; the music and what is on screen stay).
+            if (sess && sess->loggedIn() && sess->expired()) {
+                auto* row = c->add<SettingRow>(tr(L"Spotify oturumu sona erdi"), tr(L"Spotify bu oturumu artık kabul etmiyor: çıkış yapılmış ya da süresi dolmuş. Kitaplığına yeniden ulaşmak için tekrar giriş yap."));
+                auto* again = row->control<Button>(160.f, ButtonKind::Primary, tr(L"Tekrar bağlan"), "spotify-link");
+                again->onClick = [] {
+                    if (ctx().startSpotifyLogin) ctx().startSpotifyLogin();
+                };
+            } else if (sess && sess->loggedIn() && sess->offline()) {
+                auto* row = c->add<SettingRow>(tr(L"Çevrimdışı"), tr(L"Spotify'a şu an ulaşılamıyor. Bağlantı gelince kendiliğinden yeniden denenir; oturumun açık kalır."));
+                auto* again = row->control<Button>(140.f, ButtonKind::Secondary, tr(L"Tekrar dene"), "refresh");
+                again->onClick = [] {
+                    if (ctx().session) ctx().session->retryNow();
+                };
+            }
             if (sess && sess->loggedIn()) {
                 const auto& p = sess->profile();
                 const std::wstring who = toWide(p.name.empty() ? p.username : p.name);
@@ -260,6 +275,19 @@ private:
                        tr(L"Takip ettiğin bir sanatçı yeni bir albüm, tekli ya da EP yayımladığında Windows bildirimi "
                           L"gösterilir. Yeni çıkanlar birkaç saatte bir denetlenir."),
                        s.newReleaseNotifications, [](bool v) { Settings::get().newReleaseNotifications = v; });
+            } else if (sess && sess->state() == spotify::SessionState::Connecting && sess->offline()) {
+                // A saved account that couldn't connect (no network at startup): tried again, the cookie stays.
+                auto* row = c->add<SettingRow>(L"Spotify", tr(L"Spotify'a şu an ulaşılamıyor. Bağlantı gelince kendiliğinden yeniden denenir; oturumun açık kalır."));
+                auto* btn = row->control<Button>(160.f, ButtonKind::Secondary, tr(L"Tekrar dene"), "refresh");
+                btn->onClick = [] {
+                    if (ctx().session) ctx().session->retryNow();
+                };
+            } else if (sess && sess->state() == spotify::SessionState::LoggedOut && sess->expired()) {
+                auto* row = c->add<SettingRow>(tr(L"Spotify oturumu sona erdi"), tr(L"Spotify bu oturumu artık kabul etmiyor: çıkış yapılmış ya da süresi dolmuş. Kitaplığına yeniden ulaşmak için tekrar giriş yap."));
+                auto* btn = row->control<Button>(160.f, ButtonKind::Primary, tr(L"Tekrar bağlan"), "spotify-link");
+                btn->onClick = [] {
+                    if (ctx().startSpotifyLogin) ctx().startSpotifyLogin();
+                };
             } else {
                 const bool connecting = sess && sess->state() == spotify::SessionState::Connecting;
                 auto* row = c->add<SettingRow>(

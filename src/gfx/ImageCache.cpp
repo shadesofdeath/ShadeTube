@@ -100,9 +100,9 @@ std::string loadBytes(const std::string& url) {
             }
         }
     }
-    // Never into the user's own network (a logo URL like http://192.168.1.1/...); names are not resolved here.
-    if (http::isLocalUrl(url, false)) throw std::runtime_error("local network address");
-    auto resp = http::getLimited(url, {kMaxDownloadBytes, kDownloadTimeout, imageContentType});
+    // Never into the user's own network: a logo URL like http://192.168.1.1/... (anyone can submit a radio station), a
+    // name resolving there, or a public URL redirecting there. getLimited checks the URL and every redirect hop.
+    auto resp = http::getLimited(url, {kMaxDownloadBytes, kDownloadTimeout, imageContentType, http::publicUrl});
     if (!resp.isSuccessStatusCode() || resp.body.empty())
         throw std::runtime_error("image HTTP " + std::to_string(resp.statusCode));
     std::ofstream(file, std::ios::binary).write(resp.body.data(), static_cast<std::streamsize>(resp.body.size()));

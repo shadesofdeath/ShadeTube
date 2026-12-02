@@ -170,6 +170,7 @@ add_executable(ShadeTube WIN32
     YearReviewView.cpp YearReviewView.h
     FriendActivity.cpp Social.h
     NewReleases.cpp NewReleases.h
+    NetworkWatch.cpp NetworkWatch.h
     NewReleasesPage.cpp
     VideoMode.cpp VideoMode.h
     VideoView.cpp VideoView.h

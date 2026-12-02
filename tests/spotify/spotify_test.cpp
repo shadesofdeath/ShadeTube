@@ -5,6 +5,8 @@
 //                                  folder fixtures), then the full
 //                                  live run when a sp_dc is available (SHADETUBE_SPDC or the app's saved cookie)
 //   spotify_test offline           offline checks only (no network besides the nuance gist)
+//   spotify_test token-probe       offline checks + the token endpoint with a made-up sp_dc (no account): it must be a
+//                                  refused cookie (the "sign in again" case), and how a wrong TOTP secret is answered
 //   spotify_test home [dump.json]  offline checks + ONLY token + the personalized home feed (use this while
 //                                  iterating: Spotify rate-limits hard). Optionally dumps the raw `data` object.
 //   spotify_test playlist-edit     offline checks + a WRITE round trip on a temporary playlist it creates itself
@@ -1539,6 +1541,41 @@ static void testSearchMode() {
     testSearchLive(api, sp.empty());
 }
 
+// `token-probe`: how the token endpoint answers a made-up sp_dc (no account involved): fetchAccessToken must call it a
+// refused cookie (AuthError::refused, the "sign in again" case), and an outdated TOTP secret must not look like one.
+static void testTokenProbe() {
+    std::printf("[token probe: a made-up sp_dc]\n");
+    const std::string fake = "AQ" + std::string(150, 'x');
+    try {
+        const TokenBundle t = fetchAccessToken(fake, {});
+        std::printf("  FAIL: a token for a made-up cookie (anonymous=%d)\n", t.anonymous ? 1 : 0);
+        ++g_failures;
+    } catch (const AuthError& e) {
+        std::printf("  fetchAccessToken: refused=%d status=%d (%s)\n", e.refused ? 1 : 0, e.status, e.what());
+        if (!e.refused) ++g_failures;
+    }
+    // The current secret: the cookie is refused (seen 2026-12-02: HTTP 401; an anonymous token would mean the same).
+    try {
+        const TokenBundle t = requestToken(fake, fetchNuance(false, {}), {});
+        std::printf("  current secret: HTTP 200, anonymous=%d\n", t.anonymous ? 1 : 0);
+        if (!t.anonymous) ++g_failures;
+    } catch (const AuthError& e) {
+        std::printf("  current secret: status=%d (%s)\n", e.status, e.what());
+        if (e.status != 401) ++g_failures;
+    }
+    // A wrong secret / version: must not look like a refused cookie (seen: HTTP 400).
+    for (const Nuance wrong : {Nuance{1, "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"}, Nuance{fetchNuance(false, {}).version, "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"}}) {
+        try {
+            const TokenBundle t = requestToken(fake, wrong, {});
+            std::printf("  wrong secret (v%d): HTTP 200, anonymous=%d\n", wrong.version, t.anonymous ? 1 : 0);
+            ++g_failures;
+        } catch (const AuthError& e) {
+            std::printf("  wrong secret (v%d): status=%d (%s)\n", wrong.version, e.status, e.what());
+            if (e.status == 401 || e.status == 200) ++g_failures;
+        }
+    }
+}
+
 int main(int argc, char** argv) {
     SetConsoleOutputCP(CP_UTF8);   // shelf titles are UTF-8 (Turkish)
     st::log::init();   // so query()'s HTTP-error bodies land in shadetube.log
@@ -1559,6 +1596,7 @@ int main(int argc, char** argv) {
     testHashExtractor();
     testHashRegistryOffline();
     if (argc > 1 && std::strcmp(argv[1], "offline") == 0) std::printf("live: skipped (offline)\n");
+    else if (argc > 1 && std::strcmp(argv[1], "token-probe") == 0) testTokenProbe();
     else if (search) testSearchMode();
     else if (hashes && !testHashDiscoveryLive()) std::printf("live: skipped (hash discovery failed)\n");
     else if (hashes && argc > 2 && std::strcmp(argv[2], "scan") == 0) std::printf("live: skipped (hashes scan only)\n");

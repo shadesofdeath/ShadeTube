@@ -43,19 +43,16 @@ int64_t jint(const json& o, const char* key) {
     return 0;
 }
 
-// Lower-case words; ASCII punctuation separates them, non-ASCII bytes (ş, é, 日) belong to words (TrackMatcher's rule).
+// Words as TrackMatcher compares them: Unicode lower case without accents ("Şımarık" and "SIMARIK" are one word),
+// punctuation separates them.
 std::vector<std::string> words(std::string_view s) {
     std::vector<std::string> out;
-    std::string cur;
-    for (const unsigned char c : s) {
-        if (c >= 0x80 || std::isalnum(c)) {
-            cur += static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
-        } else if (!cur.empty()) {
-            out.push_back(std::move(cur));
-            cur.clear();
-        }
+    const std::string text = yte::Music::TrackMatcher::normalize(s);
+    for (size_t pos = 0; pos < text.size();) {
+        const size_t end = std::min(text.find(' ', pos), text.size());
+        if (end > pos) out.push_back(text.substr(pos, end - pos));
+        pos = end + 1;
     }
-    if (!cur.empty()) out.push_back(std::move(cur));
     return out;
 }
 

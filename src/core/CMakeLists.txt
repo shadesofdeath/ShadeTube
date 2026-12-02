@@ -1,5 +1,6 @@
 add_library(st_core STATIC
     Async.h
+    Backoff.h
     CrashHandler.cpp CrashHandler.h
     Dispatcher.cpp Dispatcher.h
     Http.cpp Http.h

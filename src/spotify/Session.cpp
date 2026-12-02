@@ -15,6 +15,29 @@ int64_t nowMs() {
         .count();
 }
 int64_t nowSec() { return nowMs() / 1000; }
+
+// A connect / renewal that failed because Spotify refused the cookie (only a new login helps).
+bool refusedError(const std::exception_ptr& e) {
+    if (!e) return false;
+    try {
+        std::rethrow_exception(e);
+    } catch (const AuthError& a) {
+        return a.refused;
+    } catch (...) {
+        return false;
+    }
+}
+
+std::string errorText(const std::exception_ptr& e) {
+    if (!e) return {};
+    try {
+        std::rethrow_exception(e);
+    } catch (const std::exception& x) {
+        return x.what();
+    } catch (...) {
+        return "unknown error";
+    }
+}
 } // namespace
 
 namespace store {
@@ -35,7 +58,36 @@ Session::Connected connectAccount(const std::string& spDc, const CT& ct) {
     return c;
 }
 
-Session::Session(std::filesystem::path dataRoot) : accounts_(dataRoot.empty() ? paths::appData() : std::move(dataRoot)) {}
+Session::Session(std::filesystem::path dataRoot) : accounts_(dataRoot.empty() ? paths::appData() : std::move(dataRoot)) {
+    // A renewed token goes to the Api at once (whoever asked: the housekeeping tick or a request that got HTTP 401).
+    refresher_->setOnFresh([this](const TokenBundle& t) { api_.setAccessToken(t.accessToken); });
+    api_.setTokenRenewer([r = refresher_](const std::string& stale) {
+        const auto o = r->renew(stale);
+        return o.kind == TokenRefresher::Outcome::Kind::Fresh ? o.token.accessToken : std::string();
+    });
+}
+
+// The refresher outlives the Session (workers and the Api's renewer hold it); its hook into this Session goes first.
+// The hook runs under the refresher's lock, so once this returns no call of it is under way or still to come.
+Session::~Session() { refresher_->setOnFresh({}); }
+
+void Session::setTokenFetch(std::function<TokenBundle(const std::string& spDc)> fetch) {
+    if (!fetch) {
+        refresher_->setFetch({});
+        return;
+    }
+    refresher_->setFetch([fetch = std::move(fetch)](const std::string& spDc, const CT&) { return fetch(spDc); });
+}
+
+void Session::setRetryTiming(std::chrono::milliseconds first, std::chrono::milliseconds cap, double jitter) {
+    connectBackoff_.setTiming(first, cap, jitter);
+    refresher_->setTiming(first, cap, jitter);
+}
+
+void Session::newConnect() {
+    connectLife_.renew();
+    connecting_ = false;
+}
 
 std::function<Session::Connected()> Session::connectJob(std::string spDc) const {
     if (connector) return [fn = connector, spDc = std::move(spDc)] { return fn(spDc); };
@@ -77,20 +129,53 @@ void Session::restore() {
     }
     state_ = SessionState::Connecting;
     notify();
-    connectLife_.renew();
+    startConnect(id, cookie);
+}
+
+void Session::startConnect(const std::string& id, const std::string& cookie) {
+    newConnect();
+    connecting_ = true;
     async(
         Priority::High, connectLife_.ref(), connectJob(cookie),
         [this, id, cookie](Result<Connected> r) {
+            connecting_ = false;
             if (!r) {
                 ST_LOG_WARN("spotify", "token fetch failed: {}", r.errorMessage());
-                if (state_ == SessionState::Connecting) {
-                    state_ = SessionState::LoggedOut;
-                    notify();
-                }
+                connectFailed(id, r.error());
                 return;
             }
             commit(id, cookie, std::move(*r), false);
         });
+}
+
+void Session::connectFailed(const std::string& id, const std::exception_ptr& error) {
+    const bool nothingOn = state_ == SessionState::Connecting;
+    if (refusedError(error)) {
+        ST_LOG_WARN("spotify", "account {}: Spotify refused its cookie, it must sign in again", id);
+        if (retryId_ == id) retryId_.clear();
+        offline_ = false;
+        connectBackoff_.reset();
+        if (nothingOn && retryId_.empty()) state_ = SessionState::LoggedOut;
+        markExpired(id);
+        return;
+    }
+    if (!nothingOn) {   // a quick switch: the account on stays, the caller reports it
+        notify();
+        return;
+    }
+    // No network, a Spotify server error...: the cookie stays and the connect is tried again (maybeRefresh).
+    retryId_ = id;
+    offline_ = true;
+    const auto wait = connectBackoff_.failed();
+    ST_LOG_WARN("spotify", "connecting account {} failed ({} in a row: {}); next try in {} s", id, connectBackoff_.failures(),
+                errorText(error), (wait.count() + 999) / 1000);
+    notify();
+}
+
+void Session::markExpired(const std::string& id) {
+    const bool first = expired_.insert(id).second;
+    notify();
+    if (first && onExpired) onExpired(id);
 }
 
 Session::LoginSlot Session::beginLogin() {
@@ -111,7 +196,7 @@ void Session::finishLogin(const LoginSlot& slot, std::string spDc, std::function
         state_ = SessionState::Connecting;
         notify();
     }
-    connectLife_.renew();
+    newConnect();
     switchingTo_.clear();
     async(
         Priority::High, connectLife_.ref(), connectJob(spDc),
@@ -119,7 +204,8 @@ void Session::finishLogin(const LoginSlot& slot, std::string spDc, std::function
             if (!r) {
                 ST_LOG_WARN("spotify", "login: token fetch failed: {}", r.errorMessage());
                 discardLogin(slot.id);
-                if (!wasLoggedIn && state_ == SessionState::Connecting) {
+                // (A failed connect still waiting for its next try keeps Connecting.)
+                if (!wasLoggedIn && state_ == SessionState::Connecting && retryId_.empty()) {
                     state_ = SessionState::LoggedOut;
                     notify();
                 }
@@ -151,7 +237,7 @@ void Session::switchTo(const std::string& accountId, std::function<void(bool)> d
         if (done) done(false);
         return;
     }
-    connectLife_.renew();   // a switch still connecting is superseded
+    newConnect();   // a switch still connecting is superseded
     switchingTo_ = accountId;
     notify();
     async(
@@ -160,8 +246,7 @@ void Session::switchTo(const std::string& accountId, std::function<void(bool)> d
             switchingTo_.clear();
             if (!r) {
                 ST_LOG_WARN("spotify", "switch to account {} failed: {}", accountId, r.errorMessage());
-                if (state_ == SessionState::Connecting) state_ = SessionState::LoggedOut;
-                notify();
+                connectFailed(accountId, r.error());   // nothing on (a hand-over): tried again; refused: expired
                 if (done) done(false);
                 return;
             }
@@ -174,7 +259,7 @@ void Session::clearAccountState() {
     life_.renew();   // drop in-flight library loads, edits and refreshes of the account that is leaving
     refreshing_ = false;
     spDc_.clear();
-    token_ = {};
+    refresher_->clear();
     profile_ = {};
     library_ = {};
     api_.setCredentials("", "");
@@ -196,9 +281,14 @@ void Session::commit(const std::string& id, const std::string& cookie, Connected
     accounts_.setActive(id, nowSec());
     accounts_.save();
 
+    retryId_.clear();
+    offline_ = false;
+    connectBackoff_.reset();
+    expired_.erase(id);
     spDc_ = cookie;
-    token_ = std::move(c.token);
-    api_.setCredentials(token_.accessToken, cookie);
+    const std::string accessToken = c.token.accessToken;
+    refresher_->reset(cookie, std::move(c.token));   // first: a renewal of the old account ending now is dropped
+    api_.setCredentials(accessToken, cookie);
     if (c.profile.valid()) {
         profile_ = std::move(c.profile);
         api_.setUsername(profile_.username);
@@ -222,18 +312,28 @@ void Session::commit(const std::string& id, const std::string& cookie, Connected
 
 void Session::signOut(const std::string& accountId) {
     if (accountId.empty() || !accounts_.find(accountId)) return;
+    expired_.erase(accountId);
     if (accountId != accounts_.activeId()) {
         accounts_.signOut(accountId);
         parked_.erase(accountId);
         if (switchingTo_ == accountId) {
-            connectLife_.renew();
+            newConnect();
             switchingTo_.clear();
+        }
+        if (retryId_ == accountId) {   // the hand-over that kept failing: nobody left to connect
+            newConnect();
+            retryId_.clear();
+            offline_ = false;
+            if (state_ == SessionState::Connecting) state_ = SessionState::LoggedOut;
         }
         notify();
         return;
     }
-    connectLife_.renew();
+    newConnect();
     switchingTo_.clear();
+    retryId_.clear();
+    offline_ = false;
+    connectBackoff_.reset();
     clearAccountState();
     accounts_.signOut(accountId);
     parked_.erase(accountId);
@@ -612,22 +712,63 @@ void Session::discardLogin(const std::string& id) {
 void Session::maybeRefresh() {
     // Login folders that did not become accounts: retried while WebView2's browser process lets go of them.
     std::erase_if(pendingDiscards_, [this](const std::string& id) { return accounts_.discard(id); });
-    if (spDc_.empty() || refreshing_) return;
-    if (state_ != SessionState::LoggedIn && state_ != SessionState::Connecting) return;
-    if (!token_.expired(nowMs())) return;
+    // A connect that failed for a reason that may pass: again once its backoff wait is over.
+    if (!retryId_.empty()) {
+        if (connecting_ || !switchingTo_.empty() || !connectBackoff_.ready()) return;
+        const std::string cookie = accounts_.loadCookie(retryId_);
+        if (cookie.empty()) {   // signed out meanwhile
+            retryId_.clear();
+            offline_ = false;
+            if (state_ == SessionState::Connecting) state_ = SessionState::LoggedOut;
+            notify();
+            return;
+        }
+        ST_LOG_INFO("spotify", "connecting account {} again", retryId_);
+        startConnect(retryId_, cookie);
+        return;
+    }
+    if (state_ != SessionState::LoggedIn || spDc_.empty()) return;
+    syncTokens();
+    if (refreshing_) return;
+    // The token shortly before it expires. Failures back off in the refresher (nothing is sent while it waits).
+    const auto t = refresher_->status();
+    if (t.refused || t.busy || !t.ready || !t.token.expired(nowMs())) return;
     refreshing_ = true;
-    const std::string cookie = spDc_;
     async(
-        Priority::Low, life_.ref(), [cookie] { return fetchAccessToken(cookie); },
-        [this, cookie](Result<TokenBundle> r) {
+        Priority::Low, life_.ref(), [r = refresher_, stale = t.token.accessToken] { return r->renew(stale); },
+        [this](Result<TokenRefresher::Outcome> r) {
             refreshing_ = false;
-            if (r) {
-                token_ = *r;
-                api_.setCredentials(token_.accessToken, cookie);
-            } else {
-                ST_LOG_WARN("spotify", "token refresh failed: {}", r.errorMessage());
-            }
+            if (!r) ST_LOG_WARN("spotify", "token refresh failed: {}", r.errorMessage());
+            syncTokens();
         });
+}
+
+void Session::syncTokens() {
+    if (state_ != SessionState::LoggedIn) return;
+    const auto t = refresher_->status();
+    if (t.refused) {
+        if (offline_) offline_ = false;
+        if (!expired()) markExpired(accounts_.activeId());
+        return;
+    }
+    const bool off = t.failures > 0;
+    if (off != offline_) {
+        offline_ = off;
+        ST_LOG_INFO("spotify", "{}", off ? "token renewal failing: offline until it works again" : "token renewed: online again");
+        notify();
+    }
+}
+
+void Session::retryNow() {
+    connectBackoff_.reset();
+    refresher_->retryNow();
+    maybeRefresh();
+}
+
+void Session::networkChanged() {
+    if (!offline_ && retryId_.empty()) return;
+    ST_LOG_INFO("spotify", "network changed: trying again now");
+    retryNow();
 }
 
 } // namespace st::spotify
