@@ -12,7 +12,7 @@ namespace st::app::sysopen {
 
 void url(std::wstring_view uri);          // https://..., mailto:, ms-settings:... (Windows) / settings URIs (Linux)
 void url(std::string_view uri);
-void path(std::wstring_view file);        // a file with its default app, or a folder in the file manager
+void path(std::wstring_view file);        // a file with its default app, or a folder in the file manager (a URL: as url())
 void folder(std::wstring_view dir);       // a folder in the file manager
 void reveal(std::wstring_view file);      // the file's folder with the file selected
 

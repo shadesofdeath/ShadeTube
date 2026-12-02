@@ -67,6 +67,11 @@ void launchUri(const std::string& uri) {
 void launchFile(std::wstring_view file, bool containing) {
     const std::string p = toUtf8(file);
     if (p.empty()) return;
+    // ShellExecuteW opens a URL handed to path() too (pages pass links through openPath): the same here.
+    if (!containing && p.front() != '/' && g_uri_peek_scheme(p.c_str())) {   // the scheme is interned: not freed
+        launchUri(p);
+        return;
+    }
     GFile* f = g_file_new_for_path(p.c_str());
     if (!gdk_display_get_default()) {
         GFile* target = containing ? g_file_get_parent(f) : g_object_ref(f);

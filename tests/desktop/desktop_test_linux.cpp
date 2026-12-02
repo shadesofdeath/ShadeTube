@@ -581,6 +581,8 @@ void systemOpen(const fs::path& dir) {
     check(got.size() == 2 && (got[1] == uri || got[1] == text.string()), "with the file: " + (got.size() > 1 ? got[1] : "-"));
     check(got.size() == 2, "ms-settings: dropped (no handler call)");
     g_free(uri);
+    st::app::sysopen::path(std::wstring(L"x-shadetube-test://via-path"));   // openPath(url), as on Windows
+    check(waitLines(3, 10s) && lines()[2] == "x-shadetube-test://via-path", "a URL given to path() opens as a URL");
 }
 
 void autostartPart(const fs::path& dir) {

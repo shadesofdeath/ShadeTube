@@ -11,7 +11,9 @@
 #include "ui/Controls.h"
 #include "ui/Layout.h"
 
+#ifdef _WIN32
 #include <shellapi.h>
+#endif
 
 #include <algorithm>
 #include <cmath>
