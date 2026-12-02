@@ -2459,5 +2459,35 @@
   "{} kuraldan birine uyan şarkılar": "Lagu yang cocok dengan salah satu dari {} aturan",
   "{} kuralın hepsine uyan şarkılar": "Lagu yang cocok dengan semua {} aturan",
   "{} şarkı indirme sırasına eklendi": "{} lagu ditambahkan ke unduhan",
-  "{} şarkının temposu biliniyor": "Tempo {} lagu diketahui"
+  "{} şarkının temposu biliniyor": "Tempo {} lagu diketahui",
+  "Sıra {}": "Antrean {}",
+  "Sıranın adı": "Nama antrean",
+  "En fazla {} sıra olabilir. Yenisi için birini sil.": "Maksimal {} antrean. Hapus satu untuk membuat yang baru.",
+  "Şimdi “{}” sırası çalıyor": "Sekarang memutar antrean “{}”",
+  "“{}” sırası boş: bir şey çal ya da şarkıları sıraya sürükle": "Antrean “{}” kosong: putar sesuatu atau seret lagu ke antrean",
+  "Yeni sıra": "Antrean baru",
+  "Şu an çalan, kendi sırasında kaldığı yerde bekler.": "Yang sedang diputar menunggu di antreannya sendiri, tepat di posisinya.",
+  "“{}” sırası hazır: bir şey çal ya da şarkıları sıraya sürükle": "Antrean “{}” siap: putar sesuatu atau seret lagu ke antrean",
+  "Sırada taşınacak şarkı yok": "Tidak ada lagu berikutnya untuk dipindahkan",
+  "Kuyruğu yeni sıraya taşı": "Pindahkan ke antrean baru",
+  "Sıradaki {} şarkı yeni bir sıraya geçer; çalan şarkı sürer.": {
+    "other": "{} lagu berikutnya pindah ke antrean baru; lagu yang sedang diputar terus berlanjut."
+  },
+  "Taşı": "Pindahkan",
+  "Sıradaki şarkılar “{}” sırasına taşındı": "Lagu berikutnya dipindahkan ke antrean “{}”",
+  "Sırayı yeniden adlandır": "Ganti nama antrean",
+  "“{}” sırası silindi": "Antrean “{}” dihapus",
+  "İçindeki {} şarkı da gider.": {
+    "other": "{} lagu di dalamnya ikut terhapus."
+  },
+  "Şu an bu sıra çalıyor; yerine yanındaki sıra geçer.": "Antrean ini sedang diputar; antrean di sebelahnya akan menggantikannya.",
+  "“{}” sırası silinsin mi?": "Hapus antrean “{}”?",
+  "Boş sıra": "Antrean kosong",
+  "Yeni sıra…": "Antrean baru…",
+  "Kuyruğu yeni sıraya taşı…": "Pindahkan ke antrean baru…",
+  "Sıradaki şarkılar yeni bir sıraya geçer; çalan şarkı sürer": "Lagu berikutnya pindah ke antrean baru; lagu yang sedang diputar terus berlanjut",
+  "Sırayı yeniden adlandır…": "Ganti nama antrean…",
+  "Sırayı sil": "Hapus antrean",
+  "Sıraya geç: {}": "Beralih ke antrean: {}",
+  "Sıralar: geç, yeni sıra, yeniden adlandır": "Antrean: beralih, antrean baru, ganti nama"
 }

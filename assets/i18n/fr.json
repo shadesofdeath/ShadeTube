@@ -2719,5 +2719,37 @@
   "{} şarkının temposu biliniyor": {
     "one": "Tempo connu pour {} titre",
     "other": "Tempo connu pour {} titres"
-  }
+  },
+  "Sıra {}": "File {}",
+  "Sıranın adı": "Nom de la file",
+  "En fazla {} sıra olabilir. Yenisi için birini sil.": "Tu peux avoir jusqu'à {} files. Supprimes-en une pour en créer une nouvelle.",
+  "Şimdi “{}” sırası çalıyor": "La file « {} » est en lecture",
+  "“{}” sırası boş: bir şey çal ya da şarkıları sıraya sürükle": "La file « {} » est vide : lance quelque chose ou fais-y glisser des titres",
+  "Yeni sıra": "Nouvelle file",
+  "Şu an çalan, kendi sırasında kaldığı yerde bekler.": "Ce qui joue maintenant attend dans sa propre file, là où il en est.",
+  "“{}” sırası hazır: bir şey çal ya da şarkıları sıraya sürükle": "La file « {} » est prête : lance quelque chose ou fais-y glisser des titres",
+  "Sırada taşınacak şarkı yok": "Aucun titre à venir à déplacer",
+  "Kuyruğu yeni sıraya taşı": "Déplacer vers une nouvelle file",
+  "Sıradaki {} şarkı yeni bir sıraya geçer; çalan şarkı sürer.": {
+    "one": "Le {} titre à venir passe dans une nouvelle file ; le titre en cours continue.",
+    "other": "Les {} titres à venir passent dans une nouvelle file ; le titre en cours continue."
+  },
+  "Taşı": "Déplacer",
+  "Sıradaki şarkılar “{}” sırasına taşındı": "Titres à venir déplacés vers la file « {} »",
+  "Sırayı yeniden adlandır": "Renommer la file",
+  "“{}” sırası silindi": "File « {} » supprimée",
+  "İçindeki {} şarkı da gider.": {
+    "one": "Le {} titre qu'elle contient part avec elle.",
+    "other": "Les {} titres qu'elle contient partent avec elle."
+  },
+  "Şu an bu sıra çalıyor; yerine yanındaki sıra geçer.": "Cette file est en lecture ; celle d'à côté prend le relais.",
+  "“{}” sırası silinsin mi?": "Supprimer la file « {} » ?",
+  "Boş sıra": "File vide",
+  "Yeni sıra…": "Nouvelle file…",
+  "Kuyruğu yeni sıraya taşı…": "Déplacer vers une nouvelle file…",
+  "Sıradaki şarkılar yeni bir sıraya geçer; çalan şarkı sürer": "Les titres à venir passent dans une nouvelle file ; le titre en cours continue",
+  "Sırayı yeniden adlandır…": "Renommer la file…",
+  "Sırayı sil": "Supprimer la file",
+  "Sıraya geç: {}": "Passer à la file : {}",
+  "Sıralar: geç, yeni sıra, yeniden adlandır": "Files : changer, nouvelle file, renommer"
 }

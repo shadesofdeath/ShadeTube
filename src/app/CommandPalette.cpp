@@ -7,6 +7,7 @@
 #include "app/Commands.h"
 #include "app/LyricSearch.h"
 #include "app/LyricsSync.h"
+#include "app/QueueSwitcher.h"
 #include "app/Router.h"
 #include "app/Shortcuts.h"
 #include "app/SmartListsPage.h"
@@ -251,6 +252,8 @@ std::vector<Item> staticItems() {
             ctx().player->clearQueue();
             toast(tr(L"Çalma sırası temizlendi"));
         }));
+    for (auto& qc : queues::paletteCommands())   // several queues: switch to each other one, new, move the upcoming songs
+        items.push_back(commandItem(qc.key, qc.title, tr(L"Çalma sırası"), qc.icon, std::move(qc.run)));
     if (!source::loggedIn() && ctx().startSpotifyLogin)
         items.push_back(commandItem("cmd:spotify-login", tr(L"Spotify ile bağlan"), L"Spotify", "spotify-link",
                                     [] { ctx().startSpotifyLogin(); }));

@@ -12,6 +12,7 @@
 #include "app/PlaylistTransfer.h"
 #include "app/RuleListsPage.h"
 #include "app/PodcastUi.h"
+#include "app/QueueSwitcher.h"
 #include "app/SmartShuffle.h"
 #include "app/Social.h"
 #include "app/Source.h"
@@ -1460,6 +1461,20 @@ QueuePanel::QueuePanel()
     empty_ = add<MessagePanel>("queue", tr(L"Sıra boş"), tr(L"Bir şarkı çal ya da şarkıları buraya sürükle."));
     empty_->setCompact(true);
     empty_->hitTestVisible = false;
+    // Several queues: a dropdown with the active queue's name (app/QueueSwitcher).
+    picker_ = add<Button>(ButtonKind::Secondary, queues::activeName(), "chevron-down");
+    picker_->setDropdown(true);
+    picker_->setTooltip(tr(L"Sıralar: geç, yeni sıra, yeniden adlandır"));
+    picker_->onClick = [this] { openQueueMenu(); };
+}
+
+void QueuePanel::openQueueMenu() {
+    if (!picker_->visible()) return;
+    // Under the picker, left-aligned when the widest menu fits there, else right-aligned to it (a menu turns leftward
+    // from its anchor when it would leave the window).
+    const Rect b = picker_->toWindow(picker_->rect());
+    const float winW = ctx().window ? ctx().window->clientRect().w : b.right();
+    queues::showMenu({b.x + 360 + 8 <= winW ? b.x : b.right(), b.bottom() + 4});
 }
 
 void QueuePanel::saveAsPlaylist() {
@@ -1510,6 +1525,12 @@ void QueuePanel::sync() {
     save_->setVisible(any && !stations);
     clear_->setVisible(any && count > 0);
     empty_->setVisible(!any);
+    // Several queues: the active one's name (a switch / rename changes it).
+    picker_->setVisible(queues::available());
+    if (const std::wstring name = queues::activeName(); name != pickerName_) {
+        pickerName_ = name;
+        picker_->setLabel(name);
+    }
     requestLayout();
     invalidate();
 }
@@ -1530,7 +1551,16 @@ void QueuePanel::layout() {
             b->setRect({x, 22, 32, 32});
         }
     }
-    const float top = embedded_ ? 0.f : kNowLabelY + oy() - 16;
+    // Several queues: the picker ends the "ŞİMDİ ÇALIYOR" row (before the actions when embedded), after the label at
+    // the most; an empty queue keeps it in the same place, its message below it.
+    const float rowY = kNowLabelY + oy() - 4, pickerH = 24;   // centered on the label, clear of the playing song's block
+    float pickerRight = w - kPadX;
+    if (embedded_) pickerRight = (save_->visible() ? save_->rect().x : clear_->visible() ? clear_->rect().x : pickerRight) - 4;
+    const float pickerMin = std::ceil(nowLabel_.measure().w) + kPadX + 12;
+    const float pickerW = std::max(64.f, std::min(picker_->naturalWidth(), pickerRight - pickerMin));
+    picker_->setRect({pickerRight - pickerW, rowY, pickerW, pickerH});
+    float top = embedded_ ? 0.f : kNowLabelY + oy() - 16;
+    if (picker_->visible()) top = rowY + pickerH + 4;
     empty_->setRect({0, top, w, empty_->preferredHeight(w)});
 }
 

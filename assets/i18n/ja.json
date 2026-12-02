@@ -2459,5 +2459,35 @@
   "{} kuraldan birine uyan şarkılar": "{}個のルールのいずれかに合う曲",
   "{} kuralın hepsine uyan şarkılar": "{}個のルールすべてに合う曲",
   "{} şarkı indirme sırasına eklendi": "{}曲をダウンロードに追加しました",
-  "{} şarkının temposu biliniyor": "{}曲のテンポが分かっています"
+  "{} şarkının temposu biliniyor": "{}曲のテンポが分かっています",
+  "Sıra {}": "キュー {}",
+  "Sıranın adı": "キューの名前",
+  "En fazla {} sıra olabilir. Yenisi için birini sil.": "キューは最大 {} 個までです。新しく作るにはどれかを削除してください。",
+  "Şimdi “{}” sırası çalıyor": "キュー「{}」を再生中",
+  "“{}” sırası boş: bir şey çal ya da şarkıları sıraya sürükle": "キュー「{}」は空です。何か再生するか、曲をキューにドラッグしてください",
+  "Yeni sıra": "新しいキュー",
+  "Şu an çalan, kendi sırasında kaldığı yerde bekler.": "再生中の曲は、元のキューのその位置で待機します。",
+  "“{}” sırası hazır: bir şey çal ya da şarkıları sıraya sürükle": "キュー「{}」を作成しました。何か再生するか、曲をキューにドラッグしてください",
+  "Sırada taşınacak şarkı yok": "移動できる次の曲がありません",
+  "Kuyruğu yeni sıraya taşı": "新しいキューへ移動",
+  "Sıradaki {} şarkı yeni bir sıraya geçer; çalan şarkı sürer.": {
+    "other": "次の {} 曲が新しいキューに移ります。再生中の曲はそのまま続きます。"
+  },
+  "Taşı": "移動",
+  "Sıradaki şarkılar “{}” sırasına taşındı": "次の曲をキュー「{}」に移動しました",
+  "Sırayı yeniden adlandır": "キューの名前を変更",
+  "“{}” sırası silindi": "キュー「{}」を削除しました",
+  "İçindeki {} şarkı da gider.": {
+    "other": "中の {} 曲も削除されます。"
+  },
+  "Şu an bu sıra çalıyor; yerine yanındaki sıra geçer.": "このキューは再生中です。隣のキューに切り替わります。",
+  "“{}” sırası silinsin mi?": "キュー「{}」を削除しますか？",
+  "Boş sıra": "空のキュー",
+  "Yeni sıra…": "新しいキュー…",
+  "Kuyruğu yeni sıraya taşı…": "新しいキューへ移動…",
+  "Sıradaki şarkılar yeni bir sıraya geçer; çalan şarkı sürer": "次の曲が新しいキューに移ります。再生中の曲はそのまま続きます",
+  "Sırayı yeniden adlandır…": "キューの名前を変更…",
+  "Sırayı sil": "キューを削除",
+  "Sıraya geç: {}": "キューに切り替え: {}",
+  "Sıralar: geç, yeni sıra, yeniden adlandır": "キュー: 切り替え・新規作成・名前の変更"
 }

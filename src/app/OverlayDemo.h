@@ -9,6 +9,8 @@
 //   dialog        a delete confirmation dialog
 //   toast=<text>  a toast ("!" first = an error); toastaction=<text>: one with an action button
 //   palette[=q]   the command palette
+//   queuemenu[=x,y] the queue panel picker's menu under the picker (several queues), or at window DIPs x,y;
+//                 queuenew / queuemove / queuedelete: its dialogs
 //   stats         logs the acrylic captures made so far and the bytes held
 namespace st::app::overlaydemo {
 

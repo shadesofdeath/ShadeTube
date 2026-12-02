@@ -102,6 +102,7 @@ add_executable(ShadeTube WIN32
     Pages.h
     PlaybackSettings.cpp
     Preview.cpp Preview.h
+    QueueSwitcher.cpp QueueSwitcher.h   # several queues: the queue panel's picker, its dialogs, palette entries
     PreviewSession.cpp PreviewSession.h
     PlaylistDetails.cpp
     PlaylistEditing.cpp PlaylistEditing.h

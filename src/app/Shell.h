@@ -213,6 +213,8 @@ public:
     // Shift+F10 open its menu. The Window draws the focus ring around the cursor's row.
     bool onKeyDown(const ui::KeyEvent& e) override;
     Rect focusRect() const override;
+    // Several queues: the picker's menu under the picker (also SHADETUBE_OVERLAY_DEMO's "queuemenu").
+    void openQueueMenu();
 
 private:
     void showRowMenu(int orderIndex, gfx::Point windowPos);
@@ -229,6 +231,10 @@ private:
     std::wstring sectionLabel(bool queued) const;
     gfx::Text title_, meta_, nowLabel_;
     ui::Button *save_, *clear_, *close_;   // close_: the side panel only (the friend / jam panels' header)
+    // Several queues (app/QueueSwitcher): the active queue's name on the "ŞİMDİ ÇALIYOR" row, its menu switches /
+    // creates / renames / deletes queues. Hidden for a listen-together guest.
+    ui::Button* picker_ = nullptr;
+    std::wstring pickerName_;
     MessagePanel* empty_;                // the empty queue (compact empty state)
     queuelist::Sections sections_;
     int secPos_ = -2, secSize_ = -1;     // the player's slot / order size sections_ were built for

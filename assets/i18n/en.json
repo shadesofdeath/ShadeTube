@@ -2719,5 +2719,37 @@
   "{} şarkının temposu biliniyor": {
     "one": "The tempo of {} song is known",
     "other": "The tempo of {} songs is known"
-  }
+  },
+  "Sıra {}": "Queue {}",
+  "Sıranın adı": "Queue name",
+  "En fazla {} sıra olabilir. Yenisi için birini sil.": "You can have up to {} queues. Delete one to make a new one.",
+  "Şimdi “{}” sırası çalıyor": "Now playing the “{}” queue",
+  "“{}” sırası boş: bir şey çal ya da şarkıları sıraya sürükle": "The “{}” queue is empty: play something or drag songs into the queue",
+  "Yeni sıra": "New queue",
+  "Şu an çalan, kendi sırasında kaldığı yerde bekler.": "What's playing now waits in its own queue, right where it is.",
+  "“{}” sırası hazır: bir şey çal ya da şarkıları sıraya sürükle": "The “{}” queue is ready: play something or drag songs into the queue",
+  "Sırada taşınacak şarkı yok": "There are no upcoming songs to move",
+  "Kuyruğu yeni sıraya taşı": "Move queue to a new queue",
+  "Sıradaki {} şarkı yeni bir sıraya geçer; çalan şarkı sürer.": {
+    "one": "The {} upcoming song moves to a new queue; the playing song goes on.",
+    "other": "The {} upcoming songs move to a new queue; the playing song goes on."
+  },
+  "Taşı": "Move",
+  "Sıradaki şarkılar “{}” sırasına taşındı": "Upcoming songs moved to the “{}” queue",
+  "Sırayı yeniden adlandır": "Rename queue",
+  "“{}” sırası silindi": "The “{}” queue was deleted",
+  "İçindeki {} şarkı da gider.": {
+    "one": "Its {} song goes with it.",
+    "other": "Its {} songs go with it."
+  },
+  "Şu an bu sıra çalıyor; yerine yanındaki sıra geçer.": "This queue is playing now; the one next to it takes over.",
+  "“{}” sırası silinsin mi?": "Delete the “{}” queue?",
+  "Boş sıra": "Empty queue",
+  "Yeni sıra…": "New queue…",
+  "Kuyruğu yeni sıraya taşı…": "Move queue to a new queue…",
+  "Sıradaki şarkılar yeni bir sıraya geçer; çalan şarkı sürer": "The upcoming songs move to a new queue; the playing song goes on",
+  "Sırayı yeniden adlandır…": "Rename queue…",
+  "Sırayı sil": "Delete queue",
+  "Sıraya geç: {}": "Switch to queue: {}",
+  "Sıralar: geç, yeni sıra, yeniden adlandır": "Queues: switch, new queue, rename"
 }

@@ -8,6 +8,7 @@
 #include "app/LyricsPicker.h"
 #include "app/LyricsSync.h"
 #include "app/PlaylistTransfer.h"
+#include "app/QueueSwitcher.h"
 #include "app/Shell.h"
 #include "app/Shortcuts.h"
 #include "app/Together.h"
@@ -152,6 +153,23 @@ void run(const Step& s) {
         showLyricsPicker(sampleTrack());     // "Yanlış sözler mi?" (app/LyricsPicker)
     } else if (s.action == "lyricsync") {
         showLyricsSync(sampleTrack());       // "Söz senkronlayıcı" (app/LyricsSync); key=Ctrl+Enter steps on
+    } else if (s.action == "queuemenu") {
+        // Several queues: the picker's menu, under the visible queue panel's picker (or at window DIPs x,y).
+        std::function<QueuePanel*(ui::Widget*)> find = [&](ui::Widget* v) -> QueuePanel* {
+            if (!v || !v->visible()) return nullptr;
+            if (auto* q = dynamic_cast<QueuePanel*>(v)) return q;
+            for (const auto& c : v->children())
+                if (auto* hit = find(c.get())) return hit;
+            return nullptr;
+        };
+        if (auto* q = s.arg.empty() ? find(w->root()) : nullptr) q->openQueueMenu();
+        else queues::showMenu(pointArg(s.arg, {900, 120}));
+    } else if (s.action == "queuenew") {
+        queues::promptNew();                              // "Yeni sıra"
+    } else if (s.action == "queuemove") {
+        queues::promptMoveUpcoming();                     // "Kuyruğu yeni sıraya taşı"
+    } else if (s.action == "queuedelete") {
+        if (ctx().player) queues::confirmDelete(ctx().player->queues().active());   // "… sırası silinsin mi?"
     } else if (s.action == "stats") {
         ST_LOG_INFO("overlaydemo", "acrylic captures {}, bytes held {}", ui::Acrylic::captureCount(), ui::Acrylic::liveBytes());
     } else {

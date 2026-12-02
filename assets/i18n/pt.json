@@ -2719,5 +2719,37 @@
   "{} şarkının temposu biliniyor": {
     "one": "Andamento conhecido de {} música",
     "other": "Andamento conhecido de {} músicas"
-  }
+  },
+  "Sıra {}": "Fila {}",
+  "Sıranın adı": "Nome da fila",
+  "En fazla {} sıra olabilir. Yenisi için birini sil.": "Você pode ter até {} filas. Exclua uma para criar outra.",
+  "Şimdi “{}” sırası çalıyor": "Tocando agora a fila “{}”",
+  "“{}” sırası boş: bir şey çal ya da şarkıları sıraya sürükle": "A fila “{}” está vazia: toque algo ou arraste músicas para a fila",
+  "Yeni sıra": "Nova fila",
+  "Şu an çalan, kendi sırasında kaldığı yerde bekler.": "O que está tocando agora espera na própria fila, exatamente onde parou.",
+  "“{}” sırası hazır: bir şey çal ya da şarkıları sıraya sürükle": "A fila “{}” está pronta: toque algo ou arraste músicas para a fila",
+  "Sırada taşınacak şarkı yok": "Não há próximas músicas para mover",
+  "Kuyruğu yeni sıraya taşı": "Mover para uma nova fila",
+  "Sıradaki {} şarkı yeni bir sıraya geçer; çalan şarkı sürer.": {
+    "one": "A {} próxima música vai para uma nova fila; a que está tocando continua.",
+    "other": "As {} próximas músicas vão para uma nova fila; a que está tocando continua."
+  },
+  "Taşı": "Mover",
+  "Sıradaki şarkılar “{}” sırasına taşındı": "As próximas músicas foram movidas para a fila “{}”",
+  "Sırayı yeniden adlandır": "Renomear fila",
+  "“{}” sırası silindi": "A fila “{}” foi excluída",
+  "İçindeki {} şarkı da gider.": {
+    "one": "A {} música dela também sai.",
+    "other": "As {} músicas dela também saem."
+  },
+  "Şu an bu sıra çalıyor; yerine yanındaki sıra geçer.": "Esta fila está tocando agora; a do lado assume o lugar.",
+  "“{}” sırası silinsin mi?": "Excluir a fila “{}”?",
+  "Boş sıra": "Fila vazia",
+  "Yeni sıra…": "Nova fila…",
+  "Kuyruğu yeni sıraya taşı…": "Mover para uma nova fila…",
+  "Sıradaki şarkılar yeni bir sıraya geçer; çalan şarkı sürer": "As próximas músicas vão para uma nova fila; a que está tocando continua",
+  "Sırayı yeniden adlandır…": "Renomear fila…",
+  "Sırayı sil": "Excluir fila",
+  "Sıraya geç: {}": "Mudar para a fila: {}",
+  "Sıralar: geç, yeni sıra, yeniden adlandır": "Filas: trocar, nova fila, renomear"
 }

@@ -2719,5 +2719,37 @@
   "{} şarkının temposu biliniyor": {
     "one": "Se conoce el tempo de {} canción",
     "other": "Se conoce el tempo de {} canciones"
-  }
+  },
+  "Sıra {}": "Cola {}",
+  "Sıranın adı": "Nombre de la cola",
+  "En fazla {} sıra olabilir. Yenisi için birini sil.": "Puedes tener hasta {} colas. Elimina una para crear otra.",
+  "Şimdi “{}” sırası çalıyor": "Ahora suena la cola «{}»",
+  "“{}” sırası boş: bir şey çal ya da şarkıları sıraya sürükle": "La cola «{}» está vacía: reproduce algo o arrastra canciones a la cola",
+  "Yeni sıra": "Nueva cola",
+  "Şu an çalan, kendi sırasında kaldığı yerde bekler.": "Lo que suena ahora espera en su propia cola, justo donde está.",
+  "“{}” sırası hazır: bir şey çal ya da şarkıları sıraya sürükle": "La cola «{}» está lista: reproduce algo o arrastra canciones a la cola",
+  "Sırada taşınacak şarkı yok": "No hay próximas canciones que mover",
+  "Kuyruğu yeni sıraya taşı": "Mover la cola a una nueva cola",
+  "Sıradaki {} şarkı yeni bir sıraya geçer; çalan şarkı sürer.": {
+    "one": "La {} próxima canción pasa a una nueva cola; la que suena sigue.",
+    "other": "Las {} próximas canciones pasan a una nueva cola; la que suena sigue."
+  },
+  "Taşı": "Mover",
+  "Sıradaki şarkılar “{}” sırasına taşındı": "Las próximas canciones se movieron a la cola «{}»",
+  "Sırayı yeniden adlandır": "Cambiar el nombre de la cola",
+  "“{}” sırası silindi": "Se eliminó la cola «{}»",
+  "İçindeki {} şarkı da gider.": {
+    "one": "También se quita la {} canción que contiene.",
+    "other": "También se quitan las {} canciones que contiene."
+  },
+  "Şu an bu sıra çalıyor; yerine yanındaki sıra geçer.": "Esta cola está sonando; la de al lado toma su lugar.",
+  "“{}” sırası silinsin mi?": "¿Eliminar la cola «{}»?",
+  "Boş sıra": "Cola vacía",
+  "Yeni sıra…": "Nueva cola…",
+  "Kuyruğu yeni sıraya taşı…": "Mover la cola a una nueva cola…",
+  "Sıradaki şarkılar yeni bir sıraya geçer; çalan şarkı sürer": "Las próximas canciones pasan a una nueva cola; la que suena sigue",
+  "Sırayı yeniden adlandır…": "Cambiar el nombre de la cola…",
+  "Sırayı sil": "Eliminar la cola",
+  "Sıraya geç: {}": "Cambiar a la cola: {}",
+  "Sıralar: geç, yeni sıra, yeniden adlandır": "Colas: cambiar, nueva cola, cambiar nombre"
 }

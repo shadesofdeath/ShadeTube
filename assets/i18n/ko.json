@@ -2459,5 +2459,35 @@
   "{} kuraldan birine uyan şarkılar": "규칙 {}개 중 하나에 맞는 곡",
   "{} kuralın hepsine uyan şarkılar": "규칙 {}개 모두에 맞는 곡",
   "{} şarkı indirme sırasına eklendi": "{}곡을 다운로드에 추가했습니다",
-  "{} şarkının temposu biliniyor": "{}곡의 템포를 알고 있습니다"
+  "{} şarkının temposu biliniyor": "{}곡의 템포를 알고 있습니다",
+  "Sıra {}": "대기열 {}",
+  "Sıranın adı": "대기열 이름",
+  "En fazla {} sıra olabilir. Yenisi için birini sil.": "대기열은 최대 {}개까지 만들 수 있습니다. 새로 만들려면 하나를 삭제하세요.",
+  "Şimdi “{}” sırası çalıyor": "지금 ‘{}’ 대기열을 재생합니다",
+  "“{}” sırası boş: bir şey çal ya da şarkıları sıraya sürükle": "‘{}’ 대기열이 비어 있습니다. 무언가를 재생하거나 곡을 대기열로 끌어 오세요",
+  "Yeni sıra": "새 대기열",
+  "Şu an çalan, kendi sırasında kaldığı yerde bekler.": "지금 재생 중인 곡은 원래 대기열의 그 자리에서 기다립니다.",
+  "“{}” sırası hazır: bir şey çal ya da şarkıları sıraya sürükle": "‘{}’ 대기열이 준비되었습니다. 무언가를 재생하거나 곡을 대기열로 끌어 오세요",
+  "Sırada taşınacak şarkı yok": "옮길 다음 곡이 없습니다",
+  "Kuyruğu yeni sıraya taşı": "새 대기열로 옮기기",
+  "Sıradaki {} şarkı yeni bir sıraya geçer; çalan şarkı sürer.": {
+    "other": "다음 곡 {}개가 새 대기열로 옮겨집니다. 재생 중인 곡은 계속 재생됩니다."
+  },
+  "Taşı": "옮기기",
+  "Sıradaki şarkılar “{}” sırasına taşındı": "다음 곡들을 ‘{}’ 대기열로 옮겼습니다",
+  "Sırayı yeniden adlandır": "대기열 이름 바꾸기",
+  "“{}” sırası silindi": "‘{}’ 대기열을 삭제했습니다",
+  "İçindeki {} şarkı da gider.": {
+    "other": "안에 있는 곡 {}개도 함께 삭제됩니다."
+  },
+  "Şu an bu sıra çalıyor; yerine yanındaki sıra geçer.": "이 대기열은 지금 재생 중입니다. 옆 대기열로 넘어갑니다.",
+  "“{}” sırası silinsin mi?": "‘{}’ 대기열을 삭제할까요?",
+  "Boş sıra": "빈 대기열",
+  "Yeni sıra…": "새 대기열…",
+  "Kuyruğu yeni sıraya taşı…": "새 대기열로 옮기기…",
+  "Sıradaki şarkılar yeni bir sıraya geçer; çalan şarkı sürer": "다음 곡들이 새 대기열로 옮겨집니다. 재생 중인 곡은 계속 재생됩니다",
+  "Sırayı yeniden adlandır…": "대기열 이름 바꾸기…",
+  "Sırayı sil": "대기열 삭제",
+  "Sıraya geç: {}": "대기열로 전환: {}",
+  "Sıralar: geç, yeni sıra, yeniden adlandır": "대기열: 전환, 새 대기열, 이름 바꾸기"
 }

@@ -2719,5 +2719,37 @@
   "{} şarkının temposu biliniyor": {
     "one": "Tempo von {} Song bekannt",
     "other": "Tempo von {} Songs bekannt"
-  }
+  },
+  "Sıra {}": "Warteschlange {}",
+  "Sıranın adı": "Name der Warteschlange",
+  "En fazla {} sıra olabilir. Yenisi için birini sil.": "Es sind höchstens {} Warteschlangen möglich. Lösche eine, um eine neue anzulegen.",
+  "Şimdi “{}” sırası çalıyor": "Jetzt läuft die Warteschlange „{}“",
+  "“{}” sırası boş: bir şey çal ya da şarkıları sıraya sürükle": "Die Warteschlange „{}“ ist leer: Spiel etwas ab oder zieh Titel hinein",
+  "Yeni sıra": "Neue Warteschlange",
+  "Şu an çalan, kendi sırasında kaldığı yerde bekler.": "Was gerade läuft, wartet in seiner eigenen Warteschlange genau an dieser Stelle.",
+  "“{}” sırası hazır: bir şey çal ya da şarkıları sıraya sürükle": "Die Warteschlange „{}“ ist bereit: Spiel etwas ab oder zieh Titel hinein",
+  "Sırada taşınacak şarkı yok": "Keine anstehenden Titel zum Verschieben",
+  "Kuyruğu yeni sıraya taşı": "In neue Warteschlange verschieben",
+  "Sıradaki {} şarkı yeni bir sıraya geçer; çalan şarkı sürer.": {
+    "one": "Der {} anstehende Titel kommt in eine neue Warteschlange; der laufende spielt weiter.",
+    "other": "Die {} anstehenden Titel kommen in eine neue Warteschlange; der laufende spielt weiter."
+  },
+  "Taşı": "Verschieben",
+  "Sıradaki şarkılar “{}” sırasına taşındı": "Anstehende Titel in die Warteschlange „{}“ verschoben",
+  "Sırayı yeniden adlandır": "Warteschlange umbenennen",
+  "“{}” sırası silindi": "Warteschlange „{}“ gelöscht",
+  "İçindeki {} şarkı da gider.": {
+    "one": "Der {} Titel darin wird mit entfernt.",
+    "other": "Die {} Titel darin werden mit entfernt."
+  },
+  "Şu an bu sıra çalıyor; yerine yanındaki sıra geçer.": "Diese Warteschlange läuft gerade; die daneben übernimmt.",
+  "“{}” sırası silinsin mi?": "Warteschlange „{}“ löschen?",
+  "Boş sıra": "Leere Warteschlange",
+  "Yeni sıra…": "Neue Warteschlange…",
+  "Kuyruğu yeni sıraya taşı…": "In neue Warteschlange verschieben…",
+  "Sıradaki şarkılar yeni bir sıraya geçer; çalan şarkı sürer": "Die anstehenden Titel kommen in eine neue Warteschlange; der laufende spielt weiter",
+  "Sırayı yeniden adlandır…": "Warteschlange umbenennen…",
+  "Sırayı sil": "Warteschlange löschen",
+  "Sıraya geç: {}": "Zur Warteschlange wechseln: {}",
+  "Sıralar: geç, yeni sıra, yeniden adlandır": "Warteschlangen: wechseln, neu, umbenennen"
 }
