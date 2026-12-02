@@ -1,5 +1,6 @@
 #include "app/LocalLibrary.h"
 
+#include "app/Genres.h"
 #include "audio/XiphTags.h"
 #include "core/Dispatcher.h"
 #include "core/Log.h"
@@ -412,7 +413,8 @@ std::vector<std::string> splitValues(const std::vector<std::string>& raw) {
 }
 
 // Ogg Opus / Vorbis: no property handler in Windows, so the comments, duration and cover come from the built-in reader
-// (TITLE, ARTIST..., ALBUMARTIST / ALBUM ARTIST, ALBUM, DISCNUMBER, TRACKNUMBER, DATE / YEAR, METADATA_BLOCK_PICTURE).
+// (TITLE, ARTIST..., ALBUMARTIST / ALBUM ARTIST, ALBUM, DISCNUMBER, TRACKNUMBER, DATE / YEAR, GENRE,
+// METADATA_BLOCK_PICTURE).
 bool readOggTags(Entry& e, bool withPicture, std::string& picture) {
     const auto info = audio::xiph::readOggFile(fs::path(openablePath(e.path)), withPicture);
     if (!info) return false;
@@ -428,6 +430,7 @@ bool readOggTags(Entry& e, bool withPicture, std::string& picture) {
     e.year = std::min(9999, leadingNumber(toWide(date)));
     e.durationMs = static_cast<int>(std::min<int64_t>(info->durationMs, INT32_MAX));
     e.tagged = !e.title.empty();
+    e.genres = genres::splitAll(info->tagValues("GENRE"));
     picture = info->picture;
     return true;
 }
@@ -556,6 +559,8 @@ bool readFile(Entry& e, const fs::path& coverDir, const ScanCancel* cancel) {
     e.tagged = false;
     e.cover.clear();
     e.embeddedCover = false;
+    e.genres.clear();
+    e.genresRead = true;
 
     ComPtr<IPropertyStore> ps;
     std::string picture;
@@ -576,6 +581,7 @@ bool readFile(Entry& e, const fs::path& coverDir, const ScanCancel* cancel) {
         e.year = static_cast<int>(std::min<uint64_t>(propUInt(ps.Get(), PKEY_Media_Year), 9999));
         e.durationMs = static_cast<int>(std::min<uint64_t>(propUInt(ps.Get(), PKEY_Media_Duration) / 10'000, INT32_MAX));
         e.tagged = !e.title.empty();
+        e.genres = genres::splitAll(propStrings(ps.Get(), PKEY_Music_Genre));   // ID3v1 codes become names
         if (!coverDir.empty()) picture = thumbnailBytes(ps.Get());
     }
     if (stop()) return false;
@@ -710,7 +716,7 @@ std::vector<Entry> scan(const ScanOptions& o, const std::vector<Entry>& previous
                 e.embeddedCover = false;
             }
         } else if (it != prev.end() && it->second->size == found[i].size && it->second->mtime == found[i].mtime &&
-                   (!it->second->embeddedCover || fs::exists(it->second->cover, ec))) {
+                   it->second->genresRead && (!it->second->embeddedCover || fs::exists(it->second->cover, ec))) {
             e = *it->second;
             e.path = found[i].path;
             ++stats.reused;
@@ -976,8 +982,9 @@ catalog::Track toTrack(const Entry& e) {
 
 // ---- index ------------------------------------------------------------------------------------------
 // {"version":2,"scannedAt":<unix>,"folders":[...],"capped":false,"files":[[path,size,mtime,title,[artists],albumArtist,
-//  album,disc,track,year,durMs,tagged,cover,embeddedCover], ...]} (arrays keep a large library's index small to parse).
-// Version 1 (no disc column) is not read: every file is read once again and gets its disc number.
+//  album,disc,track,year,durMs,tagged,cover,embeddedCover,[genres]], ...]} (arrays keep a large library's index small to
+// parse). Version 1 (no disc column) is not read: every file is read once again and gets its disc number. A row without
+// the genres column (written before genres were read) loads with genresRead = false: the next scan reads that file again.
 
 std::vector<Entry> loadIndex(const fs::path& file, IndexMeta* meta) {
     std::vector<Entry> out;
@@ -1014,6 +1021,10 @@ std::vector<Entry> loadIndex(const fs::path& file, IndexMeta* meta) {
             e.tagged = a[11].get<bool>();
             e.cover = toWide(a[12].get<std::string>());
             e.embeddedCover = a[13].get<bool>();
+            e.genresRead = a.size() > 14 && a[14].is_array();
+            if (e.genresRead)
+                for (const auto& g : a[14])
+                    if (g.is_string()) e.genres.push_back(g.get<std::string>());
             if (!e.path.empty()) out.push_back(std::move(e));
         } catch (const json::exception&) {
             // a malformed row: dropped (re-read by the next scan)
@@ -1026,7 +1037,8 @@ bool saveIndex(const fs::path& file, const std::vector<Entry>& entries, const In
     json files = json::array();
     for (const auto& e : entries)
         files.push_back(json::array({toUtf8(e.path), e.size, e.mtime, e.title, e.artists, e.albumArtist, e.album, e.discNumber,
-                                     e.trackNumber, e.year, e.durationMs, e.tagged, toUtf8(e.cover), e.embeddedCover}));
+                                     e.trackNumber, e.year, e.durationMs, e.tagged, toUtf8(e.cover), e.embeddedCover,
+                                     e.genres}));
     json folders = json::array();
     for (const auto& fo : meta.folders) folders.push_back(toUtf8(fo));
     const json j = {{"version", 2},
