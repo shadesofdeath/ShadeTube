@@ -33,7 +33,7 @@
 #include "lyrics/WordSources.h"
 
 #include <nlohmann/json.hpp>
-#include <windows.h>
+#include "../TestEnv.h"
 
 #include <atomic>
 #include <chrono>
@@ -594,7 +594,7 @@ static std::string countryOf(const std::string& lang) {
 // The song's length as a catalog would have it: Apple's (iTunes Search, the US catalog and the language's), else
 // LRCLIB's; 0 = unknown.
 static void lookUpLength(lyrics::Query& q, const std::string& country) {
-    for (const std::string c : {std::string(), country}) {
+    for (const std::string& c : {std::string(), country}) {
         try {
             std::string url = "https://itunes.apple.com/search?term=" + http::urlEncode(q.title + " " + q.artist) + "&entity=song&limit=10";
             if (!c.empty()) url += "&country=" + c;
@@ -704,14 +704,12 @@ static void decryptFile(const char* path) {
 }
 
 int main(int argc, char** argv) {
-    SetConsoleOutputCP(CP_UTF8);
-    wchar_t tmp[MAX_PATH];
-    GetTempPathW(MAX_PATH, tmp);
-    g_dir = fs::path(tmp) / (L"shadetube_wordlyrics_test_" + std::to_wstring(GetCurrentProcessId()));
+    testenv::utf8Console();
+    g_dir = testenv::tempDir() / (L"shadetube_wordlyrics_test_" + std::to_wstring(testenv::pid()));
     std::error_code ec;
     fs::remove_all(g_dir, ec);
     fs::create_directories(g_dir, ec);
-    SetEnvironmentVariableW(L"SHADETUBE_DATA_DIR", g_dir.c_str());   // before anything asks paths::appData()
+    testenv::setEnv("SHADETUBE_DATA_DIR", g_dir);   // before anything asks paths::appData()
 
     if (argc > 2 && std::string(argv[1]) == "krc") {
         decryptFile(argv[2]);

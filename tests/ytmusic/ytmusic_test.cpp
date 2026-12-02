@@ -14,7 +14,7 @@
 
 #include <YoutubeExplode/Exceptions.hpp>
 
-#include <windows.h>
+#include "../TestEnv.h"
 
 #include <chrono>
 #include <cstdio>
@@ -564,11 +564,9 @@ static void live(const std::string& query) {
 }
 
 int main(int argc, char** argv) {
-    SetConsoleOutputCP(CP_UTF8);
-    wchar_t exe[MAX_PATH];
-    GetModuleFileNameW(nullptr, exe, MAX_PATH);
-    if (!GetEnvironmentVariableW(L"SHADETUBE_DATA_DIR", nullptr, 0))
-        SetEnvironmentVariableW(L"SHADETUBE_DATA_DIR", (fs::path(exe).parent_path() / L"ytmusic-profile").c_str());
+    st::testenv::utf8Console();
+    if (!st::testenv::hasEnv("SHADETUBE_DATA_DIR"))
+        st::testenv::setEnv("SHADETUBE_DATA_DIR", st::testenv::exePath().parent_path() / L"ytmusic-profile");
     const std::string mode = argc > 1 ? argv[1] : "";
     if (mode == "dump" && argc > 2) {
         dump(argv[2]);

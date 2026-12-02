@@ -10,17 +10,22 @@
 //            the origin, the listener says why), "Yerel adresleri atla" (asked of the bridge: WinHTTP itself never
 //            sends a loopback target to a proxy), Kapalı, live changes (a session per kind, tunnels of the previous
 //            setting are cut), generation, isLocalHost without DNS, the browser arguments
+//   curl     Linux, in place of the bridge (libcurl speaks to the proxies itself): the same fake servers through the
+//            app's transports (http::get, getLimited, openConnection): socks5h names, credentials right / wrong /
+//            missing, the HTTP proxy's absolute form and CONNECT, bypass, Kapalı, dead / wrong-kind proxies, the
+//            listener's problems (core/Proxy reportCurl), live changes, proxyUrl()
 //
-// Offline. `proxy_test wire` / `proxy_test bridge` runs one part.
+// Offline. `proxy_test wire` / `proxy_test bridge` (Linux: `curl`) runs one part.
 #include "core/Http.h"
 #include "core/Proxy.h"
 #include "core/ProxyProtocol.h"
 #include "core/Utf.h"
 
-#include <winsock2.h>
-#include <ws2tcpip.h>
+#include "../TestSocket.h"
+#ifdef _WIN32
 #include <windows.h>
 #include <winhttp.h>
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -194,7 +199,7 @@ Listener listenOn(std::function<void(SOCKET)> serve) {
     sockaddr_in a{};
     a.sin_family = AF_INET;
     a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    int len = sizeof a;
+    socklen_type len = sizeof a;
     bind(l.s, reinterpret_cast<sockaddr*>(&a), sizeof a);
     listen(l.s, 64);
     getsockname(l.s, reinterpret_cast<sockaddr*>(&a), &len);
@@ -218,7 +223,7 @@ uint16_t deadPort() {   // a port nothing listens on (bound, then closed)
     sockaddr_in a{};
     a.sin_family = AF_INET;
     a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    int len = sizeof a;
+    socklen_type len = sizeof a;
     bind(s, reinterpret_cast<sockaddr*>(&a), sizeof a);
     getsockname(s, reinterpret_cast<sockaddr*>(&a), &len);
     closesocket(s);
@@ -264,7 +269,7 @@ void relay(SOCKET a, SOCKET b) {
         FD_ZERO(&rd);
         FD_SET(a, &rd);
         FD_SET(b, &rd);
-        if (select(0, &rd, nullptr, nullptr, nullptr) <= 0) return;
+        if (select(static_cast<int>(std::max(a, b)) + 1, &rd, nullptr, nullptr, nullptr) <= 0) return;
         for (auto [from, to] : {std::pair{a, b}, std::pair{b, a}}) {
             if (!FD_ISSET(from, &rd)) continue;
             const int n = recv(from, buf, sizeof buf, 0);
@@ -409,6 +414,15 @@ struct HttpProxy {
 };
 
 void serveHttpProxy(SOCKET c, HttpProxy& cfg) {
+#ifndef _WIN32
+    // Not HTTP at all (a SOCKS5 greeting): 400 at once, as a strict proxy answers (libcurl would otherwise wait for the
+    // method reply up to its connect timeout).
+    char first = 0;
+    if (recv(c, &first, 1, MSG_PEEK) == 1 && first == 5) {
+        sendStr(c, "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        return;
+    }
+#endif
     std::string buf;
     const size_t n = recvHead(c, buf);
     if (!n) return;
@@ -444,6 +458,7 @@ void serveHttpProxy(SOCKET c, HttpProxy& cfg) {
     closesocket(up);
 }
 
+#ifdef _WIN32
 // WinHTTP GET the way the app's module-wide users do it: a SessionSet, the session for the setting now. Returns the
 // status (0 = failed, `err` = the WinHTTP error).
 struct Got {
@@ -486,6 +501,34 @@ Got wget(const std::wstring& url) {
 std::wstring originUrl(const char* host, const std::string& path) {
     return st::toWide(std::string("http://") + host + ":" + std::to_string(g_originPort) + path);
 }
+#else
+// http::get, the way the app's requests go (the shared transport). status 0 = failed (`err` = why).
+struct Got {
+    int status = 0;
+    std::string err, body;
+};
+
+Got cget(const std::string& url) {
+    Got g;
+    try {
+        const auto r = st::http::get(url);
+        g.status = r.statusCode;
+        g.body = r.body;
+    } catch (const std::exception& e) {
+        g.err = e.what();
+    }
+    return g;
+}
+
+std::string originUrl(const char* host, const std::string& path) {
+    return std::string("http://") + host + ":" + std::to_string(g_originPort) + path;
+}
+
+// openConnection to the origin's port (raw sockets: Shoutcast's ICY path).
+SOCKET rawConnect(const std::string& host, std::string& err, int timeoutMs = 5000) {
+    return openConnection(host, g_originPort, timeoutMs, nullptr, err);
+}
+#endif
 
 std::mutex g_reportsM;
 std::vector<Report> g_reports;
@@ -515,6 +558,7 @@ Config httpAt(uint16_t port, std::string user = {}, std::string pass = {}) {
     return c;
 }
 
+#ifdef _WIN32
 // A raw CONNECT through the bridge; returns the socket after "200" (INVALID_SOCKET otherwise) and the status line.
 SOCKET bridgeConnect(const std::string& target, std::string& statusLine) {
     SOCKET s = dial(bridgePort());
@@ -529,6 +573,7 @@ SOCKET bridgeConnect(const std::string& target, std::string& statusLine) {
     }
     return s;
 }
+#endif
 
 std::string getOver(SOCKET s, const std::string& path) {
     sendStr(s, "GET " + path + " HTTP/1.1\r\nHost: origin.test\r\n\r\n");
@@ -549,6 +594,7 @@ std::string getOver(SOCKET s, const std::string& path) {
 
 } // namespace
 
+#ifdef _WIN32
 static void testBridge() {
     std::printf("bridge:\n");
     const auto t0 = std::chrono::steady_clock::now();
@@ -791,11 +837,223 @@ static void testBridge() {
     section("done");
 }
 
+#else
+static void testCurl() {
+    std::printf("curl:\n");
+    const auto t0 = std::chrono::steady_clock::now();
+    auto section = [t0](const char* name) {
+        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
+        std::printf("  [%5.1fs] %s\n", ms / 1000.0, name);
+    };
+    WSADATA wsa{};
+    WSAStartup(MAKEWORD(2, 2), &wsa);
+    setListener([](const Report& r) {
+        std::lock_guard l(g_reportsM);
+        g_reports.push_back(r);
+    });
+
+    g_originPort = listenOn(serveOrigin).port;
+    static Socks open, locked{"alice", "s3cret:pw"};
+    static HttpProxy hopen, hlocked{"bob", "pa ss"};
+    const uint16_t openPort = listenOn([](SOCKET c) { serveSocks(c, open); }).port;
+    const uint16_t lockedPort = listenOn([](SOCKET c) { serveSocks(c, locked); }).port;
+    const uint16_t hopenPort = listenOn([](SOCKET c) { serveHttpProxy(c, hopen); }).port;
+    const uint16_t hlockedPort = listenOn([](SOCKET c) { serveHttpProxy(c, hlocked); }).port;
+    const uint16_t dead = deadPort();
+    const std::string port = std::to_string(g_originPort);
+
+    // Sistem: the environment's / the desktop's proxy (none here); Kapalı: direct.
+    CHECK(mode() == Mode::System && proxyUrl().empty());
+    {
+        Config off;
+        off.mode = Mode::Off;
+        configure(off);
+        CHECK(proxyUrl() == "direct");
+        const int before = g_originHits;
+        const Got g = cget(originUrl("127.0.0.1", "/off"));
+        CHECK(g.status == 200 && g.body == "origin:/off" && g_originHits == before + 1);
+    }
+
+    // SOCKS5 without credentials: the name resolved by the proxy (socks5h).
+    const uint64_t gen0 = generation();
+    configure(socksAt(openPort));
+    CHECK(generation() == gen0 + 1);
+    configure(socksAt(openPort));
+    CHECK(generation() == gen0 + 1);   // the same setting: nothing changes
+    CHECK(proxyUrl() == "socks5h://127.0.0.1:" + std::to_string(openPort));
+    {
+        const Got g = cget(originUrl("origin.test", "/a?x=1"));
+        CHECK(g.status == 200 && g.body == "origin:/a?x=1");
+        CHECK(open.log.has("name:origin.test:" + port));
+        std::printf("  plain http via SOCKS5: %d \"%s\" (proxy saw %s)\n", g.status, g.body.c_str(), open.log.last().c_str());
+    }
+    {   // raw sockets
+        std::string err;
+        const SOCKET s = rawConnect("origin.test", err);
+        CHECK(s != INVALID_SOCKET);
+        if (s != INVALID_SOCKET) {
+            CHECK(getOver(s, "/raw") == "origin:/raw");
+            CHECK(getOver(s, "/raw2") == "origin:/raw2");   // the tunnel stays open (keep-alive inside)
+            closesocket(s);
+        }
+    }
+    {   // getLimited (podcasts, artwork, radio lists) through the proxy too
+        st::http::Limits lim;
+        lim.maxBytes = 1024;
+        lim.timeout = std::chrono::seconds(10);
+        const auto r = st::http::getLimited(originUrl("origin.test", "/limited"), lim);
+        CHECK(r.statusCode == 200 && r.body == "origin:/limited");
+    }
+
+    section("bypass");
+    {
+        // libcurl reuses a pooled connection through the same proxy (no new handshake for the proxy to log): each
+        // section starts from an empty pool, as after a network change.
+        st::http::networkChanged();
+        const size_t before = open.log.count();
+        const Got through = cget(originUrl("127.0.0.1", "/through"));   // without "Yerel adresleri atla": the proxy
+        CHECK(through.status == 200 && open.log.count() == before + 1 && open.log.last() == "127.0.0.1:" + port);
+        Config c = socksAt(openPort);
+        c.bypassLocal = true;
+        configure(c);
+        const int hits = g_originHits;
+        const Got direct = cget(originUrl("127.0.0.1", "/direct"));
+        CHECK(direct.status == 200 && open.log.count() == before + 1 && g_originHits == hits + 1);
+        std::string err;
+        const SOCKET s = rawConnect("127.0.0.1", err);
+        CHECK(s != INVALID_SOCKET && open.log.count() == before + 1);
+        if (s != INVALID_SOCKET) {
+            CHECK(getOver(s, "/rawdirect") == "origin:/rawdirect");
+            closesocket(s);
+        }
+        const Got n = cget(originUrl("origin.test", "/named"));   // not local: still the proxy
+        CHECK(n.status == 200 && open.log.count() == before + 2);
+    }
+
+    section("SOCKS5 credentials");
+    {
+        configure(socksAt(lockedPort, "alice", "s3cret:pw"));
+        const Got g = cget(originUrl("origin.test", "/locked"));
+        CHECK(g.status == 200 && locked.log.last() == "name:origin.test:" + port);
+        clearReports();
+        configure(socksAt(lockedPort, "alice", "wrong"));
+        const int hits = g_originHits;
+        const Got w = cget(originUrl("origin.test", "/wrong"));
+        CHECK(w.status == 0 && g_originHits == hits && lastReported() == Problem::AuthFailed);
+        CHECK(lastProblem().problem == Problem::AuthFailed && lastProblem().detail.find("wrong") == std::string::npos);
+        std::printf("  wrong SOCKS5 password: \"%s\"\n", lastProblem().detail.c_str());
+        clearReports();
+        std::string err;
+        CHECK(rawConnect("origin.test", err) == INVALID_SOCKET && lastReported() == Problem::AuthFailed);
+        clearReports();
+        configure(socksAt(lockedPort));
+        const Got m = cget(originUrl("origin.test", "/missing"));
+        CHECK(m.status == 0 && g_originHits == hits && lastReported() == Problem::AuthRequired);
+        configure(socksAt(lockedPort, "alice", "s3cret:pw"));
+        CHECK(cget(originUrl("origin.test", "/again")).status == 200 && lastProblem().problem == Problem::None);
+    }
+
+    section("HTTP proxy");
+    {
+        configure(httpAt(hopenPort));
+        CHECK(proxyUrl() == "http://127.0.0.1:" + std::to_string(hopenPort));
+        const Got g = cget(originUrl("origin.test", "/hp"));
+        CHECK(g.status == 200 && g.body == "origin:/hp");
+        CHECK(hopen.log.has("GET http://origin.test:" + port + "/hp"));
+        std::string err;
+        SOCKET s = rawConnect("origin.test", err);
+        CHECK(s != INVALID_SOCKET && hopen.log.has("CONNECT origin.test:" + port));
+        if (s != INVALID_SOCKET) {
+            CHECK(getOver(s, "/hpt") == "origin:/hpt");
+            closesocket(s);
+        }
+        configure(httpAt(hlockedPort, "bob", "pa ss"));
+        CHECK(proxyUrl().starts_with("http://bob:") && proxyUrl().find("pa ss") == std::string::npos);
+        const Got a = cget(originUrl("origin.test", "/auth"));
+        CHECK(a.status == 200 && hlocked.log.last() == "GET http://origin.test:" + port + "/auth");
+        s = rawConnect("origin.test", err);
+        CHECK(s != INVALID_SOCKET);
+        if (s != INVALID_SOCKET) closesocket(s);
+        clearReports();
+        configure(httpAt(hlockedPort, "bob", "nope"));
+        const int hits = g_originHits;
+        const Got w = cget(originUrl("origin.test", "/auth-wrong"));
+        CHECK(w.status == 407 && g_originHits == hits && lastReported() == Problem::AuthFailed);
+        std::printf("  wrong HTTP proxy password (plain http): status %d\n", w.status);
+        clearReports();
+        s = rawConnect("origin.test", err);
+        CHECK(s == INVALID_SOCKET && lastReported() == Problem::AuthFailed);
+        configure(httpAt(hlockedPort));
+        clearReports();
+        s = rawConnect("origin.test", err);
+        CHECK(s == INVALID_SOCKET && lastReported() == Problem::AuthRequired);
+    }
+
+    section("dead proxies");
+    // A dead proxy, a proxy without an address and the wrong kind: everything fails, nothing reaches the origin.
+    for (const Config& c : {socksAt(dead), httpAt(dead), [] {
+                                Config n;
+                                n.mode = Mode::Socks5;
+                                return n;
+                            }(), httpAt(openPort) /* a SOCKS5 server spoken to as HTTP */, socksAt(hopenPort)}) {
+        clearReports();
+        configure(c);
+        const int hits = g_originHits;
+        const Got plain = cget(originUrl("origin.test", "/leak"));
+        const Got tls = cget("https://origin.test:" + port + "/leak");
+        std::string err;
+        const SOCKET raw = rawConnect("127.0.0.1", err, 3000);
+        CHECK(plain.status == 0 && tls.status == 0 && raw == INVALID_SOCKET);
+        CHECK(g_originHits == hits);
+        const Problem p = lastReported();
+        CHECK(proxyDown(p));
+        std::printf("  %s %s:%u -> problem %d, raw \"%s\"\n", modeName(c.mode), c.host.c_str(), c.port, static_cast<int>(p),
+                    err.c_str());
+    }
+    clearReports();
+
+    section("live changes");
+    // Each request takes the setting now (libcurl never reuses a pooled connection made through another proxy).
+    // Linux has no bridge to cut old tunnels: long connections watch generation() themselves.
+    {
+        st::http::networkChanged();
+        Config off;
+        off.mode = Mode::Off;
+        configure(off);
+        CHECK(cget(originUrl("127.0.0.1", "/keep1")).status == 200);
+        configure(socksAt(openPort));
+        const size_t before = open.log.count();
+        CHECK(cget(originUrl("origin.test", "/keep2")).status == 200 && open.log.count() == before + 1);
+        configure(httpAt(hopenPort));
+        const size_t hbefore = hopen.log.count();
+        CHECK(cget(originUrl("origin.test", "/keep3")).status == 200 && hopen.log.count() == hbefore + 1 &&
+              open.log.count() == before + 1);
+        configure(off);
+        CHECK(cget(originUrl("127.0.0.1", "/keep4")).status == 200 && hopen.log.count() == hbefore + 1);
+        configure(socksAt(openPort));
+    }
+
+    section("isLocalHost");
+    CHECK(st::http::isLocalHost("nas", true) && st::http::isLocalHost("tv.local", true) && st::http::isLocalHost("10.0.0.1", true));
+    CHECK(!st::http::isLocalHost("no-such-name.invalid", true) && !st::http::isLocalHost("www.example.com", true));
+
+    Config sys;
+    configure(sys);
+    CHECK(mode() == Mode::System && proxyUrl().empty());
+    setListener(nullptr);
+    section("done");
+}
+#endif
+
 int main(int argc, char** argv) {
     setvbuf(stdout, nullptr, _IONBF, 0);
     const std::string only = argc > 1 ? argv[1] : "";
     if (only.empty() || only == "wire") testWire();
+#ifdef _WIN32
     if (only.empty() || only == "bridge") testBridge();
+#else
+    if (only.empty() || only == "bridge" || only == "curl") testCurl();
+#endif
     if (g_failures) {
         std::printf("\n%d check(s) FAILED\n", g_failures);
         return 1;
