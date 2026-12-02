@@ -82,4 +82,13 @@ void setListenBrainzToken(std::string token);
 // --- Composite ------------------------------------------------------------------------------------------
 ArtistPage artistPage(const std::string& artistId, const CT& ct = {});
 
+// An artist's genres (MusicBrainz' curated genres, most votes first, at most 5): of `mbid`, else of the artist found
+// by `name` (detail::pickArtistByName over an exact-name artist search). Two requests for a name, one for an MBID.
+// `mbid` of the result: the artist the genres are of ("" = not found).
+struct ArtistGenres {
+    std::string mbid;
+    std::vector<std::string> genres;
+};
+ArtistGenres artistGenres(const std::string& mbid, const std::string& name, const CT& ct = {});
+
 } // namespace st::mb

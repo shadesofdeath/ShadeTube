@@ -1,6 +1,7 @@
 #include "musicbrainz/Parse.h"
 
 #include "core/Http.h"
+#include "core/Utf.h"
 
 #include <algorithm>
 #include <array>
@@ -220,6 +221,38 @@ std::vector<std::string> parseTags(const json& entity, size_t max) {
         out.push_back(std::move(n));
     }
     return out;
+}
+
+std::vector<std::string> parseGenres(const json& entity, size_t max) {
+    std::vector<std::pair<int64_t, std::string>> genres;
+    for (const auto& g : arr(entity, "genres")) {
+        std::string name = str(g, "name");
+        const int64_t count = num(g, "count");
+        if (!name.empty() && count >= 1) genres.emplace_back(count, std::move(name));
+    }
+    std::stable_sort(genres.begin(), genres.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    std::vector<std::string> out;
+    for (auto& [c, n] : genres) {
+        if (out.size() >= max || c * 4 < genres.front().first) break;
+        out.push_back(std::move(n));
+    }
+    return out;
+}
+
+std::string pickArtistByName(const json& root, const std::string& name) {
+    const std::wstring want = foldForSearch(toWide(name));
+    std::string best;
+    int64_t bestVotes = 0;
+    for (const auto& a : arr(root, "artists")) {
+        if (num(a, "score") < 90 || foldForSearch(toWide(str(a, "name"))) != want) continue;
+        int64_t votes = 0;
+        for (const auto& t : arr(a, "tags")) votes += std::max<int64_t>(0, num(t, "count"));
+        if (votes > bestVotes) {
+            bestVotes = votes;
+            best = str(a, "id");
+        }
+    }
+    return best;
 }
 
 Artist parseArtist(const json& a) {

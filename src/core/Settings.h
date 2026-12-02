@@ -161,6 +161,12 @@ struct Settings {
     // lyric line shows.
     std::string visualizerMode = "ring";
     bool visualizerLyrics = true;
+    // İçerik filtreleri (app/ContentFilter): AI-generated music ("off" | "mark" = İşaretle | "hide" = Gizle; on, the
+    // app never picks it by itself) and explicit songs (true = Atla: greyed, never played by themselves).
+    std::string aiFilter = "off";
+    bool skipExplicit = false;
+    // Artists' genres learnt from MusicBrainz in the background (app/GenreLookup); off = none is looked up.
+    bool genreLookup = true;
 
     static Settings& get();
     void load();

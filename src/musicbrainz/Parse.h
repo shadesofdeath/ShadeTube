@@ -33,6 +33,12 @@ std::string recordingQuery(const std::string& q);
 // ---- MusicBrainz ---------------------------------------------------------------------------------------------
 std::vector<ArtistRef> parseArtistCredit(const json& credit);
 std::vector<std::string> parseTags(const json& entity, size_t max = 8);   // sorted by vote count desc
+// MusicBrainz' curated genres of an entity looked up with inc=genres ("genres": [{"name", "count"}]), most votes first;
+// genres nobody voted for (count < 1) and those with under a quarter of the top genre's votes (a stray vote) are left out.
+std::vector<std::string> parseGenres(const json& entity, size_t max = 8);
+// The artist search hit that is `name` itself: score >= 90, the same name folded (case / accents), and of several
+// such the one with the most tag votes (a well-known artist over a namesake); "" when none has any votes.
+std::string pickArtistByName(const json& searchRoot, const std::string& name);
 Artist parseArtist(const json& a);                                        // search hit or lookup
 std::vector<Artist> parseArtistSearch(const json& root, int limit);
 std::string wikidataId(const json& artistLookup);                        // "Q485771" from url-rels, or ""

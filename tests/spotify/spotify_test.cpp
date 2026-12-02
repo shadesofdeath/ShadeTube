@@ -786,6 +786,14 @@ static void testSearchFixtures() {
                                                        {"data", {{"__typename", "Artist"}, {"uri", "spotify:artist:y"}}}}}}})}}}};
         CHECK(Api::parseSearch(episodeOnTop).topResult.empty());
         if (r.tracks.size() == 2) CHECK(r.tracks[0].id == "spotify:track:4uqlFpMPTKO6uAsX6qvK0l" && !r.tracks[0].artists.empty());
+        // contentRating: "NONE" here; the same answer with one song rated "EXPLICIT" (İçerik filtreleri' "E").
+        if (r.tracks.size() == 2) CHECK(!r.tracks[0].explicitContent && !r.tracks[1].explicitContent);
+        {
+            json ex = j;
+            ex["searchV2"]["tracksV2"]["items"][1]["item"]["data"]["contentRating"]["label"] = "EXPLICIT";
+            const SearchResults re = Api::parseSearch(ex["searchV2"]);
+            CHECK(re.tracks.size() == 2 && !re.tracks[0].explicitContent && re.tracks[1].explicitContent);
+        }
         if (r.artists.size() == 2) CHECK(r.artists[0].name == "Duman" && !r.artists[0].images.empty());
         if (r.playlists.size() == 2) {
             const Playlist& p = r.playlists[1];

@@ -1466,6 +1466,7 @@ bool homeCard(const json& item, CardItem& out) {
         out.title = a.name;
         out.images = a.images;
         out.subtitle = artistNames(a.artists);
+        out.artists = a.artists;
     } else if (tn == "Artist") {
         const Artist ar = artistFrom(d);
         out.kind = Kind::Artist;

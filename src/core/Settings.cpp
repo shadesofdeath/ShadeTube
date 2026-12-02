@@ -165,6 +165,10 @@ void Settings::load() {
     read(j, "trackColumns", trackColumns);
     read(j, "visualizerMode", visualizerMode);
     read(j, "visualizerLyrics", visualizerLyrics);
+    read(j, "aiFilter", aiFilter);
+    if (aiFilter != "mark" && aiFilter != "hide") aiFilter = "off";
+    read(j, "skipExplicit", skipExplicit);
+    read(j, "genreLookup", genreLookup);
     volume = std::clamp(volume, 0.0f, 1.0f);
 }
 
@@ -271,6 +275,9 @@ void Settings::save() const {
         {"trackColumns", trackColumns},
         {"visualizerMode", visualizerMode},
         {"visualizerLyrics", visualizerLyrics},
+        {"aiFilter", aiFilter},
+        {"skipExplicit", skipExplicit},
+        {"genreLookup", genreLookup},
     };
     // Write-then-rename so a crash never leaves a truncated settings file.
     const auto path = paths::settingsFile();
