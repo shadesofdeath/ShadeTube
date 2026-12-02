@@ -50,6 +50,9 @@ struct AuthError : std::runtime_error {
 // a server error or a rate limit is not (another secret changes nothing). An HTTP 401 or an anonymous token with the
 // newest secret is a refused cookie.
 TokenBundle fetchAccessToken(const std::string& spDc, const CT& ct = {});
+// The logged-out web player's token (no cookie, no account; `anonymous` set): Pathfinder answers it for public data
+// (search, artist overviews, concerts). Same flow and retry; throws std::runtime_error on failure.
+TokenBundle fetchAnonymousToken(const CT& ct = {});
 
 // Exposed for tests / diagnostics.
 Nuance fetchNuance(bool bustCache, const CT& ct);

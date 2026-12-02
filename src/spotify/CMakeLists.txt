@@ -5,6 +5,7 @@ add_library(st_spotify STATIC
     PlaylistTree.cpp PlaylistTree.h
     SpotifyApi.cpp SpotifyApi.h
     Social.cpp
+    Concerts.cpp
     Session.cpp Session.h
     TokenRefresh.cpp TokenRefresh.h
     Accounts.cpp Accounts.h

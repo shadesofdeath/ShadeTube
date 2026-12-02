@@ -10,6 +10,7 @@
 #include "app/PlaylistTransfer.h"
 #include "app/Shell.h"
 #include "app/Shortcuts.h"
+#include "app/SongInfoUi.h"
 #include "app/Together.h"
 #include "core/I18n.h"
 #include "core/Log.h"
@@ -155,6 +156,14 @@ void run(const Step& s) {
         openCommandPalette(toWide(s.arg));
     } else if (s.action == "credits") {
         showCredits(sampleTrack());          // the "Krediler" dialog (app/CreditsUi)
+    } else if (s.action == "songinfo") {   // "Şarkı hakkında" (app/SongInfoUi); "=Artist - Title" picks the song
+        catalog::Track t = sampleTrack();
+        if (const auto dash = s.arg.find(" - "); dash != std::string::npos) {
+            t.id = "overlay-demo:" + s.arg;
+            t.name = s.arg.substr(dash + 3);
+            t.artists = {{"", s.arg.substr(0, dash)}};
+        }
+        showSongInfo(t);
     } else if (s.action == "lyricspicker") {
         showLyricsPicker(sampleTrack());     // "Yanlış sözler mi?" (app/LyricsPicker)
     } else if (s.action == "lyricsync") {

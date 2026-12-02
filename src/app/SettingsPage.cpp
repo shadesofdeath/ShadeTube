@@ -319,6 +319,7 @@ private:
         c = card("connections", "link", tr(L"Bağlantılar"), tr(L"Last.fm ve ListenBrainz scrobble, Discord durumu"));
         buildConnections(c);
         buildPrivateSessionRows(c, rebuilder());   // Gizli oturum: when it ends (app/PrivateSessionUi.cpp)
+        buildArtistEventsRows(c, rebuilder());   // concerts and upcoming releases (app/ArtistEventsUi)
 
         c = card("playback", "play", tr(L"Oynatma"), tr(L"Ses kalitesi, şarkı sözleri, sonsuz çalma, yedek kaynak"));
         {

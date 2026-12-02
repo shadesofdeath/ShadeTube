@@ -3,12 +3,14 @@
 // as chips (a shelf, or every release as a grid with a sort order), fans also like, playlists featuring the artist and
 // an About block. Everything comes from source::artistPage (Spotify, MusicBrainz or any other catalog): a part whose
 // data the source doesn't give is left out, never shown empty.
+#include "app/ArtistEventsUi.h"
 #include "app/Blacklist.h"
 #include "app/BrowseModel.h"
 #include "app/BrowseWidgets.h"
 #include "app/CollapsingHeader.h"
 #include "app/HomeCustomize.h"
 #include "app/HomeWidgets.h"
+#include "app/NewReleases.h"
 #include "app/PageWidgets.h"
 #include "app/Pages.h"
 #include "app/Radio.h"
@@ -1036,10 +1038,20 @@ private:
               });
     }
 
-    // The featured cards: the pick, then the newest release (unless the pick is that release).
+    // The featured cards: an announced release (its countdown, app/ArtistEventsUi), the pick, then the newest release
+    // (unless the pick is that release).
     std::vector<Feature> features(const ArtistPage& d) {
         std::vector<Feature> out;
         const std::wstring artistName = toWide(d.artist.name);
+        if (auto soon = artistUpcomingCard(d)) {
+            Feature f;
+            f.label = std::move(soon->label);
+            f.title = std::move(soon->title);
+            f.subtitle = std::move(soon->subtitle);
+            f.images = std::move(soon->images);
+            f.open = std::move(soon->open);
+            out.push_back(std::move(f));
+        }
         if (!d.pick.item.id.empty()) {
             const CardItem& it = d.pick.item;
             Feature f;
@@ -1074,7 +1086,8 @@ private:
             }
             out.push_back(std::move(f));
         }
-        if (const auto latest = browse::newestRelease(d); latest && latest->id != d.pick.item.id) {
+        if (const auto latest = browse::newestRelease(d, events::isoDay(releases::localToday()));
+            latest && latest->id != d.pick.item.id) {
             Feature f;
             f.fresh = isFresh(latest->firstReleaseDate);
             std::wstring label = toUpperTr(tr(L"Son çıkan"));
@@ -1160,6 +1173,8 @@ private:
             const std::wstring meta = browse::isMbid(d.artist.id) ? std::wstring(L"LISTENBRAINZ") : std::wstring();
             c->add<PopularBlock>(top, meta, ctxUri, ctxName, std::move(feats));
         }
+        // Concerts (app/ArtistEventsUi: Spotify's tour dates; hidden until there are some).
+        addArtistConcerts(c, d);
         // Discography.
         if (auto* disc = c->add<Discography>(d); disc->empty()) c->removeChild(disc);
         // Fans also like.

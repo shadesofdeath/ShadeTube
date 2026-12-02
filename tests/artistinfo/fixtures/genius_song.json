@@ -1,0 +1,1019 @@
+{
+ "meta": {
+  "status": 200
+ },
+ "response": {
+  "song": {
+   "id": 525,
+   "title": "Stronger",
+   "url": "https://genius.com/Kanye-west-stronger-lyrics",
+   "primary_artist_names": "Kanye West",
+   "artist_names": "Kanye West",
+   "description": {
+    "plain": "The biggest hit and second single from Kanye’s third studio album, Graduation, “Stronger” samples French electronic music duo Daft Punk’s “Harder, Better, Faster, Stronger,” which in turn samples Edwin Birdsong’s 1979 track, “Cola Bottle Baby.”\n\nhttp://www.youtube.com/watch?v=Z3AKrwna2C8\n\nTimbaland helped Kanye a little with the drums on the track."
+   },
+   "primary_artist": {
+    "name": "Kanye West"
+   },
+   "song_relationships": [
+    {
+     "relationship_type": "samples",
+     "type": "samples",
+     "songs": [
+      {
+       "title": "Harder Better Faster Stronger",
+       "url": "https://genius.com/Daft-punk-harder-better-faster-stronger-lyrics",
+       "primary_artist_names": "Daft Punk",
+       "artist_names": "Daft Punk",
+       "song_art_image_thumbnail_url": "https://images.genius.com/615ed9bdf9b82bcf9b69b458d4b38c5f.300x300x1.png",
+       "release_date_components": {
+        "year": 2001,
+        "month": 2,
+        "day": 26
+       },
+       "primary_artist": {
+        "name": "Daft Punk"
+       }
+      },
+      {
+       "title": "Cola Bottle Baby",
+       "url": "https://genius.com/Edwin-birdsong-cola-bottle-baby-lyrics",
+       "primary_artist_names": "Edwin Birdsong",
+       "artist_names": "Edwin Birdsong",
+       "song_art_image_thumbnail_url": "https://images.genius.com/882794a13f0b7beb755e89d9bdfc3463.300x300x1.png",
+       "release_date_components": {
+        "year": 1979,
+        "month": null,
+        "day": null
+       },
+       "primary_artist": {
+        "name": "Edwin Birdsong"
+       }
+      }
+     ]
+    },
+    {
+     "relationship_type": "sampled_in",
+     "type": "sampled_in",
+     "songs": [
+      {
+       "title": "Daft Mouth - The Neptunes Remix",
+       "url": "https://genius.com/David0mario-daft-mouth-the-neptunes-remix-lyrics",
+       "primary_artist_names": "David0Mario",
+       "artist_names": "David0Mario",
+       "song_art_image_thumbnail_url": "https://images.genius.com/89dfecef923c83b40684b77bb385ac63.300x300x1.png",
+       "release_date_components": {
+        "year": 2022,
+        "month": 7,
+        "day": 2
+       },
+       "primary_artist": {
+        "name": "David0Mario"
+       }
+      },
+      {
+       "title": "I’m A Fucking Emperor",
+       "url": "https://genius.com/Jazzw4ve-im-a-fucking-emperor-lyrics",
+       "primary_artist_names": "Jazzw4ve",
+       "artist_names": "Jazzw4ve",
+       "song_art_image_thumbnail_url": "https://images.genius.com/82fbd4d9784b5b577a0c4b43eca7c56a.300x300x1.jpg",
+       "release_date_components": null,
+       "primary_artist": {
+        "name": "Jazzw4ve"
+       }
+      },
+      {
+       "title": "Jesus Is King",
+       "url": "https://genius.com/Viper-and-kettleonwater-jesus-is-king-lyrics",
+       "primary_artist_names": "Viper & kettleonwater",
+       "artist_names": "Viper & kettleonwater",
+       "song_art_image_thumbnail_url": "https://images.genius.com/edcf837b034bedfc957110af494f697c.300x300x1.png",
+       "release_date_components": {
+        "year": 2019,
+        "month": 10,
+        "day": 27
+       },
+       "primary_artist": {
+        "name": "Viper"
+       }
+      },
+      {
+       "title": "Wilder",
+       "url": "https://genius.com/Pluffaduff-wilder-lyrics",
+       "primary_artist_names": "Pluffaduff",
+       "artist_names": "Pluffaduff",
+       "song_art_image_thumbnail_url": "https://images.genius.com/dbd85fab94f7f1f1f3ddcf7f68ac081f.300x300x1.jpg",
+       "release_date_components": null,
+       "primary_artist": {
+        "name": "Pluffaduff"
+       }
+      },
+      {
+       "title": "Américains Copieurs [Skit]",
+       "url": "https://genius.com/Cuizinier-americains-copieurs-skit-lyrics",
+       "primary_artist_names": "Cuizinier",
+       "artist_names": "Cuizinier",
+       "song_art_image_thumbnail_url": "https://images.genius.com/3a1e5e1d5d1e84ae4d153d1acb554b86.300x300x1.jpg",
+       "release_date_components": {
+        "year": 2008,
+        "month": null,
+        "day": null
+       },
+       "primary_artist": {
+        "name": "Cuizinier"
+       }
+      },
+      {
+       "title": "GrEaTnEsS",
+       "url": "https://genius.com/Dj-premier-and-freddie-foxxx-greatness-lyrics",
+       "primary_artist_names": "DJ Premier & Freddie Foxxx",
+       "artist_names": "DJ Premier & Freddie Foxxx",
+       "song_art_image_thumbnail_url": "https://images.genius.com/076529bde3a163c61e36de33e103c69f.300x296x1.jpg",
+       "release_date_components": {
+        "year": 2012,
+        "month": 3,
+        "day": 27
+       },
+       "primary_artist": {
+        "name": "DJ Premier"
+       }
+      },
+      {
+       "title": "Massimo Cariello",
+       "url": "https://genius.com/4hamza-massimo-cariello-lyrics",
+       "primary_artist_names": "4Hamza",
+       "artist_names": "4Hamza",
+       "song_art_image_thumbnail_url": "https://images.genius.com/78742fc3e674733e5ef07549bf299231.300x300x1.jpg",
+       "release_date_components": {
+        "year": 2020,
+        "month": 11,
+        "day": 16
+       },
+       "primary_artist": {
+        "name": "4Hamza"
+       }
+      },
+      {
+       "title": "TOUCH THE SKY",
+       "url": "https://genius.com/Toasty-digital-touch-the-sky-lyrics",
+       "primary_artist_names": "toasty digital",
+       "artist_names": "toasty digital",
+       "song_art_image_thumbnail_url": "https://images.genius.com/7f9c7cc4f056eba0171f7f28d4c416b7.300x300x1.png",
+       "release_date_components": {
+        "year": 2020,
+        "month": 8,
+        "day": 22
+       },
+       "primary_artist": {
+        "name": "toasty digital"
+       }
+      },
+      {
+       "title": "Daft Mouth",
+       "url": "https://genius.com/Dean-aguiar-daft-mouth-annotated",
+       "primary_artist_names": "Dean Aguiar",
+       "artist_names": "Dean Aguiar",
+       "song_art_image_thumbnail_url": "https://images.genius.com/82fdad3e8a6011627a8bda8c07c07086.300x300x1.jpg",
+       "release_date_components": {
+        "year": 2020,
+        "month": 5,
+        "day": 9
+       },
+       "primary_artist": {
+        "name": "Dean Aguiar"
+       }
+      },
+      {
+       "title": "Baby I’m Back IV: The Fourth Awakens",
+       "url": "https://genius.com/Pluffaduff-baby-im-back-iv-the-fourth-awakens-lyrics",
+       "primary_artist_names": "Pluffaduff",
+       "artist_names": "Pluffaduff",
+       "song_art_image_thumbnail_url": "https://images.genius.com/e0e112ce6c0e61aedf5854f4120c83fa.300x300x1.jpg",
+       "release_date_components": {
+        "year": 2019,
+        "month": 11,
+        "day": 17
+       },
+       "primary_artist": {
+        "name": "Pluffaduff"
+       }
+      },
+      {
+       "title": "Chamillionaire Speaks 2",
+       "url": "https://genius.com/Chamillionaire-chamillionaire-speaks-2-lyrics",
+       "primary_artist_names": "Chamillionaire",
+       "artist_names": "Chamillionaire",
+       "song_art_image_thumbnail_url": "https://images.genius.com/c3b61b82ada460ab366f81444d054093.300x300x1.jpg",
+       "release_date_components": {
+        "year": 2007,
+        "month": 7,
+        "day": 18
+       },
+       "primary_artist": {
+        "name": "Chamillionaire"
+       }
+      },
+      {
+       "title": "Harder Better Faster Oatmeal 2",
+       "url": "https://genius.com/Mpgiii-harder-better-faster-oatmeal-2-lyrics",
+       "primary_artist_names": "Mpgiii",
+       "artist_names": "Mpgiii (Ft. Mariofan888)",
+       "song_art_image_thumbnail_url": "https://images.genius.com/65de4fa7ae15949e239c061108477666.300x169x1.jpg",
+       "release_date_components": {
+        "year": 2019,
+        "month": 3,
+        "day": 15
+       },
+       "primary_artist": {
+        "name": "Mpgiii"
+       }
+      },
+      {
+       "title": "Anything for a Klondike",
+       "url": "https://genius.com/Jacksfilms-anything-for-a-klondike-lyrics",
+       "primary_artist_names": "jacksfilms",
+       "artist_names": "jacksfilms",
+       "song_art_image_thumbnail_url": "https://images.genius.com/f7432e90254388f4d16389930076461c.300x300x1.png",
+       "release_date_components": {
+        "year": 2018,
+        "month": 5,
+        "day": 14
+       },
+       "primary_artist": {
+        "name": "jacksfilms"
+       }
+      },
+      {
+       "title": "History of Rap 3",
+       "url": "https://genius.com/Jimmy-fallon-history-of-rap-3-lyrics",
+       "primary_artist_names": "Jimmy Fallon",
+       "artist_names": "Jimmy Fallon (Ft. Justin Timberlake)",
+       "song_art_image_thumbnail_url": "https://images.genius.com/514609640dabf92bde6d33c480c5b5b9.300x300x1.png",
+       "release_date_components": {
+        "year": 2015,
+        "month": null,
+        "day": null
+       },
+       "primary_artist": {
+        "name": "Jimmy Fallon"
+       }
+      }
+     ]
+    },
+    {
+     "relationship_type": "interpolates",
+     "type": "interpolates",
+     "songs": [
+      {
+       "title": "Stronger (Demo)",
+       "url": "https://genius.com/Kanye-west-stronger-demo-lyrics",
+       "primary_artist_names": "Kanye West",
+       "artist_names": "Kanye West",
+       "song_art_image_thumbnail_url": "https://images.genius.com/c445d2913f98874f9dbb517ef3ef61df.300x300x1.jpg",
+       "release_date_components": {
+        "year": 2007,
+        "month": null,
+        "day": null
+       },
+       "primary_artist": {
+        "name": "Kanye West"
+       }
+      },
+      {
+       "title": "Stronger (Original Unreleased Verse)",
+       "url": "https://genius.com/Kanye-west-stronger-original-unreleased-verse-lyrics",
+       "primary_artist_names": "Kanye West",
+       "artist_names": "Kanye West",
+       "song_art_image_thumbnail_url": "https://images.genius.com/9f5d953ef8f16cb5c4d8f5ec21b67d5d.300x300x1.jpg",
+       "release_date_components": {
+        "year": 2007,
+        "month": 10,
+        "day": 13
+       },
+       "primary_artist": {
+        "name": "Kanye West"
+       }
+      },
+      {
+       "title": "Keep the Receipt",
+       "url": "https://genius.com/Kanye-west-keep-the-receipt-lyrics",
+       "primary_artist_names": "Kanye West",
+       "artist_names": "Kanye West (Ft. Ol' Dirty Bastard)",
+       "song_art_image_thumbnail_url": "https://images.genius.com/d551f99e402908c771680ef5ca87b8ba.300x299x1.jpg",
+       "release_date_components": {
+        "year": 2003,
+        "month": null,
+        "day": null
+       },
+       "primary_artist": {
+        "name": "Kanye West"
+       }
+      },
+      {
+       "title": "SexyBack",
+       "url": "https://genius.com/Justin-timberlake-sexyback-lyrics",
+       "primary_artist_names": "Justin Timberlake",
+       "artist_names": "Justin Timberlake (Ft. Timbaland)",
+       "song_art_image_thumbnail_url": "https://images.genius.com/82d831f555a8b98150a28a62320602f9.300x300x1.png",
+       "release_date_components": {
+        "year": 2006,
+        "month": 7,
+        "day": 18
+       },
+       "primary_artist": {
+        "name": "Justin Timberlake"
+       }
+      }
+     ]
+    },
+    {
+     "relationship_type": "interpolated_by",
+     "type": "interpolated_by",
+     "songs": [
+      {
+       "title": "Taste Test",
+       "url": "https://genius.com/Jag-gatz-taste-test-lyrics",
+       "primary_artist_names": "Jag Gatz",
+       "artist_names": "Jag Gatz",
+       "song_art_image_thumbnail_url": "https://images.genius.com/0bdd3dc2754b2011c7390bcaa77abd88.300x300x1.png",
+       "release_date_components": {
+        "year": 2022,
+        "month": 8,
+        "day": 17
+       },
+       "primary_artist": {
+        "name": "Jag Gatz"
+       }
+      },
+      {
+       "title": "GFTO",
+       "url": "https://genius.com/Ghosty-punk-gfto-lyrics",
+       "primary_artist_names": "ghosty punk",
+       "artist_names": "ghosty punk (Ft. NOUA UNSPE & VXLT)",
+       "song_art_image_thumbnail_url": "https://images.genius.com/8835134afa8377759615d2a6a746145c.300x300x1.png",
+       "release_date_components": {
+        "year": 2021,
+        "month": 9,
+        "day": 29
+       },
+       "primary_artist": {
+        "name": "ghosty punk"
+       }
+      },
+      {
+       "title": "War!",
+       "url": "https://genius.com/Quadeca-war-lyrics",
+       "primary_artist_names": "Quadeca",
+       "artist_names": "Quadeca (Ft. Dax)",
+       "song_art_image_thumbnail_url": "https://images.genius.com/240a5ae95a914ee1516b54251fed4d1d.300x300x1.png",
+       "release_date_components": {
+        "year": 2019,
+        "month": 1,
+        "day": 25
+       },
+       "primary_artist": {
+        "name": "Quadeca"
+       }
+      },
+      {
+       "title": "Extinct (Extended)",
+       "url": "https://genius.com/Reason-extinct-extended-lyrics",
+       "primary_artist_names": "REASON",
+       "artist_names": "REASON (Ft. Denzel Curry, Jack Harlow, Joey Bada$$ & WESTSIDE BOOGIE)",
+       "song_art_image_thumbnail_url": "https://images.genius.com/3e658143ea313adebcf220a527760994.300x300x1.jpg",
+       "release_date_components": {
+        "year": 2020,
+        "month": 12,
+        "day": 31
+       },
+       "primary_artist": {
+        "name": "REASON"
+       }
+      },
+      {
+       "title": "Extinct (Original Remix)",
+       "url": "https://genius.com/Reason-extinct-original-remix-lyrics",
+       "primary_artist_names": "REASON",
+       "artist_names": "REASON (Ft. Denzel Curry, Isaiah Rashad, Jack Harlow, JID, Joey Bada$$ & WESTSIDE BOOGIE)",
+       "song_art_image_thumbnail_url": "https://images.genius.com/e3433e90bdf3cffbfd83367942602f77.300x300x1.jpg",
+       "release_date_components": {
+        "year": 2020,
+        "month": 11,
+        "day": 28
+       },
+       "primary_artist": {
+        "name": "REASON"
+       }
+      },
+      {
+       "title": "Politics & Violence",
+       "url": "https://genius.com/Dominic-fike-politics-and-violence-lyrics",
+       "primary_artist_names": "Dominic Fike",
+       "artist_names": "Dominic Fike",
+       "song_art_image_thumbnail_url": "https://images.genius.com/3a4fb1d9ba535b65dee3bc82d5d666d3.300x300x1.png",
+       "release_date_components": {
+        "year": 2020,
+        "month": 7,
+        "day": 9
+       },
+       "primary_artist": {
+        "name": "Dominic Fike"
+       }
+      },
+      {
+       "title": "Hi Kanye West",
+       "url": "https://genius.com/Samad-savage-hi-kanye-west-lyrics",
+       "primary_artist_names": "Samad Savage",
+       "artist_names": "Samad Savage",
+       "song_art_image_thumbnail_url": "https://images.genius.com/f02b3cde8c2eb8867b0f502292e72b59.300x300x1.jpg",
+       "release_date_components": {
+        "year": 2021,
+        "month": 8,
+        "day": 30
+       },
+       "primary_artist": {
+        "name": "Samad Savage"
+       }
+      },
+      {
+       "title": "Cross My Heart",
+       "url": "https://genius.com/Aka-cross-my-heart-lyrics",
+       "primary_artist_names": "AKA",
+       "artist_names": "AKA",
+       "song_art_image_thumbnail_url": "https://images.genius.com/2473a0eaf5046293f600de99f25a1644.300x300x1.jpg",
+       "release_date_components": {
+        "year": 2020,
+        "month": 5,
+        "day": 22
+       },
+       "primary_artist": {
+        "name": "AKA"
+       }
+      },
+      {
+       "title": "POPSONG",
+       "url": "https://genius.com/Y40i-popsong-lyrics",
+       "primary_artist_names": "Y40i",
+       "artist_names": "Y40i (Ft. Vito de Gucci)",
+       "song_art_image_thumbnail_url": "https://images.genius.com/67e9b4fc822732a61136a04e362817e0.300x300x1.jpg",
+       "release_date_components": {
+        "year": 2020,
+        "month": 4,
+        "day": 1
+       },
+       "primary_artist": {
+        "name": "Y40i"
+       }
+      },
+      {
+       "title": "The Spotlight",
+       "url": "https://genius.com/Logic-the-spotlight-lyrics",
+       "primary_artist_names": "Logic",
+       "artist_names": "Logic (Ft. Jessie Chaton)",
+       "song_art_image_thumbnail_url": "https://images.genius.com/c7a4f9ef779837d10e3e18e4300b02c3.300x300x1.jpg",
+       "release_date_components": {
+        "year": 2012,
+        "month": 2,
+        "day": 21
+       },
+       "primary_artist": {
+        "name": "Logic"
+       }
+      },
+      {
+       "title": "Lucid Dreams (Remix)",
+       "url": "https://genius.com/Ysn-iclander-lucid-dreams-remix-lyrics",
+       "primary_artist_names": "YSN IClander",
+       "artist_names": "YSN IClander",
+       "song_art_image_thumbnail_url": "https://images.genius.com/746c5820a842191995c83d4bbdbaf411.300x300x1.png",
+       "release_date_components": {
+        "year": 2018,
+        "month": 11,
+        "day": 24
+       },
+       "primary_artist": {
+        "name": "YSN IClander"
+       }
+      },
+      {
+       "title": "Stronger (Snippet)",
+       "url": "https://genius.com/Kanye-west-stronger-snippet-lyrics",
+       "primary_artist_names": "Kanye West",
+       "artist_names": "Kanye West",
+       "song_art_image_thumbnail_url": "https://images.genius.com/91281743bcf23da78b1b87477fbac94f.300x300x1.jpg",
+       "release_date_components": {
+        "year": 2007,
+        "month": 5,
+        "day": 27
+       },
+       "primary_artist": {
+        "name": "Kanye West"
+       }
+      },
+      {
+       "title": "On Sight",
+       "url": "https://genius.com/Kanye-west-on-sight-lyrics",
+       "primary_artist_names": "Kanye West",
+       "artist_names": "Kanye West",
+       "song_art_image_thumbnail_url": "https://images.genius.com/f4daff29a000bf818c5e53355c12d672.300x300x1.png",
+       "release_date_components": {
+        "year": 2013,
+        "month": 6,
+        "day": 18
+       },
+       "primary_artist": {
+        "name": "Kanye West"
+       }
+      },
+      {
+       "title": "DONGER",
+       "url": "https://genius.com/Instalok-donger-lyrics",
+       "primary_artist_names": "Instalok",
+       "artist_names": "Instalok (Ft. Badministrator)",
+       "song_art_image_thumbnail_url": "https://images.genius.com/b7900d68d06ab989ece1760e8f98d281.180x180x1.jpg",
+       "release_date_components": {
+        "year": 2013,
+        "month": 11,
+        "day": 6
+       },
+       "primary_artist": {
+        "name": "Instalok"
+       }
+      }
+     ]
+    },
+    {
+     "relationship_type": "cover_of",
+     "type": "cover_of",
+     "songs": []
+    },
+    {
+     "relationship_type": "covered_by",
+     "type": "covered_by",
+     "songs": [
+      {
+       "title": "Stronger",
+       "url": "https://genius.com/Donnie-menace-stronger-lyrics",
+       "primary_artist_names": "Donnie Menace",
+       "artist_names": "Donnie Menace (Ft. 5AM)",
+       "song_art_image_thumbnail_url": "https://images.genius.com/bfc0495c1f86fc5e5010d4a846408abb.300x300x1.jpg",
+       "release_date_components": {
+        "year": 2008,
+        "month": 11,
+        "day": 1
+       },
+       "primary_artist": {
+        "name": "Donnie Menace"
+       }
+      },
+      {
+       "title": "Не падай ниже (Don’t Fall Down) (Kanye West Cover)",
+       "url": "https://genius.com/Batishta-dont-fall-down-kanye-west-cover-lyrics",
+       "primary_artist_names": "Батишта (Batishta)",
+       "artist_names": "Батишта (Batishta) (Ft. Маста М (Masta M) & МС Белый (MC Beliy))",
+       "song_art_image_thumbnail_url": "https://images.genius.com/a4390c82d58a883a3759e6cc5b561b19.300x300x1.jpg",
+       "release_date_components": {
+        "year": 2008,
+        "month": null,
+        "day": null
+       },
+       "primary_artist": {
+        "name": "Батишта (Batishta)"
+       }
+      },
+      {
+       "title": "Stronger",
+       "url": "https://genius.com/Rebecca-loebe-stronger-lyrics",
+       "primary_artist_names": "Rebecca Loebe",
+       "artist_names": "Rebecca Loebe",
+       "song_art_image_thumbnail_url": "https://images.genius.com/db63f4e2fdc21131195384d65e59dcd0.300x300x1.jpg",
+       "release_date_components": null,
+       "primary_artist": {
+        "name": "Rebecca Loebe"
+       }
+      },
+      {
+       "title": "Stronger",
+       "url": "https://genius.com/Vitamin-string-quartet-stronger-lyrics",
+       "primary_artist_names": "Vitamin String Quartet",
+       "artist_names": "Vitamin String Quartet",
+       "song_art_image_thumbnail_url": "https://images.genius.com/1f9740fdc8e1e94cbfda22e5416747f5.300x300x1.png",
+       "release_date_components": {
+        "year": 2017,
+        "month": 4,
+        "day": 28
+       },
+       "primary_artist": {
+        "name": "Vitamin String Quartet"
+       }
+      },
+      {
+       "title": "Stronger",
+       "url": "https://genius.com/Breakdown-of-sanity-stronger-lyrics",
+       "primary_artist_names": "Breakdown of Sanity",
+       "artist_names": "Breakdown of Sanity",
+       "song_art_image_thumbnail_url": "https://images.genius.com/5b6cccf109e986ecd18e968b7eddb8a7.300x300x1.jpg",
+       "release_date_components": {
+        "year": 2012,
+        "month": 8,
+        "day": 12
+       },
+       "primary_artist": {
+        "name": "Breakdown of Sanity"
+       }
+      },
+      {
+       "title": "Stronger (BBC Live Version)",
+       "url": "https://genius.com/Thirty-seconds-to-mars-stronger-bbc-live-version-lyrics",
+       "primary_artist_names": "Thirty Seconds to Mars",
+       "artist_names": "Thirty Seconds to Mars",
+       "song_art_image_thumbnail_url": "https://images.genius.com/7b72021c77f5057617f555ac6c22a1f8.300x300x1.jpg",
+       "release_date_components": {
+        "year": 2007,
+        "month": 9,
+        "day": 14
+       },
+       "primary_artist": {
+        "name": "Thirty Seconds to Mars"
+       }
+      },
+      {
+       "title": "Stronger",
+       "url": "https://genius.com/Richard-cheese-stronger-lyrics",
+       "primary_artist_names": "Richard Cheese",
+       "artist_names": "Richard Cheese",
+       "song_art_image_thumbnail_url": "https://images.genius.com/1e961f53a4dcdcf808d3e0bb7f028feb.300x300x1.jpg",
+       "release_date_components": {
+        "year": 2010,
+        "month": 3,
+        "day": 23
+       },
+       "primary_artist": {
+        "name": "Richard Cheese"
+       }
+      },
+      {
+       "title": "Weaker",
+       "url": "https://genius.com/Tm-records-weaker-lyrics",
+       "primary_artist_names": "TM Records",
+       "artist_names": "TM Records",
+       "song_art_image_thumbnail_url": "https://images.genius.com/fafcda5b174ba18efa250f8feae6dc3c.300x300x1.png",
+       "release_date_components": {
+        "year": 2025,
+        "month": 6,
+        "day": 30
+       },
+       "primary_artist": {
+        "name": "TM Records"
+       }
+      }
+     ]
+    },
+    {
+     "relationship_type": "remix_of",
+     "type": "remix_of",
+     "songs": []
+    },
+    {
+     "relationship_type": "remixed_by",
+     "type": "remixed_by",
+     "songs": [
+      {
+       "title": "Stronger (Andrew Dawson Remix)",
+       "url": "https://genius.com/Kanye-west-stronger-andrew-dawson-remix-lyrics",
+       "primary_artist_names": "Kanye West",
+       "artist_names": "Kanye West",
+       "song_art_image_thumbnail_url": "https://images.genius.com/2d54c3df956fe1de0f8a31ddf9b0ac63.300x301x1.jpg",
+       "release_date_components": {
+        "year": 2007,
+        "month": null,
+        "day": null
+       },
+       "primary_artist": {
+        "name": "Kanye West"
+       }
+      },
+      {
+       "title": "Porca Troia",
+       "url": "https://genius.com/Rancore-porca-troia-lyrics",
+       "primary_artist_names": "Rancore",
+       "artist_names": "Rancore",
+       "song_art_image_thumbnail_url": "https://images.genius.com/03bdbf7571358a50b24e58de5aebf925.300x294x1.jpg",
+       "release_date_components": {
+        "year": 2008,
+        "month": null,
+        "day": null
+       },
+       "primary_artist": {
+        "name": "Rancore"
+       }
+      },
+      {
+       "title": "Stronger (A-Trak Remix)",
+       "url": "https://genius.com/Kanye-west-stronger-a-trak-remix-lyrics",
+       "primary_artist_names": "Kanye West",
+       "artist_names": "Kanye West",
+       "song_art_image_thumbnail_url": "https://images.genius.com/6d749f90462d6f384e30efe375741473.300x300x1.jpg",
+       "release_date_components": {
+        "year": 2008,
+        "month": null,
+        "day": null
+       },
+       "primary_artist": {
+        "name": "Kanye West"
+       }
+      },
+      {
+       "title": "Stronger Freestyle",
+       "url": "https://genius.com/Crooked-i-stronger-freestyle-lyrics",
+       "primary_artist_names": "Crooked I",
+       "artist_names": "Crooked I",
+       "song_art_image_thumbnail_url": "https://images.genius.com/5dd68963e1807217115230ca103946f4.300x300x1.jpg",
+       "release_date_components": {
+        "year": 2008,
+        "month": null,
+        "day": null
+       },
+       "primary_artist": {
+        "name": "Crooked I"
+       }
+      },
+      {
+       "title": "2 A Days Make You Stronger",
+       "url": "https://genius.com/Wale-2-a-days-make-you-stronger-lyrics",
+       "primary_artist_names": "Wale",
+       "artist_names": "Wale",
+       "song_art_image_thumbnail_url": "https://images.genius.com/d77bf90b002d4fba58450994492e4d49.300x300x1.webp",
+       "release_date_components": {
+        "year": 2009,
+        "month": 12,
+        "day": 20
+       },
+       "primary_artist": {
+        "name": "Wale"
+       }
+      },
+      {
+       "title": "STH",
+       "url": "https://genius.com/Charles-hamilton-sth-lyrics",
+       "primary_artist_names": "Charles Hamilton",
+       "artist_names": "Charles Hamilton",
+       "song_art_image_thumbnail_url": "https://images.genius.com/a3466dd2eeb1bb31fcad9d88b02d7197.300x300x1.jpg",
+       "release_date_components": {
+        "year": 2008,
+        "month": 6,
+        "day": 9
+       },
+       "primary_artist": {
+        "name": "Charles Hamilton"
+       }
+      },
+      {
+       "title": "Makes Me Stronger",
+       "url": "https://genius.com/Chamillionaire-makes-me-stronger-lyrics",
+       "primary_artist_names": "Chamillionaire",
+       "artist_names": "Chamillionaire",
+       "song_art_image_thumbnail_url": "https://images.genius.com/c3b61b82ada460ab366f81444d054093.300x300x1.jpg",
+       "release_date_components": {
+        "year": 2007,
+        "month": 7,
+        "day": 18
+       },
+       "primary_artist": {
+        "name": "Chamillionaire"
+       }
+      },
+      {
+       "title": "Harder Better Faster Oatmeal 2",
+       "url": "https://genius.com/Mpgiii-harder-better-faster-oatmeal-2-lyrics",
+       "primary_artist_names": "Mpgiii",
+       "artist_names": "Mpgiii (Ft. Mariofan888)",
+       "song_art_image_thumbnail_url": "https://images.genius.com/65de4fa7ae15949e239c061108477666.300x169x1.jpg",
+       "release_date_components": {
+        "year": 2019,
+        "month": 3,
+        "day": 15
+       },
+       "primary_artist": {
+        "name": "Mpgiii"
+       }
+      },
+      {
+       "title": "Stronger (Freestyle)",
+       "url": "https://genius.com/Pitbull-stronger-freestyle-lyrics",
+       "primary_artist_names": "Pitbull",
+       "artist_names": "Pitbull",
+       "song_art_image_thumbnail_url": "https://images.genius.com/cfcee523542e5521ada38e8c504c81df.300x300x1.jpg",
+       "release_date_components": {
+        "year": 2012,
+        "month": 1,
+        "day": 1
+       },
+       "primary_artist": {
+        "name": "Pitbull"
+       }
+      },
+      {
+       "title": "Stronger Freestyle",
+       "url": "https://genius.com/Flo-rida-stronger-freestyle-lyrics",
+       "primary_artist_names": "Flo Rida",
+       "artist_names": "Flo Rida",
+       "song_art_image_thumbnail_url": "https://images.genius.com/431afcdcec70676a55eb17a7f3eb2135.300x300x1.jpg",
+       "release_date_components": {
+        "year": 2008,
+        "month": 2,
+        "day": 7
+       },
+       "primary_artist": {
+        "name": "Flo Rida"
+       }
+      },
+      {
+       "title": "Hi Kanye West",
+       "url": "https://genius.com/Samad-savage-hi-kanye-west-lyrics",
+       "primary_artist_names": "Samad Savage",
+       "artist_names": "Samad Savage",
+       "song_art_image_thumbnail_url": "https://images.genius.com/f02b3cde8c2eb8867b0f502292e72b59.300x300x1.jpg",
+       "release_date_components": {
+        "year": 2021,
+        "month": 8,
+        "day": 30
+       },
+       "primary_artist": {
+        "name": "Samad Savage"
+       }
+      }
+     ]
+    },
+    {
+     "relationship_type": "live_version_of",
+     "type": "live_version_of",
+     "songs": []
+    },
+    {
+     "relationship_type": "performed_live_as",
+     "type": "performed_live_as",
+     "songs": [
+      {
+       "title": "Stronger (Live from VH1 Storytellers)",
+       "url": "https://genius.com/Kanye-west-stronger-live-from-vh1-storytellers-lyrics",
+       "primary_artist_names": "Kanye West",
+       "artist_names": "Kanye West",
+       "song_art_image_thumbnail_url": "https://images.genius.com/3c0aee76b72a24d6c01e44a72adb029c.300x261x1.jpg",
+       "release_date_components": {
+        "year": 2010,
+        "month": null,
+        "day": null
+       },
+       "primary_artist": {
+        "name": "Kanye West"
+       }
+      },
+      {
+       "title": "Free Larry Hoover Benefit Concert",
+       "url": "https://genius.com/Kanye-west-free-larry-hoover-benefit-concert-lyrics",
+       "primary_artist_names": "Kanye West",
+       "artist_names": "Kanye West (Ft. Drake)",
+       "song_art_image_thumbnail_url": "https://images.genius.com/2e6e20ee96386a4d7794816b8dc2f296.300x300x1.jpg",
+       "release_date_components": {
+        "year": 2021,
+        "month": 12,
+        "day": 9
+       },
+       "primary_artist": {
+        "name": "Kanye West"
+       }
+      }
+     ]
+    },
+    {
+     "relationship_type": "translation_of",
+     "type": "translation_of",
+     "songs": []
+    },
+    {
+     "relationship_type": "translations",
+     "type": "translations",
+     "songs": [
+      {
+       "title": "Kanye West - Stronger (Русский перевод)",
+       "url": "https://genius.com/Genius-russian-translations-kanye-west-stronger-lyrics",
+       "primary_artist_names": "Genius Russian Translations (Русский перевод)",
+       "artist_names": "Genius Russian Translations (Русский перевод)",
+       "song_art_image_thumbnail_url": "https://images.genius.com/27ec48f3b6f63c65f6f5ba902ec868f5.300x300x1.png",
+       "release_date_components": {
+        "year": 2007,
+        "month": 7,
+        "day": 31
+       },
+       "primary_artist": {
+        "name": "Genius Russian Translations (Русский перевод)"
+       }
+      },
+      {
+       "title": "Kanye West - Stronger (Tradução em Português)",
+       "url": "https://genius.com/Genius-brasil-traducoes-kanye-west-stronger-traducao-em-portugues-lyrics",
+       "primary_artist_names": "Genius Brasil Traduções",
+       "artist_names": "Genius Brasil Traduções",
+       "song_art_image_thumbnail_url": "https://images.genius.com/27ec48f3b6f63c65f6f5ba902ec868f5.300x300x1.png",
+       "release_date_components": {
+        "year": 2007,
+        "month": 7,
+        "day": 31
+       },
+       "primary_artist": {
+        "name": "Genius Brasil Traduções"
+       }
+      },
+      {
+       "title": "Kanye West - Stronger (Traducción al Español)",
+       "url": "https://genius.com/Genius-traducciones-al-espanol-kanye-west-stronger-traduccion-al-espanol-lyrics",
+       "primary_artist_names": "Genius Traducciones al Español",
+       "artist_names": "Genius Traducciones al Español",
+       "song_art_image_thumbnail_url": "https://images.genius.com/27ec48f3b6f63c65f6f5ba902ec868f5.300x300x1.png",
+       "release_date_components": {
+        "year": 2007,
+        "month": 7,
+        "day": 31
+       },
+       "primary_artist": {
+        "name": "Genius Traducciones al Español"
+       }
+      },
+      {
+       "title": "Kanye West - Stronger (ترجمه ی فارسی)",
+       "url": "https://genius.com/Genius-farsi-translations-kanye-west-stronger-lyrics",
+       "primary_artist_names": "Genius Farsi Translations (ترجمه‌ی فارسی)",
+       "artist_names": "Genius Farsi Translations (ترجمه‌ی فارسی)",
+       "song_art_image_thumbnail_url": "https://images.genius.com/42dad4d012aff7b6926f831e83e3276c.300x300x1.jpg",
+       "release_date_components": {
+        "year": 2007,
+        "month": 9,
+        "day": 11
+       },
+       "primary_artist": {
+        "name": "Genius Farsi Translations (ترجمه‌ی فارسی)"
+       }
+      },
+      {
+       "title": "Kanye West - Stronger (Traduzione Italiana)",
+       "url": "https://genius.com/Genius-traduzioni-italiane-kanye-west-stronger-traduzione-italiana-lyrics",
+       "primary_artist_names": "Genius Traduzioni Italiane",
+       "artist_names": "Genius Traduzioni Italiane",
+       "song_art_image_thumbnail_url": "https://images.genius.com/24ea3f95e3b4030f92ec006fbfdff9ca.300x300x1.png",
+       "release_date_components": null,
+       "primary_artist": {
+        "name": "Genius Traduzioni Italiane"
+       }
+      },
+      {
+       "title": "Kanye West - Stronger (Türkçe Çeviri)",
+       "url": "https://genius.com/Genius-turkce-ceviriler-kanye-west-stronger-turkce-ceviri-lyrics",
+       "primary_artist_names": "Genius Türkçe Çeviriler",
+       "artist_names": "Genius Türkçe Çeviriler",
+       "song_art_image_thumbnail_url": "https://images.genius.com/d486e999238d7772b27b437cf05aebdf.237x237x1.png",
+       "release_date_components": {
+        "year": 2007,
+        "month": 7,
+        "day": 31
+       },
+       "primary_artist": {
+        "name": "Genius Türkçe Çeviriler"
+       }
+      },
+      {
+       "title": "Kanye West - Stronger (Deutsche Übersetzung)",
+       "url": "https://genius.com/Genius-deutsche-ubersetzungen-kanye-west-stronger-deutsche-ubersetzung-lyrics",
+       "primary_artist_names": "Genius Deutsche Übersetzungen",
+       "artist_names": "Genius Deutsche Übersetzungen",
+       "song_art_image_thumbnail_url": "https://images.genius.com/27ec48f3b6f63c65f6f5ba902ec868f5.300x300x1.png",
+       "release_date_components": {
+        "year": 2007,
+        "month": 7,
+        "day": 31
+       },
+       "primary_artist": {
+        "name": "Genius Deutsche Übersetzungen"
+       }
+      },
+      {
+       "title": "Kanye West - Stronger (Traduction française)",
+       "url": "https://genius.com/Genius-traductions-francaises-kanye-west-stronger-traduction-francaise-lyrics",
+       "primary_artist_names": "Genius traductions françaises",
+       "artist_names": "Genius traductions françaises",
+       "song_art_image_thumbnail_url": "https://images.genius.com/b4b95b2f5cb84443ccf508ef987b01b2.300x300x1.png",
+       "release_date_components": {
+        "year": 2007,
+        "month": 9,
+        "day": 11
+       },
+       "primary_artist": {
+        "name": "Genius traductions françaises"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

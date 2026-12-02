@@ -111,6 +111,10 @@ struct Settings {
     std::string jamName;
     std::string jamBroker;
     bool newReleaseNotifications = false;   // Windows notification for new releases of followed artists
+    // Concerts and upcoming releases (app/ArtistEvents): the scan of the played / followed artists, and the cities of
+    // "Yakınındaki konserler" ("İstanbul, İzmir"; "" = where Spotify places the connection).
+    bool artistEvents = true;
+    std::string concertCities;
     // Phone remote control (app/RemoteControl): a LAN web server the phone's browser talks to. Off by default.
     bool remoteEnabled = false;
     int remotePort = 48484;              // the first port tried (the next free ones follow)

@@ -67,6 +67,11 @@ const std::vector<std::pair<const char*, const char*>> kBuiltins = {
     {"searchPodcasts", "0195d9f61b43606d490bca64c3456e3593528cea6cc05c7e822c7c42beed0f4e"},
     {"searchUsers", "8f358dd82e62f61dd4ceaa9f8cd0889e644c9b707f1b724fbfb356a757cb7e5a"},
     {"queryShowMetadataV2", "b475447846f37cc426add800b995a7859c169c53c72b62de6338c0c40a5dacea"},
+    // Concerts (web-player.c6cc52ea.js, 2026-12-02): an artist's list ({artistUri, geoHash, includeNearby};
+    // xpui-routes-artist chunk) and one concert's page with its ticket offers ({uri, authenticated}; xpui-routes-concert
+    // and xpui-root-dialogs). Both answer a logged-out token.
+    {"ArtistConcerts", "ef53c43b865496b9890b7167eab1dc614a8949ef9451b3c41184ea888de8bd2b"},
+    {"concert", "c871eb145f1d4a00b660d54a8bb6e9b8fe866825fdb46bc127fca95580716fd1"},
 };
 
 bool isHex64(std::string_view s) {

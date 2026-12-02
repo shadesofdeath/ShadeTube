@@ -273,6 +273,34 @@ public:
     // One page of those answers (`data`) -> its releases; `total` (optional) receives the group's size.
     static std::vector<Album> parseArtistReleasePage(const nlohmann::json& data, ReleaseGroup group, int* total = nullptr);
 
+    // ---- Concerts and pre-releases (spotify/Concerts.cpp) -------------------------------------------------------
+    // The overview's concerts (artistUnion.goods.concerts {totalCount, items [{data: ConcertV2 {uri, title, festival,
+    // startDateIsoString, location {city, name}}}]}) -> concerts, soonest first; `total` receives totalCount.
+    static std::vector<Concert> parseOverviewConcerts(const nlohmann::json& artistUnion, int* total = nullptr);
+    // The overview's announced release (artistUnion.preReleaseV2.data {__typename: "Album", uri, name, type, coverArt,
+    // preReleaseEndDateTime {isoString}}, else the older preRelease {uri, releaseDate {isoString}, preReleaseContent
+    // {name, type, coverArt, artists}}) -> the album (firstReleaseDate "YYYY-MM-DD") and `at` its ISO release time.
+    // Empty id = none.
+    static Album parseOverviewPreRelease(const nlohmann::json& artistUnion, std::string* at = nullptr);
+    // All of an artist's concerts (the web player's "ArtistConcerts", {artistUri, geoHash: null, includeNearby}):
+    // `concerts` (city only, no venue) and, with includeNearby, those near where Spotify places this connection
+    // (`nearby`) with that place's name. Works with a logged-out token. Throws ApiError.
+    struct ArtistConcerts {
+        std::vector<Concert> concerts, nearby;
+        std::string nearbyLocation;   // "İzmir" ("" = Spotify named none)
+    };
+    ArtistConcerts artistConcerts(const std::string& artistUri, bool includeNearby, const CT& ct = {});
+    static ArtistConcerts parseArtistConcerts(const nlohmann::json& data);
+    // One concert's ticket offers ("concert" {uri, authenticated}: data.concert.offers.items[{providerName, url,
+    // availability}]), sold-out ones last; offers without an http(s) URL dropped. Throws ApiError.
+    struct TicketOffer {
+        std::string provider;   // "Ticketmaster", "Biletix"
+        std::string url;
+        bool soldOut = false;
+    };
+    std::vector<TicketOffer> concertOffers(const std::string& concertUri, const CT& ct = {});
+    static std::vector<TicketOffer> parseConcertOffers(const nlohmann::json& data);
+
     static constexpr const char* kLikedSongsUri = "spotify:collection:tracks";
 
 private:

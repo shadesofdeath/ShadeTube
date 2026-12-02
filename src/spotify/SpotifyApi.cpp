@@ -278,8 +278,8 @@ json Api::query(const std::string& operationName, const json& variables, const C
             {"Accept", "application/json"},
             {"User-Agent", kUserAgent},
             {"App-Platform", "WebPlayer"},
-            {"Cookie", "sp_dc=" + cookie + ";"},
         };
+        if (!cookie.empty()) r.headers.push_back({"Cookie", "sp_dc=" + cookie + ";"});   // none: the logged-out token
         if (acceptLanguage && *acceptLanguage) r.headers.push_back({"Accept-Language", acceptLanguage});
         r.body = body.dump();
 
@@ -1343,7 +1343,8 @@ ProfilePlaylists Api::profilePlaylists(const std::string& userUri, int offset, i
 }
 
 ArtistPage Api::artistPage(const std::string& uri, const CT& ct) {
-    const json vars{{"uri", uri}, {"locale", ""}, {"preReleaseV2", false}};
+    // preReleaseV2: the announced release (countdown page), when the artist has one (spotify/Concerts.cpp).
+    const json vars{{"uri", uri}, {"locale", ""}, {"preReleaseV2", true}};
     const json data = query("queryArtistOverview", vars, ct);
     if (str(at(data, "artistUnion"), "__typename") == "NotFound") throw ApiError(404, "artist not found");
     ArtistPage page = parseArtistOverview(data);
@@ -1999,6 +2000,11 @@ ArtistPage Api::parseArtistOverview(const json& data) {
                 page.playlists.push_back(std::move(p));
         }
     }
+
+    // Concerts (goods.concerts) and an announced release (preReleaseV2): spotify/Concerts.cpp.
+    page.concerts = parseOverviewConcerts(a, &page.concertsTotal);
+    if (page.concertsTotal <= static_cast<int>(page.concerts.size())) page.concertsTotal = 0;
+    page.upcoming = parseOverviewPreRelease(a, &page.upcomingAt);
     return page;
 }
 

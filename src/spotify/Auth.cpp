@@ -95,18 +95,19 @@ int64_t fetchServerTimeSeconds(const CT& ct) {
     return nowMs() / 1000;
 }
 
+// `spDc` empty: the logged-out web player's token (reason=init, no cookie).
 TokenBundle requestToken(const std::string& spDc, const Nuance& nuance, const CT& ct) {
     const int64_t serverTime = fetchServerTimeSeconds(ct);
     const std::string code = totp(nuance.secret, serverTime);
 
     std::string url = kTokenUrl;
-    url += "?reason=transport&productType=web-player";
+    url += spDc.empty() ? "?reason=init&productType=web-player" : "?reason=transport&productType=web-player";
     url += "&totp=" + code;
     url += "&totpServer=" + code;
     url += "&totpVer=" + std::to_string(nuance.version);
 
     auto headers = browserHeaders();
-    headers.emplace_back("Cookie", "sp_dc=" + spDc + ";");
+    if (!spDc.empty()) headers.emplace_back("Cookie", "sp_dc=" + spDc + ";");
 
     http::HttpResponse resp;
     try {
@@ -128,6 +129,16 @@ TokenBundle requestToken(const std::string& spDc, const Nuance& nuance, const CT
     t.anonymous = j.value("isAnonymous", false);
     if (t.accessToken.empty()) throw AuthError("empty accessToken", false, resp.statusCode);
     return t;
+}
+
+TokenBundle fetchAnonymousToken(const CT& ct) {
+    try {
+        return requestToken({}, fetchNuance(false, ct), ct);
+    } catch (const std::exception& e) {
+        if (ct.isCancellationRequested()) throw;
+        ST_LOG_WARN("spotify", "anonymous token attempt 1 failed ({}); retrying with fresh nuance", e.what());
+        return requestToken({}, fetchNuance(true, ct), ct);
+    }
 }
 
 TokenBundle fetchAccessToken(const std::string& spDc, const CT& ct) {

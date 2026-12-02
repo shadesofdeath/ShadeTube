@@ -3,6 +3,7 @@
 #include "app/Blacklist.h"
 #include "app/Commands.h"
 #include "app/CreditsUi.h"
+#include "app/SongInfoUi.h"
 #include "app/DownloadSync.h"
 #include "app/InternetRadio.h"
 #include "app/LocalLibrary.h"
@@ -1073,6 +1074,7 @@ void showTrackMenu(const std::vector<Track>& picked, gfx::Point windowPos, const
             items.push_back({tr(L"Şarkı radyosu"), "wifi", L"", [track] { startRadio(track.id, toWide(track.name)); }});
         // Who made it (app/CreditsUi): performers, writers, producers and the label.
         if (auto credits = creditsMenuItem(track)) items.push_back(std::move(*credits));
+        if (auto info = songInfoMenuItem(track)) items.push_back(std::move(*info));
         items.push_back(ui::MenuItem::sep());
         if (!isLocal(track))
             items.push_back({tr(L"YouTube kaynağını değiştir"), "swap-match", L"", [track] {

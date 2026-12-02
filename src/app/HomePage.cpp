@@ -8,6 +8,7 @@
 // singles, trending songs, charts and top artists, titled as YouTube Music titles them).
 #include "app/HomeCustomize.h"
 #include "app/HomeLayout.h"
+#include "app/ArtistEventsUi.h"
 #include "app/HomeWidgets.h"
 #include "app/InternetRadio.h"
 #include "app/LibraryView.h"
@@ -712,6 +713,8 @@ public:
         // Ana sayfayı düzenle (app/HomeCustomize): the sections follow the layout; editing shows the editor.
         homelayout::subscribe(life_.ref(), [this] { layoutChanged(); });
         home::subscribeEditing(life_.ref(), [this] { editingChanged(); });
+        // ...and when the concerts / announced releases change (app/ArtistEventsUi: a scan, the cities).
+        subscribeArtistEvents(life_.ref(), [this] { reload(); });
         reload();
     }
     ~HomePage() override { home::setEditing(false); }   // editing ends with the page
@@ -878,6 +881,9 @@ private:
 
         // --- Yeni çıkanlar: new releases of followed artists from the last two weeks (when there are any).
         addNewReleasesShelf(s->add("new-releases", tr(L"Yeni çıkanlar")), home::shelfRow);
+        // --- Yakınındaki konserler ("concerts") and Yakında ("upcoming"): app/ArtistEventsUi.
+        addNearbyConcertsShelf(s->add(kConcertsShelfId, tr(L"Yakınındaki konserler")), home::shelfRow);
+        addUpcomingShelf(s->add(kUpcomingShelfId, tr(L"Yakında")), home::shelfRow);
 
         // --- Spotify's personalized shelves (placeholders while the first fetch runs).
         if (haveShelves) {
@@ -959,6 +965,9 @@ private:
 
         // --- Dev (SHADETUBE_SPOTIFY_DEMO): the social shelf and Spotify's shelves from the fixtures.
         addNewReleasesShelf(s->add("new-releases", tr(L"Yeni çıkanlar")), home::shelfRow);
+        // --- Yakınındaki konserler ("concerts") and Yakında ("upcoming"): app/ArtistEventsUi.
+        addNearbyConcertsShelf(s->add(kConcertsShelfId, tr(L"Yakınındaki konserler")), home::shelfRow);
+        addUpcomingShelf(s->add(kUpcomingShelfId, tr(L"Yakında")), home::shelfRow);
         for (const auto& shelf : demoShelves())
             if (!duplicatesLibrarySection(shelf)) addSpotifyShelf(s->add(shelfId("spotify", shelf), toWide(shelf.title)), shelf);
 

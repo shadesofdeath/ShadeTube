@@ -12,6 +12,7 @@
 //   dialog        a delete confirmation dialog
 //   toast=<text>  a toast ("!" first = an error); toastaction=<text>: one with an action button
 //   palette[=q]   the command palette
+//   songinfo[=Artist - Title]  the "Şarkı hakkında" dialog (that song, else the playing / a sample one)
 //   stats         logs the acrylic captures made so far and the bytes held
 namespace st::app::overlaydemo {
 

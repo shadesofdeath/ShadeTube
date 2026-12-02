@@ -5,6 +5,7 @@ add_library(st_lyrics STATIC
     LyricsSync.cpp LyricsSync.h
     LrclibPublish.cpp LrclibPublish.h
     LyricSearch.cpp LyricSearch.h
+    SongFacts.cpp SongFacts.h
     Romanize.cpp Romanize.h
 )
 # shell32 / propsys / ole32: System.Music.Lyrics of non-MP3 local files (Windows property system).
