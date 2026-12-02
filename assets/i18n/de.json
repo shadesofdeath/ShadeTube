@@ -2719,5 +2719,41 @@
   "{} şarkının temposu biliniyor": {
     "one": "Tempo von {} Song bekannt",
     "other": "Tempo von {} Songs bekannt"
-  }
+  },
+  "Şarkı hakkında": "Über den Song",
+  "Genius'ta aç": "Auf Genius öffnen",
+  "Şarkı bilgisi yüklenemedi. Bağlantını kontrol et.": "Song-Infos konnten nicht geladen werden. Prüfe deine Verbindung.",
+  "Bu şarkı hakkında bilgi yok.": "Keine Infos zu diesem Song.",
+  "Genius ve MusicBrainz bu şarkı için bir açıklama ya da ilgili şarkı listelemiyor.": "Genius und MusicBrainz haben zu diesem Song weder eine Beschreibung noch verwandte Songs.",
+  "İlgili şarkı (örnekleme, cover, remiks) bilinmiyor.": "Keine verwandten Songs (Samples, Cover, Remixe) bekannt.",
+  "Örneklediği şarkılar": "Gesampelte Songs",
+  "Örneklendiği şarkılar": "Gesampelt in",
+  "Alıntıladığı şarkılar": "Interpoliert",
+  "Alıntılandığı şarkılar": "Interpoliert in",
+  "Cover'ı olduğu şarkı": "Cover von",
+  "Cover'ları": "Gecovert von",
+  "Remiksi olduğu şarkı": "Remix von",
+  "Remiksleri": "Remixe",
+  "Canlı sürümü olduğu şarkı": "Live-Version von",
+  "Canlı sürümleri": "Live-Versionen",
+  "Konserler": "Konzerte",
+  "{} konser": {
+    "one": "{} Konzert",
+    "other": "{} Konzerte"
+  },
+  "Yakınındaki konserler": "Konzerte in deiner Nähe",
+  "Yakınında": "In deiner Nähe",
+  "Festival": "Festival",
+  "Biletler": "Tickets",
+  "Tükendi": "Ausverkauft",
+  "Spotify'da gör": "Auf Spotify ansehen",
+  "Yakında": "Demnächst",
+  "Duyurulan çıkışlar": "Angekündigte Veröffentlichungen",
+  "Konserler ve yakında çıkacaklar": "Konzerte und kommende Veröffentlichungen",
+  "En çok dinlediğin ve takip ettiğin sanatçıların konserleri ve duyurulan albümleri günde iki kez Spotify'ın herkese açık sanatçı sayfalarından denetlenir (Spotify hesabı gerekmez); Ana Sayfa'da ve sanatçı sayfalarında gösterilir. Spotify yalnızca hangi sanatçılara baktığını görür.": "Konzerte und angekündigte Alben der Künstler, die du am meisten hörst und denen du folgst, werden zweimal täglich auf Spotifys öffentlichen Künstlerseiten geprüft (kein Spotify-Konto nötig) und auf der Startseite und den Künstlerseiten angezeigt. Spotify sieht nur, welche Künstler abgefragt werden.",
+  "Konser şehirleri": "Konzertstädte",
+  "\"Yakınındaki konserler\" bu şehirlerdeki konserleri gösterir; virgülle ayır. Boş bırakırsan Spotify'ın bağlantına göre tahmin ettiği şehir kullanılır (şu an: {}).": "„Konzerte in deiner Nähe“ zeigt Konzerte in diesen Städten; trenne sie mit Kommas. Bleibt das Feld leer, wird die Stadt verwendet, die Spotify anhand deiner Verbindung schätzt (gerade: {}).",
+  "\"Yakınındaki konserler\" bu şehirlerdeki konserleri gösterir; virgülle ayır. Boş bırakırsan Spotify'ın bağlantına göre tahmin ettiği şehir kullanılır.": "„Konzerte in deiner Nähe“ zeigt Konzerte in diesen Städten; trenne sie mit Kommas. Bleibt das Feld leer, wird die Stadt verwendet, die Spotify anhand deiner Verbindung schätzt.",
+  "İstanbul, İzmir": "Berlin, Hamburg",
+  "Konser şehirleri kaydedildi": "Konzertstädte gespeichert"
 }
