@@ -12,11 +12,15 @@
 #include "core/Paths.h"
 #include "core/Proxy.h"
 #include "core/SafeFile.h"
+#include "core/Secret.h"
 #include "core/Utf.h"
 #include "ui/TextBox.h"
 
+#ifdef _WIN32
 #include <windows.h>
-#include <dpapi.h>
+#else
+#include <string.h>   // explicit_bzero
+#endif
 
 #include <algorithm>
 #include <cstring>
@@ -27,14 +31,13 @@
 #include <optional>
 #include <string>
 
-#pragma comment(lib, "crypt32.lib")
 
 namespace st::app {
 
 namespace {
 
 constexpr char kTag[] = "proxy";
-constexpr wchar_t kPasswordFile[] = L"proxy.dat";   // in the profile, DPAPI (this Windows user only)
+constexpr wchar_t kPasswordFile[] = L"proxy.dat";   // in the profile, sealed by core/Secret (this user only)
 
 std::filesystem::path passwordFile() { return paths::appData() / kPasswordFile; }
 
@@ -49,16 +52,22 @@ std::string readPassword() {
     if (!f) return {};
     std::string enc((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
     if (enc.empty()) return {};
-    DATA_BLOB in{static_cast<DWORD>(enc.size()), reinterpret_cast<BYTE*>(enc.data())};
-    DATA_BLOB out{};
-    if (!CryptUnprotectData(&in, nullptr, nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &out)) {
-        ST_LOG_WARN(kTag, "the saved proxy password could not be decrypted ({})", GetLastError());
+    auto plain = st::secret::unprotect(enc);   // core/Secret: DPAPI on Windows, the keyring's key on Linux
+    if (!plain) {
+        ST_LOG_WARN(kTag, "{}", "the saved proxy password could not be decrypted");
         return {};
     }
-    std::string secret(reinterpret_cast<const char*>(out.pbData), out.cbData);
-    SecureZeroMemory(out.pbData, out.cbData);
-    LocalFree(out.pbData);
-    return secret;
+    return std::move(*plain);
+}
+
+// Overwrites a password in memory before it is dropped.
+void wipe(std::string& s) {
+    if (s.empty()) return;
+#ifdef _WIN32
+    SecureZeroMemory(s.data(), s.size());
+#else
+    explicit_bzero(s.data(), s.size());
+#endif
 }
 
 // Empty: the file goes.
@@ -69,16 +78,10 @@ bool writePassword(const std::string& secret) {
         std::filesystem::remove(safefile::sibling(passwordFile(), L".tmp"), ec);
         return true;
     }
-    DATA_BLOB in{static_cast<DWORD>(secret.size()), reinterpret_cast<BYTE*>(const_cast<char*>(secret.data()))};
-    DATA_BLOB out{};
-    if (!CryptProtectData(&in, L"ShadeTube proxy", nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &out)) {
-        ST_LOG_WARN(kTag, "CryptProtectData failed: {}", GetLastError());
-        return false;
-    }
+    const auto blob = st::secret::protect(secret, L"ShadeTube proxy");
+    if (!blob) return false;
     // Flushed before the rename (core/SafeFile). No .old copy: a removed password must not stay behind.
-    const bool ok = safefile::write(passwordFile(), std::string_view(reinterpret_cast<const char*>(out.pbData), out.cbData),
-                                    {.keepOld = false});
-    LocalFree(out.pbData);
+    const bool ok = safefile::write(passwordFile(), *blob, {.keepOld = false});
     if (!ok) ST_LOG_WARN(kTag, "could not write {}", toUtf8(kPasswordFile));
     return ok;
 }
@@ -202,7 +205,7 @@ struct Draft {
             }
             savedPassword() = pw;
         }
-        SecureZeroMemory(pw.data(), pw.size());
+        wipe(pw);
         password->setText({});
         password->setPlaceholder(savedPassword().empty() ? tr(L"Şifre") : tr(L"Şifre kayıtlı"));
         s.proxyHost = target->host;
