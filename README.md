@@ -204,9 +204,9 @@ these files on the [releases page](https://github.com/shadesofdeath/ShadeTube/re
 | `ShadeTube-<version>-x86_64.AppImage` | distributions with GTK 4.14 or newer | `chmod +x ShadeTube-*.AppImage`, then run it |
 
 apt installs what the `.deb` needs. The Flatpak installs the GNOME runtime from Flathub the first time (about
-450 MB). The AppImage carries its own FFmpeg and uses the system's GTK 4, libcurl and libsecret; signing in to Spotify
-with it needs WebKitGTK 6.0 (`sudo apt install libwebkitgtk-6.0-4` on Ubuntu). To update, install the newer package
-the same way: the in-app updater is Windows-only.
+450 MB). The AppImage carries its own FFmpeg and uses the system's GTK 4, WebKitGTK 6.0 (the Spotify login), libcurl
+and libsecret: on Ubuntu, `sudo apt install libgtk-4-1 libwebkitgtk-6.0-4 libsecret-1-0` if they are missing. To update,
+install the newer package the same way: the in-app updater is Windows-only.
 
 Not on Linux yet: the in-app updater and the setup, exclusive-mode audio (WASAPI exclusive on Windows), taskbar
 buttons and jump lists, global hotkeys, and the kanji readings of Japanese lyrics romanization (kana is romanized).

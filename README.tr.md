@@ -205,9 +205,9 @@ birlikte bulunur:
 | `ShadeTube-<sürüm>-x86_64.AppImage` | GTK 4.14 ve sonrası olan dağıtımlar | `chmod +x ShadeTube-*.AppImage`, sonra çalıştır |
 
 `.deb`'in ihtiyaç duyduklarını apt kurar. Flatpak ilk seferde GNOME çalışma ortamını Flathub'dan kurar (yaklaşık
-450 MB). AppImage kendi FFmpeg'ini taşır, GTK 4, libcurl ve libsecret'i sistemden kullanır; onunla Spotify'a giriş
-için WebKitGTK 6.0 gerekir (Ubuntu'da `sudo apt install libwebkitgtk-6.0-4`). Güncellemek için yeni paketi aynı şekilde
-kur: uygulama içi güncelleyici yalnızca Windows'ta.
+450 MB). AppImage kendi FFmpeg'ini taşır; GTK 4, WebKitGTK 6.0 (Spotify girişi), libcurl ve libsecret'i sistemden
+kullanır: Ubuntu'da eksikse `sudo apt install libgtk-4-1 libwebkitgtk-6.0-4 libsecret-1-0`. Güncellemek için yeni paketi
+aynı şekilde kur: uygulama içi güncelleyici yalnızca Windows'ta.
 
 Linux'ta henüz olmayanlar: uygulama içi güncelleyici ve kurulum, özel kipte ses (Windows'ta WASAPI özel kip), görev
 çubuğu düğmeleri ve atlama listeleri, genel kısayol tuşları, Japonca şarkı sözü romanizasyonunda kanji okunuşları (kana

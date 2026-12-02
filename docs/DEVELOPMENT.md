@@ -5084,7 +5084,8 @@ desktop file, the metainfo, the icons, the Flatpak, the GTK application id; the 
 - **.deb** (CPack, `dpkg-shlibdeps` fills `Depends`): FFmpeg's sonames change between Ubuntu releases (24.04
   libavformat60, 26.04 libavformat62), so **one .deb per Ubuntu LTS**, built on that release; the revision says which
   (`ST_DEB_RELEASE`, default `1~<os-release ID><VERSION_ID>`: `shadetube_0.14.0-1~ubuntu24.04_amd64.deb`). Recommends
-  `libwebkitgtk-6.0-4` (the Spotify login), a Secret Service keyring and `xdg-desktop-portal`. Debian 13 and Mint /
+  a Secret Service keyring and `xdg-desktop-portal` (and `libwebkitgtk-6.0-4`, which shlibdeps also puts in Depends
+  while the login window links WebKitGTK directly). Debian 13 and Mint /
   Pop!_OS / Zorin use the build of their Ubuntu base. **.rpm**: CPack on the same Ubuntu build, so its automatic
   requires carry Debian sonames and symbol versions (`libavformat.so.60`, `libcurl.so.4(CURL_OPENSSL_4)`) and it
   installs on no current Fedora; it is built for completeness, not shipped. A Fedora build (a `fedora:latest`
@@ -5093,8 +5094,9 @@ desktop file, the metainfo, the icons, the Flatpak, the GTK application id; the 
   plugin**. Bundling GTK 4 breaks more than it fixes: the bundled GTK is then older than the system's theme, input
   methods (IBus / Fcitx modules are built against the system GTK) and above all WebKitGTK, which cannot be relocated
   at all (its WebProcess / NetworkProcess helpers are found through a compiled-in libexec path) and must match the GTK
-  in the process. So the AppImage needs **GTK ≥ 4.14, GLib, libcurl, libsecret and librsvg from the system** (every
-  distribution from 2024 on; WebKitGTK 6.0 for the login) and carries only what varies: its own minimal **FFmpeg
+  in the process. So the AppImage needs **GTK ≥ 4.14, WebKitGTK 6.0, GLib, libcurl, libsecret, librsvg and OpenSSL 3
+  from the system** (every distribution from 2024 on; WebKitGTK is linked, so without it the AppImage does not start:
+  loading it with `dlopen` only for the login would lift that) and carries only what varies: its own minimal **FFmpeg
   7.1** (`--build-suffix=-st`, so `libavcodec-st.so.61` can never clash with the system's FFmpeg; decoders, demuxers
   and parsers for what the app plays, no network, no external codec libraries: LGPL-2.1+, its license and source
   note under `usr/share/doc/ffmpeg`). RUNPATH `$ORIGIN/../lib` (binary) and `$ORIGIN` (the libraries) are set with
@@ -5851,8 +5853,8 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   display was available. The cover does not fly in from Now Playing when the view opens (it fades in with the view).
 - **Linux packaging** (3.87): one .deb per Ubuntu LTS (24.04, 26.04); Debian, Fedora, Arch, openSUSE are served by the
   Flatpak or the AppImage only. The .rpm is built on Ubuntu and is not installable on Fedora (Debian sonames in its
-  requires). The AppImage needs the system's GTK ≥ 4.14, libcurl, libsecret, librsvg (and WebKitGTK 6.0 for the
-  Spotify login): it does not start on older distributions (Ubuntu 22.04, Debian 12) and carries no update information.
+  requires). The AppImage needs the system's GTK ≥ 4.14, WebKitGTK 6.0, libcurl, libsecret and librsvg: it does
+  not start without WebKitGTK (linked, not loaded on demand) nor on older distributions (Ubuntu 22.04, Debian 12) and carries no update information.
   The Flatpak is not on Flathub yet (a local bundle; its first install downloads the GNOME runtime, ~450 MB) and it is
   built from the checkout, not a pinned git tag. Not tested: KDE Plasma, X11 sessions, ARM64 (no aarch64 packages),
   a real NVIDIA / AMD GPU (the test VM draws with llvmpipe), HiDPI fractional scales in the VM. CI artifacts are not
