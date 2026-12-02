@@ -2,13 +2,13 @@
 
 #include "core/Log.h"
 #include "core/Paths.h"
+#include "core/SafeFile.h"
 
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
-#include <fstream>
 
 namespace st {
 
@@ -27,13 +27,11 @@ static void read(const json& j, const char* key, T& out) {
 }
 
 void Settings::load() {
-    std::ifstream f(paths::settingsFile());
-    if (!f) return;
-    json j = json::parse(f, nullptr, false);
-    if (j.is_discarded() || !j.is_object()) {
-        ST_LOG_WARN("settings", "settings.json is corrupt, using defaults");
-        return;
-    }
+    // A damaged file is set aside as settings.json.corrupt and the previous copy (.old) loaded; with none the defaults
+    // stay, and the next save writes them next to the kept file instead of over it (core/SafeFile).
+    const auto loaded = safefile::readJson(paths::settingsFile());
+    if (!loaded) return;
+    const json& j = *loaded;
     read(j, "volume", volume);
     read(j, "shuffle", shuffle);
     int repeatI = static_cast<int>(repeat), qualityI = static_cast<int>(quality), accentI = static_cast<int>(accentMode);
@@ -272,17 +270,9 @@ void Settings::save() const {
         {"visualizerMode", visualizerMode},
         {"visualizerLyrics", visualizerLyrics},
     };
-    // Write-then-rename so a crash never leaves a truncated settings file.
-    const auto path = paths::settingsFile();
-    auto tmp = path;
-    tmp += L".tmp";
-    {
-        std::ofstream f(tmp, std::ios::trunc);
-        f << j.dump(2);
-        if (!f) return;
-    }
-    std::error_code ec;
-    std::filesystem::rename(tmp, path, ec);
+    // Flushed .tmp + rename, the previous file kept as .old: a crash or a power cut never leaves a truncated file.
+    if (!safefile::write(paths::settingsFile(), j.dump(2, ' ', false, json::error_handler_t::replace)))
+        ST_LOG_WARN("settings", "settings.json not saved");
 }
 
 void Settings::markDirty() { dirty_ = true; }
