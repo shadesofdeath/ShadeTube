@@ -15,6 +15,7 @@
 #include "core/Dispatcher.h"
 #include "core/I18n.h"
 #include "core/Log.h"
+#include "core/SafeFile.h"
 #include "core/Paths.h"
 #include "core/Settings.h"
 #include "core/Utf.h"
@@ -165,26 +166,13 @@ std::wstring envVar(const wchar_t* name) {
 fs::path stateFile() { return paths::appData() / L"jam.json"; }
 fs::path ownSessionFile() { return paths::appData() / L"jam-own-session.json"; }
 
+// core/SafeFile: a damaged file is set aside (.corrupt) and the previous copy loaded; saves are flushed + renamed.
 json readJson(const fs::path& p) {
-    std::ifstream f(p, std::ios::binary);
-    if (!f) return json::object();
-    std::stringstream ss;
-    ss << f.rdbuf();
-    json j = json::parse(ss.str(), nullptr, false);
-    return j.is_object() ? j : json::object();
+    auto j = safefile::readJson(p);
+    return j ? std::move(*j) : json::object();
 }
 
-void writeJson(const fs::path& p, const json& j) {
-    fs::path tmp = p;
-    tmp += L".tmp";
-    {
-        std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-        f << j.dump(2);
-        if (!f) return;
-    }
-    std::error_code ec;
-    fs::rename(tmp, p, ec);
-}
+void writeJson(const fs::path& p, const json& j) { safefile::write(p, j.dump(2, ' ', false, json::error_handler_t::replace)); }
 
 // The resume files hold a room's key: sealed with DPAPI (this Windows user only), a few hundred bytes.
 fs::path hostFile() { return paths::appData() / L"jam-host.dat"; }
@@ -198,15 +186,8 @@ void writeSealed(const fs::path& p, const json& j) {
         ST_LOG_WARN(kTag, "could not seal {}", toUtf8(p.filename().wstring()));
         return;
     }
-    fs::path tmp = p;
-    tmp += L".tmp";
-    {
-        std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-        f.write(reinterpret_cast<const char*>(sealed->data()), static_cast<std::streamsize>(sealed->size()));
-        if (!f) return;
-    }
-    std::error_code ec;
-    fs::rename(tmp, p, ec);
+    // Flushed + renamed (core/SafeFile); no .old copy of a room's key.
+    safefile::write(p, std::string_view(reinterpret_cast<const char*>(sealed->data()), sealed->size()), {.keepOld = false});
 }
 
 std::optional<json> readSealed(const fs::path& p) {

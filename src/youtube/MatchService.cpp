@@ -2,6 +2,7 @@
 
 #include "core/Http.h"
 #include "core/Log.h"
+#include "core/SafeFile.h"
 #include "core/Paths.h"
 #include "core/Settings.h"
 
@@ -144,10 +145,10 @@ void MatchService::noteYoutubeLimited() {
 MatchService::~MatchService() { flush(); }
 
 void MatchService::load() {
-    std::ifstream f(cacheFile());
-    if (!f) return;
-    json j = json::parse(f, nullptr, false);
-    if (!j.is_object()) return;
+    // A damaged file is set aside (.corrupt) and the previous copy (.old) loaded (core/SafeFile).
+    const auto loaded = safefile::readJson(cacheFile());
+    if (!loaded) return;
+    const json& j = *loaded;
     std::lock_guard lock(mutex_);
     for (auto& [id, v] : j.items()) {
         if (!v.is_object()) continue;
@@ -166,23 +167,18 @@ void MatchService::load() {
 
 void MatchService::flush() {
     json j = json::object();
+    uint64_t ticket = 0;   // an older snapshot never lands over a newer one
     {
         std::lock_guard lock(mutex_);
         if (!dirty_) return;
         dirty_ = false;
+        ticket = safefile::ticket();
         for (const auto& [id, m] : matches_)
             j[id] = {{"v", m.videoId}, {"t", m.title}, {"c", m.channel}, {"d", m.durationSec},
                      {"s", m.score},   {"m", m.manual}, {"th", m.thumbnailUrl}};
     }
-    auto tmp = cacheFile();
-    tmp += L".tmp";
-    {
-        std::ofstream f(tmp, std::ios::trunc);
-        f << j.dump();
-        if (!f) return;
-    }
-    std::error_code ec;
-    std::filesystem::rename(tmp, cacheFile(), ec);
+    if (!safefile::write(cacheFile(), j.dump(-1, ' ', false, json::error_handler_t::replace), {.ticket = ticket}))
+        ST_LOG_WARN("youtube", "match cache not saved");
 }
 
 std::optional<Match> MatchService::cachedMatch(const std::string& trackId) const {

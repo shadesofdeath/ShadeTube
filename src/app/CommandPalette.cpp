@@ -17,6 +17,7 @@
 #include "app/YearReviewView.h"
 #include "core/I18n.h"
 #include "core/Log.h"
+#include "core/SafeFile.h"
 #include "core/Paths.h"
 #include "core/Utf.h"
 #include "gfx/ImageCache.h"
@@ -88,15 +89,7 @@ json loadRecent() {
 }
 
 void saveRecent(const json& list) {
-    const auto path = recentFile();
-    const auto tmp = path.wstring() + L".tmp";
-    {
-        std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-        if (!f) return;
-        f << list.dump();
-    }
-    std::error_code ec;
-    std::filesystem::rename(tmp, path, ec);
+    safefile::write(recentFile(), list.dump(-1, ' ', false, json::error_handler_t::replace), {.keepOld = false});   // core/SafeFile
 }
 
 void remember(const Item& it) {

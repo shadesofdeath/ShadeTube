@@ -472,6 +472,15 @@ static void testOffsets() {
         lyrics::Offsets o(file);
         CHECK(o.offsetMs("x") == 0 && o.offsetMs("y") == -1250);
     }
+    // A damaged file (a power cut): set aside as .corrupt, the previous save (.old: x and y) loads.
+    writeBytes(file, "{corrupt");
+    {
+        lyrics::Offsets restored(file);
+        CHECK(restored.offsetMs("y") == -1250 && restored.offsetMs("x") == 750);
+        CHECK(fs::exists(fs::path(file).concat(L".corrupt")));
+    }
+    // Damaged with no earlier copy: empty.
+    fs::remove(fs::path(file).concat(L".old"));
     writeBytes(file, "{corrupt");
     lyrics::Offsets bad(file);
     CHECK(bad.offsetMs("y") == 0);

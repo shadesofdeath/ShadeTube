@@ -5,6 +5,7 @@
 #include "core/I18n.h"
 #include "core/Log.h"
 #include "core/Paths.h"
+#include "core/SafeFile.h"
 #include "core/Utf.h"
 #include "player/AudioCache.h"
 
@@ -1219,8 +1220,9 @@ void Player::saveSession() const {
         items.push_back(std::move(item));
     }
     j["items"] = std::move(items);
-    std::ofstream f(paths::appData() / L"session.json", std::ios::trunc);
-    f << j.dump();
+    // Saved at exit: core/SafeFile (flushed .tmp + rename, the previous queue kept as .old) - never truncated in place.
+    if (!safefile::write(paths::appData() / L"session.json", j.dump(-1, ' ', false, json::error_handler_t::replace)))
+        ST_LOG_WARN("player", "session.json not saved");
 }
 
 void Player::restoreSession() {
@@ -1256,10 +1258,11 @@ void Player::restoreSession() {
 
 void Player::restoreSessionFile() {
     using json = nlohmann::json;
-    std::ifstream f(paths::appData() / L"session.json");
-    if (!f) return;
-    json j = json::parse(f, nullptr, false);
-    if (!j.is_object() || !j.contains("items") || !j["items"].is_array()) return;
+    // A damaged file is set aside (.corrupt) and the previous copy (.old) loaded (core/SafeFile).
+    const auto loaded = safefile::readJson(paths::appData() / L"session.json",
+                                           [](const json& v) { return v.is_object() && v.contains("items") && v["items"].is_array(); });
+    if (!loaded) return;
+    const json& j = *loaded;
     std::vector<Track> tracks;
     for (const auto& it : j["items"]) {
         Track t;

@@ -194,14 +194,26 @@ void testBlacklist(const fs::path& dir) {
     CHECK(bl::empty() && fs::exists(bad));
     fs::remove(bad);
 
-    // A corrupt file starts empty and is kept aside before the next save could overwrite it.
+    // A file that is not JSON (a power cut) is set aside as .corrupt and the previous copy (.old) loads; with no
+    // previous copy it starts empty. The next save never overwrites the kept file.
+    const fs::path corrupt = fs::path(file).concat(L".corrupt");
+    const fs::path old = fs::path(file).concat(L".old");
+    bl::setArtistBlocked(kNirvanaUs.id, kNirvanaUs.name, true);
+    bl::setArtistBlocked(kRapper.id, kRapper.name, true);   // .old: the list with Nirvana only
     writeText(file, "{not json");
     bl::setStoreFile(file);
+    CHECK(fs::exists(corrupt) && fs::file_size(corrupt) == 9);
+    CHECK(bl::blockedArtists().size() == 1 && bl::blockedArtists()[0].name == "Nirvana");
+    fs::remove(corrupt);
+    fs::remove(old);
+    writeText(file, std::string(64, '\0'));   // zero-filled by a power cut, no previous copy
+    bl::setStoreFile(file);
     CHECK(bl::empty());
-    CHECK(fs::exists(bad) && fs::file_size(bad) == 9);
-    bl::setArtistBlocked(kFonsi.id, kFonsi.name, true);   // the next save replaces blacklist.json, not the .bad copy
-    CHECK(fs::file_size(bad) == 9);
+    CHECK(fs::exists(corrupt) && fs::file_size(corrupt) == 64);
+    bl::setArtistBlocked(kFonsi.id, kFonsi.name, true);   // the next save writes blacklist.json, not over the kept copy
+    CHECK(fs::file_size(corrupt) == 64);
     bl::setArtistBlocked(kFonsi.id, kFonsi.name, false);
+    fs::remove(corrupt);
 }
 
 void testMime() {

@@ -352,7 +352,27 @@ static void testStore() {
               alias.recent()[1].uuid == "r2");
     }
 
-    // A damaged file: kept as .bad, the app starts empty, the next save writes a good file.
+    // A damaged file (a power cut cut it short): set aside as .corrupt and the previous save (.old) loads.
+    const fs::path corrupt = fs::path(file).concat(L".corrupt"), old = fs::path(file).concat(L".old");
+    {
+        radio::Store two;
+        two.load(file);
+        two.setFavorite(a, true);
+        CHECK(two.save());   // .old: the file before
+        two.setFavorite(a, false);
+        CHECK(two.save());   // .old: with "a"
+    }
+    fs::resize_file(file, fs::file_size(file) / 2);
+    {
+        radio::Store restored;
+        restored.load(file);
+        CHECK(restored.isFavorite("a"));   // the previous save, not the cut-short newest one
+        CHECK(fs::exists(corrupt));
+    }
+    fs::remove(corrupt);
+    fs::remove(old);
+
+    // Damaged with no earlier copy: the app starts empty, the next save writes a good file next to the kept one.
     {
         std::ofstream f(file, std::ios::binary | std::ios::trunc);
         f << "{ \"favorites\": [ {\"uuid\": \"x\", ";
@@ -360,7 +380,7 @@ static void testStore() {
     radio::Store broken;
     broken.load(file);
     CHECK(broken.favorites().empty() && broken.recent().empty());
-    CHECK(fs::exists(fs::path(file).concat(L".bad")));
+    CHECK(fs::exists(corrupt));
     broken.setFavorite(a, true);
     CHECK(broken.save());
     radio::Store healed;

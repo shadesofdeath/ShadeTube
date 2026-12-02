@@ -4,6 +4,7 @@
 #include "core/Http.h"
 #include "core/I18n.h"
 #include "core/Log.h"
+#include "core/SafeFile.h"
 #include "core/Utf.h"
 
 #include <winsock2.h>
@@ -845,13 +846,12 @@ void Store::load(const std::filesystem::path& file) {
     country_.clear();
     dirty_ = false;
     ++revision_;
-    std::ifstream f(file, std::ios::binary);
-    if (!f) return;   // first run
-    std::stringstream ss;
-    ss << f.rdbuf();
+    // Not JSON (a power cut, a bad disk): set aside as radio.json.corrupt and the previous copy (.old) loaded
+    // (core/SafeFile). Missing: the first run.
+    const auto loaded = safefile::readJson(file);
+    if (!loaded) return;
     try {
-        const json j = json::parse(ss.str());
-        if (!j.is_object()) throw RadioError("not an object");
+        const json& j = *loaded;
         favorites_ = stationList(j, "favorites");
         recent_ = stationList(j, "recent");
         queue_ = stationList(j, "queue");
@@ -861,7 +861,6 @@ void Store::load(const std::filesystem::path& file) {
         if (country_.size() != 2) country_.clear();
     } catch (const std::exception& e) {
         // Kept as radio.json.bad, so the next save (which writes only what could be read) loses nothing.
-        f.close();
         auto bad = file;
         bad += L".bad";
         std::error_code ec;
@@ -881,28 +880,10 @@ bool Store::save() {
                     {"recent", listJson(recent_)},
                     {"queue", listJson(queue_)}};
     const std::string data = j.dump(-1, ' ', false, json::error_handler_t::replace);   // never throws on bad UTF-8
-    auto tmp = file_;
-    tmp += L".tmp";
-    std::error_code ec;
-    std::filesystem::create_directories(file_.parent_path(), ec);
-    {
-        // On the disk before the rename (WRITE_THROUGH only makes the rename durable): a power loss right after a save
-        // must not leave a radio.json of zeros. A full disk shows up here too, before the good file is replaced.
-        const HANDLE h = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-        DWORD written = 0;
-        bool ok = h != INVALID_HANDLE_VALUE && WriteFile(h, data.data(), static_cast<DWORD>(data.size()), &written, nullptr) &&
-                  written == data.size() && FlushFileBuffers(h);
-        const DWORD error = ok ? 0 : GetLastError();
-        if (h != INVALID_HANDLE_VALUE) ok = CloseHandle(h) && ok;
-        if (!ok) {
-            ST_LOG_ERROR("iradio", "failed to write radio.json (error {})", error);
-            std::filesystem::remove(tmp, ec);
-            return false;
-        }
-    }
-    if (!MoveFileExW(tmp.c_str(), file_.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-        ST_LOG_ERROR("iradio", "failed to replace radio.json (error {})", GetLastError());
-        std::filesystem::remove(tmp, ec);
+    // core/SafeFile: on the disk before the rename (a power loss right after a save must not leave a radio.json of
+    // zeros; a full disk shows up before the good file is replaced), the previous file kept as .old.
+    if (!safefile::write(file_, data)) {
+        ST_LOG_ERROR("iradio", "failed to save radio.json");
         return false;
     }
     dirty_ = false;
