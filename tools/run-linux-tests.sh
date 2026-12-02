@@ -20,6 +20,13 @@ declare -A ARGS=([spotify_test]=offline [mb_test]=--offline)
 # Folders whose programs need the network (real YouTube streams) and have no offline mode: skipped unless
 # ST_TESTS_ONLINE=1 (CI runners are often refused by YouTube).
 declare -A ONLINE=([audio]=1)
+# WebKitGTK (login_test) runs its web processes in bubblewrap, which needs user namespaces: containers, chroots and
+# hosts that restrict them (AppArmor) make WebKit abort. The tests only load their own pages from 127.0.0.1, so there
+# they run without WebKit's sandbox.
+if ! bwrap --ro-bind / / true >/dev/null 2>&1; then
+    export WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1
+    echo "note: bubblewrap can't create namespaces here: WebKitGTK runs unsandboxed (the tests load local pages only)"
+fi
 programs=0
 failed=0
 skipped=0

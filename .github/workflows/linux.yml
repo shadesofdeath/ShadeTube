@@ -82,8 +82,12 @@ jobs:
         run: cmake -S . -B build/ci -G Ninja -DCMAKE_BUILD_TYPE=Debug
       - name: Build
         run: cmake --build build/ci -j "$(nproc)"
+      # as a normal user, as on a desktop: the container's root ignores file modes (tags_test's read-only file)
       - name: Tests (tests/CMakeLists.txt, _linux_tests)
-        run: xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- tools/run-linux-tests.sh build/ci
+        run: |
+          useradd -m tester
+          chown -R tester: .
+          runuser -u tester -- xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- tools/run-linux-tests.sh build/ci
 
   packages-noble:
     name: .deb, .rpm, AppImage (Ubuntu 24.04)

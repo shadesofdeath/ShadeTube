@@ -5209,14 +5209,18 @@ desktop file, the metainfo, the icons, the Flatpak, the GTK application id; the 
 - **CI** (`.github/workflows/linux.yml`; paths-filtered to code / packaging changes so site and docs commits don't run
   it): `build` on ubuntu-24.04 (Debug build, `tools/run-linux-tests.sh` under `xvfb-run` + `dbus-run-session`, the
   desktop file and metainfo validated, an install into a staging dir) and `build-resolute`, the same build and tests in
-  an `ubuntu:26.04` container (GCC 15, FFmpeg 8, GTK 4.22: what the 26.04 .deb and, nearly, the Flatpak use); on `v*` tags and manual runs also
+  an `ubuntu:26.04` container (GCC 15, FFmpeg 8, GTK 4.22: what the 26.04 .deb and, nearly, the Flatpak use; the
+  tests run as a normal user there, since the container's root ignores file modes); on `v*` tags and manual runs also
   `packages-noble` (.deb + .rpm + AppImage), `packages-resolute` (an `ubuntu:26.04` container: the 26.04 .deb) and
   `flatpak`, each uploading its files as a workflow artifact (attach them to the release by hand, see 6). The Windows
   build is not in CI (it never was). `actionlint` passes.
 - **Tests on Linux**: `tools/run-linux-tests.sh [build-dir]` runs the programs named in `tests/CMakeLists.txt`'s
   `_linux_tests`, each with a fresh `SHADETUBE_DATA_DIR`, the null audio backend and offline arguments; programs that
   need the network and have no offline mode (`audio`: real YouTube streams) are skipped unless `ST_TESTS_ONLINE=1`
-  (CI runners are often refused by YouTube). Its exit code is the number of failures.
+  (CI runners are often refused by YouTube). Its exit code is the number of failures. Run it as a normal user: as root
+  `tags_test`'s read-only file is writable. Where bubblewrap can't create user namespaces (containers, chroots, hosts
+  that restrict them) it sets `WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1`, or WebKitGTK aborts `login_test`, which
+  only loads its own pages from 127.0.0.1.
 - **Verified** in a MelloraOS 1.0 VM (Ubuntu 26.04, GNOME 50 on Wayland, GTK 4.22, booted from a copy of its ISO
   under QEMU/KVM, QMP screenshots; the harness is a development aid outside the repository): the 26.04 .deb installs
   with apt (it pulls the FFmpeg 62 libraries) and starts; the AppImage (built on 24.04) starts from the user's home
