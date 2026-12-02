@@ -178,6 +178,9 @@ public:
     void setUserAgent(std::string userAgent);
     // Where parsed feeds are kept ("" = nowhere). Created on demand.
     void setCacheDir(std::filesystem::path dir);
+    // Tests: which URLs a call without `allowLocal` may send requests to, the URL and each redirect hop (unset = the
+    // default, http::publicUrl: nothing in the local network).
+    void setPublicUrlCheck(std::function<bool(const std::string& url)> isPublic);
 
     // Worker threads only. These throw PodcastError (network, HTTP status, bad data) or OperationCanceledException.
     // `country`: ISO 3166 code ("TR"); the directory falls back to the US store when it doesn't know it.
