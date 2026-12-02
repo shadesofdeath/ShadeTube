@@ -46,6 +46,7 @@ add_executable(ShadeTube WIN32
     AltSourceSettings.cpp
     App.cpp App.h
     AudioSettings.cpp
+    AutoEq.cpp AutoEq.h
     AppContext.cpp AppContext.h
     CatalogJson.cpp CatalogJson.h
     Blacklist.cpp Blacklist.h
@@ -73,6 +74,7 @@ add_executable(ShadeTube WIN32
     DragDrop.cpp DragDrop.h
     DroppedFiles.cpp DroppedFiles.h
     HeaderCollapse.cpp HeaderCollapse.h
+    HeadphoneEqSettings.cpp HeadphoneEqSettings.h
     HistoryImport.cpp HistoryImport.h
     HomePage.cpp
     HomeWidgets.cpp HomeWidgets.h

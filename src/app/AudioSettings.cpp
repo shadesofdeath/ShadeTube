@@ -2,6 +2,7 @@
 // output device and WASAPI exclusive mode (with its live status). Everything applies live: the equalizer, the device
 // and exclusive mode through Player::applyAudioSettings(), normalisation and crossfade from the next track the player
 // loads or preloads.
+#include "app/HeadphoneEqSettings.h"
 #include "app/SettingsWidgets.h"
 #include "audio/AudioEngine.h"
 #include "core/Async.h"
@@ -521,6 +522,9 @@ void buildAudioRows(ui::Column* c, const std::function<void()>& rebuild) {
                        applyAudio();
                    });
     c->add<ExclusiveStatus>();
+
+    // Headphone correction per output device (app/HeadphoneEqSettings).
+    buildHeadphoneEqRows(c, rebuild);
 }
 
 } // namespace st::app
