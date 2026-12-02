@@ -17,6 +17,7 @@ set(_linux_tests
     accounts
     altsource
     audiocache
+    cast
     coreport
     credits
     desktop

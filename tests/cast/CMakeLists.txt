@@ -2,6 +2,10 @@
 # CASTV2 framing (pure), the media server and the media feeds on 127.0.0.1, and the UPnP renderer driven against an
 # in-process mock renderer, and the real Player with a fake cast output (AutoMix off, queue switches, the device lost).
 # `cast_test castv2 <ip:port>` drives the CASTV2 renderer against an external mock. Offline.
+# Linux: once st_audio builds there (the player part plays through the real Player).
+if(NOT WIN32 AND NOT TARGET st_audio)
+    return()
+endif()
 add_executable(cast_test cast_test.cpp
     ${CMAKE_SOURCE_DIR}/src/app/CastProtocol.cpp
     ${CMAKE_SOURCE_DIR}/src/app/CastNet.cpp
