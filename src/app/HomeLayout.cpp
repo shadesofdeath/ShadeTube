@@ -3,8 +3,11 @@
 
 #include "core/Log.h"
 #include "core/Paths.h"
+#include "core/SafeFile.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 #include <nlohmann/json.hpp>
 
@@ -225,7 +228,7 @@ bool save(const Layout& l, const std::filesystem::path& file) {
             return false;
         }
     }
-    if (!MoveFileExW(tmp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+    if (!safefile::replace(tmp, file)) {
         std::filesystem::remove(tmp, ec);
         return false;
     }
