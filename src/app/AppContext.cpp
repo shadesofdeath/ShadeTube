@@ -19,6 +19,7 @@
 #include "core/I18n.h"
 #include "core/Log.h"
 #include "core/Paths.h"
+#include "core/SafeFile.h"
 #include "core/Utf.h"
 #include "gfx/Theme.h"
 #include "ui/Popups.h"
@@ -60,16 +61,10 @@ int64_t nowUnix() {
 static std::filesystem::path libraryFile() { return paths::appData() / L"library.json"; }
 
 void Library::load() {
-    std::ifstream f(libraryFile());
-    if (!f) return;
-    json j = json::parse(f, nullptr, false);
-    if (!j.is_object()) {
-        ST_LOG_WARN("library", "library.json is corrupt; starting empty (file kept as .bak)");
-        std::error_code ec;
-        std::filesystem::copy_file(libraryFile(), paths::appData() / L"library.json.bak",
-                                   std::filesystem::copy_options::overwrite_existing, ec);
-        return;
-    }
+    // A damaged file is set aside as library.json.corrupt (never saved over) and the previous copy (.old) loaded.
+    const auto loaded = safefile::readJson(libraryFile());
+    if (!loaded) return;
+    const json& j = *loaded;
     for (const auto& t : j.value("liked", json::array())) {
         auto tr = trackFromJson(t);
         if (tr.id.empty() || likedIds_.contains(tr.id)) continue;
@@ -92,45 +87,76 @@ void Library::load() {
                 artists_.size(), playlists_.size());
 }
 
-void Library::saveIfDirty() {
-    if (!dirty_) return;
-    dirty_ = false;
+namespace {
+
+// What library.json holds, copied off the UI thread's model for a worker to serialize and write.
+struct LibrarySnapshot {
+    std::vector<Track> liked;
+    std::vector<Album> albums;
+    std::vector<Artist> artists;
+    std::vector<pledit::LocalPlaylist> playlists;
+    std::deque<HistoryItem> history;
+};
+
+std::string libraryText(const LibrarySnapshot& s) {
     json j;
     j["version"] = 1;
     json liked = json::array();
-    for (const auto& t : liked_) liked.push_back(toJson(t));
+    for (const auto& t : s.liked) liked.push_back(toJson(t));
     j["liked"] = std::move(liked);
     json albums = json::array();
-    for (const auto& a : albums_) albums.push_back(toJson(a));
+    for (const auto& a : s.albums) albums.push_back(toJson(a));
     j["albums"] = std::move(albums);
     json artists = json::array();
-    for (const auto& a : artists_) artists.push_back(toJson(a));
+    for (const auto& a : s.artists) artists.push_back(toJson(a));
     j["artists"] = std::move(artists);
     json pls = json::array();
+    for (const auto& pl : s.playlists) pls.push_back(pledit::toJson(pl));
+    j["playlists"] = std::move(pls);
+    json hist = json::array();
+    for (const auto& h : s.history) hist.push_back({{"t", toJson(h.track)}, {"at", h.playedAt}});
+    j["history"] = std::move(hist);
+    return j.dump(-1, ' ', false, json::error_handler_t::replace);
+}
+
+void writeLibrary(const LibrarySnapshot& s, uint64_t ticket) {
+    const auto t0 = std::chrono::steady_clock::now();
+    const std::string text = libraryText(s);
+    const auto t1 = std::chrono::steady_clock::now();
+    const bool ok = safefile::write(libraryFile(), text, {.ticket = ticket});
+    const auto ms = [](auto d) { return std::chrono::duration<double, std::milli>(d).count(); };
+    ST_LOG_DEBUG("library", "library.json: {} KB, serialized in {:.1f} ms, written in {:.1f} ms{}", text.size() / 1024, ms(t1 - t0),
+                 ms(std::chrono::steady_clock::now() - t1), ok ? "" : " (failed)");
+}
+
+} // namespace
+
+void Library::saveIfDirty(bool now) {
+    if (!dirty_) return;
+    dirty_ = false;
+    // Copied here (UI thread), serialized and written (flushed to the disk) on a worker: library.json is saved after every
+    // song start (the history). 10 000 liked songs, Debug build (userdata_test "timing"): the copy 33 ms, serializing
+    // 876 ms, the flushed write 8 ms - 0.12 did the last two here. The exit writes at once; an older worker save never
+    // lands after it (the ticket).
+    const auto t0 = std::chrono::steady_clock::now();
+    auto snap = std::make_shared<LibrarySnapshot>();
+    snap->liked = liked_;
+    snap->albums = albums_;
+    snap->artists = artists_;
+    snap->playlists.reserve(playlists_.size());
     for (const auto& p : playlists_) {
         pledit::LocalPlaylist pl;
         pl.meta = p;
         if (auto it = playlistTracks_.find(p.id); it != playlistTracks_.end()) pl.tracks = it->second;
         if (auto it = covers_.find(p.id); it != covers_.end()) pl.cover = it->second;
-        pls.push_back(pledit::toJson(pl));
+        snap->playlists.push_back(std::move(pl));
     }
-    j["playlists"] = std::move(pls);
-    json hist = json::array();
-    for (const auto& h : history_) hist.push_back({{"t", toJson(h.track)}, {"at", h.playedAt}});
-    j["history"] = std::move(hist);
-
-    auto tmp = libraryFile();
-    tmp += L".tmp";
-    {
-        std::ofstream f(tmp, std::ios::trunc);
-        f << j.dump();
-        if (!f) {
-            ST_LOG_ERROR("library", "failed to write library.json");
-            return;
-        }
-    }
-    std::error_code ec;
-    std::filesystem::rename(tmp, libraryFile(), ec);
+    snap->history = history_;
+    const uint64_t ticket = safefile::ticket();
+    ST_LOG_DEBUG("library", "library snapshot in {:.2f} ms",
+                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+    if (now) return writeLibrary(*snap, ticket);
+    background(Priority::Low, [snap, ticket] { writeLibrary(*snap, ticket); });
 }
 
 void Library::touch() {

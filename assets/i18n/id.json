@@ -2465,5 +2465,7 @@
   "Tekrar bağlan": "Hubungkan lagi",
   "Oturum sona erdi": "Sesi berakhir",
   "Spotify'a şu an ulaşılamıyor. Bağlantı gelince kendiliğinden yeniden denenir; oturumun açık kalır.": "Spotify tidak dapat dijangkau saat ini. Akan dicoba lagi secara otomatis begitu koneksi kembali; kamu tetap masuk.",
-  "Spotify bu oturumu artık kabul etmiyor: çıkış yapılmış ya da süresi dolmuş. Kitaplığına yeniden ulaşmak için tekrar giriş yap.": "Spotify tidak lagi menerima sesi ini: sesi telah keluar atau kedaluwarsa. Masuk lagi untuk kembali ke koleksimu."
+  "Spotify bu oturumu artık kabul etmiyor: çıkış yapılmış ya da süresi dolmuş. Kitaplığına yeniden ulaşmak için tekrar giriş yap.": "Spotify tidak lagi menerima sesi ini: sesi telah keluar atau kedaluwarsa. Masuk lagi untuk kembali ke koleksimu.",
+  "Bozuk bir kayıt dosyası bulundu ({}); son sağlam kopyası yüklendi.": "Ditemukan file data yang rusak ({}); salinan utuh terakhirnya telah dimuat.",
+  "Bir kayıt dosyası okunamadı ({}). Bozuk dosya silinmedi, yanında saklandı.": "Sebuah file data tidak dapat dibaca ({}). File yang rusak tidak dihapus, melainkan disimpan di sebelahnya."
 }

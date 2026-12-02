@@ -7,6 +7,7 @@
 #include "core/I18n.h"
 #include "core/Log.h"
 #include "core/Paths.h"
+#include "core/SafeFile.h"
 #include "core/Utf.h"
 
 #include <nlohmann/json.hpp>
@@ -699,7 +700,7 @@ bool startWithWindowsSetting() {
 
 bool setStartWithWindows(bool on, const fs::path& exe) {
     // The settings file is patched, not rewritten from a Settings object: values this build does not know (a newer
-    // version's) stay. Write-then-rename like Settings::save().
+    // version's) stay. Saved like Settings::save() (core/SafeFile); a damaged file is left for the app to set aside.
     const fs::path file = paths::settingsFile();
     nlohmann::json j = nlohmann::json::object();
     std::error_code ec;
@@ -712,21 +713,12 @@ bool setStartWithWindows(bool on, const fs::path& exe) {
             return false;
         }
         j = std::move(parsed);
+    } else if (auto previous = safefile::readJson(file)) {   // a power cut between the two renames of a save
+        j = std::move(*previous);
     }
-    bool written = true;
     if (const auto it = j.find("startWithWindows"); it == j.end() || !it->is_boolean() || it->get<bool>() != on) {
         j["startWithWindows"] = on;
-        fs::path tmp = file;
-        tmp += L".tmp";
-        {
-            std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-            f << j.dump(2);
-            f.close();
-            written = !f.fail();
-        }
-        if (written) fs::rename(tmp, file, ec);
-        if (!written || ec) {
-            fs::remove(tmp, ec);
+        if (!safefile::write(file, j.dump(2, ' ', false, nlohmann::json::error_handler_t::replace))) {
             ST_LOG_WARN("install", "settings.json not written: start with Windows not changed");
             return false;
         }

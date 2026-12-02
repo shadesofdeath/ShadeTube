@@ -8,6 +8,7 @@
 #include "audio/Downloader.h"
 #include "core/I18n.h"
 #include "core/Log.h"
+#include "core/SafeFile.h"
 #include "core/Settings.h"
 #include "core/Utf.h"
 #include "player/Player.h"
@@ -341,20 +342,8 @@ bool writeLyricsSidecar(const std::wstring& audioPath, const lyrics::Lyrics& l, 
     if (!l.synced || l.lines.empty()) return false;
     const std::string text = "\xEF\xBB\xBF" + lyrics::toLrc(l, t.name, t.artistLine(), t.album.name);
     const std::filesystem::path path = lyrics::sidecarPath(audioPath);
-    auto tmp = path;
-    tmp += L".tmp";
-    {
-        std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-        if (!f) return false;
-        f.write(text.data(), static_cast<std::streamsize>(text.size()));
-        if (!f) return false;
-    }
-    std::error_code ec;
-    std::filesystem::rename(tmp, path, ec);
-    if (ec) {
-        std::filesystem::remove(tmp, ec);
-        return false;
-    }
+    // Flushed + renamed (core/SafeFile); no .old next to the song.
+    if (!safefile::write(path, text, {.keepOld = false})) return false;
     return true;
 }
 

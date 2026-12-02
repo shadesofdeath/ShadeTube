@@ -2465,5 +2465,7 @@
   "Tekrar bağlan": "再接続",
   "Oturum sona erdi": "セッション切れ",
   "Spotify'a şu an ulaşılamıyor. Bağlantı gelince kendiliğinden yeniden denenir; oturumun açık kalır.": "現在 Spotify に接続できません。接続が戻ると自動的に再試行します。ログインはそのままです。",
-  "Spotify bu oturumu artık kabul etmiyor: çıkış yapılmış ya da süresi dolmuş. Kitaplığına yeniden ulaşmak için tekrar giriş yap.": "Spotify はこのセッションを受け付けなくなりました（ログアウトされたか期限切れです）。ライブラリに戻るには再度ログインしてください。"
+  "Spotify bu oturumu artık kabul etmiyor: çıkış yapılmış ya da süresi dolmuş. Kitaplığına yeniden ulaşmak için tekrar giriş yap.": "Spotify はこのセッションを受け付けなくなりました（ログアウトされたか期限切れです）。ライブラリに戻るには再度ログインしてください。",
+  "Bozuk bir kayıt dosyası bulundu ({}); son sağlam kopyası yüklendi.": "破損したデータファイルが見つかりました ({})。最後の正常なコピーを読み込みました。",
+  "Bir kayıt dosyası okunamadı ({}). Bozuk dosya silinmedi, yanında saklandı.": "データファイルを読み込めませんでした ({})。破損したファイルは削除せず、同じ場所に保管しました。"
 }

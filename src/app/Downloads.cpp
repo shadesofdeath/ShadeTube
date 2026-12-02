@@ -6,23 +6,27 @@
 #include "app/SponsorBlock.h"
 #include "audio/Downloader.h"
 #include "catalog/TrackKind.h"
+#include "core/FileName.h"
 #include "core/Http.h"
 #include "core/I18n.h"
 #include "core/Log.h"
 #include "core/Paths.h"
+#include "core/SafeFile.h"
 #include "core/Settings.h"
 #include "core/Utf.h"
+#include "lyrics/Lyrics.h"
 #include "player/AudioCache.h"
 #include "ui/Window.h"
 #include "youtube/MatchService.h"
 
 #include <nlohmann/json.hpp>
 
+#include <windows.h>
+
 #include <algorithm>
 #include <atomic>
-#include <cwchar>
 #include <filesystem>
-#include <fstream>
+#include <format>
 #include <random>
 #include <unordered_map>
 
@@ -34,15 +38,7 @@ using namespace catalog;
 namespace {
 std::filesystem::path downloadsFile() { return paths::appData() / L"downloads.json"; }
 
-std::wstring sanitizeName(const std::string& s) {
-    std::wstring w = toWide(s);
-    for (auto& c : w)
-        if (c < 32 || wcschr(L"\\/:*?\"<>|", c)) c = L'_';
-    while (!w.empty() && (w.back() == L' ' || w.back() == L'.')) w.pop_back();
-    if (w.empty()) w = L"_";
-    if (w.size() > 80) w.resize(80);
-    return w;
-}
+constexpr size_t kNameChars = 80;   // per path part (artist, album, title)
 
 // SponsorBlock segments of the matched video to cut out of the MP3 (worker thread; blocking, k-anonymity
 // hash-prefix lookup only). Never throws: a failed lookup just means an untrimmed download, unless the song cache kept
@@ -99,10 +95,10 @@ std::optional<CachedSource> cachedForDownload(youtube::MatchService& matcher, pl
 std::wstring downloadTargetPath(const Track& t, bool mp3) {
     const auto& s = Settings::get();
     std::filesystem::path base = s.downloadsDir.empty() ? paths::downloadsDir() : std::filesystem::path(toWide(s.downloadsDir));
-    const std::wstring artist = sanitizeName(t.artists.empty() ? "Bilinmeyen Sanatçı" : t.artists[0].name);
-    const std::wstring title = sanitizeName(t.name.empty() ? t.id : t.name);
+    const std::wstring artist = sanitizeFileName(t.artists.empty() ? std::string_view("Bilinmeyen Sanatçı") : t.artists[0].name, kNameChars);
+    const std::wstring title = sanitizeFileName(t.name.empty() ? t.id : t.name, kNameChars);
     std::filesystem::path dir = base / artist;
-    if (!t.album.name.empty()) dir /= sanitizeName(t.album.name);
+    if (!t.album.name.empty()) dir /= sanitizeFileName(t.album.name, kNameChars);
     return (dir / (title + (mp3 ? L".mp3" : L".m4a"))).wstring();
 }
 
@@ -229,7 +225,10 @@ void DownloadManager::keepAsManual(const std::vector<std::string>& ids) {
 }
 
 void DownloadManager::cancel(const std::string& id) {
-    if (id == activeId_ && cancelFlag_) cancelFlag_->store(true);
+    if (id == activeId_) {
+        if (cancelFlag_) cancelFlag_->store(true);
+        if (cts_) cts_->cancel();
+    }
     // Queued (not active) → just drop it.
     if (auto* it = find(id); it && it->state == DlState::Queued) {
         std::erase_if(items_, [&](const DownloadItem& d) { return d.track.id == id; });
@@ -238,8 +237,12 @@ void DownloadManager::cancel(const std::string& id) {
 }
 
 void DownloadManager::remove(const std::string& id) {
-    if (id == activeId_ && cancelFlag_) cancelFlag_->store(true);
-    if (const auto* it = find(id); it && !it->filePath.empty()) {
+    if (id == activeId_) {
+        if (cancelFlag_) cancelFlag_->store(true);
+        if (cts_) cts_->cancel();
+    }
+    // The file goes with its last record: another catalog's copy of the song may play the same file.
+    if (const auto* it = find(id); it && !it->filePath.empty() && !dlrec::fileShared(items_, it->filePath, id)) {
         std::error_code ec;
         std::filesystem::remove(toWide(it->filePath), ec);
     }
@@ -248,33 +251,66 @@ void DownloadManager::remove(const std::string& id) {
     touch();
 }
 
+void DownloadManager::shutdown() {
+    quitting_ = true;
+    if (cancelFlag_) cancelFlag_->store(true);
+    if (cts_) cts_->cancel();
+    if (!activeId_.empty()) ST_LOG_INFO("downloads", "exit: the active download stops (queued again at the next start)");
+}
+
 void DownloadManager::startNext() {
-    if (!activeId_.empty()) return;   // one at a time
+    if (quitting_ || !activeId_.empty()) return;   // one at a time
+    auto* matcher = ctx().matcher;
+    if (!matcher) return;
+    const int kbps = Settings::get().downloadMp3Kbps;
+    const bool mp3 = kbps > 0;
     DownloadItem* job = nullptr;
+    bool shared = false;
     const bool syncOk = !syncAllowed || syncAllowed();   // sync downloads wait while sync is paused / on a metered net
-    for (auto& it : items_)
-        if (it.state == DlState::Queued && (syncOk || !it.synced)) {
-            job = &it;
-            break;
+    for (auto& it : items_) {
+        if (it.state != DlState::Queued || (!syncOk && it.synced)) continue;
+        // Another catalog's copy of the song already downloaded its file (the same Artist \ Album \ Title): this
+        // record takes that file instead of downloading it again over the one the other plays.
+        const std::wstring target = downloadTargetPath(it.track, mp3);
+        if (const auto* other = dlrec::doneWithFile(items_, target, it.track.id)) {
+            std::error_code ec;
+            if (std::filesystem::exists(target, ec)) {
+                ST_LOG_INFO("downloads", "\"{}\" shares the file of {}", it.track.name, other->track.id);
+                it.state = DlState::Done;
+                it.filePath = other->filePath;
+                it.sizeBytes = other->sizeBytes;
+                it.cutSegments = other->cutSegments;
+                it.cutMs = other->cutMs;
+                it.progress = 1.f;
+                it.error.clear();
+                shared = true;
+                continue;
+            }
         }
-    if (!job) return;
+        job = &it;
+        break;
+    }
+    if (shared) dirty_ = true;
+    if (!job) {
+        if (shared) touch();
+        return;
+    }
 
     activeId_ = job->track.id;
     job->state = DlState::Downloading;
     job->progress = 0;
     cancelFlag_ = std::make_shared<std::atomic<bool>>(false);
+    cts_ = std::make_shared<YoutubeExplode::CancellationTokenSource>();
     notify();
 
     const Track track = job->track;
     const std::string trackId = track.id;
-    auto* matcher = ctx().matcher;
     auto* cache = ctx().audioCache;
-    const int kbps = Settings::get().downloadMp3Kbps;
-    const bool mp3 = kbps > 0;
     const bool trim = mp3 && Settings::get().sponsorBlockEnabled;   // passthrough can't be cut (no re-encode)
     const bool lowQ = Settings::get().quality == AudioQuality::Normal;
     const std::wstring target = downloadTargetPath(track, mp3);
     auto cancel = cancelFlag_;
+    const auto ct = cts_->token();
     const auto lyricsQuery = downloadLyricsQuery(track);   // nullopt: lyrics in downloads are off
 
     struct Out {
@@ -288,7 +324,9 @@ void DownloadManager::startNext() {
 
     async(
         Priority::Low, life_.ref(),
-        [matcher, cache, track, kbps, mp3, trim, lowQ, target, cancel, trackId, lyricsQuery]() -> Out {
+        // `matcher` and `cache` belong to App: at exit shutdown() cancels this (the flag stops the transcode, the token
+        // the requests) and App waits for the pool before it frees them.
+        [matcher, cache, track, kbps, mp3, trim, lowQ, target, cancel, ct, trackId, lyricsQuery]() -> Out {
             Out o;
             o.path = target;
             try {
@@ -297,7 +335,7 @@ void DownloadManager::startNext() {
                 // A song the song cache holds in the format this download would pick is converted from that file (no
                 // stream request, also offline). Passthrough keeps only an MP4 as .m4a.
                 const auto cached = cachedForDownload(*matcher, cache, track, mp3, lowQ);
-                const auto resolved = cached ? cached->resolved : matcher->resolve(track, /*allowWebm=*/mp3, lowQ);
+                const auto resolved = cached ? cached->resolved : matcher->resolve(track, /*allowWebm=*/mp3, lowQ, ct);
 
                 audio::DownloadRequest req;
                 req.url = resolved.stream.url;
@@ -313,9 +351,9 @@ void DownloadManager::startNext() {
                 req.artist = track.artistLine();
                 req.album = track.album.name;
                 req.year = track.album.name.empty() ? std::string{} : std::string{};
-                if (const auto* img = pickImage(track.album.images, 300)) {
+                if (const auto* img = cancel->load() ? nullptr : pickImage(track.album.images, 300)) {
                     try {
-                        const auto resp = http::get(img->url);
+                        const auto resp = http::get(img->url, {}, ct);
                         if (resp.isSuccessStatusCode() && !resp.body.empty())
                             req.coverJpeg.assign(resp.body.begin(), resp.body.end());
                     } catch (...) {
@@ -348,8 +386,10 @@ void DownloadManager::startNext() {
             return o;
         },
         [this, trackId, cancel](Result<Out> r) {
+            if (quitting_) return;   // stopped by the exit: stays queued
             activeId_.clear();
             cancelFlag_.reset();
+            cts_.reset();
             auto* it = find(trackId);
             const bool wasCancelled = cancel && cancel->load();
             if (it) {
@@ -457,79 +497,71 @@ std::vector<Track> DownloadManager::collectionTracks(const std::string& id) cons
 
 // ---- Persistence ----------------------------------------------------------------------------------
 
-void DownloadManager::load() {
-    std::ifstream f(downloadsFile());
-    if (!f) return;
-    json j = json::parse(f, nullptr, false);
-    if (!j.is_object()) return;
-    for (const auto& e : j.value("items", json::array())) {
-        DownloadItem d;
-        d.track = trackFromJson(e.value("t", json::object()));
-        if (d.track.id.empty()) continue;
-        const std::string st = e.value("s", "done");
-        d.state = st == "failed" ? DlState::Failed : DlState::Done;   // queued/downloading aren't persisted
-        d.filePath = e.value("f", "");
-        d.sizeBytes = e.value("z", int64_t{0});
-        d.addedAt = e.value("at", int64_t{0});
-        d.error = e.value("e", "");
-        d.cutSegments = std::max(0, e.value("cs", 0));   // absent in older files: not trimmed
-        d.cutMs = std::max<int64_t>(0, e.value("cm", int64_t{0}));
-        d.synced = e.value("sy", false);   // absent in older files: the user's own download
-        // A "done" record whose file vanished becomes a fresh (re-queueable) failure.
-        if (d.state == DlState::Done && (d.filePath.empty() || !std::filesystem::exists(toWide(d.filePath)))) continue;
-        if (d.state == DlState::Done) d.progress = 1.f;
-        items_.push_back(std::move(d));
+namespace {
+
+// A 0.12 download whose name was cut inside an emoji: its record holds the half pair as U+FFFD, so the file was never
+// found again (and the song downloaded anew at every start). The file is found by the name it reads back as and moved
+// to the name the sanitizer gives now, its .lrc with it; folders left empty go. The new path, or nullopt.
+std::optional<std::string> recoverLossyFile(const std::string& stored) {
+    namespace fs = std::filesystem;
+    const auto actual = dlrec::findLossyPath(stored);
+    if (!actual) return std::nullopt;
+    const fs::path clean = dlrec::cleanedPath(*actual);
+    std::error_code ec;
+    fs::create_directories(clean.parent_path(), ec);
+    if (!fs::exists(clean, ec) && !MoveFileExW(actual->c_str(), clean.c_str(), MOVEFILE_COPY_ALLOWED | MOVEFILE_WRITE_THROUGH)) {
+        ST_LOG_WARN("downloads", "could not rename a download with a broken name (error {})", GetLastError());
+        return std::nullopt;
     }
-    for (const auto& e : j.value("collections", json::array())) {
-        Collection c;
-        c.id = e.value("id", "");
-        c.name = e.value("n", "");
-        c.createdAt = e.value("at", int64_t{0});
-        if (c.id.empty()) continue;
-        for (const auto& tid : e.value("tracks", json::array()))
-            if (tid.is_string()) c.trackIds.push_back(tid.get<std::string>());
-        collections_.push_back(std::move(c));
-    }
-    ST_LOG_INFO("downloads", "loaded: {} items, {} collections", items_.size(), collections_.size());
+    if (const fs::path lrc = lyrics::sidecarPath(*actual); fs::exists(lrc, ec))
+        MoveFileExW(lrc.c_str(), lyrics::sidecarPath(clean).c_str(), MOVEFILE_COPY_ALLOWED | MOVEFILE_WRITE_THROUGH);
+    for (fs::path dir = actual->parent_path(); dir.has_relative_path() && dir != clean.parent_path(); dir = dir.parent_path())
+        if (dlrec::cleanedPath(dir) == dir || !RemoveDirectoryW(dir.c_str())) break;   // only the broken, now empty ones
+    ST_LOG_INFO("downloads", "a download with a broken file name found again and renamed");
+    return toUtf8(clean.wstring());
 }
 
-void DownloadManager::saveIfDirty() {
+} // namespace
+
+void DownloadManager::load() {
+    // A damaged file is set aside (never saved over) and the previous copy loaded: core/SafeFile.
+    const auto j = safefile::readJson(downloadsFile());
+    if (!j) return;
+    auto records = dlrec::fromJson(*j);
+    int missing = 0, queued = 0;
+    for (auto& d : records.items) {
+        if (d.state == DlState::Queued) ++queued;
+        if (d.state == DlState::Done) {
+            std::error_code ec;
+            if (d.filePath.empty() || !std::filesystem::exists(toWide(d.filePath), ec)) {
+                if (auto found = d.filePath.empty() ? std::nullopt : recoverLossyFile(d.filePath)) {
+                    d.filePath = std::move(*found);
+                } else {
+                    ++missing;   // a "done" record whose file vanished: gone (the song can be downloaded again)
+                    continue;
+                }
+                dirty_ = true;
+            }
+        }
+        items_.push_back(std::move(d));
+    }
+    collections_ = std::move(records.collections);
+    ST_LOG_INFO("downloads", "loaded: {} items ({} queued), {} collections{}", items_.size(), queued, collections_.size(),
+                missing ? std::format(", {} without their file left out", missing) : std::string());
+}
+
+void DownloadManager::saveIfDirty(bool now) {
     if (!dirty_) return;
     dirty_ = false;
-    json items = json::array();
-    for (const auto& d : items_) {
-        if (d.state != DlState::Done && d.state != DlState::Failed) continue;   // don't persist transient states
-        json e = {{"t", toJson(d.track)},
-                  {"s", d.state == DlState::Failed ? "failed" : "done"},
-                  {"f", d.filePath},
-                  {"z", d.sizeBytes},
-                  {"at", d.addedAt},
-                  {"e", d.error}};
-        if (d.cutSegments > 0) {
-            e["cs"] = d.cutSegments;
-            e["cm"] = d.cutMs;
-        }
-        if (d.synced) e["sy"] = true;
-        items.push_back(std::move(e));
+    // Made here (UI thread), written on a worker (flushed to the disk: a few MB with a large synced library); the exit
+    // writes at once, and an older worker save never lands after it (the ticket).
+    auto data = std::make_shared<std::string>(dlrec::toJson(items_, collections_).dump(-1, ' ', false, json::error_handler_t::replace));
+    const uint64_t ticket = safefile::ticket();
+    if (now) {
+        safefile::write(downloadsFile(), *data, {.ticket = ticket});
+        return;
     }
-    json cols = json::array();
-    for (const auto& c : collections_)
-        cols.push_back({{"id", c.id}, {"n", c.name}, {"at", c.createdAt}, {"tracks", c.trackIds}});
-
-    json j;
-    j["version"] = 1;
-    j["items"] = std::move(items);
-    j["collections"] = std::move(cols);
-
-    auto tmp = downloadsFile();
-    tmp += L".tmp";
-    {
-        std::ofstream f(tmp, std::ios::trunc);
-        if (!f) return;
-        f << j.dump();
-    }
-    std::error_code ec;
-    std::filesystem::rename(tmp, downloadsFile(), ec);
+    background(Priority::Low, [data, ticket] { safefile::write(downloadsFile(), *data, {.ticket = ticket}); });
 }
 
 } // namespace st::app

@@ -2,7 +2,9 @@
 #include "app/Podcasts.h"
 
 #include "core/Http.h"
+#include "core/FileName.h"
 #include "core/Log.h"
+#include "core/SafeFile.h"
 #include "core/Utf.h"
 
 #include <windows.h>
@@ -1287,27 +1289,7 @@ std::string mimeFor(const Episode& e) {
     return {};
 }
 
-std::wstring sanitizeFileName(std::string_view name, size_t maxChars) {
-    std::wstring w = toWide(oneLine(name));
-    for (auto& c : w)
-        if (c < 32 || wcschr(L"\\/:*?\"<>|", c)) c = L'_';
-    if (w.size() > maxChars) w.resize(maxChars);
-    while (!w.empty() && (w.back() == L' ' || w.back() == L'.')) w.pop_back();
-    while (!w.empty() && w.front() == L' ') w.erase(w.begin());
-    // Names Windows reserves for devices ("CON", "NUL.mp3", "COM1"...).
-    std::wstring base = w.substr(0, w.find(L'.'));
-    for (auto& c : base) c = static_cast<wchar_t>(towupper(c));
-    static const wchar_t* kReserved[] = {L"CON", L"PRN", L"AUX", L"NUL", L"COM1", L"COM2", L"COM3", L"COM4", L"COM5", L"COM6",
-                                         L"COM7", L"COM8", L"COM9", L"LPT1", L"LPT2", L"LPT3", L"LPT4", L"LPT5", L"LPT6",
-                                         L"LPT7", L"LPT8", L"LPT9"};
-    for (const wchar_t* r : kReserved)
-        if (base == r) {
-            w = L"_" + w;
-            break;
-        }
-    if (w.empty()) w = L"_";
-    return w;
-}
+std::wstring sanitizeFileName(std::string_view name, size_t maxChars) { return st::sanitizeFileName(name, maxChars); }
 
 fs::path downloadPath(const fs::path& root, const Episode& e) {
     std::string ext;
@@ -1696,17 +1678,9 @@ Show Client::feed(const std::string& feedUrl, bool refresh, bool allowLocal, con
     const std::string body = get(feedUrl, kFeedMax, allowLocal, ct, false);
     ct.throwIfCancellationRequested();
     Show show = parseFeed(body, feedUrl);
-    if (!file.empty()) {
-        std::error_code ec;
-        fs::create_directories(file.parent_path(), ec);
-        auto tmp = file;
-        tmp += L".tmp";
-        {
-            std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
-            out << json{{"version", 1}, {"show", toJson(show)}}.dump(-1, ' ', false, json::error_handler_t::replace);
-        }
-        if (!MoveFileExW(tmp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING)) fs::remove(tmp, ec);
-    }
+    if (!file.empty())   // a cache (fetched again when lost): no .old copy
+        safefile::write(file, json{{"version", 1}, {"show", toJson(show)}}.dump(-1, ' ', false, json::error_handler_t::replace),
+                        {.keepOld = false});
     return show;
 }
 
@@ -1883,13 +1857,12 @@ void Store::load(const fs::path& file) {
     spotify_.clear();
     dirty_ = false;
     ++revision_;
-    std::ifstream f(file, std::ios::binary);
-    if (!f) return;   // first run
-    std::stringstream ss;
-    ss << f.rdbuf();
+    // Not JSON (a power cut, a bad disk): set aside as podcasts.json.corrupt and the previous copy (.old) loaded
+    // (core/SafeFile). Missing: the first run.
+    const auto loaded = safefile::readJson(file);
+    if (!loaded) return;
     try {
-        const json j = json::parse(ss.str());
-        if (!j.is_object()) throw PodcastError("not an object");
+        const json& j = *loaded;
         if (j.contains("subscriptions") && j["subscriptions"].is_array())
             for (const auto& s : j["subscriptions"]) {
                 try {
@@ -1933,7 +1906,6 @@ void Store::load(const fs::path& file) {
             }
     } catch (const std::exception& e) {
         // Kept as podcasts.json.bad, so the next save (which writes only what could be read) loses nothing.
-        f.close();
         auto bad = file;
         bad += L".bad";
         std::error_code ec;
@@ -1968,28 +1940,10 @@ bool Store::save() {
     for (const auto& [uri, l] : spotify_) links[uri] = spotifyLinkJson(l);
     const json j = {{"version", 1},           {"subscriptions", std::move(subs)}, {"episodes", std::move(eps)},
                     {"queue", std::move(queue)}, {"spotify", std::move(links)}};
-    const std::string data = j.dump(-1, ' ', false, json::error_handler_t::replace);
-    auto tmp = file_;
-    tmp += L".tmp";
-    std::error_code ec;
-    fs::create_directories(file_.parent_path(), ec);
-    {
-        // On the disk before the rename: a power loss right after a save must not leave a file of zeros.
-        const HANDLE h = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-        DWORD written = 0;
-        bool ok = h != INVALID_HANDLE_VALUE && WriteFile(h, data.data(), static_cast<DWORD>(data.size()), &written, nullptr) &&
-                  written == data.size() && FlushFileBuffers(h);
-        const DWORD error = ok ? 0 : GetLastError();
-        if (h != INVALID_HANDLE_VALUE) ok = CloseHandle(h) && ok;
-        if (!ok) {
-            ST_LOG_ERROR("podcasts", "failed to write podcasts.json (error {})", error);
-            fs::remove(tmp, ec);
-            return false;
-        }
-    }
-    if (!MoveFileExW(tmp.c_str(), file_.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-        ST_LOG_ERROR("podcasts", "failed to replace podcasts.json (error {})", GetLastError());
-        fs::remove(tmp, ec);
+    // core/SafeFile: on the disk before the rename (a power loss right after a save must not leave a file of zeros),
+    // the previous file kept as .old.
+    if (!safefile::write(file_, j.dump(-1, ' ', false, json::error_handler_t::replace))) {
+        ST_LOG_ERROR("podcasts", "failed to save podcasts.json");
         return false;
     }
     dirty_ = false;

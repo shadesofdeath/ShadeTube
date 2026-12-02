@@ -15,6 +15,7 @@
 #include "core/Dispatcher.h"
 #include "core/I18n.h"
 #include "core/Log.h"
+#include "core/SafeFile.h"
 #include "core/Paths.h"
 #include "core/Settings.h"
 #include "core/Utf.h"
@@ -192,15 +193,9 @@ void save() {
             ST_LOG_WARN(kTag, "could not seal blends.dat");
             return;
         }
-        fs::path tmp = storeFile();
-        tmp += L".tmp";
-        {
-            std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-            f.write(reinterpret_cast<const char*>(sealed->data()), static_cast<std::streamsize>(sealed->size()));
-            if (!f) return;
-        }
-        std::error_code ec;
-        fs::rename(tmp, storeFile(), ec);
+        // core/SafeFile: flushed .tmp + rename, the previous file kept as blends.dat.old.
+        if (!safefile::write(storeFile(), std::string_view(reinterpret_cast<const char*>(sealed->data()), sealed->size())))
+            ST_LOG_WARN(kTag, "could not save blends.dat");
     });
 }
 
@@ -831,14 +826,16 @@ void initBlends() {
     async(
         Priority::Normal, s.life.ref(),
         [] {
-            std::ifstream f(storeFile(), std::ios::binary);
-            if (!f) return json();
-            const std::string data((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-            auto plain = jam::unprotect(jam::asBytes(data));
-            if (!plain) return json();
-            json j = json::parse(plain->begin(), plain->end(), nullptr, false);
-            SecureZeroMemory(plain->data(), plain->size());
-            return j;
+            // A file that does not open (damaged) is set aside as .corrupt and the previous copy loaded (core/SafeFile).
+            json j;
+            safefile::read(storeFile(), [&j](const std::string& data) {
+                auto plain = jam::unprotect(jam::asBytes(data));
+                if (!plain) return false;
+                j = json::parse(plain->begin(), plain->end(), nullptr, false);
+                SecureZeroMemory(plain->data(), plain->size());
+                return j.is_object();
+            });
+            return j.is_object() ? j : json();
         },
         [](Result<json> r) {
             auto& st = state();

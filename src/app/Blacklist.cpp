@@ -1,10 +1,12 @@
 // Kara liste (see Blacklist.h). The two lists are tiny (tens of entries): every change rebuilds the lookup indexes
-// and rewrites blacklist.json (write, check, then an atomic replace), so a failed write never replaces a good file.
-// A damaged file (not JSON, wrong shapes) is kept as blacklist.json.bad before anything can overwrite it.
+// and rewrites blacklist.json (core/SafeFile: flushed, then an atomic replace, the previous file kept as .old), so a
+// failed write never replaces a good file. A file that is not JSON is set aside as .corrupt (the .old copy loads); a
+// readable one with damaged entries is kept as blacklist.json.bad before anything can overwrite it.
 #include "app/Blacklist.h"
 
 #include "core/Log.h"
 #include "core/Paths.h"
+#include "core/SafeFile.h"
 #include "core/Utf.h"
 
 #include <windows.h>
@@ -140,13 +142,11 @@ void readFile() {
     s.artists.clear();
     bool damaged = false;
     try {
-        std::ifstream f(storeFile(), std::ios::binary);
-        if (f) {
-            const json j = json::parse(f, nullptr, false);
-            f.close();
-            if (!j.is_object()) {
-                damaged = true;
-            } else {
+        // Not JSON at all (a power cut, a bad disk): core/SafeFile sets it aside as .corrupt and loads the previous
+        // copy. A readable file with damaged entries is kept as .bad below.
+        if (const auto loaded = safefile::readJson(storeFile())) {
+            const json& j = *loaded;
+            {
                 auto readList = [&](const char* key, bool tracks) {
                     const auto it = j.find(key);
                     if (it == j.end()) return;
@@ -195,23 +195,7 @@ void save() {
     for (const auto& e : s.artists) artists.push_back({{"id", e.id}, {"n", e.name}, {"t", e.addedAt}});
     const json j = {{"version", 1}, {"tracks", std::move(tracks)}, {"artists", std::move(artists)}};
     const std::string data = j.dump(-1, ' ', false, json::error_handler_t::replace);   // never throws on bad UTF-8
-    auto tmp = storeFile();
-    tmp += L".tmp";
-    std::error_code ec;
-    {
-        std::ofstream f(tmp, std::ios::trunc | std::ios::binary);
-        f.write(data.data(), static_cast<std::streamsize>(data.size()));
-        f.close();   // flushes: a full disk shows up here, before the good file is replaced
-        if (f.fail()) {
-            ST_LOG_ERROR("blacklist", "failed to write blacklist.json");
-            std::filesystem::remove(tmp, ec);
-            return;
-        }
-    }
-    if (!MoveFileExW(tmp.c_str(), storeFile().c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-        ST_LOG_ERROR("blacklist", "failed to replace blacklist.json (error {})", GetLastError());
-        std::filesystem::remove(tmp, ec);
-    }
+    if (!safefile::write(storeFile(), data)) ST_LOG_ERROR("blacklist", "failed to save blacklist.json");
 }
 
 void changed() {

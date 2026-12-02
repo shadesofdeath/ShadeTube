@@ -2725,5 +2725,7 @@
   "Tekrar bağlan": "Neu verbinden",
   "Oturum sona erdi": "Sitzung abgelaufen",
   "Spotify'a şu an ulaşılamıyor. Bağlantı gelince kendiliğinden yeniden denenir; oturumun açık kalır.": "Spotify ist gerade nicht erreichbar. Sobald die Verbindung wieder da ist, wird es von selbst erneut versucht; du bleibst angemeldet.",
-  "Spotify bu oturumu artık kabul etmiyor: çıkış yapılmış ya da süresi dolmuş. Kitaplığına yeniden ulaşmak için tekrar giriş yap.": "Spotify akzeptiert diese Sitzung nicht mehr: Sie wurde abgemeldet oder ist abgelaufen. Melde dich erneut an, um wieder auf deine Mediathek zuzugreifen."
+  "Spotify bu oturumu artık kabul etmiyor: çıkış yapılmış ya da süresi dolmuş. Kitaplığına yeniden ulaşmak için tekrar giriş yap.": "Spotify akzeptiert diese Sitzung nicht mehr: Sie wurde abgemeldet oder ist abgelaufen. Melde dich erneut an, um wieder auf deine Mediathek zuzugreifen.",
+  "Bozuk bir kayıt dosyası bulundu ({}); son sağlam kopyası yüklendi.": "Eine beschädigte Datendatei wurde gefunden ({}); ihre letzte intakte Kopie wurde geladen.",
+  "Bir kayıt dosyası okunamadı ({}). Bozuk dosya silinmedi, yanında saklandı.": "Eine Datendatei konnte nicht gelesen werden ({}). Die beschädigte Datei wurde nicht gelöscht, sondern daneben aufbewahrt."
 }

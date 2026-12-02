@@ -3,6 +3,7 @@
 #include "audio/XiphTags.h"
 #include "core/Dispatcher.h"
 #include "core/Log.h"
+#include "core/SafeFile.h"
 #include "core/Paths.h"
 #include "core/Settings.h"
 #include "core/Utf.h"
@@ -1034,18 +1035,9 @@ bool saveIndex(const fs::path& file, const std::vector<Entry>& entries, const In
                     {"folders", std::move(folders)},
                     {"capped", meta.capped},
                     {"files", std::move(files)}};
-    fs::path tmp = file;
-    tmp += L"." + std::to_wstring(GetCurrentThreadId()) + L".tmp";   // a scan and a tag edit may save at once
-    {
-        std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-        if (!f) return false;
-        f << j.dump(-1, ' ', false, json::error_handler_t::replace);
-        if (!f) return false;
-    }
-    std::error_code ec;
-    fs::rename(tmp, file, ec);
-    if (ec) fs::remove(tmp, ec);
-    return !ec;
+    // core/SafeFile: flushed + renamed, one save of the file at a time (a scan and a tag edit may save at once). No
+    // .old copy: a lost index is read again from the folders.
+    return safefile::write(file, j.dump(-1, ' ', false, json::error_handler_t::replace), {.keepOld = false});
 }
 
 int pruneCovers(const fs::path& coverDir, const std::vector<Entry>& entries) {

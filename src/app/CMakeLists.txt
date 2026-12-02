@@ -67,6 +67,7 @@ add_executable(ShadeTube WIN32
     CreditsUi.cpp CreditsUi.h
     DiscordRpc.cpp DiscordRpc.h
     Display.cpp Display.h
+    DownloadRecords.cpp DownloadRecords.h
     Downloads.cpp Downloads.h
     DownloadsPage.cpp
     DownloadSync.cpp DownloadSync.h

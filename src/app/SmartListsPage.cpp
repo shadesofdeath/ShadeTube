@@ -13,6 +13,7 @@
 #include "core/Dispatcher.h"
 #include "core/I18n.h"
 #include "core/Log.h"
+#include "core/SafeFile.h"
 #include "core/Paths.h"
 #include "core/Utf.h"
 #include "gfx/Theme.h"
@@ -234,16 +235,9 @@ void saveCache() {
         j["likedUser"] = s.likedUser;
     }
     auto text = std::make_shared<std::string>(j.dump(-1, ' ', false, json::error_handler_t::replace));
-    async(Priority::Low, s.work.ref(), [text, file = cacheFile()] {
-        auto tmp = file;
-        tmp += L".tmp";
-        {
-            std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-            f << *text;
-            if (!f) return;
-        }
-        std::error_code ec;
-        std::filesystem::rename(tmp, file, ec);
+    // A cache (built again when lost or damaged): flushed and renamed in place, no .old copy (core/SafeFile).
+    async(Priority::Low, s.work.ref(), [text, file = cacheFile(), ticket = safefile::ticket()] {
+        safefile::write(file, *text, {.keepOld = false, .ticket = ticket});
     }, [](Result<Unit>) {});
 }
 

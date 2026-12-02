@@ -4,6 +4,7 @@
 //  Normal - default
 //  Low    - speculative work (prefetching the next track, off-screen artwork, cache maintenance)
 // Tasks are plain std::function<void()>; exceptions are caught and logged so a worker never dies.
+#include <chrono>
 #include <condition_variable>
 #include <deque>
 #include <functional>
@@ -24,6 +25,10 @@ public:
 
     void post(std::function<void()> task, Priority priority = Priority::Normal);
     size_t pending() const;
+    size_t running() const;   // tasks being run right now
+    // Waits until no task is queued or running (tasks still run as usual, including the ones posted meanwhile), at
+    // most `timeout`. True = idle. App calls it at exit before it destroys the services workers use.
+    bool waitIdle(std::chrono::milliseconds timeout);
 
     // Process-wide pool used by services (created by App, destroyed last).
     static ThreadPool& shared();
@@ -34,7 +39,9 @@ private:
 
     mutable std::mutex mutex_;
     std::condition_variable_any cv_;
+    std::condition_variable_any idle_;
     std::deque<std::function<void()>> lanes_[3];
+    size_t running_ = 0;
     std::vector<std::jthread> threads_;
 };
 

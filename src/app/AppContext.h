@@ -41,11 +41,12 @@ struct HistoryItem {
 };
 
 // The user's library, stored on this PC (%LOCALAPPDATA%\ShadeTube\library.json). No account needed.
-// UI thread only; saved by App's housekeeping when dirty (write-then-rename).
+// UI thread only; saved by App's housekeeping when dirty (core/SafeFile: flushed, the previous copy kept as .old), the
+// file written on a worker (`now`: at once, the exit).
 class Library {
 public:
     void load();
-    void saveIfDirty();
+    void saveIfDirty(bool now = false);
 
     // Liked songs (newest first)
     const std::vector<catalog::Track>& liked() const { return liked_; }

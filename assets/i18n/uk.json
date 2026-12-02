@@ -2957,5 +2957,7 @@
   "Tekrar bağlan": "Підключитися знову",
   "Oturum sona erdi": "Сеанс завершився",
   "Spotify'a şu an ulaşılamıyor. Bağlantı gelince kendiliğinden yeniden denenir; oturumun açık kalır.": "Spotify зараз недоступний. Щойно зв'язок повернеться, спроба повториться сама; вхід в обліковий запис зберігається.",
-  "Spotify bu oturumu artık kabul etmiyor: çıkış yapılmış ya da süresi dolmuş. Kitaplığına yeniden ulaşmak için tekrar giriş yap.": "Spotify більше не приймає цей сеанс: з нього вийшли або строк його дії минув. Увійдіть знову, щоб повернутися до своєї медіатеки."
+  "Spotify bu oturumu artık kabul etmiyor: çıkış yapılmış ya da süresi dolmuş. Kitaplığına yeniden ulaşmak için tekrar giriş yap.": "Spotify більше не приймає цей сеанс: з нього вийшли або строк його дії минув. Увійдіть знову, щоб повернутися до своєї медіатеки.",
+  "Bozuk bir kayıt dosyası bulundu ({}); son sağlam kopyası yüklendi.": "Знайдено пошкоджений файл даних ({}); завантажено його останню справну копію.",
+  "Bir kayıt dosyası okunamadı ({}). Bozuk dosya silinmedi, yanında saklandı.": "Не вдалося прочитати файл даних ({}). Пошкоджений файл не видалено, а збережено поруч."
 }

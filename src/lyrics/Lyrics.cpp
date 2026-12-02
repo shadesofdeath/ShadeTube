@@ -2,6 +2,7 @@
 
 #include "core/Http.h"
 #include "core/Log.h"
+#include "core/SafeFile.h"
 #include "core/Paths.h"
 
 #include <YoutubeExplode/Exceptions.hpp>
@@ -248,19 +249,8 @@ void writeCache(const fs::path& p, const CacheEntry& e) {
         if (!l.language.empty()) j["lang"] = l.language;
         if (!l.translations.empty()) j["tr"] = l.translations;
     }
-    // Write to a temp file then rename, so a crash never leaves a truncated cache entry.
-    auto tmp = p;
-    tmp += L".tmp";
-    {
-        std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-        if (!f) return;
-        const std::string s = j.dump();
-        f.write(s.data(), static_cast<std::streamsize>(s.size()));
-        if (!f) return;
-    }
-    std::error_code ec;
-    fs::rename(tmp, p, ec);
-    if (ec) fs::remove(tmp, ec);
+    // Flushed temp file then rename (core/SafeFile), so a crash never leaves a truncated cache entry.
+    safefile::write(p, j.dump(-1, ' ', false, json::error_handler_t::replace), {.keepOld = false});
 }
 
 // ---- LRCLIB ----------------------------------------------------------------------------------
@@ -815,11 +805,10 @@ Offsets::Offsets(fs::path file) : file_(std::move(file)) {}
 void Offsets::loadLocked() {
     if (loaded_) return;
     loaded_ = true;
-    std::ifstream f(file_, std::ios::binary);
-    if (!f) return;
-    const std::string data((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-    const json j = json::parse(data, nullptr, false);
-    if (!j.is_object()) return;
+    // A damaged file is set aside (.corrupt) and the previous copy (.old) loaded (core/SafeFile).
+    const auto loaded = safefile::readJson(file_);
+    if (!loaded) return;
+    const json& j = *loaded;
     if (const auto it = j.find("offsets"); it != j.end() && it->is_object()) {
         for (const auto& [id, v] : it->items()) {
             if (!v.is_array() || v.size() != 2 || !v[0].is_number_integer() || !v[1].is_number_integer()) continue;
@@ -879,22 +868,8 @@ void Offsets::saveLocked() {
     }
     json root{{"v", 1}, {"offsets", std::move(offsets)}};
     if (!choices.empty()) root["choices"] = std::move(choices);
-    const std::string s = root.dump();
-    std::error_code ec;
-    fs::create_directories(file_.parent_path(), ec);
-    auto tmp = file_;
-    tmp += L".tmp";
-    {
-        std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-        if (!f) return;
-        f.write(s.data(), static_cast<std::streamsize>(s.size()));
-        if (!f) return;
-    }
-    fs::rename(tmp, file_, ec);
-    if (ec) {
-        ST_LOG_WARN("lyrics", "could not write lyrics offsets: {}", ec.message());
-        fs::remove(tmp, ec);
-    }
+    if (!safefile::write(file_, root.dump(-1, ' ', false, json::error_handler_t::replace)))
+        ST_LOG_WARN("lyrics", "could not write lyrics offsets");
 }
 
 int Offsets::offsetMs(const std::string& trackId) {
@@ -972,20 +947,8 @@ std::string Offsets::storeText(const std::string& trackId, const std::string& te
     const fs::path dir = fileDir();
     std::error_code ec;
     fs::create_directories(dir, ec);
-    const fs::path target = dir / name;
-    auto tmp = target;
-    tmp += L".tmp";
-    {
-        std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-        if (!f) return {};
-        f.write(text.data(), static_cast<std::streamsize>(text.size()));
-        if (!f) return {};
-    }
-    fs::rename(tmp, target, ec);
-    if (ec) {
-        fs::remove(tmp, ec);
-        return {};
-    }
+    // Flushed + renamed (core/SafeFile).
+    if (!safefile::write(dir / name, text, {.keepOld = false})) return {};
     return name;
 }
 

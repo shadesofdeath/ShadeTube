@@ -268,7 +268,7 @@ static void testDamaged() {
     put(root / L"accounts.json", "{ not json");
     AccountStore r(root);
     r.load();
-    CHECK(has(root / L"accounts.json.bad"));
+    CHECK(has(root / L"accounts.json.corrupt"));   // set aside, never saved over
     CHECK(r.accounts().size() == 1);
     CHECK(r.activeId() == a);
     CHECK(r.loadCookie(a) == "c-a");

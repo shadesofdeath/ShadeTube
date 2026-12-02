@@ -34,6 +34,25 @@ All notable changes to ShadeTube, newest first.
   "Beyonce" finds "Beyoncé".
 - **Covers and podcasts can't be redirected into your network**: a cover or podcast address from the internet that
   redirects to a device on your local network is refused at every step of the redirect, not only at the first address.
+- **Fixed: closing ShadeTube during a download or a sync could leave it running without a window.** A download, a
+  sync listing or a playlist import that was still working kept going after the window closed and could use parts of
+  the app that were already shut down. Closing now stops them first and waits for them, so ShadeTube ends promptly
+  (an interrupted download is downloaded again at the next start). Starting ShadeTube again while it is still closing
+  now waits for it to finish and then opens, instead of doing nothing or running twice.
+- **Fixed: a power cut could empty or damage your library, settings, downloads list and other saved data.** Every file
+  that holds your data (library, settings, downloads, playlists' rules, smart lists, podcasts, radio favorites,
+  accounts, blends, lyrics timing, tempo, matches, the queue...) is now written to the disk completely before it
+  replaces the old one, and the previous copy is kept. If a file is damaged anyway, ShadeTube loads the last good copy,
+  keeps the damaged file next to it instead of overwriting it, and tells you once.
+- **Fixed: some downloads could not be found again or ended up in the wrong folder.** Long names cut in the middle of
+  an emoji, names that ended in a space or a dot at the length limit and Windows' reserved names (such as "CON" or
+  "COM1") now make valid file and folder names. Downloads saved with such a broken name by 0.12 are found and renamed
+  at the next start.
+- **Fixed: removing a download could delete the file another copy of the same song was playing from.** When the same
+  song is downloaded from two catalogs, they now share one file, and it is deleted only when the last of them is
+  removed.
+- **Fixed: songs you queued for download were forgotten when ShadeTube closed.** They are now kept and continue at the
+  next start, like synced downloads already did.
 
 ## 0.12.0 — 2026-11-27
 

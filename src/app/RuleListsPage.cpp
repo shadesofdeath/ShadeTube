@@ -17,6 +17,7 @@
 #include "core/Dispatcher.h"
 #include "core/I18n.h"
 #include "core/Log.h"
+#include "core/SafeFile.h"
 #include "core/Utf.h"
 #include "gfx/Theme.h"
 #include "player/Player.h"
@@ -357,21 +358,19 @@ json listsJson() {
     return {{"v", kFileVersion}, {"lists", a}};
 }
 
-void saveNow() {
+// The lists, written by core/SafeFile (flushed .tmp + rename, the previous file kept as .old). The ticket keeps a
+// worker's save from landing after a newer one (the exit's or an account switch's, written right away).
+void saveNow(bool now = false) {
     auto& s = state();
     s.dirty = false;
     auto text = std::make_shared<std::string>(listsJson().dump(-1, ' ', false, json::error_handler_t::replace));
-    async(Priority::Low, s.life.ref(), [text, file = listsFile()] {
-        auto tmp = file;
-        tmp += L".tmp";
-        {
-            std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-            f << *text;
-            f.flush();
-            if (!f) return;
-        }
-        MoveFileExW(tmp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING);
-    }, [](st::Result<Unit>) {});
+    const uint64_t ticket = safefile::ticket();
+    if (now) {
+        safefile::write(listsFile(), *text, {.ticket = ticket});
+        return;
+    }
+    async(Priority::Low, s.life.ref(), [text, file = listsFile(), ticket] { safefile::write(file, *text, {.ticket = ticket}); },
+          [](st::Result<Unit>) {});
 }
 
 void markDirty() {
@@ -412,11 +411,9 @@ void load() {
     async(
         Priority::Normal, s.life.ref(),
         [file = listsFile()] {
-            std::ifstream f(file, std::ios::binary);
-            if (!f) return std::vector<List>{};
-            std::ostringstream ss;
-            ss << f.rdbuf();
-            return parseLists(json::parse(ss.str(), nullptr, false));
+            // A damaged file is set aside (.corrupt) and the previous copy loaded (core/SafeFile).
+            const auto j = safefile::readJson(file);
+            return j ? parseLists(*j) : std::vector<List>{};
         },
         [](st::Result<std::vector<List>> r) {
             auto& st = state();
@@ -1030,21 +1027,11 @@ void init() {
     rulesrc::subscribe(subs.ref(), [] { kick(); });
     ctx().housekeepingHooks.push_back([] { tick(); });
     ctx().persistHooks.push_back([] {
-        if (state().dirty) {
-            const std::string text = listsJson().dump(-1, ' ', false, json::error_handler_t::replace);
-            std::ofstream f(listsFile(), std::ios::binary | std::ios::trunc);
-            f << text;
-            state().dirty = false;
-        }
+        if (state().dirty) saveNow(/*now=*/true);
     });
     ctx().accountLeaveHooks.push_back([] {
         auto& st = state();
-        if (st.dirty) {
-            const std::string text = listsJson().dump(-1, ' ', false, json::error_handler_t::replace);
-            std::ofstream f(listsFile(), std::ios::binary | std::ios::trunc);
-            f << text;
-            st.dirty = false;
-        }
+        if (st.dirty) saveNow(/*now=*/true);
         st.life.renew();
         st.running = false;
         st.lists.clear();
