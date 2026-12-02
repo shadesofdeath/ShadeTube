@@ -20,9 +20,13 @@
 #include "ytmusic/YtMusic.h"
 #include "ui/Window.h"
 
+#ifdef _WIN32
 #include <winrt/base.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Networking.Connectivity.h>
+#else
+#include <gio/gio.h>   // GNetworkMonitor: metered networks
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -147,8 +151,13 @@ void save() {
 // ---- Network ---------------------------------------------------------------------------------------------------------
 
 // Worker thread: whether Windows calls the internet connection metered (fixed / variable cost, roaming, over the data
-// limit). Unknown (no profile, API failure) = not metered.
+// limit). Unknown (no profile, API failure) = not metered. Linux: GNetworkMonitor's network-metered (NetworkManager's
+// metered flag, guessed or set by the user; the portal in a Flatpak); false where the monitor can't tell.
 bool queryMetered() {
+#ifndef _WIN32
+    GNetworkMonitor* monitor = g_network_monitor_get_default();
+    return monitor && g_network_monitor_get_network_metered(monitor);
+#else
     const HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     bool metered = false;
     try {
@@ -163,6 +172,7 @@ bool queryMetered() {
     }
     if (SUCCEEDED(hr)) CoUninitialize();
     return metered;
+#endif
 }
 
 void refreshNetwork() {
