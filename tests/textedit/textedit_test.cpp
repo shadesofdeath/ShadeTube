@@ -247,6 +247,33 @@ void testTextBox() {
     CHECK(box->selectionAnchor() == 0 && box->caret() == 12);
     setKeys({});
 
+    // A password field (Ayarlar › Proxy): the whole text is one word for Ctrl+arrows and Ctrl+Backspace, nothing is cut
+    // out of it (Ctrl+X leaves the text; Ctrl+C is not tried here, it would touch the clipboard of the PC's user), undo
+    // works inside the field, and setText() starts the history over (an applied password can't be brought back).
+    box->setMasked(true);
+    box->setText(L"pass word.x");
+    CHECK(!box->history().canUndo());
+    setKeys({VK_CONTROL, VK_LCONTROL});
+    keyDown(w, VK_END);
+    keyDown(w, VK_LEFT);
+    CHECK(box->caret() == 0);
+    keyDown(w, VK_RIGHT);
+    CHECK(box->caret() == 11);
+    keyDown(w, 'A');
+    keyDown(w, 'X');
+    CHECK(box->text() == L"pass word.x");
+    keyDown(w, VK_END);
+    chars(w, L"\b");   // Ctrl+Backspace
+    CHECK(box->text().empty());
+    keyDown(w, 'Z');
+    CHECK(box->text() == L"pass word.x");
+    box->setText(L"");
+    keyDown(w, 'Z');
+    CHECK(box->text().empty());
+    setKeys({});
+    box->setMasked(false);
+    box->setText(L"hello worldą");
+
     // The input method's windows go to the caret: inside the field, after a frame.
     w.invalidate();
     w.render();

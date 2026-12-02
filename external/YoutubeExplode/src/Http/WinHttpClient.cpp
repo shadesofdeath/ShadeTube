@@ -80,7 +80,9 @@ class WinHttpClient final : public IHttpClient {
 public:
     explicit WinHttpClient(HttpClientOptions options) : options_(std::move(options)) {
         const wchar_t* agent = L"YoutubeExplode-cpp";
-        if (!options_.proxy.empty()) {
+        if (options_.proxy == "direct") {
+            session_.reset(WinHttpOpen(agent, WINHTTP_ACCESS_TYPE_NO_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
+        } else if (!options_.proxy.empty()) {
             auto proxy = toWide(options_.proxy);
             session_.reset(WinHttpOpen(agent, WINHTTP_ACCESS_TYPE_NAMED_PROXY, proxy.c_str(), WINHTTP_NO_PROXY_BYPASS, 0));
         } else {

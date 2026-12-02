@@ -44,8 +44,14 @@ void TextBox::setText(std::wstring text, bool notify) {
     pendingHigh_ = 0;
     lastTypedSpace_ = false;
     history_.clear();
-    shown_.setText(text_);
+    shown_.setText(display());
     if (notify && onChange) onChange(text_);
+    invalidate();
+}
+
+void TextBox::setMasked(bool on) {
+    masked_ = on;
+    shown_.setText(display());
     invalidate();
 }
 
@@ -94,8 +100,8 @@ bool TextBox::onMouseDown(const MouseEvent& e) {
     caret_ = indexAt(e.pos.x);
     if (!e.shift) anchor_ = caret_;
     if (e.clicks == 2) {
-        anchor_ = textedit::wordLeft(text_, caret_);
-        caret_ = textedit::wordRight(text_, caret_);
+        anchor_ = wordBack(caret_);
+        caret_ = wordForward(caret_);
     }
     blinkStart_ = frame::realNow();
     invalidate();
@@ -119,7 +125,7 @@ void TextBox::onFocusChanged(bool f) {
 }
 
 void TextBox::changed() {
-    shown_.setText(text_);
+    shown_.setText(display());
     blinkStart_ = frame::realNow();
     if (onChange) onChange(text_);
     invalidate();
@@ -206,10 +212,10 @@ bool TextBox::onKeyDown(const KeyEvent& e) {
     };
     switch (e.vk) {
     case VK_LEFT:
-        move(ctrl ? textedit::wordLeft(text_, caret_) : hasSelection() && !e.shift ? a : textedit::prevStop(text_, caret_));
+        move(ctrl ? wordBack(caret_) : hasSelection() && !e.shift ? a : textedit::prevStop(text_, caret_));
         return true;
     case VK_RIGHT:
-        move(ctrl ? textedit::wordRight(text_, caret_) : hasSelection() && !e.shift ? b : textedit::nextStop(text_, caret_));
+        move(ctrl ? wordForward(caret_) : hasSelection() && !e.shift ? b : textedit::nextStop(text_, caret_));
         return true;
     case VK_HOME: move(0); return true;
     case VK_END: move(text_.size()); return true;
@@ -219,7 +225,7 @@ bool TextBox::onKeyDown(const KeyEvent& e) {
             t.erase(a, b - a);
             apply(std::move(t), a, Kind::Delete);
         } else if (caret_ < text_.size()) {
-            const size_t to = ctrl ? textedit::wordRight(text_, caret_) : textedit::nextStop(text_, caret_);
+            const size_t to = ctrl ? wordForward(caret_) : textedit::nextStop(text_, caret_);
             std::wstring t = text_;
             t.erase(caret_, to - caret_);
             apply(std::move(t), caret_, ctrl ? Kind::Other : Kind::Delete);
@@ -253,9 +259,9 @@ bool TextBox::onKeyDown(const KeyEvent& e) {
         HWND hwnd = w ? w->hwnd() : nullptr;
         switch (e.vk) {
         case 'A': selectAll(); return true;
-        case 'C': if (hasSelection()) setClipboardText(hwnd, text_.substr(a, b - a)); return true;
+        case 'C': if (hasSelection() && !masked_) setClipboardText(hwnd, text_.substr(a, b - a)); return true;
         case 'X':
-            if (hasSelection()) {
+            if (hasSelection() && !masked_) {
                 setClipboardText(hwnd, text_.substr(a, b - a));
                 std::wstring t = text_;
                 t.erase(a, b - a);
@@ -301,7 +307,7 @@ bool TextBox::onChar(wchar_t ch) {
             apply(std::move(t), a, Kind::Backspace);
         } else if (caret_ > 0) {
             const bool ctrl = GetKeyState(VK_CONTROL) < 0;
-            const size_t from = ctrl ? textedit::wordLeft(text_, caret_) : textedit::backspaceFrom(text_, caret_);
+            const size_t from = ctrl ? wordBack(caret_) : textedit::backspaceFrom(text_, caret_);
             std::wstring t = text_;
             t.erase(from, caret_ - from);
             apply(std::move(t), from, ctrl ? Kind::Other : Kind::Backspace);
@@ -312,7 +318,7 @@ bool TextBox::onChar(wchar_t ch) {
         return true;
     }
     if (ch == 127) {   // ctrl+backspace generates DEL on some layouts
-        const size_t from = textedit::wordLeft(text_, caret_);
+        const size_t from = wordBack(caret_);
         std::wstring t = text_;
         t.erase(from, caret_ - from);
         apply(std::move(t), from, Kind::Other);

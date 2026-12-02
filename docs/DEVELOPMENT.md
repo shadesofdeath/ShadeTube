@@ -76,8 +76,9 @@ ShadeTube/
 │   icons.py                     the icon set: draws assets/icons/<grid>/*.svg (and the design package's copy), 3.43
 │   import_design.py             regenerates assets/ from the design package
 ├─ src/
-│   core/        st_core         ThreadPool, Dispatcher, Async (Lifetime, Result), Http, Settings, Paths, Log,
-│                                Resources, Utf, I18n, CrashHandler, SafeFile (user files, 3.14), FileName
+│   core/        st_core         ThreadPool, Dispatcher, Async (Lifetime, Result), Http, Proxy + ProxyProtocol (3.66),
+│                                Settings, Paths, Log, Resources, Utf, I18n, CrashHandler, SafeFile (user files, 3.14),
+│                                FileName
 │   catalog/     st_catalog      source-independent models (Track, Album, Artist, Playlist, Page<T>, ...), Credits
 │   musicbrainz/ st_musicbrainz  MusicBrainz, Cover Art Archive, ListenBrainz, Wikidata client (rate limit, disk cache),
 │                                LB Radio (3.67)
@@ -1182,7 +1183,7 @@ ours. Standalone core (`app/Jam*`, `jam_test`): `JamMqtt` (MQTT 3.1.1 codec + cl
 the invite hand-off), `JamSync` (clock estimator, guest reconciliation). App side: `app/Together` (the session on the
 UI thread, player hooks, palette commands) and `app/TogetherPanel.cpp` (side panel, settings rows).
 
-- **Transport**: MQTT over secure WebSocket (WinHTTP's WebSocket API, subprotocol `mqtt`, the system proxy, IPv6 fast
+- **Transport**: MQTT over secure WebSocket (WinHTTP's WebSocket API, subprotocol `mqtt`, the app-wide proxy (3.66), IPv6 fast
   fallback) to public brokers: `wss://broker.emqx.io:8084/mqtt`, `wss://test.mosquitto.org:8081/mqtt`,
   `wss://broker.hivemq.com:8884/mqtt` (all three passed `jam_test live` on 2026-11-11 through WinHTTP; HiveMQ's first
   connect took ~9 s there, its IPv6 addresses don't answer). QoS 0 only: CONNECT (clean session, 20 s keep-alive, a
@@ -4216,6 +4217,83 @@ episode), `app/PodcastChapterList` (Now Playing's *Kısımlar* tab), `audio/Spee
 - **Network**: chapter files, transcripts and range requests go through the podcast client (public hosts only, unless
   the feed was added by URL on the local network; capped bodies: 512 KB chapters, 8 MB transcripts).
 - **Dev**: `SHADETUBE_PLAY_EPISODE=<feed URL>[|<index>]` plays a feed's episode at startup; `SHADETUBE_NP_TAB=chapters`.
+### 3.66 Proxy
+
+Ayarlar › Bağlantılar › Proxy: **Sistem** (the default and the old behaviour: WinHTTP's automatic proxy, i.e. WPAD /
+PAC / the Windows setting), **Kapalı** (always direct), **HTTP** or **SOCKS5** with a server, a port, an optional user
+name + password, *Yerel adresleri atla* and *Bağlantıyı test et*. `core/Proxy` holds the setting, the WinHTTP sessions,
+the bridge and the test; `core/ProxyProtocol` the wire formats (authorities, the SOCKS5 greeting / RFC 1929 login /
+request / reply, CONNECT, request and response heads, local names); `app/ProxySettings` the rows, `proxy.dat`, the
+startup apply and the failure toasts.
+
+- **Stored**: `settings.json` `proxyMode` (`system` / `off` / `http` / `socks5`), `proxyHost`, `proxyPort`,
+  `proxyUser`, `proxyBypassLocal`; the password DPAPI-encrypted (this Windows user) in `proxy.dat` in the profile, like
+  the Spotify cookie. It is never logged; the log names the mode, the server and "with a user name". The mode and the
+  toggle apply as they change; the text fields on Enter or with the test (the button reads *Uygula ve test et* while
+  they are edited), so typing a host doesn't reconnect the app on every key. A pasted `socks5://host:1080` or
+  `host:port` is split into the two fields. Applied at startup before the first request (`main.cpp`).
+- **A session per kind**: WinHTTP refuses `WINHTTP_OPTION_PROXY` on automatic-proxy sessions and their requests
+  (error 12011), so the way is fixed when a session opens. `proxy::openSession(agent, flags)` opens one for the current
+  kind: *Automatic* (Sistem; `DEFAULT_PROXY` before Windows 8.1), *None* (Kapalı) or *Bridge* (`NAMED_PROXY
+  127.0.0.1:<bridge port>`, no bypass list). `proxy::SessionSet` keeps one session of each kind for a user and hands
+  out the current one per request (`http::getLimited`, AltSource, InternetRadio, podcast media; HttpStream and JamMqtt
+  open theirs per connection). YoutubeExplode gets `http::client()`'s `ProxiedClient`, one `createDefaultHttpClient`
+  per kind: `HttpClientOptions::proxy` empty = automatic, `"direct"` = no proxy at all (new in
+  `external/YoutubeExplode`: `WINHTTP_ACCESS_TYPE_NO_PROXY`, curl `CURLOPT_PROXY ""`), a name = that proxy.
+- **The bridge**: WinHTTP speaks no SOCKS and can't give a named proxy credentials once per session, so HTTP and SOCKS5
+  both go through an in-process loopback HTTP proxy (`127.0.0.1:<ephemeral>`, a thread per connection, started on first
+  need). It serves only this process and its descendants (WebView2): the peer's owning PID (`GetExtendedTcpTable`) must
+  be ours or have us among its parents. It takes `CONNECT host:port` and absolute-form `http://` requests and opens the
+  way on: an HTTP proxy gets a CONNECT with Basic auth (or the absolute request itself, with `Proxy-Authorization`); a
+  SOCKS5 proxy gets the name (ATYP domain: no DNS on this PC, like `socks5h`) and RFC 1929 user / password. Plain HTTP
+  answers get `Connection: close` (one request per connection; ICY answers pass as they are). A failure answers `502`
+  with `X-ShadeTube-Proxy: <reason>` and reports a `proxy::Problem` (`Unusable`, `NameNotFound`, `Unreachable`,
+  `Timeout`, `AuthRequired`, `AuthFailed`, `Protocol`, `Refused`); `app/ProxySettings` turns those of the proxy itself
+  into one toast per run of failures (the same problem at most once a minute). An "HTTP proxy" that closes, resets or
+  answers with something other than HTTP, and a "SOCKS5 proxy" that doesn't answer the greeting within 6 s, are
+  `Protocol` ("HTTP mi, SOCKS5 mi?").
+- **Raw sockets**: `proxy::openConnection(host, port, timeout, cancel, error)` is the one way to a TCP target outside
+  WinHTTP: direct for Sistem / Kapalı, otherwise a tunnel through the proxy (CONNECT / SOCKS5), never around it.
+  HttpStream's Shoutcast v1 path uses it.
+- **No leaks**: with HTTP / SOCKS5 set, every request goes to the bridge and the bridge never falls back to direct. An
+  incomplete setting (no server or port) gives the sessions a proxy name that never resolves
+  (`shadetube-proxy-unavailable.invalid`), so requests fail. `http::isLocalHost` (getLimited's local-target check) does
+  no DNS query while a proxy is set (the LAN's own names count as local), and internet radio skips its own SRV lookup of
+  the radio-browser servers (the fixed list is used). WinHTTP never sends loopback targets (`127.0.0.0/8`, `localhost`,
+  `::1`) to a named proxy: they stay direct with or without *Yerel adresleri atla*. That toggle makes the bridge
+  connect directly to local names: no dot, `.local` / `.lan` / `.home.arpa` / `.internal` / `.localdomain` / `.home`,
+  private, link-local and loopback addresses. Discord RPC (a local pipe), the phone remote, the LAN servers and casting
+  (3.66 Cast to device: SSDP, DLNA control, the Cast channel, the media server) are not proxied; while a proxy is set,
+  `cast::tcpConnect` reaches only local targets (an IP literal on the LAN or a local name), so an address from a
+  device's answer can't send a connection past the proxy. A cover the app serves to a device is fetched through the
+  proxy (`http::getLimited`); what a device fetches by itself is its own traffic.
+- **Live changes**: `proxy::configure` bumps `proxy::generation()`. The bridge's tunnels of an older generation end
+  within 200 ms (each relay loop checks it; a `shutdown()` from another thread blocked, so none is used), and the next
+  request opens through the new kind's session. Long-lived readers check the generation and reconnect: HttpStream (so
+  progressive audio, live radio and video), ProgressiveBuffer, podcast downloads and JamMqtt (a clean DISCONNECT, then
+  a new connection the new way).
+- **WebView2** (the Spotify login): `proxy::browserArguments()` goes into `CoreWebView2EnvironmentOptions`'
+  `AdditionalBrowserArguments`: nothing for Sistem, `--no-proxy-server` for Kapalı, and for HTTP / SOCKS5
+  `--proxy-server=http://127.0.0.1:<bridge>` with `"--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1"` (no
+  name resolution of its own), `--disable-features=DnsOverHttps` (Chromium sends its DNS-over-HTTPS probes past any
+  proxy: one went straight to the system's DoH server before this was added) and
+  `--force-webrtc-ip-handling-policy=disable_non_proxied_udp`. The bridge holds the credentials, so WebView2 never
+  meets an authentication challenge. A browser process keeps its arguments: an open login window uses a new setting
+  once it is opened again.
+- **SMTC**: `RandomAccessStreamReference::CreateFromUri` lets Windows fetch the cover itself, past the proxy; in Kapalı /
+  HTTP / SOCKS5 the app fetches it (`http::getLimited`, 4 MB) and hands Windows a memory stream.
+- **The test** (`proxy::test()`): with a proxy, first a tunnel to `www.youtube.com:443` (its failure names the
+  problem), then `https://www.youtube.com/generate_204` through the normal transport; the row shows the result and the
+  time ("YouTube 575 ms'de yanıt verdi").
+- **Verified**: `proxy_test` (offline: the wire formats, the bridge against fake HTTP and SOCKS5 proxies with and without
+  auth, wrong passwords, dead / wrong-kind proxies, bypass, live changes, the browser arguments). The app in sandbox
+  profiles through local Python proxies (HTTP and SOCKS5, with and without auth, logging every connection) while a
+  watcher listed every TCP connection of the app and its child processes: search (MusicBrainz and YouTube Music),
+  covers, playback, lyrics, SponsorBlock, video mode, a podcast episode, internet radio (also switched from Kapalı to
+  HTTP mid-stream: it reconnected through the proxy), Jam's MQTT, the updater and the Spotify login page all went
+  through the proxy, nothing direct; names reached the SOCKS5 proxy unresolved. A dead proxy port: requests failed with
+  the toast, nothing direct. The connection test: a working proxy and a refused password.
+
 ### 3.66 Customize Home (Ana sayfayı düzenle)
 
 The Home's shelves in the user's order, hidden ones left out, and a "Sabitlenenler" shelf of pinned collections at the
@@ -5063,6 +5141,7 @@ Console programs under `build\<Config>\tests\<module>\`; they print each check a
 | `lyricsview_test` | the lyrics views' drawing (3.62): `dimAlpha`, `smoothstep`, `LineMotion` (first line at once, changes ease from where they are, settling, reduce motion), `gfx::TextShape` on the real device (a row per visual line, an ellipsis line, emoji refused, `builtFor`, the idle release drops them, built again), its pixels against DirectWrite's outlines and bitmap glyphs at 100 / 125 / 175 % (ink, centroid, partial levels), the karaoke fill's soft edge; the word-by-word fill on a fixture song (3.66: word ranges and times, the front pixel-linear through a word, whole words with reduce motion, wrapped rows, the line sweep, singing / next step, duet sides and anchors, a background-vocal line's pixels) | offline; needs a D3D11 device |
 | `wordlyrics_test` | word-by-word lyrics (3.66): TTML (fixtures: words, syllables, background vocals, duet voices, inline / head translations, entities, clock forms, Line timing, damaged input), KRC (a download decrypted, word times, credits, `[offset:]`, instrumental, damaged), YRC, enhanced LRC end marks and `toLrc`, `core/Inflate`, `matchScore`, the sources' order setting, the chain through a fake transport (order, cache fields, failures not cached, a switched-off source, Apple's catalogs, KuGou's swapped names, NetEase, one walk for concurrent views, `Choice::Source` and its storage, the picker's search) | offline; `live [n [country]]` (every source asked for 20 popular songs, read-only, hit rates); `krc <download.json>` (decrypts a saved KuGou answer) |
 | `credits_test` | song credits: role folding and groups, merging, the Spotify credits query and legacy JSON, MusicBrainz recording / work / label relationships, title cleaning and the recording ranking, `app/Credits` (JSON round trip and expiry, the provider chain, memory + disk cache, the summary) | offline (fixtures); `live ["Artist" "Title" [seconds]]` (MusicBrainz search + credits, read-only; Spotify too with `SHADETUBE_SPDC`, track `SHADETUBE_CREDITS_TRACK`) |
+| `proxy_test` | the app-wide proxy (3.66): SOCKS5 / CONNECT / request and response heads byte for byte, authorities, local names, the bridge against fake HTTP and SOCKS5 proxies (with and without auth: CONNECT, absolute http, https through WinHTTP, raw tunnels, remote names), wrong passwords, dead and wrong-kind proxies (a clear 502, never direct), *Yerel adresleri atla*, live changes ending old tunnels, the WebView2 arguments | offline; `wire` / `bridge` (one part) |
 | `updater_test` | versions, release JSON, asset choice (the zip, never the setup, in any order), ZIP reader, exe swap, installer + uninstall | default offline; `--e2e <base>` |
 | `setup_test` | the setup (3.57): payload pack / read / unpack with every algorithm (blocks, a file across blocks, an empty file, progress), damage (a flipped byte, the seal, truncation, garbage), forged but sealed headers (format, names, block count, a file's SHA-256: nothing left behind), cancel, the payload of this build's `ShadeTubeSetup.exe` (its exe byte for byte the build's, passing `verifyExe`); the command line; `actionFor` / `folderFor` / `writable`; in a `SHADETUBE_SETUP_SANDBOX`: a fresh install (files, uninstall key, both shortcuts, Run value + settings.json, a newer version's settings kept), a repair changing the options, an update while this build's app runs from the install folder (it quits gracefully first), a moved install, uninstall keeping / removing the data, `ShadeTube.exe --uninstall --quiet` on a setup install, `ShadeTubeSetup.exe /S` (`/D=` with spaces, `/DESKTOP`, `/UNINSTALL`, 87, 1618) | offline; `payload` / `args` / `engine` / `silent` runs one part; starts the build's app (`--preview`) in the sandbox |
 | `links_test` | pasted Spotify / YouTube / MusicBrainz links (YouTube playlists too), `shadetube://jam/` invites, video title -> song, Spotify base62 <-> gid, track metadata parser | offline; `live [spotify:track:…]` (read-only `Api::track` with the profile's saved `sp_dc`) |
@@ -5371,6 +5450,12 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   eighths, half-time grooves); free-tempo music, speech and ambient pieces get no tempo. Only audio already on this PC
   is analysed: a song streamed but not finished (not in the song cache) or never played has none. The analysis of a
   cached Opus stream is slow in Debug builds (seconds); Release was not measured.
+- **Proxy** (3.66): NTLM / Kerberos proxies (a corporate proxy that wants the Windows sign-in) work only through
+  *Sistem*: the HTTP mode sends Basic credentials. UDP is not proxied (WebView2's WebRTC is limited to the proxy's TCP;
+  nothing else in the app uses UDP to the internet). Loopback targets are always direct. The bridge serves only
+  ShadeTube and its child processes. An open Spotify login window picks up a change when it is opened again. HTTPS to
+  the proxy itself (an `https://` proxy) is not supported, nor are SOCKS4 or a PAC file of the user's choosing (Sistem
+  follows the Windows PAC setting). The live check used local Python proxies, not a real corporate or commercial proxy.
 - **Exit and user files** (3.1, 3.14): a worker task that ignores cancellation (a request without a token, a scan of a
   stalled network drive) holds the exit for up to 4 + 1.5 s, then the process is ended with the services it uses
   left allocated; nothing is lost (everything is saved before), but that task's own result is. A user file another

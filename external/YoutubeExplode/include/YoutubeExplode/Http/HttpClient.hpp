@@ -56,7 +56,8 @@ public:
 struct HttpClientOptions {
     /// Per-request timeout.
     std::chrono::milliseconds timeout{std::chrono::seconds(30)};
-    /// Explicit proxy URL (e.g. "http://127.0.0.1:8080"). Empty = system/environment default.
+    /// Explicit proxy URL (e.g. "http://127.0.0.1:8080"). Empty = system/environment default; "direct" = no proxy at
+    /// all (not even the system's).
     std::string proxy;
     /// Path to a PEM CA bundle (curl backend only). Empty = system default.
     std::string caBundlePath;

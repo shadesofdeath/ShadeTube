@@ -317,7 +317,7 @@ private:
             };
         }
 
-        c = card("connections", "link", tr(L"Bağlantılar"), tr(L"Last.fm ve ListenBrainz scrobble, Discord durumu"));
+        c = card("connections", "link", tr(L"Bağlantılar"), tr(L"Last.fm ve ListenBrainz scrobble, Discord durumu, proxy"));
         buildConnections(c);
         buildPrivateSessionRows(c, rebuilder());   // Gizli oturum: when it ends (app/PrivateSessionUi.cpp)
         buildArtistEventsRows(c, rebuilder());   // concerts and upcoming releases (app/ArtistEventsUi)
@@ -691,7 +691,7 @@ private:
         invalidate();
     }
 
-    // Last.fm / ListenBrainz scrobbling + Discord Rich Presence.
+    // Last.fm / ListenBrainz scrobbling + Discord Rich Presence + the app-wide proxy (app/ProxySettings).
     void buildConnections(ui::Column* c) {
         auto& s = Settings::get();
         toggle(c, tr(L"Dinlediklerini işle (scrobble)"),
@@ -827,6 +827,8 @@ private:
         };
         appId->onChange = [apply](const std::wstring& v) { apply(v, false); };
         appId->onSubmit = [apply](const std::wstring& v) { apply(v, true); };
+
+        buildProxyRows(c, rebuilder());
     }
 
     // "Dil": a menu of the UI languages ("" = Windows' display language). The running language never changes; when

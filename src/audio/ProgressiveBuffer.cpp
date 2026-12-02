@@ -1,6 +1,7 @@
 #include "audio/ProgressiveBuffer.h"
 
 #include "core/Log.h"
+#include "core/Proxy.h"
 #include "core/Utf.h"
 
 #include <windows.h>
@@ -10,6 +11,7 @@
 #include <cstring>
 #include <exception>
 #include <format>
+#include <memory>
 #include <new>
 
 namespace st::audio {
@@ -165,6 +167,8 @@ struct ProgressiveBuffer::HttpState {
     std::wstring pathQuery;
     bool secure = false;
     bool googlevideo = false;
+    uint64_t proxyGeneration = 0;   // the app-wide proxy setting the session was opened with (core/Proxy)
+    bool stale() const { return proxyGeneration != proxy::generation(); }
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -487,7 +491,6 @@ void ProgressiveBuffer::runLocal() {
 }
 
 void ProgressiveBuffer::runHttp() {
-    HttpState http;
     const std::wstring wideUrl = toWide(url_);
     URL_COMPONENTS parts{};
     parts.dwStructSize = sizeof parts;
@@ -500,36 +503,42 @@ void ProgressiveBuffer::runHttp() {
         return;
     }
     const std::wstring host(parts.lpszHostName, parts.dwHostNameLength);
-    http.pathQuery.assign(parts.lpszUrlPath, parts.dwUrlPathLength);
-    if (parts.lpszExtraInfo) http.pathQuery.append(parts.lpszExtraInfo, parts.dwExtraInfoLength);
-    if (http.pathQuery.empty()) http.pathQuery = L"/";
-    http.secure = parts.nScheme == INTERNET_SCHEME_HTTPS;
-    http.googlevideo = host.find(L"googlevideo.com") != std::wstring::npos;
+    const INTERNET_PORT port = parts.nPort;
 
-    const wchar_t* agent = userAgent_.empty() ? kUserAgent : userAgent_.c_str();
-    http.session.h = WinHttpOpen(agent, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
-                                 WINHTTP_NO_PROXY_BYPASS, WINHTTP_FLAG_ASYNC);
-    if (!http.session.h)  // WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY needs Windows 8.1+; fall back
-        http.session.h = WinHttpOpen(agent, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME,
-                                     WINHTTP_NO_PROXY_BYPASS, WINHTTP_FLAG_ASYNC);
-    if (!http.session.h) {
-        fail(winHttpError("WinHttpOpen", GetLastError()), false);
-        return;
-    }
-    DWORD http2 = WINHTTP_PROTOCOL_FLAG_HTTP2;
-    WinHttpSetOption(http.session.h, WINHTTP_OPTION_ENABLE_HTTP_PROTOCOL, &http2, sizeof http2);
-    WinHttpSetTimeouts(http.session.h, 10000, 10000, 10000, 15000);
-    if (WinHttpSetStatusCallback(http.session.h, onWinHttpStatus,
-                                 WINHTTP_CALLBACK_FLAG_ALL_COMPLETIONS | WINHTTP_CALLBACK_FLAG_HANDLES,
-                                 0) == WINHTTP_INVALID_STATUS_CALLBACK) {
-        fail(winHttpError("WinHttpSetStatusCallback", GetLastError()), false);
-        return;
-    }
-    http.connection.h = WinHttpConnect(http.session.h, host.c_str(), parts.nPort, 0);
-    if (!http.connection.h) {
-        fail(winHttpError("WinHttpConnect", GetLastError()), false);
-        return;
-    }
+    // A session for the app-wide proxy setting now (core/Proxy). When the setting changes the main loop opens a new
+    // one; the tail request keeps its own reference to the old state until it gives up (fetch() sees stale()).
+    auto connect = [&]() -> std::shared_ptr<HttpState> {
+        auto http = std::make_shared<HttpState>();
+        http->pathQuery.assign(parts.lpszUrlPath, parts.dwUrlPathLength);
+        if (parts.lpszExtraInfo) http->pathQuery.append(parts.lpszExtraInfo, parts.dwExtraInfoLength);
+        if (http->pathQuery.empty()) http->pathQuery = L"/";
+        http->secure = parts.nScheme == INTERNET_SCHEME_HTTPS;
+        http->googlevideo = host.find(L"googlevideo.com") != std::wstring::npos;
+        http->proxyGeneration = proxy::generation();
+        const wchar_t* agent = userAgent_.empty() ? kUserAgent : userAgent_.c_str();   // podcasts: their client's
+        http->session.h = static_cast<HINTERNET>(proxy::openSession(agent, WINHTTP_FLAG_ASYNC));
+        if (!http->session.h) {
+            fail(winHttpError("WinHttpOpen", GetLastError()), false);
+            return nullptr;
+        }
+        DWORD http2 = WINHTTP_PROTOCOL_FLAG_HTTP2;
+        WinHttpSetOption(http->session.h, WINHTTP_OPTION_ENABLE_HTTP_PROTOCOL, &http2, sizeof http2);
+        WinHttpSetTimeouts(http->session.h, 10000, 10000, 10000, 15000);
+        if (WinHttpSetStatusCallback(http->session.h, onWinHttpStatus,
+                                     WINHTTP_CALLBACK_FLAG_ALL_COMPLETIONS | WINHTTP_CALLBACK_FLAG_HANDLES,
+                                     0) == WINHTTP_INVALID_STATUS_CALLBACK) {
+            fail(winHttpError("WinHttpSetStatusCallback", GetLastError()), false);
+            return nullptr;
+        }
+        http->connection.h = WinHttpConnect(http->session.h, host.c_str(), port, 0);
+        if (!http->connection.h) {
+            fail(winHttpError("WinHttpConnect", GetLastError()), false);
+            return nullptr;
+        }
+        return http;
+    };
+    std::shared_ptr<HttpState> http = connect();
+    if (!http) return;
 
     // Length known up front (manifest) or from googlevideo's clen= parameter; else the first
     // request probes it (Content-Range / Content-Length).
@@ -553,11 +562,11 @@ void ProgressiveBuffer::runHttp() {
         }
     }
     if (reservedBegin_ >= 0) {
-        side = std::thread([this, &http, begin = reservedBegin_, end = reservedEnd_] {
+        side = std::thread([this, state = http, begin = reservedBegin_, end = reservedEnd_] {
             int64_t got = 0;
             std::string error;
             for (int attempt = 0; attempt < 2 && !cancelled_.load(); ++attempt)
-                if (fetch(http, begin, end, true, got, error) != Fetch::Retry) break;
+                if (fetch(*state, begin, end, true, got, error) != Fetch::Retry) break;
             std::lock_guard lock(mutex_);
             reservedBegin_ = reservedEnd_ = -1;  // anything still missing is fetched by the main loop
             SetEvent(attention_);
@@ -567,6 +576,11 @@ void ProgressiveBuffer::runHttp() {
     int attempt = 0;
     bool complete = false;
     while (!cancelled_.load()) {
+        if (http->stale()) {   // the proxy setting changed: the rest comes the new way
+            ST_LOG_INFO("audio", "proxy setting changed: download continues on a new connection");
+            http = connect();
+            if (!http) return;
+        }
         int64_t start = 0, end = -1;
         bool waitForSide = false, waitForReader = false;
         {
@@ -600,7 +614,7 @@ void ProgressiveBuffer::runHttp() {
         }
         int64_t got = 0;
         std::string error;
-        const Fetch result = fetch(http, start, end, false, got, error);
+        const Fetch result = fetch(*http, start, end, false, got, error);
         {
             std::lock_guard lock(mutex_);
             reqPos_ = -1;
@@ -664,6 +678,7 @@ int ProgressiveBuffer::waitOp(void* doneEvent, bool side) {
 ProgressiveBuffer::Fetch ProgressiveBuffer::fetch(HttpState& http, int64_t start, int64_t end, bool side,
                                                   int64_t& got, std::string& error) {
     got = 0;
+    if (http.stale()) return Fetch::Restart;   // the caller reconnects for the new proxy setting
     const bool probe = end < 0;
     const bool useParam = http.googlevideo && !probe;
     const std::wstring path = useParam ? withRangeParam(http.pathQuery, start, end - 1) : http.pathQuery;
@@ -758,6 +773,10 @@ ProgressiveBuffer::Fetch ProgressiveBuffer::fetch(HttpState& http, int64_t start
     int64_t pos = start;
     for (;;) {
         int64_t stop;
+        if (http.stale()) {   // never another byte the old way (directly, say, after a proxy was set)
+            result = Fetch::Restart;
+            break;
+        }
         {
             std::lock_guard lock(mutex_);
             if (!side && restart_) {

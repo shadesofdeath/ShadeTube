@@ -19,6 +19,13 @@ All notable changes to ShadeTube, newest first.
   up anyone's voice, and "Ses netleştirme" makes speech clearer and evens out quiet and loud voices. Both are in
   Settings › Sound, and each show can have its own setting from its page's menu. ShadeTube tells you how much time
   the silence trimming saved you, overall and per show.
+- **Proxy**: Settings › Connections › Proxy now chooses how ShadeTube reaches the internet: System (the Windows proxy
+  setting, as before), Off (always direct), or your own HTTP(S) or SOCKS5 proxy with an optional user name and password
+  (stored encrypted on this PC) and "Bypass local addresses". Everything goes through it — search, playback, video,
+  covers, lyrics, podcasts, radio, the Spotify sign-in window, listen together and Blend, updates — and with SOCKS5 even
+  the name lookups happen on the proxy. If the proxy is down, ShadeTube says so instead of quietly connecting without
+  it. "Test connection" checks the setting against YouTube. Changes apply at once, no restart needed (an open Spotify
+  sign-in window uses them once it is opened again).
 - **Fixes**:
   - Podcast episodes from Buzzsprout (and other hosts that refuse browser-like requests) play again when streamed;
     before, they failed at once and only downloaded episodes played.

@@ -182,6 +182,14 @@ struct Settings {
     // lyric line shows.
     std::string visualizerMode = "ring";
     bool visualizerLyrics = true;
+    // App-wide proxy (core/Proxy, app/ProxySettings): "system" (Windows' setting) | "off" | "http" | "socks5", the
+    // server, an optional user name (the password is kept DPAPI-encrypted in proxy.dat, never here) and whether this
+    // PC's own network goes direct.
+    std::string proxyMode = "system";
+    std::string proxyHost;
+    int proxyPort = 0;
+    std::string proxyUser;
+    bool proxyBypassLocal = false;
     // Headphones, Bluetooth and calls (app/AudioFocus): pause when the output in use goes away (or the default moves
     // off headphones / Bluetooth), play again when it is back (off by default), and what a call does: "none" (Windows'
     // own Communications setting decides), "duck" (lower the volume) or "pause" (and play again after the call).

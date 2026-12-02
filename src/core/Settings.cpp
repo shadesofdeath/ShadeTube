@@ -175,6 +175,13 @@ void Settings::load() {
     read(j, "trackColumns", trackColumns);
     read(j, "visualizerMode", visualizerMode);
     read(j, "visualizerLyrics", visualizerLyrics);
+    read(j, "proxyMode", proxyMode);
+    if (proxyMode != "off" && proxyMode != "http" && proxyMode != "socks5") proxyMode = "system";
+    read(j, "proxyHost", proxyHost);
+    read(j, "proxyPort", proxyPort);
+    if (proxyPort < 0 || proxyPort > 65535) proxyPort = 0;
+    read(j, "proxyUser", proxyUser);
+    read(j, "proxyBypassLocal", proxyBypassLocal);
     read(j, "pauseOnDeviceLoss", pauseOnDeviceLoss);
     read(j, "resumeOnDeviceReturn", resumeOnDeviceReturn);
     read(j, "callAction", callAction);
@@ -302,6 +309,11 @@ void Settings::save() const {
         {"trackColumns", trackColumns},
         {"visualizerMode", visualizerMode},
         {"visualizerLyrics", visualizerLyrics},
+        {"proxyMode", proxyMode},
+        {"proxyHost", proxyHost},
+        {"proxyPort", proxyPort},
+        {"proxyUser", proxyUser},
+        {"proxyBypassLocal", proxyBypassLocal},
         {"pauseOnDeviceLoss", pauseOnDeviceLoss},
         {"resumeOnDeviceReturn", resumeOnDeviceReturn},
         {"callAction", callAction},

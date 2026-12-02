@@ -1,6 +1,7 @@
 #include "core/Http.h"
 
 #include "core/Log.h"
+#include "core/Proxy.h"
 #include "core/Utf.h"
 
 #include <winsock2.h>
@@ -79,19 +80,40 @@ struct Handle {
 // on a PC without a connection: at the name lookup.
 constexpr char kDeadProxy[] = "http://shadetube-offline.invalid:9";
 
+// The app-wide proxy (core/Proxy): a session per kind, the one for the setting now.
 HINTERNET limitedSession() {
-    static const HINTERNET s = [] {
-        const std::wstring agent = toWide(kUserAgent);
-        if (simulatedOffline())
-            return WinHttpOpen(agent.c_str(), WINHTTP_ACCESS_TYPE_NAMED_PROXY, toWide(kDeadProxy + 7).c_str(),
-                               WINHTTP_NO_PROXY_BYPASS, 0);
-        HINTERNET h = WinHttpOpen(agent.c_str(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-        if (!h)   // WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY needs Windows 8.1+
-            h = WinHttpOpen(agent.c_str(), WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-        return h;
-    }();
-    return s;
+    if (simulatedOffline()) {
+        static const HINTERNET dead = WinHttpOpen(toWide(kUserAgent).c_str(), WINHTTP_ACCESS_TYPE_NAMED_PROXY,
+                                                  toWide(kDeadProxy + 7).c_str(), WINHTTP_NO_PROXY_BYPASS, 0);
+        return dead;
+    }
+    static proxy::SessionSet sessions(toWide(kUserAgent));
+    return static_cast<HINTERNET>(sessions.get());
 }
+
+// YoutubeExplode's transport, one client per proxy kind (each its own WinHTTP session and connection pool), picked per
+// request: a change of the setting applies to the next request.
+class ProxiedClient final : public YoutubeExplode::Http::IHttpClient {
+public:
+    HttpResponse send(const HttpRequest& request, const CancellationToken& ct) override { return pick()->send(request, ct); }
+
+private:
+    std::shared_ptr<IHttpClient> pick() {
+        const auto kind = proxy::sessionKind();
+        std::lock_guard lock(m_);
+        auto& c = clients_[static_cast<int>(kind)];
+        if (!c) {
+            YoutubeExplode::Http::HttpClientOptions o;
+            o.timeout = std::chrono::seconds(20);
+            if (kind == proxy::SessionKind::None) o.proxy = "direct";
+            else if (kind == proxy::SessionKind::Bridge) o.proxy = toUtf8(proxy::bridgeProxyName());
+            c = YoutubeExplode::Http::createDefaultHttpClient(o);
+        }
+        return c;
+    }
+    std::mutex m_;
+    std::shared_ptr<IHttpClient> clients_[3];
+};
 
 std::wstring queryHeader(HINTERNET req, DWORD info) {
     DWORD size = 0;
@@ -116,8 +138,11 @@ bool simulatedOffline() {
 }
 
 std::shared_ptr<YoutubeExplode::Http::IHttpClient> client() {
-    static const auto instance = YoutubeExplode::Http::createDefaultHttpClient(
-        {std::chrono::seconds(20), simulatedOffline() ? std::string(kDeadProxy) : std::string{}, {}});
+    static const std::shared_ptr<YoutubeExplode::Http::IHttpClient> instance = []() -> std::shared_ptr<YoutubeExplode::Http::IHttpClient> {
+        if (simulatedOffline())
+            return YoutubeExplode::Http::createDefaultHttpClient({std::chrono::seconds(20), std::string(kDeadProxy), {}});
+        return std::make_shared<ProxiedClient>();
+    }();
     return instance;
 }
 
@@ -188,6 +213,12 @@ bool isLocalHost(std::string_view hostIn, bool resolve) {
     if (host.empty()) return false;
     if (host == "localhost" || host.ends_with(".localhost")) return true;
     if (host.find('%') != std::string::npos) return true;   // an IPv6 address with a zone: only ever link-local
+    // Through a proxy the names are the proxy's to resolve: no DNS query on this PC (it would leak where we go). The
+    // LAN's own names (no dot, .local, .lan...) count as local then.
+    if (resolve && proxy::named()) {
+        if (proxy::isLocalName(host)) return true;
+        resolve = false;
+    }
     if (!startWinsock()) return false;
     ADDRINFOW hints{};
     hints.ai_family = AF_UNSPEC;

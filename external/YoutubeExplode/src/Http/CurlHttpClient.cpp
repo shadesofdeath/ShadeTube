@@ -110,7 +110,9 @@ private:
         curl_easy_setopt(h, CURLOPT_LOW_SPEED_LIMIT, 1L);
         curl_easy_setopt(h, CURLOPT_LOW_SPEED_TIME, timeoutSec);
 
-        if (!options_.proxy.empty())
+        if (options_.proxy == "direct")
+            curl_easy_setopt(h, CURLOPT_PROXY, "");   // "" = no proxy, not even the environment's
+        else if (!options_.proxy.empty())
             curl_easy_setopt(h, CURLOPT_PROXY, options_.proxy.c_str());
         if (!options_.caBundlePath.empty())
             curl_easy_setopt(h, CURLOPT_CAINFO, options_.caBundlePath.c_str());

@@ -34,6 +34,9 @@ public:
     void setPlaceholder(std::wstring p) { placeholder_.setText(std::move(p)); }
     void selectAll();
     void setError(bool e) { error_ = e; invalidate(); }
+    // A password field: dots instead of the text, nothing copied or cut out of it (Ctrl+C / Ctrl+X do nothing), one
+    // "word" for Ctrl+arrows. Undo / redo work inside the field as usual; setText() starts the history over.
+    void setMasked(bool on);
     // Tests: caret / selection (UTF-16 indices) and the undo history.
     size_t caret() const { return caret_; }
     size_t selectionAnchor() const { return anchor_; }
@@ -66,6 +69,11 @@ private:
     void restore(const textedit::EditState& s);   // undo / redo
     void changed();
     bool hasSelection() const { return anchor_ != caret_; }
+    // Masked: a dot per UTF-16 unit (the layout's indices stay the text's), and the whole text is one word (Ctrl+arrows,
+    // Ctrl+Backspace / Delete, a double click): a password shows no word boundaries.
+    std::wstring display() const { return masked_ ? std::wstring(text_.size(), L'\u2022') : text_; }
+    size_t wordBack(size_t i) const { return masked_ ? 0 : textedit::wordLeft(text_, i); }
+    size_t wordForward(size_t i) const { return masked_ ? text_.size() : textedit::wordRight(text_, i); }
 
     Look look_;
     std::wstring text_;
@@ -75,6 +83,7 @@ private:
     float scrollX_ = 0;
     double blinkStart_ = 0;
     bool error_ = false;
+    bool masked_ = false;
     bool wasActive_ = true;      // the window was active at the last paint (activation restarts the blink)
     bool lastTypedSpace_ = false;
     wchar_t pendingHigh_ = 0;    // a typed surrogate pair's first half, until the second arrives

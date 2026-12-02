@@ -1,6 +1,8 @@
 #include "app/CastNet.h"
 
 #include "app/CastProtocol.h"
+#include "core/Http.h"
+#include "core/Proxy.h"
 
 #define SECURITY_WIN32
 #include <winsock2.h>
@@ -69,6 +71,10 @@ uintptr_t tcpConnect(const std::string& host, uint16_t port, int timeoutMs, std:
         if (error) *error = std::move(why);
         return ~uintptr_t(0);
     };
+    // Casting is LAN traffic and never goes through the app-wide proxy (core/Proxy). While one is set, only local
+    // targets are reached (an address from the network's answers could name any host): nothing goes past the proxy.
+    if (proxy::named() && !http::isLocalHost(host, false) && !proxy::isLocalName(host))
+        return fail(host + " is not on the local network (a proxy is set)");
     addrinfo hints{};
     hints.ai_family = AF_INET;
     hints.ai_socktype = SOCK_STREAM;

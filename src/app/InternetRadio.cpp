@@ -4,6 +4,7 @@
 #include "core/Http.h"
 #include "core/I18n.h"
 #include "core/Log.h"
+#include "core/Proxy.h"
 #include "core/SafeFile.h"
 #include "core/Utf.h"
 
@@ -477,14 +478,10 @@ private:
     HINTERNET h_;
 };
 
+// The session for the app-wide proxy setting now (core/Proxy).
 HINTERNET session() {
-    static const HINTERNET s = [] {
-        HINTERNET h = WinHttpOpen(L"ShadeTube", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-        if (!h)   // WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY needs Windows 8.1+
-            h = WinHttpOpen(L"ShadeTube", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-        return h;
-    }();
-    return s;
+    static proxy::SessionSet sessions(L"ShadeTube");
+    return static_cast<HINTERNET>(sessions.get());
 }
 
 std::wstring queryHeader(HINTERNET req, DWORD info) {
@@ -509,7 +506,8 @@ std::string perform(const std::string& url, const std::string& userAgent, Clock:
         return Unreachable(e == ERROR_WINHTTP_TIMEOUT ? std::format("timed out ({})", stage)
                                                       : std::format("{} failed (WinHTTP {})", stage, e));
     };
-    if (!session()) throw Unreachable("WinHTTP unavailable");
+    const HINTERNET ses = session();
+    if (!ses) throw Unreachable("WinHTTP unavailable");
 
     const std::wstring wide = toWide(url);
     URL_COMPONENTS parts{};
@@ -521,7 +519,7 @@ std::string perform(const std::string& url, const std::string& userAgent, Clock:
     if (parts.lpszExtraInfo) path.append(parts.lpszExtraInfo, parts.dwExtraInfoLength);
     if (path.empty()) path = L"/";
 
-    Handle con(WinHttpConnect(session(), host.c_str(), parts.nPort, 0));
+    Handle con(WinHttpConnect(ses, host.c_str(), parts.nPort, 0));
     if (!con) throw failed("connect");
     Handle req(WinHttpOpenRequest(con, L"GET", path.c_str(), nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
                                   parts.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0));
@@ -564,8 +562,10 @@ std::string perform(const std::string& url, const std::string& userAgent, Clock:
     return body;
 }
 
-// Reverse DNS of all.api.radio-browser.info: the documented way to list the servers when json/servers fails.
+// Reverse DNS of all.api.radio-browser.info: the documented way to list the servers when json/servers fails. Not
+// through a proxy (HTTP / SOCKS5): these would be DNS queries of this PC, around it; the built-in list serves then.
 std::vector<std::string> dnsServers() {
+    if (proxy::named()) return {};
     static const bool wsa = [] {
         WSADATA data{};
         return WSAStartup(MAKEWORD(2, 2), &data) == 0;
