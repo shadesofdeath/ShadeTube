@@ -13,13 +13,12 @@
 //
 // Not thread-safe: one Track decode thread.
 #include "audio/Decoder.h"
+#include "audio/Platform.h"
 
 #include <cstdint>
 #include <memory>
 #include <optional>
 #include <vector>
-
-#include <windows.h>
 
 namespace st::audio {
 

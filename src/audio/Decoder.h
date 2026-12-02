@@ -6,17 +6,24 @@
 //     handler is installed): the Media Foundation Source Reader, whose resampler converts the rate (Windows 8+). A
 //     fragmented MP4 with an edit list (some Art Tracks' AAC), of which Media Foundation presents nothing, is read with
 //     the edit list freed and the edit applied here (audio/Fmp4Index).
+//     Linux: FFmpeg (libavformat over the buffer through audio/FfmpegIo, libavcodec, libswresample to float stereo at
+//     the picked rate) instead of Media Foundation, for the same formats and with the same fragmented-MP4 handling;
+//     gapless metadata (MP4 edit lists / iTunSMPB, LAME / Xing headers) is applied by FFmpeg.
 //
 // Not thread-safe: owned and used by exactly one Track decode thread (which must have COM
-// initialised and MFStartup called by the engine).
+// initialised and MFStartup called by the engine on Windows).
 #include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
 
+#include "audio/Platform.h"
+
+#ifdef _WIN32
 #include <mfidl.h>
 #include <mfreadwrite.h>
 #include <wrl/client.h>
+#endif
 
 namespace st::audio {
 
@@ -63,13 +70,18 @@ public:
     Status read(std::vector<float>& out, int64_t& timestampHns, bool& formatChanged, HRESULT& hr);
 
 private:
-    HRESULT configureOutput(const RatePolicy& rates);
-
     std::unique_ptr<XiphDecoder> xiph_;
     int64_t editHns_ = 0;   // a fragmented MP4's freed edit list (audio/Fmp4Index): taken off the times, seek past it
+#ifdef _WIN32
+    HRESULT configureOutput(const RatePolicy& rates);
+
     Microsoft::WRL::ComPtr<IMFMediaSource> source_;
     Microsoft::WRL::ComPtr<IMFSourceReader> reader_;
     Microsoft::WRL::ComPtr<IMFByteStream> stream_;
+#else
+    struct Ff;                // FFmpeg demuxer, decoder and resampler (Decoder_linux.cpp)
+    std::unique_ptr<Ff> ff_;
+#endif
     uint32_t sampleRate_ = 0;
     uint32_t channels_ = 0;
     int64_t durationHns_ = 0;

@@ -98,7 +98,7 @@ private:
     const std::string mimeHint_;
     std::atomic<int64_t>* memCounter_;
     const bool allowLocalNetwork_;
-    void* cancelEvent_ = nullptr;      // HANDLE, manual-reset
+    void* cancelEvent_ = nullptr;      // event (audio/Platform), manual-reset
 
     mutable std::mutex mutex_;
     std::condition_variable dataCv_;   // consumer: frames / failure / cancel

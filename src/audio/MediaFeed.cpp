@@ -4,8 +4,10 @@
 #include "audio/ProgressiveBuffer.h"
 #include "core/Log.h"
 
+#ifdef _WIN32
 #include <mfapi.h>
 #include <objbase.h>
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -19,6 +21,7 @@ namespace {
 constexpr int64_t kHnsPerSecond = 10'000'000;
 constexpr int64_t kWavHeader = 44;
 
+#ifdef _WIN32
 // COM (MTA) on every thread that reads PCM: Media Foundation's objects are free-threaded, but each calling thread needs
 // COM. Uninitialized when the thread ends.
 struct ComThread {
@@ -30,6 +33,9 @@ struct ComThread {
 };
 
 void ensureCom() { thread_local ComThread com; }
+#else
+void ensureCom() {}   // FFmpeg needs no per-thread setup
+#endif
 
 void put32(std::string& s, uint32_t v) {
     for (int i = 0; i < 4; ++i) s += static_cast<char>((v >> (8 * i)) & 0xFF);
@@ -82,7 +88,9 @@ struct MediaFeed::Pcm {
     int64_t end() const { return start + static_cast<int64_t>(buf.size() / 2); }
     ~Pcm() {
         dec.close();
+#ifdef _WIN32
         if (mf) MFShutdown();
+#endif
     }
 };
 
@@ -153,7 +161,11 @@ bool MediaFeed::openPcm() {
     auto& p = *pcm_;
     if (p.opened) return true;
     ensureCom();
+#ifdef _WIN32
     if (!p.mf) p.mf = SUCCEEDED(MFStartup(MF_VERSION));
+#else
+    p.mf = true;
+#endif
     if (!p.mf) {
         setError("Media Foundation unavailable");
         return false;
