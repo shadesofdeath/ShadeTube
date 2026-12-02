@@ -90,6 +90,7 @@ add_executable(ShadeTube WIN32
     LyricsRender.cpp LyricsRender.h
     LyricsRomanization.cpp LyricsRomanization.h
     LyricsService.cpp LyricsService.h
+    LyricsSourceSettings.cpp
     LyricsShare.cpp LyricsShare.h
     LyricsSync.cpp LyricsSync.h
     LyricSearch.cpp LyricSearch.h

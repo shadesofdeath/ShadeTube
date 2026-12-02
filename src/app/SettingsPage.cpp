@@ -73,8 +73,8 @@ std::wstring mb(uintmax_t bytes) {
 
 // The category cards in page order. The ids are the deep links (Route{Settings, <id>}: "--route settings:<id>", the
 // command palette), unchanged from the sections the page had before the cards.
-constexpr const char* kCardIds[] = {"spotify", "connections", "playback", "audio", "appearance", "window", "keyboard",
-                                    "downloads", "local", "storage", "remote", "jam", "blocklist", "about"};
+constexpr const char* kCardIds[] = {"spotify", "connections", "playback", "lyrics", "audio", "appearance", "window",
+                                    "keyboard", "downloads", "local", "storage", "remote", "jam", "blocklist", "about"};
 
 bool isCardId(std::string_view id) {
     return std::any_of(std::begin(kCardIds), std::end(kCardIds), [&](const char* k) { return id == k; });
@@ -291,7 +291,7 @@ private:
         c = card("connections", "link", tr(L"Bağlantılar"), tr(L"Last.fm ve ListenBrainz scrobble, Discord durumu"));
         buildConnections(c);
 
-        c = card("playback", "play", tr(L"Oynatma"), tr(L"Ses kalitesi, şarkı sözleri, sonsuz çalma, yedek kaynak"));
+        c = card("playback", "play", tr(L"Oynatma"), tr(L"Ses kalitesi, sonsuz çalma, yedek kaynak"));
         {
             auto* row = c->add<SettingRow>(tr(L"Ses kalitesi"), tr(L"Yüksek: en yüksek bit hızı (Opus 160 / AAC 128). "
                                                                    L"Veri tasarrufu: en fazla 128 kbps AAC."));
@@ -305,13 +305,6 @@ private:
                    tr(L"Parça bitmeden 25 saniye önce sıradaki şarkı YouTube'da bulunur ve arabelleğe alınır: "
                       L"kesintisiz geçiş."),
                    s.preloadNext, [](bool v) { Settings::get().preloadNext = v; });
-            toggle(c, tr(L"Şarkı sözleri"),
-                   tr(L"LRCLIB'den senkronize sözler; Spotify'a bağlıyken orada bulunmayanlar Spotify'dan gelir. Müzik "
-                      L"dosyalarının yanındaki .lrc dosyaları ve etiketlerdeki sözler önce okunur. Şimdi Çalıyor'da ve "
-                      L"tam ekran söz görünümünde gösterilir."),
-                   s.lyricsEnabled,
-                   [](bool v) { Settings::get().lyricsEnabled = v; });
-            buildLyricsTranslationRow(c);
             toggle(c, tr(L"Müzik dışı bölümleri atla"),
                    tr(L"SponsorBlock topluluk verisiyle müzik videolarındaki konuşma, sponsor ve tanıtım bölümleri "
                       L"çalarken otomatik atlanır, MP3 indirmelerde ise dosyadan kesilir. Hangi videoyu dinlediğin "
@@ -322,6 +315,18 @@ private:
             buildAltSourceRows(c, rebuilder());
             buildPreviewRows(c, rebuilder());
             buildVideoRows(c, rebuilder());
+        }
+
+        // Lyrics: on / off, the translation language, the online sources and their order.
+        c = card("lyrics", "lyrics", tr(L"Şarkı sözleri"), tr(L"Kaynaklar ve sıraları, kelime kelime sözler, çeviri dili"));
+        {
+            toggle(c, tr(L"Şarkı sözleri"),
+                   tr(L"Senkronize sözler, aşağıdaki kaynaklardan sırayla; müzik dosyalarının yanındaki .lrc dosyaları ve "
+                      L"etiketlerdeki sözler önce okunur. Şimdi Çalıyor'da, tam ekran söz görünümünde ve mini oynatıcıda "
+                      L"gösterilir."),
+                   s.lyricsEnabled, [](bool v) { Settings::get().lyricsEnabled = v; });
+            buildLyricsTranslationRow(c);
+            buildLyricsSourceRows(c, rebuilder());
         }
 
         // Equalizer, crossfade, output device.
