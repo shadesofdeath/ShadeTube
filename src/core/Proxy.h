@@ -102,6 +102,11 @@ std::wstring browserArguments();
 // adresleri atla" is judged from it; the suffixes and address ranges also go to CURLOPT_NOPROXY for redirects); any
 // thread.
 void applyToCurl(void* curl, std::string_view url);
+// After a transfer on a handle set up by applyToCurl (or http::prepareCurl), with curl_easy_perform's CURLcode: tells
+// the listener when a named proxy was the problem (the problems the Windows bridge reports: unreachable, refused
+// credentials, a wrong answer...), or clears lastProblem() when it did its part. Sistem / Kapalı and targets that went
+// direct report nothing. Any thread.
+void reportCurl(void* curl, int code);
 
 // A TCP connection to host:port the way the setting says (see the Windows openConnection): through the proxy (CONNECT /
 // SOCKS5; directly for a local target with "Yerel adresleri atla"), or directly. Blocking, at most `timeoutMs`;

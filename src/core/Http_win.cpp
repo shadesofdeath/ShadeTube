@@ -110,6 +110,9 @@ std::shared_ptr<YoutubeExplode::Http::IHttpClient> client() {
     return instance;
 }
 
+// WinHTTP notices a network change by itself (its pooled connections fail over at once).
+void networkChanged() {}
+
 bool isLocalUrl(std::string_view url, bool resolve) {
     // The host exactly as WinHTTP will see it.
     const std::wstring wide = toWide(url);

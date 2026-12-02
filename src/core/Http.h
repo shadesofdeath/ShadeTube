@@ -82,4 +82,20 @@ struct Limits {
 inline constexpr int kMaxRedirects = 10;
 HttpResponse getLimited(const std::string& url, const Limits& limits, const CancellationToken& ct = {});
 
+// The network changed (an address, an interface, internet access coming back). Linux: the os layer calls it from
+// GNetworkMonitor's "network-changed"; connections pooled and names resolved on the old network are dropped, so the
+// next requests start fresh instead of waiting for dead sockets. Windows: nothing to do (WinHTTP notices by itself).
+// The Spotify session's retry is separate: spotify::Session::networkChanged(), from the app's NetworkWatch. Any thread.
+void networkChanged();
+
+#ifndef _WIN32
+// Linux: a libcurl easy handle (CURL*) set up the way the shared transport's are, for modules with their own transfers
+// (streams, downloads, radio, podcasts): the process-wide share (DNS cache, TLS sessions, connection pool), no signals,
+// http / https only (redirects too), the proxy's own CONNECT headers kept out of the header callback, and the app-wide
+// proxy for `url` (core/Proxy::applyToCurl). The caller adds the method, headers, callbacks, timeouts, decoding
+// (CURLOPT_ACCEPT_ENCODING) and redirects. SHADETUBE_OFFLINE is not applied (as with the private WinHTTP sessions on
+// Windows). Any thread; call it again for a new URL on a reused handle.
+void prepareCurl(void* curl, const std::string& url);
+#endif
+
 } // namespace st::http
