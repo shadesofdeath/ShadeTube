@@ -133,6 +133,7 @@ ShadeTube/
 │                                JamCrypto, JamInvite, JamProtocol, JamSync), Blend + Blends + BlendPage (Blend, 3.50),
 │                                Recognition + RecognizeUi (Şarkıyı tanı, 3.59),
 │                                RuleLists + RuleListsPage + RuleSources (Kurallı listeler, 3.64), Bpm + BpmStore (tempo, 3.65),
+│                                ContentFilter + ContentFilterUi (İçerik filtreleri), Genres + GenreLookup (genres; 3.66),
 │                                MemDemo (SHADETUBE_MEM_DEMO) + MemProfile (ST_MEMPROFILE builds): memory measurements
 │                st_install      Installer + Updater + Autostart (defined in app/CMakeLists.txt, sources in app/): the
 │                                app and the setup link it
@@ -3919,6 +3920,86 @@ The tempo of songs, for the track tables (a column, sorting, a range filter), No
   so the worst case is a quarter of one core at below-normal priority with one song per 12 s; Release was not measured.
   `tempo_test`'s 70 s envelope: 130-360 ms, the estimate 4-8 ms.
 
+### 3.66 Content filters (İçerik filtreleri) and genres
+
+Three filters on top of the blocklist (3.6): AI-generated music, explicit songs, genres. `app/ContentFilter` (the AI
+list, matching, the user's corrections, the policy every surface asks; standalone, `contentfilter_test`),
+`app/ContentFilterUi` (the list's cache and refresh, the menu items, *Ayarlar › İçerik filtreleri*), `app/Genres`
+(genre keys / labels, tag values, aggregation, the artist-genre store; standalone) and `app/GenreLookup` (the
+background MusicBrainz lookups, the snapshot every reader uses, the settings row).
+
+- **The AI list**: CennoxX/spotify-ai-blocker's `SpotifyAiArtists.csv` (MIT; community submissions plus loved.music's
+  hand-verified list and Zoundhub, ex Soul Over AI, both CC BY 4.0, and eye-wave/spotify-ai-blocklist, GPL-3.0; about
+  11 000 Spotify artists), else loved.music's own CSV (CC BY 4.0) when the first fails. The credit is in the settings
+  row. Fetched from GitHub raw only while the filter is on (or on *Şimdi güncelle*), 30 s after the start at the
+  earliest, with `If-None-Match` (a 304 only stamps the check); refreshed when 7 days old (a failed try waits 6 h); kept
+  in `cache\content-filters\ai-artists.txt` + `.json` (source, ETag, times, entries, last error). Offline the last copy
+  stays in use; an answer with under 50 entries or under half of the copy in use is refused (a truncated or broken
+  file). The parser takes CSV with a header (`artist` / `name` / `id` / `spotify_id`…, quotes, a BOM, unquoted names
+  with commas), one link / URI / id per line (`#` / `!` comments) and JSON (Spicetify's trashbin, loved.music's,
+  arrays). In memory only while the filter is on (~0.8 MB): sorted 22-character ids, plus "weak" names.
+- **Matching** (`aiVerdict`): the user's corrections first (by id, then by name across catalogs), then the list. A
+  Spotify credit matches **by id only** (a real artist who shares a listed name is never caught); a list entry without
+  an id matches by name everywhere; a credit from another catalog (YouTube Music, MusicBrainz, a local file) gives a
+  *weak* name match when the folded name is listed once, has 3+ letters and no two listed artists share it. Weak
+  matches only keep a song out of automatic picks; badges and "Gizle" need a certain verdict (listed id, name-only
+  entry, or the user's mark).
+- **Policy** (`Settings.aiFilter` = `off` / `mark` / `hide`, `Settings.skipExplicit`): `keepOutOfPicks(track)` = kara
+  liste, or a skipped explicit song, or (filter on) a likely-AI credit: radio seeds and answers, autoplay / endless
+  (`app/Radio`), smart shuffle and *Geliştir* (`app/SmartShuffle`), Senin için lists (`app/SmartListsPage`), blends,
+  Home's shelves (Spotify shelves, the open catalog's trending / fresh / for-you rows, YouTube Music's related
+  artists), new releases (page and shelf) leave them out; cards are judged by their artists (`CardItem::artists`, now
+  filled by the Spotify and YouTube Music card parsers). `skipsInPlayback` (the player's `shouldSkip`) = kara liste or
+  skipped explicit: AI songs in the user's own lists still play. *İşaretle*: an "AI" badge in track rows (after the E),
+  the queue panel, search cards, the top result, similar-artist cards and the artist page's label. *Gizle*: search
+  results (songs, albums, artists, the top result) and an artist page's top songs / similar artists drop them (an AI
+  artist's own page keeps its songs). Any change bumps `filters::revision()` (folded with the blocklist's), which the
+  track tables compare, and calls `Player::skipRulesChanged()` + `endlessCheck()`.
+- **Corrections**: "Yapay zekâ değil" / "Yapay zekâ olarak işaretle" in the song menu (one item per credit, a submenu
+  for several) and the artist page's ⋯ menu while the filter is on; `content-filters.json` (`{id, n, ai, t}`, a damaged
+  file kept as `.bad`), listed in the settings card with *Kaldır*. Marking a listed artist "not AI" stores `ai: false`;
+  marking it AI again just removes that.
+- **Explicit songs**: Spotify's `contentRating.label == "EXPLICIT"` (GraphQL) / `explicit` (Web API shapes) and
+  YouTube Music's `MUSIC_EXPLICIT_BADGE` (already parsed, now covered by fixtures) set `Track::explicitContent`;
+  MusicBrainz and local files carry none, so they always play. With *Atla* the rows are dimmed like blocked ones (track
+  tables, the queue panel; the E badge stays), skipped by the player and kept out of picks; a row the user clicks plays.
+  The E badge was already drawn in track rows; the queue panel now has it too.
+- **YouTube's "altered or synthetic content" label** was looked for in live InnerTube answers for AI-made songs on the
+  list (The Velvet Sundown and others: YouTube Music's search, `next` for 10 videos and `player`, and youtube.com's own
+  `next`): none carries it or anything like it (YouTube shows it as "How this content was made" in the watch page's
+  description), so it is not used. Album / artist / playlist `browse` answers were not probed.
+- **Genres**: Spotify sends no genres to the web player's GraphQL (artist overview, album, track; only the deprecated
+  Web API had them), YouTube Music has none per song or artist, and moods exist only as YouTube Music's browse
+  categories (playlists, not songs), so there is **no mood data** and none is invented. Sources: a local file's genre
+  tag (`Music.Genre` through the property system for MP3 / M4A / FLAC / WMA, Vorbis `GENRE` for Ogg / Opus; split on
+  `; , / | \`, ID3v1 codes like `(17)` named) stored in the local index (a 15th column; an older row loads with
+  `genresRead = false` and its file is read again once by the next scan), per artist the three most common over their
+  files; else MusicBrainz' curated genres of the artist (`inc=genres`, votes ≥ a quarter of the top one, at most 5):
+  `mb::artistGenres(mbid, name)` takes the artist found by an exact-name search (score ≥ 90, the namesake with the most
+  tag votes), two requests per artist. `app/GenreLookup` asks one artist every 20 s (a minute after the start; 5 min
+  after a failure): the Library's artists, its albums' first artists, the 200 most liked artists, the playing song's
+  artist first, the albums / artists a Library tab shows. Answers (also "none") are kept in `artist-genres.json` (by
+  name and MBID; 180 days, "none" 30 days; 20 000 at most) and published as an immutable snapshot
+  (`genrelookup::snapshot()`, revision + subscribe) that workers read. `Settings.genreLookup` off = local tags only.
+- **Genre UI**: chips over the Library's *Albümler* / *Sanatçılar* tabs ("Tüm türler" + the genres at least two of
+  the tab's items share, most common first, hidden while fewer than two; an album by its first artist), combined with
+  the search box and the count; `tür:rock` / `genre:"hip hop"` in any track table's search box (`TrackTable::setFilter`
+  takes it out like `bpm:`; a song's genres: its file's tag, else its artists'); the rule lists' **Tür** field (3.64):
+  contains / is / is not / does not contain over the song's genres (folded, `-` / `_` as spaces), an unknown genre
+  matches nothing (not even "is not"), `DepGenre` re-evaluates lists when the snapshot changes without a merge.
+- **Settings**: card *İçerik filtreleri* (id `filters`, before *Kara liste*; the command palette lists it): *Yapay zekâ
+  ile üretilmiş müzik* Kapalı / İşaretle / Gizle; the list's status (entries, when it was fetched, the source, the last
+  error) with *Şimdi güncelle*; *Düzeltmelerin*; *Müstehcen içerik* İzin ver / Atla; *Türleri MusicBrainz'den öğren*
+  with the number of artists whose genres are known.
+- **Verification**: `contentfilter_test` (parsing every shape, ids, matching, corrections, policy, picking as Radio /
+  smart shuffle do, search results and cards, the cache and fetch with canned answers, genres; `live` fetched the
+  real list: 11 160 entries, 10 797 weak names, ~776 KB, Velvet Sundown listed, Radiohead not), `rules_test genre`,
+  `mb_test` (genre / namesake fixtures captured 2026-12-02), `ytmusic_test` / `spotify_test` (explicit flags),
+  `localfiles_test` (genre tags of every format, the index column, old rows read again). In a sandbox: the list
+  fetched by the app (11 160 artists), the settings card, AI / E badges and dimming in a track table and in search (a
+  name correction marking The Velvet Sundown), the Library's genre chips, `tür:rock` in the history, and two live
+  MusicBrainz lookups (Air resolved to the French duo by tag votes; The Velvet Sundown has no MusicBrainz genres).
+
 ## 4. Coding conventions
 
 - C++20, MSVC `/W4 /permissive- /utf-8`. Namespace `st::<module>`. Files `PascalCase.h/.cpp`.
@@ -3939,7 +4020,7 @@ The tempo of songs, for the track tables (a column, sorting, a range filter), No
   (Enter/Space); give `focusShape()` / `focusRect()` when the default (rect, radius 2) is wrong. Never paint focus
   yourself: the Window draws the ring. Text fields and lists that need every key stay non-activatable. Callbacks
   that may navigate (and so destroy the widget) are called through a local copy.
-- App files that tests compile directly (`Blacklist`, `ListenStats`, `HistoryImport`, `ScrobbleImport`, `LocalLibrary`, `RuleLists`, `BpmStore`, `Scrobbler`, `DiscordRpc`,
+- App files that tests compile directly (`Blacklist`, `ContentFilter`, `Genres`, `ListenStats`, `HistoryImport`, `ScrobbleImport`, `LocalLibrary`, `RuleLists`, `BpmStore`, `Scrobbler`, `DiscordRpc`,
   `SponsorBlock`, `Smtc`, `Updater`, `Installer`, `LibrarySort`, `RemoteHttp`, `RemoteAuth`, `RemoteApi`,
   `RemoteState`, `RemoteServer`, the `Jam*` core, `HeaderCollapse`, `OfficialVideoCache`) must stay standalone: no `App`, `AppContext` or UI headers.
   `Installer`, `Updater` and `Autostart` are also the `st_install` library the setup links (3.57).
@@ -3985,7 +4066,8 @@ Console programs under `build\<Config>\tests\<module>\`; they print each check a
 | `smtc_test` | SMTC against the real Windows media session service | default; `--no-verify`; `--hotkey-probe` |
 | `sponsorblock_test` | hash prefix, parsing, skip state machine, live lookups | default (network); `--offline` |
 | `podcasts_test` | XML reader, RSS / directory parsing, dates, durations, episode model, download names, `podcasts.json` store, Spotify show → directory matching and the kept links | offline; `live` (Apple search / charts / lookup, a real feed, redirects, partial + resumed and full downloads, `findFeed` and its request spacing) |
-| `rules_test` | rule-based playlists (`app/RuleLists`, 3.64) and the BPM store (`app/BpmStore`, 3.65): definitions round-trip through JSON exactly, hostile / foreign / newer files (unknown fields and operators dropped and counted, limits clamped, the rule cap), de-duplication by id and by song identity across slices and the copy that plays, merged facts, every field and operator (Turkish İ / ı, several artists, unknown values, "never played", playlists, catalogs, BPM), all / any and groups, unfinished rows ignored, sources, every sort key with unknown values last, random orders per day and per song, limits by count and minutes, incremental updates (an identical slice, one slice replaced = one merge, play / liked / downloaded / BPM facts without a merge, revisions, `depsOf`), the BPM store (ids, video, song key, tag over analysis, stamps, forgetting, the file), timings with 5 000 and 50 000 songs | offline; one section by name (`json pool rules order incremental bpm timing`) |
+| `rules_test` | rule-based playlists (`app/RuleLists`, 3.64) and the BPM store (`app/BpmStore`, 3.65): the Tür field (3.66: contains / is / is not over a song's genres, unknown never matches, `refreshGenres` without a merge); definitions round-trip through JSON exactly, hostile / foreign / newer files (unknown fields and operators dropped and counted, limits clamped, the rule cap), de-duplication by id and by song identity across slices and the copy that plays, merged facts, every field and operator (Turkish İ / ı, several artists, unknown values, "never played", playlists, catalogs, BPM), all / any and groups, unfinished rows ignored, sources, every sort key with unknown values last, random orders per day and per song, limits by count and minutes, incremental updates (an identical slice, one slice replaced = one merge, play / liked / downloaded / BPM facts without a merge, revisions, `depsOf`), the BPM store (ids, video, song key, tag over analysis, stamps, forgetting, the file), timings with 5 000 and 50 000 songs | offline; one section by name (`json pool rules order incremental bpm genre timing`) |
+| `contentfilter_test` | İçerik filtreleri (`app/ContentFilter`, 3.66) and genres (`app/Genres`): the AI list's shapes (CSV with a header, quotes, commas in names, BOM, junk rows; links / URIs / ids per line; Spicetify's / loved.music's JSON), Spotify ids, matching (id only for Spotify credits, weak names for other catalogs, ambiguous / short names, name-only entries), corrections and their file (`.bad`), the policy for off / mark / hide and explicit with the blocklist, picking as Radio / smart shuffle do, search results and cards under "Gizle", the cache files and `fetchAiList` with canned answers (fallback source, 304, a truncated answer), genre keys / labels / tag values / aggregation / the artist-genre store | offline; `live` (fetches the real list once and matches known artists) |
 | `tempo_test` | the tempo estimator (`audio/Tempo`, 3.65) on synthetic audio at known tempos: click tracks 60-200 BPM and odd tempos, drum loops (rock, four-on-the-floor, ballads, 70-180 BPM), triplet swing, half-time / drum'n'bass / loud sixteenths traps (the tempo or its octave), noise / silence / a held tone (no tempo), a noise floor, 44.1 kHz, a 1 % drift, sub-integer precision, a generated WAV through `analyzeFile` (decoder, seek, downmix), timing; prints every signal's estimate and the accuracy | offline; `file <path…>` (real files: estimate, decode and analysis time) |
 | `smartlists_test` | smart lists on synthetic histories: each list's rules and minimums, streams only, podcast / radio ids out, session-based mixes, day seeds, year lists, fresh-song blending, trim, timing with 300 000 plays | offline |
 | `stats_test` | stream rule, recording, aggregation, persistence, local time (Windows' dynamic zones, DST), heatmap, year summary, Spotify history import (both formats, the ZIP, dedupe, the imported file), an account switch (`detach` / `attach`: stored plays to the old file, the play in progress carried over), timings with 300 000 imported plays | offline |
@@ -4218,6 +4300,16 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   ones are not offered then). Verified on a synthetic logged-out library only: no logged-in Spotify sandbox was
   available, so the Spotify collection fetching ran in no live session. A pool of ~1 KB per distinct song is held while
   any rule list exists (7 MB for 5 000 songs, 70 MB for 50 000).
+- **Content filters** (3.66): the AI list is a community list: it misses new AI artists and may name a real one by
+  mistake ("Yapay zekâ değil" fixes that locally). It holds Spotify ids; on YouTube Music, MusicBrainz and local files
+  an artist is matched by name only when the name is distinctive, and then only automatic picks leave it out (no badge,
+  not hidden) unless the user marks it. YouTube's "altered or synthetic content" label is not in any InnerTube answer
+  the app reads, so it is not used. Explicit flags exist only for Spotify and YouTube Music songs. Genres come from
+  local tags and MusicBrainz only (Spotify's web player and YouTube Music send none, no mood data anywhere): a new
+  library's genre chips fill in over minutes (one artist every 20 s), artists missing on MusicBrainz or without genre
+  votes there get none, and a namesake can be picked when the right artist has fewer tag votes. The first scan after
+  updating reads every local file once again (for the genre column). Verified logged out only (no Spotify sandbox):
+  the Spotify id matching ran in `contentfilter_test` and its live list check, not on a signed-in Home or radio.
 - **BPM** (3.65): like every tempo estimator it can return half or double the tempo musicians would name (strong
   eighths, half-time grooves); free-tempo music, speech and ambient pieces get no tempo. Only audio already on this PC
   is analysed: a song streamed but not finished (not in the song cache) or never played has none. The analysis of a
