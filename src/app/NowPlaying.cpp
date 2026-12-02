@@ -35,7 +35,11 @@
 #include "ui/Popups.h"
 #include "ui/Window.h"
 
+#ifdef _WIN32
 #include <shellapi.h>
+#else
+#include "app/WinCompat_linux.h"
+#endif
 
 #include <cctype>
 #include <cmath>
@@ -1138,9 +1142,7 @@ void NowPlayingView::paintLyrics(Canvas& c, const Rect& r) {
         const std::wstring link = tr(L"Yanlış sözler mi?");
         auto ll = gfx::makeLayout(link, type::caption, 400);
         auto tl = gfx::makeLayout(text, type::monoLabel, 4000);
-        DWRITE_TEXT_METRICS lm{}, tm{};
-        ll->GetMetrics(&lm);
-        tl->GetMetrics(&tm);
+        const gfx::TextMetrics lm = gfx::textMetrics(ll.Get()), tm = gfx::textMetrics(tl.Get());
         const float lw = std::ceil(lm.widthIncludingTrailingWhitespace) + 4;
         const float fit = std::min(std::ceil(tm.widthIncludingTrailingWhitespace) + 1, avail - lw - 14);
         if (fit >= 60) {
@@ -1200,8 +1202,7 @@ void NowPlayingView::paintLyrics(Canvas& c, const Rect& r) {
         if (Settings::get().lyricsEnabled) {
             const std::wstring link = tr(L"Sözleri ara");
             auto ll = gfx::makeLayout(link, type::body, 400);
-            DWRITE_TEXT_METRICS lm{};
-            ll->GetMetrics(&lm);
+            const gfx::TextMetrics lm = gfx::textMetrics(ll.Get());
             const float lw = std::ceil(lm.widthIncludingTrailingWhitespace) + 4;
             pickerRect_ = {area.x, area.cy() + 32, lw, 24};
             c.text(link, type::body, pickerRect_, (hoverPicker_ ? accent().base : col.fgPrimary).mulAlpha(fade), gfx::TextAlign::Leading,
@@ -1553,8 +1554,7 @@ float NowPlayingView::paintAboutCredits(Canvas& c, float x, float y, float w) {
         // "KAYNAK" in the labels' mono, the names as they are written (no upper-casing of brand names).
         const std::wstring head = toUpperTr(tr(L"Kaynak"));
         auto hl = gfx::makeLayout(head, type::monoLabel, 400);
-        DWRITE_TEXT_METRICS hm{};
-        hl->GetMetrics(&hm);
+        const gfx::TextMetrics hm = gfx::textMetrics(hl.Get());
         const float hw = std::ceil(hm.widthIncludingTrailingWhitespace) + 10;
         c.text(head, type::monoLabel, {x, y, hw, 18}, label.mulAlpha(fade), gfx::TextAlign::Leading, gfx::VAlign::Center);
         c.text(names, type::caption, {x + hw, y, std::max(40.f, w - hw), 18}, col.fgSecondary.mulAlpha(fade),
@@ -1806,12 +1806,12 @@ void NowPlayingView::paintArtShadow(Canvas& c, const Rect& art) {
     const uint64_t gen = gfx::Device::get().generation(), themeGen = gfx::Theme::get().generation();
     if (!shadow_ || shadowArt_ != art.w || shadowGen_ != gen || shadowTheme_ != themeGen) {
         shadow_.Reset();
-        const UINT w = static_cast<UINT>(std::ceil(dst.w / kDipPerPx)), h = static_cast<UINT>(std::ceil(dst.h / kDipPerPx));
+        const uint32_t w = static_cast<uint32_t>(std::ceil(dst.w / kDipPerPx)), h = static_cast<uint32_t>(std::ceil(dst.h / kDipPerPx));
         // Coverage of [lo, hi] blurred, sampled at pixel centers (DIP offsets from dst's origin).
-        auto profile = [](UINT n, float len, float lo, float hi) {
+        auto profile = [](uint32_t n, float len, float lo, float hi) {
             std::vector<float> v(n);
             const float k = 1.f / (kSigma * std::numbers::sqrt2_v<float>);
-            for (UINT i = 0; i < n; ++i) {
+            for (uint32_t i = 0; i < n; ++i) {
                 const float x = (static_cast<float>(i) + 0.5f) * len / static_cast<float>(n);
                 v[i] = 0.5f * (std::erf((x - lo) * k) - std::erf((x - hi) * k));
             }
@@ -1821,21 +1821,21 @@ void NowPlayingView::paintArtShadow(Canvas& c, const Rect& art) {
         const auto gy = profile(h, dst.h, kMargin, kMargin + art.h);
         std::vector<uint32_t> px(static_cast<size_t>(w) * h);
         auto channel = [](float v) { return static_cast<uint32_t>(std::lround(std::clamp(v, 0.f, 1.f) * 255.f)); };
-        for (UINT y = 0; y < h; ++y) {
-            for (UINT x = 0; x < w; ++x) {
+        for (uint32_t y = 0; y < h; ++y) {
+            for (uint32_t x = 0; x < w; ++x) {
                 const float a = color.a * gx[x] * gy[y];   // premultiplied BGRA, like the effect's output
                 px[static_cast<size_t>(y) * w + x] =
                     channel(color.b * a) | channel(color.g * a) << 8 | channel(color.r * a) << 16 | channel(a) << 24;
             }
         }
-        const auto props = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE,
-                                                   D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
-        if (FAILED(c.dc()->CreateBitmap(D2D1::SizeU(w, h), px.data(), w * 4, &props, &shadow_))) return;
+        shadow_ = gfx::createBitmap(reinterpret_cast<const uint8_t*>(px.data()), static_cast<int>(w), static_cast<int>(h),
+                                    static_cast<int>(w) * 4);
+        if (!shadow_) return;
         shadowArt_ = art.w;
         shadowGen_ = gen;
         shadowTheme_ = themeGen;
     }
-    c.dc()->DrawBitmap(shadow_.Get(), dst.d2d(), 1.f, D2D1_INTERPOLATION_MODE_LINEAR);
+    c.drawBitmap(shadow_.Get(), dst, 1.f, gfx::Interp::Linear);
 }
 
 void NowPlayingView::paintCover(Canvas& c, const Rect& r, bool outgoing) {
@@ -1876,7 +1876,7 @@ void NowPlayingView::paintTrack(Canvas& c) {
         if (out.alpha > 0.001f) {
             c.pushClip(clip);
             c.pushOpacity(out.alpha);
-            c.pushTransform(D2D1::Matrix3x2F::Translation(0, out.dy * kSwapShift));
+            c.pushTransform(gfx::Matrix::Translation(0, out.dy * kSwapShift));
             paintCover(c, artRect_, true);
             c.text(oldTitle_, titleRect_, col.fgPrimary);
             c.text(oldSub_, subRect_, col.fgSecondary, gfx::VAlign::Center);
@@ -1891,21 +1891,17 @@ void NowPlayingView::paintTrack(Canvas& c) {
         c.pushClip(clip);
         c.pushOpacity(in.alpha);
     }
-    c.pushTransform(D2D1::Matrix3x2F::Translation(0, in.dy * kSwapShift));
+    c.pushTransform(gfx::Matrix::Translation(0, in.dy * kSwapShift));
     paintCover(c, artRect_, false);
     c.text(title_, titleRect_, col.fgPrimary);
     if (hoverTitle_) {   // a link: underlined while the pointer is on it
         if (auto* l = title_.layout(titleRect_.w)) {
-            DWRITE_LINE_METRICS lm[4];
-            UINT32 n = 0;
-            l->GetLineMetrics(lm, 4, &n);
+            const auto lm = gfx::lineMetrics(l);
             float ly = titleRect_.y;
-            UINT32 pos = 0;
-            for (UINT32 i = 0; i < n && i < 4; ++i) {
-                DWRITE_HIT_TEST_METRICS hm[4];
-                UINT32 hn = 0;
-                l->HitTestTextRange(pos, lm[i].length - lm[i].trailingWhitespaceLength, titleRect_.x, titleRect_.y, hm, 4, &hn);
-                for (UINT32 k = 0; k < hn; ++k) c.hline(hm[k].left, hm[k].left + hm[k].width, ly + lm[i].baseline + 4, col.fgPrimary.withAlpha(0.6f));
+            uint32_t pos = 0;
+            for (size_t i = 0; i < lm.size() && i < 4; ++i) {
+                const auto hm = gfx::hitTestRange(l, pos, lm[i].length - lm[i].trailingWhitespaceLength, titleRect_.x, titleRect_.y);
+                for (size_t k = 0; k < hm.size() && k < 4; ++k) c.hline(hm[k].left, hm[k].left + hm[k].width, ly + lm[i].baseline + 4, col.fgPrimary.withAlpha(0.6f));
                 ly += lm[i].height;
                 pos += lm[i].length;
             }
@@ -1916,13 +1912,11 @@ void NowPlayingView::paintTrack(Canvas& c) {
     subLinkRects_.assign(subLinks_.size(), Rect{});
     if (!subLinks_.empty()) {
         if (auto* l = sub_.layout(subRect_.w)) {
-            DWRITE_TEXT_METRICS tm{};
-            l->GetMetrics(&tm);
+            const gfx::TextMetrics tm = gfx::textMetrics(l);
             const float oy = subRect_.y + (subRect_.h - tm.height) * 0.5f;
             for (size_t i = 0; i < subLinks_.size(); ++i) {
-                DWRITE_HIT_TEST_METRICS hm[2];
-                UINT32 hn = 0;
-                if (FAILED(l->HitTestTextRange(subLinks_[i].from, subLinks_[i].len, subRect_.x, oy, hm, 2, &hn)) || hn == 0) continue;
+                const auto hm = gfx::hitTestRange(l, subLinks_[i].from, subLinks_[i].len, subRect_.x, oy);
+                if (hm.empty()) continue;
                 const Rect lr{hm[0].left, hm[0].top, hm[0].width, hm[0].height};
                 if (lr.w <= 0.5f) continue;
                 subLinkRects_[i] = lr;
@@ -1965,8 +1959,7 @@ void NowPlayingView::paintTrack(Canvas& c) {
         if (t->id.rfind("local:", 0) != 0) {   // the user's own file: nothing was matched
             const std::wstring wrongMatch = tr(L"Yanlış eşleşme?");
             auto wl = gfx::makeLayout(wrongMatch, type::caption, 400);
-            DWRITE_TEXT_METRICS wm{};
-            wl->GetMetrics(&wm);
+            const gfx::TextMetrics wm = gfx::textMetrics(wl.Get());
             matchRect_ = {mx + mw + 14, y - 1, std::ceil(wm.widthIncludingTrailingWhitespace) + 4, metaRect_.h + 2};
             c.text(wrongMatch, type::caption, matchRect_, hoverMatch_ ? accent().base : col.fgSecondary, gfx::TextAlign::Leading,
                    gfx::VAlign::Center);
@@ -2008,7 +2001,7 @@ void NowPlayingView::paint(Canvas& c) {
 
     c.pushClip(r);
     const double driftMs = backdrop_.paint(c, r, t, playing && !covered);
-    c.pushTransform(D2D1::Matrix3x2F::Translation(r.x, r.y));
+    c.pushTransform(gfx::Matrix::Translation(r.x, r.y));
     paintTrack(c);
     // The tab column: a hairline under the tab row, then the open tab's content.
     c.hline(columnRect_.x, columnRect_.right(), columnRect_.y + kTabRowH - 0.5f, col.hairSubtle);
@@ -2023,7 +2016,7 @@ void NowPlayingView::paint(Canvas& c) {
     }
     c.popTransform();
     // Children; the queue panel fades in with its tab.
-    c.pushTransform(D2D1::Matrix3x2F::Translation(r.x, r.y));
+    c.pushTransform(gfx::Matrix::Translation(r.x, r.y));
     for (auto& child : children()) {
         if (!child->visible()) continue;
         if (child.get() == queue_ && tabIn_.value() < 0.999f) {

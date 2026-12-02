@@ -239,7 +239,7 @@ void LibraryView::paintCard(Canvas& c, int d, const Rect& r) {
     const Rect art{r.x, r.y, r.w, r.w};
     const float p = d == pressed_ && !pressPlay_ ? pressA_.value() : 0.f;
     // MediaCard's hover look (ui::card): the card rises over its shadow, the artwork's hairline brightens.
-    c.pushTransform(D2D1::Matrix3x2F::Translation(0, ui::card::lift(pointer, p)));
+    c.pushTransform(gfx::Matrix::Translation(0, ui::card::lift(pointer, p)));
     c.pushScale(ui::card::pressScale(p), {art.cx(), art.cy()});
     if (cl.circle) {
         ui::card::paintBack(c, art, pointer, true);

@@ -27,7 +27,11 @@
 #include "ui/Popups.h"
 #include "ui/Window.h"
 
+#ifdef _WIN32
 #include <shellapi.h>
+#else
+#include "app/WinCompat_linux.h"
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -189,7 +193,7 @@ public:
     Rect coverSlot() const override { return {}; }
     void drawAvatar(Canvas& c, const Rect& r) override {
         const auto* img = catalog::pickImage(artist_.images, 300);
-        ID2D1Bitmap1* bmp = img ? gfx::ImageCache::get().request(img->url, 128) : nullptr;
+        gfx::Bitmap* bmp = img ? gfx::ImageCache::get().request(img->url, 128) : nullptr;
         if (bmp) c.imageCircle(bmp, r);
         else drawArtwork(c, {}, r, 0, Placeholder::Artist, true);
     }
@@ -281,7 +285,7 @@ private:
         const auto& images = banner_.empty() ? artist_.images : banner_;
         const int px = static_cast<int>(std::ceil(pic.w * c.scale()));
         const auto* img = catalog::pickImage(images, px);
-        if (ID2D1Bitmap1* bmp = img ? gfx::ImageCache::get().request(img->url, px) : nullptr) {
+        if (gfx::Bitmap* bmp = img ? gfx::ImageCache::get().request(img->url, px) : nullptr) {
             c.image(bmp, pic, 0, opacity);
             return;
         }

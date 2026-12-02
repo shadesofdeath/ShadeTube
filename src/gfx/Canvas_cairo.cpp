@@ -351,6 +351,17 @@ void Canvas::fillLinearGradient(const Rect& r, Point from, Point to, const Color
     cairo_pattern_destroy(p);
 }
 
+void Canvas::fillLinearGradient(const Rect& r, Point from, Point to, std::initializer_list<std::pair<float, Color>> stops) {
+    if (r.empty()) return;
+    cairo_pattern_t* p = cairo_pattern_create_linear(from.x, from.y, to.x, to.y);
+    for (const auto& [at, color] : stops) addStop(p, at, color);
+    cairo_new_path(cr_);
+    cairo_rectangle(cr_, r.x, r.y, r.w, r.h);
+    cairo_set_source(cr_, p);
+    cairo_fill(cr_);
+    cairo_pattern_destroy(p);
+}
+
 void Canvas::fillRadialGradient(const Rect& r, Point c, float radius, const Color& inner, const Color& outer) {
     if (r.empty() || radius <= 0) return;
     cairo_pattern_t* p = cairo_pattern_create_radial(c.x, c.y, 0, c.x, c.y, radius);

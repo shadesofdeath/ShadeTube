@@ -12,6 +12,7 @@
 #include "app/Components.h"
 #include "app/CoverGradient.h"
 #include "core/Async.h"
+#include "gfx/Bitmap.h"
 #include "gfx/Device.h"
 #include "ui/Anim.h"
 
@@ -71,14 +72,12 @@ private:
     bool dirty_ = true;            // re-render at the next paint
     Stats stats_{};
 
-    Microsoft::WRL::ComPtr<ID2D1Bitmap1> field_;
+    gfx::BitmapPtr field_;
     uint64_t fieldGen_ = 0;
-    Microsoft::WRL::ComPtr<ID2D1Bitmap1> grainTile_;
-    Microsoft::WRL::ComPtr<ID2D1BitmapBrush1> grain_;
+    gfx::BitmapPtr grainTile_;
     uint64_t grainGen_ = 0;
     gfx::DeviceHook deviceHook_{[this] {   // idle release: nothing may keep the device alive
         field_.Reset();
-        grain_.Reset();
         grainTile_.Reset();
     }};
 };

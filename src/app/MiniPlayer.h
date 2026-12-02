@@ -20,7 +20,9 @@
 #include <string>
 #include <vector>
 
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 namespace st::ui {
 class Window;
@@ -33,14 +35,21 @@ class MiniWindow;
 
 class MiniPlayer {
 public:
+#ifdef _WIN32
     // `anchor` (the main window) picks the monitor for the default bottom-right position.
     explicit MiniPlayer(HWND anchor);
+#else
+    // Linux: the desktop places windows (Wayland lets no app position itself); `anchor` is the main window.
+    explicit MiniPlayer(ui::Window* anchor);
+#endif
     ~MiniPlayer();
     MiniPlayer(const MiniPlayer&) = delete;
     MiniPlayer& operator=(const MiniPlayer&) = delete;
 
     ui::Window* window() const;
+#ifdef _WIN32
     HWND hwnd() const;
+#endif
     void show();                  // shows, brings to front and activates
     void hide();
     void sync();                  // player state / current track changed
@@ -63,14 +72,18 @@ public:
 
     std::function<void()> onExpand;                       // "Büyüt" / double click: back to the full window
     std::function<void()> onClose;                        // close button / Alt+F4
+#ifdef _WIN32
     std::function<void(UINT, WPARAM, LPARAM)> onMessage;  // forwarded window messages (single-instance activation)
+#endif
 
 private:
     friend class MiniWindow;
     friend class MiniView;
 
+#ifdef _WIN32
     // Window messages before ui::Window sees them (true = handled, `result` is returned).
     bool filterMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result);
+#endif
     float scale() const;          // DIP -> pixel of the window (monitor DPI x "Arayüz ölçeği")
     RECT windowRect() const;      // the settled rect (the animation's target while it runs)
     RECT workAreaOf(const RECT& r) const;

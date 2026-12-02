@@ -1,5 +1,9 @@
 #include "app/App.h"
 
+#ifndef _WIN32
+#include "app/WinCompat_linux.h"   // the Win32 names of the dev switches (GetEnvironmentVariableW...)
+#endif
+
 #include "app/Accounts.h"
 #include "app/CommandPalette.h"
 #include "app/Commands.h"

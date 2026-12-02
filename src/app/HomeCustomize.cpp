@@ -18,7 +18,11 @@
 #include "spotify/SpotifyApi.h"
 #include "ui/Window.h"
 
+#ifdef _WIN32
 #include <shellapi.h>
+#else
+#include "app/WinCompat_linux.h"
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -313,7 +317,7 @@ void Editor::paint(Canvas& c) {
     for (size_t i = 1; i < rows_.size(); ++i) c.hline(r.x + 16, r.right() - 16, top + static_cast<float>(i) * kRowH, col.hairSubtle);
     paintChildren(c);
     if (drag_ && dragging_) {
-        c.pushTransform(D2D1::Matrix3x2F::Translation(r.x, r.y));
+        c.pushTransform(gfx::Matrix::Translation(r.x, r.y));
         paintingDragged_ = true;
         drag_->paint(c);
         paintingDragged_ = false;

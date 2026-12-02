@@ -21,6 +21,10 @@
 #include <cmath>
 #include <unordered_map>
 
+#ifndef _WIN32
+#include "app/WinCompat_linux.h"
+#endif
+
 namespace st::app {
 
 using gfx::accent;
@@ -95,7 +99,7 @@ public:
         const bool entering = a < 0.999f;
         if (entering) {
             c.pushOpacity(a);
-            c.pushTransform(D2D1::Matrix3x2F::Translation(-(1 - a) * 4, -(1 - a) * 4));
+            c.pushTransform(gfx::Matrix::Translation(-(1 - a) * 4, -(1 - a) * 4));
         }
         if (g_drag.explorer) {
             // A playlist file: "Listeyi içe aktar". Over the queue: "Sıraya ekle"; anywhere else the files play at once.
