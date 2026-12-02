@@ -339,6 +339,7 @@ body.locked { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .g-slide { transition: none; } .lightbox { animation: none; } }
 .center.meta, p.meta.center { text-align: center; margin-top: 18px; }
 .cmd code { min-width: 0; }
+.cmds { grid-template-columns: minmax(0, 1fr); }   /* the long Scoop line scrolls instead of widening the page */
 
 /* ---- new in this version: the together cards, without the picture ---- */
 .news { padding: 110px 0 0; }
