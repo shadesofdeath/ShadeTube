@@ -2,6 +2,29 @@
 
 All notable changes to ShadeTube, newest first.
 
+## 0.13.0 — unreleased
+
+**Fixes**:
+
+- **Spotify after a network drop**: a token renewal that fails no longer repeats every 2 seconds for as long as the
+  app runs. It waits longer after each failure (from about 5 seconds up to 5 minutes) and tries again at once when
+  Windows reports the connection is back. Requests Spotify answers with "not authorized" get a fresh token
+  automatically, and many of them at once share a single renewal.
+- **Spotify sign-in that ended elsewhere**: when Spotify no longer accepts the saved login (signed out on another
+  device, expired), ShadeTube says so with a small notice, "Spotify oturumu sona erdi", whose "Tekrar bağlan" opens
+  the login; the title bar, the account menu and Settings show it until then, and it stops asking Spotify with the dead
+  login.
+- **Starting without a connection**: a start while offline no longer leaves Spotify logged out for the whole run. The
+  saved login is kept, the title bar shows "Çevrimdışı" and Settings offers "Tekrar dene", and it connects by itself as
+  soon as the network is back.
+- **Wrong songs after a refused video**: when YouTube refuses the best match, only other results that really match
+  the song are tried, and a stand-in is remembered only when it is a confident match.
+- **Song matching across languages**: titles and names in other alphabets and with accents (Turkish, German, French,
+  Vietnamese, Cyrillic, Greek and more) now match whatever their case or accents, so "ŞARKI" finds "şarkı" and
+  "Beyonce" finds "Beyoncé".
+- **Covers and podcasts can't be redirected into your network**: a cover or podcast address from the internet that
+  redirects to a device on your local network is refused at every step of the redirect, not only at the first address.
+
 ## 0.12.0 — 2026-11-27
 
 - **Two editions: portable and setup**: every release now comes as the portable zip, as before, and as

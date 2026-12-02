@@ -312,7 +312,13 @@ gets `src/<module>/CMakeLists.txt`, links only what it uses and is added to this
 3. Otherwise the song cache (3.45) when it holds the track's video in the current quality's format, else
    `youtube::MatchService::resolve(track)`: the persistent `spotifyId → videoId` cache
    (`cache\matches.json`, manual picks pinned), else `YoutubeExplode::Music::TrackMatcher::find({title, artists,
-   duration, album})`; then the manifest → best audio stream (AAC/MP4 preferred; Opus/WebM, decoded built in (3.52),
+   duration, album})`. Titles and names are compared folded on both sides (`TrackMatcher::normalize`, Windows:
+   NFKD, combining marks dropped, ß / æ / ø / ł / đ / þ / dotless and dotted I spelled out, invariant lowercase,
+   punctuation of any script → spaces), so "ŞARKI" finds "şarki", "Ä" finds "a", Cyrillic / Greek case differences
+   match; SoundCloud's word check uses the same folding. When YouTube refuses the best video (`VideoUnplayable`),
+   only the other candidates that reach the matcher's `minimumScore` (40) are tried (`MatchService::playOrder`), and
+   a stand-in is remembered in `matches.json` only when it is a confident match (score ≥ 60, `keepsMatch`); otherwise
+   it plays this time and the song is matched again next time. Then the manifest → best audio stream (AAC/MP4 preferred; Opus/WebM, decoded built in (3.52),
    when quality is High; Normal = ≤ 128 kbps AAC; DRC "stable volume" variants only when nothing else exists). Stream
    URLs are cached until they expire (about 5 h). If YouTube fails and a backup source is set, the stream comes from
    Piped / Invidious (3.9).
@@ -379,7 +385,23 @@ web player uses. Audio never comes from Spotify. Flow (`src/spotify/`, `app/Logi
    Several accounts can be signed in and switched without a new login (3.48).
 2. **Token** (`Auth`, `Totp`): a RFC 6238 TOTP (CNG HMAC-SHA1) over Spotify's server time, with the secret from a
    public gist (baked-in fallback), signs `GET open.spotify.com/api/token`. The web-player token is refreshed
-   before it expires (`Session::maybeRefresh`, from the app's housekeeping tick).
+   before it expires (`Session::maybeRefresh`, from the app's housekeeping tick). Failures are told apart
+   (`AuthError`): no answer / 408 / 429 / 5xx is **transient**; HTTP 401 or an anonymous token after a retry with
+   the gist's newest secret means the cookie is **refused** (a made-up `sp_dc` gets 401, a wrong TOTP secret 400:
+   `spotify_test token-probe`). **Renewal** (`spotify/TokenRefresh`): one renewal at a time for every caller
+   (single-flight; callers that asked with the same stale token wait for its result), with an exponential backoff
+   after failures (`core/Backoff`: 5 s doubling to 5 min, ±20 % jitter) that a success, a new account or the network
+   coming back resets. An `Api` call answered with **HTTP 401** renews through it and retries once (`query`,
+   `spclient`, the cover upload), so many requests failing together send one token request; a token issued for
+   another account is never renewed. A refused renewal marks the account **expired** (below).
+   **Connection trouble** (`Session`): a failed connect at startup keeps the saved cookie and the session in
+   `Connecting` with `offline()` set (title bar chip "SPOTIFY · ÇEVRİMDIŞI", Ayarlar "Tekrar dene"), not the connect
+   screen; it is tried again on the same backoff and at once when Windows reports internet access again
+   (`app/NetworkWatch`: `NotifyNetworkConnectivityHintChange`, else `NotifyIpInterfaceChange`). A refused cookie (at
+   a connect or a renewal) marks the account expired: `onExpired` once → a warning toast "Spotify oturumu sona erdi"
+   with "Tekrar bağlan" (opens the login; the same Spotify user gets the account back), the chip, the account menu and
+   Ayarlar say so until then, and nothing more is sent with that cookie. No library is cached on disk, so an offline
+   start shows the open catalog's pages until the connect succeeds.
 3. **Data** (`SpotifyApi`): persisted GraphQL queries and mutations on `api-partner.spotify.com/pathfinder/v2/query`
    (profile, library, playlists, albums, artists, followed shows, show details, search with its per-kind pages
    (3.54), personalized home, library and playlist-item writes:
@@ -796,7 +818,11 @@ user follows there, search results) are resolved to their public feeds (3.54), n
   most 4000 episodes (downloads are never dropped) and the episodes of the playing queue, so a restored session
   resumes them. Saved at most every 30 s while playing and on exit.
 - **Network**: anything the directory or a feed supplies must be on the public internet; only a feed the user added
-  by its RSS address (a self-hosted server) may be on the local network, and so may its audio.
+  by its RSS address (a self-hosted server) may be on the local network, and so may its audio. Redirects are followed
+  by hand (`WINHTTP_DISABLE_REDIRECTS`, at most 10 hops) and every hop's host is resolved and checked, so a public
+  URL can't redirect into the local network (`network_test`). Covers (`gfx/ImageCache`) and every other
+  `http::getLimited` caller get the same per-hop check through `Limits::allowUrl` (usually `http::publicUrl`); there
+  an https → http redirect is refused too.
 - **Routes** `Route{RouteKind::Podcasts, id}`: `""` (home), `search:<text>`, `feed:<url>`, `apple:<directory id>`,
   `new` (new episodes of the subscriptions), `downloads`, `spotify` (the Spotify import preview) and
   `spotify:show:<id>` (a Spotify show: its matched feed or why it can't play; 3.54).
@@ -2746,10 +2772,21 @@ Several Spotify accounts on one PC, switched without logging in again (`spotify/
   the other signed-in accounts (avatar, name, user name, "Geç", "Çıkış yap") and "Başka bir hesap ekle". The command
   palette has "Hesaba geç: <name>" per other account and "Spotify hesabı ekle". A switch toasts "<name> hesabına
   geçildi", a failure (an expired cookie) says to sign in again.
+- **Connection trouble** (3.5): Spotify unreachable at startup keeps the account (`Connecting` + `offline()`, the
+  chip "SPOTIFY · ÇEVRİMDIŞI", in the menu "Çevrimdışı", Ayarlar a "Tekrar dene" row) and tries again with a backoff
+  and when the network comes back; a running account whose renewals fail shows the same until one works. A cookie
+  Spotify refuses marks that account expired (`Session::expired(id)`, in memory for the run; the cookie stays until a
+  new login or a sign out): a warning toast "Spotify oturumu sona erdi" with "Tekrar bağlan", the chip "SPOTIFY ·
+  OTURUM SONA ERDİ", "Oturum sona erdi" in the menu and the account rows, whose action becomes the login ("Tekrar
+  bağlan", the same Spotify user signs that account in again), and an Ayarlar row with "Tekrar bağlan". A failed
+  quick switch to an account (no network) keeps the current one, as before. The account in the row above (on,
+  connecting or refused) is not listed again under "Bu PC'deki diğer hesaplar".
 - **Dev**: `SHADETUBE_ACCOUNT_DEMO` (5.4) scripts menu / switch / sign out / add. The live checks were done with one
   real account (migration of a 0.10 profile copy, connect, a switch to a second record holding the same cookie while a
   song played); `accounts_test` drives the Session with a fake connect (two users, add, switch, re-login, failed
-  switch, sign out hand-over, restart).
+  switch, sign out hand-over, restart) and the connection trouble (fake connect, fake token fetch and a fake Spotify
+  answering 401). The offline start was checked in a sandbox profile with `SHADETUBE_OFFLINE=1` (tries 6 / 10 / 18 s
+  apart), the expired prompt with a made-up `sp_dc` (one token request, HTTP 401, nothing more).
 
 ### 3.49 Song-change notification
 
@@ -3968,7 +4005,7 @@ Console programs under `build\<Config>\tests\<module>\`; they print each check a
 
 | Program | Covers | Modes |
 |---|---|---|
-| `spotify_test` | TOTP / base32 vectors, home parser, artist page parser (`parseArtistOverview`), search kinds / followed shows / show details / profiles fixtures and rootlist folder fixtures; live token, library, playlists, search | `offline`; default = offline + live when a `sp_dc` is available; `home [dump.json]`; `radio`; `hashes`, `hashes scan`; `search` (every search kind and its paging, a show, a public profile, shows resolved to public feeds; an anonymous token when there is no `sp_dc`, 3.54 Search kinds); `playlist-edit` (**writes**: create → add → rename → insert before / move behind → description + cover → clear → remove → delete a temporary playlist) |
+| `spotify_test` | TOTP / base32 vectors, home parser, artist page parser (`parseArtistOverview`), search kinds / followed shows / show details / profiles fixtures and rootlist folder fixtures; live token, library, playlists, search | `offline`; default = offline + live when a `sp_dc` is available; `token-probe` (a made-up `sp_dc` only, never the saved one: the token endpoint must answer refused = HTTP 401 with the current secret, a wrong secret must not look refused; the 3.5 classification); `home [dump.json]`; `radio`; `hashes`, `hashes scan`; `search` (every search kind and its paging, a show, a public profile, shows resolved to public feeds; an anonymous token when there is no `sp_dc`, 3.54 Search kinds); `playlist-edit` (**writes**: create → add → rename → insert before / move behind → description + cover → clear → remove → delete a temporary playlist) |
 | `mb_test` | MusicBrainz / ListenBrainz / Wikidata parsing (artist links from url-rels, Wikipedia titles and summaries), cold vs warm cache | `--offline`, `--keep-cache` |
 | `ytmusic_test` | YouTube Music parsers on captured answers (search filtered / unfiltered + top result, a filtered list's continuation, album, artist (banner, audience, subscribers, Wikipedia bio, featured playlists, the "More" pages), an artist's discography page, playlist + continuation, watch-next radio + continuation, home + continuation, explore, charts, moods, a mood), ids, durations / counts, picture URLs, shapes that must not throw | default offline; `live [query]` (every endpoint, timings, the one-request quick search, paging, the full discography, the disk cache, pinned playback through `MatchService`); `dump <file>` |
 | `altsource_test` | Piped / Invidious parsing, stream choice, instance health, `MatchService` fallback | default offline (fixtures); `mock`; `live [kind:url…]`; `serve [port]` (mock instance for the app) |
@@ -3985,12 +4022,14 @@ Console programs under `build\<Config>\tests\<module>\`; they print each check a
 | `smtc_test` | SMTC against the real Windows media session service | default; `--no-verify`; `--hotkey-probe` |
 | `sponsorblock_test` | hash prefix, parsing, skip state machine, live lookups | default (network); `--offline` |
 | `podcasts_test` | XML reader, RSS / directory parsing, dates, durations, episode model, download names, `podcasts.json` store, Spotify show → directory matching and the kept links | offline; `live` (Apple search / charts / lookup, a real feed, redirects, partial + resumed and full downloads, `findFeed` and its request spacing) |
+| `network_test` | the local-network guard of untrusted URLs (3.17 Network, `core/Http`): `resolveUrl`, `publicUrl`, `getLimited` following redirects itself (every hop checked, the first too; https → http refused; at most 10 hops), Podcasts' feeds / enclosures / downloads (the 416 reopen too) refusing a redirect into the local network before any request reaches it; a local server plays both sides ("127.0.0.1" public, "localhost" local) | offline; `live` (a public name resolving to 127.0.0.1, a public redirect into the local network) |
+| `matching_test` | YoutubeExplode's TrackMatcher tests (`external/YoutubeExplode/tests/MusicTests.cpp`: ranking fixtures, `normalize` and Unicode titles in Turkish, German, French, Spanish, Vietnamese, Russian, Japanese, Korean), `MatchService::playOrder` / `keepsMatch` (3.4: which candidates a refused best video falls back to, which become the saved match), SoundCloud's pick on titles without their diacritics | offline; `[name filter]` |
 | `rules_test` | rule-based playlists (`app/RuleLists`, 3.64) and the BPM store (`app/BpmStore`, 3.65): definitions round-trip through JSON exactly, hostile / foreign / newer files (unknown fields and operators dropped and counted, limits clamped, the rule cap), de-duplication by id and by song identity across slices and the copy that plays, merged facts, every field and operator (Turkish İ / ı, several artists, unknown values, "never played", playlists, catalogs, BPM), all / any and groups, unfinished rows ignored, sources, every sort key with unknown values last, random orders per day and per song, limits by count and minutes, incremental updates (an identical slice, one slice replaced = one merge, play / liked / downloaded / BPM facts without a merge, revisions, `depsOf`), the BPM store (ids, video, song key, tag over analysis, stamps, forgetting, the file), timings with 5 000 and 50 000 songs | offline; one section by name (`json pool rules order incremental bpm timing`) |
 | `tempo_test` | the tempo estimator (`audio/Tempo`, 3.65) on synthetic audio at known tempos: click tracks 60-200 BPM and odd tempos, drum loops (rock, four-on-the-floor, ballads, 70-180 BPM), triplet swing, half-time / drum'n'bass / loud sixteenths traps (the tempo or its octave), noise / silence / a held tone (no tempo), a noise floor, 44.1 kHz, a 1 % drift, sub-integer precision, a generated WAV through `analyzeFile` (decoder, seek, downmix), timing; prints every signal's estimate and the accuracy | offline; `file <path…>` (real files: estimate, decode and analysis time) |
 | `smartlists_test` | smart lists on synthetic histories: each list's rules and minimums, streams only, podcast / radio ids out, session-based mixes, day seeds, year lists, fresh-song blending, trim, timing with 300 000 plays | offline |
 | `stats_test` | stream rule, recording, aggregation, persistence, local time (Windows' dynamic zones, DST), heatmap, year summary, Spotify history import (both formats, the ZIP, dedupe, the imported file), an account switch (`detach` / `attach`: stored plays to the old file, the play in progress carried over), timings with 300 000 imported plays | offline |
 | `sync_test` | download sync: `sync.json` store, downloadable filter, plan (retries, blocked, storage cap), drops, progress, scheduling / backoff, excluded songs (store, filter, include again, old files), Spotify rules bound to their account (listable only with it, the `"acct"` round trip, old files) | offline |
-| `accounts_test` | several Spotify accounts (3.48): a 0.10 single-account profile migrated in place (cookie, `webview2\`, per-account files moved, shared files left, idempotent), a MusicBrainz-only profile's first login adopting its files (later ones not), leftover login folders, sign out keeping the data, a damaged `accounts.json` rebuilt from the folders, ids that would leave `accounts\`; the `Session` with a fake connect: add a second account (the first stays signed in), leave / enter hooks around the data folder change, quick switch, re-login of a known user, a closed login window, a failed switch, sign out handing over, the next start | offline (per-process temp profile) |
+| `accounts_test` | several Spotify accounts (3.48): a 0.10 single-account profile migrated in place (cookie, `webview2\`, per-account files moved, shared files left, idempotent), a MusicBrainz-only profile's first login adopting its files (later ones not), leftover login folders, sign out keeping the data, a damaged `accounts.json` rebuilt from the folders, ids that would leave `accounts\`; the `Session` with a fake connect: add a second account (the first stays signed in), leave / enter hooks around the data folder change, quick switch, re-login of a known user, a closed login window, a failed switch, sign out handing over, the next start; connection trouble (3.5): no network at startup (stays `Connecting` + offline, the cookie kept, tries backing off 60 / 120 / 240 ms in the test, at once on `networkChanged()`), a refused cookie (expired, `onExpired` once, nothing more sent, a new login brings the account back), failing renewals backing off, eight requests answered 401 together sharing one renewal, a refused renewal | offline (per-process temp profile) |
 | `songnotify_test` | song-change notification (3.49): every rule and their order (in view, Windows' media overlay window, a guest's sync burst, busy, paused, repeat), XML escaping, the cover's file URI, the toast with / without cover and "Beğen", hostile tags, every variant parsed by WinRT's `XmlDocument` | offline |
 | `history_test` | Last.fm / ListenBrainz import (`app/ScrobbleImport`, 3.55): dates, Retry-After, Last.fm track objects and pages (now playing, images, MBIDs, a single-object page, errors), ListenBrainz listens (mapped artists, artist_names, durations, covers), every export format (lastfm-to-csv, Ghan CSV / JSON, lastfmstats CSV / JSON, the ListenBrainz ZIP / JSONL / old JSON; other files and the other service's left out), fake Last.fm / ListenBrainz servers (oldest-first paging, 429 + Retry-After, error 8, 503, X-RateLimit, the resume overlap, cancel, unknown user / private / bad key / no key / no network), one history from this PC + Spotify + Last.fm + ListenBrainz counted once (pauses, repeats, credit splitting, MBID matching, estimated minutes, removal per source, incremental runs, persistence), resume after a cancel, an account switch (each account's imported files and cursors, a running import stopped into the account left and resumed when back, the superseded result not touching the new account, a pending removal written by `detach`, the pre-filled account), 100 000-scrobble files and `runJob` (time, peak memory) | offline; sections by name (`timing dates records files lastfm lb merge resume accounts`); `live lb <user> [<max>]`, `live lastfm <user> [<max>]` (key in `SHADETUBE_LASTFM_KEY`): a real import into a temp store, then again (only the new) |
 | `playlist_edit_test` | playlist editing (`app/PlaylistEditing`): multi-selection moves (order, new positions, the anchor row Spotify gets; randomized), undo runs of a removal, cover pictures (centered square JPEG ≤ 256 KB: noise, small, tight budget, files, garbage), local playlists' `library.json` entry and cover files | offline |
@@ -4227,6 +4266,16 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   without notice. Rotated hashes heal themselves (3.5), but a changed request shape (HTTP 400 naming a variable)
   needs a code change. The TOTP secret comes from a public gist with a fallback. Spotify rate-limits hard; iterate
   with `spotify_test home` rather than the full live run.
+- **Spotify connection trouble** (3.5, 3.48): the refused / transient split rests on what the token endpoint answered
+  on 2026-12-02 (401 for a made-up `sp_dc`, 400 for a wrong TOTP secret; `spotify_test token-probe` checks it again).
+  The renewal, the 401 retry and the expired prompt were verified with fakes (`accounts_test`) and a made-up cookie in a
+  sandbox, not with a real cookie Spotify revoked (no sandbox account). The library is not cached on disk, so an
+  offline start shows the open catalog's pages (and history) until Spotify answers; an account marked expired stays so
+  for the run (a restart tries its cookie once more).
+- **Local-network guard** (3.17): each redirect hop's name is resolved for the check and again by WinHTTP for the
+  request, so a name whose DNS answer changes between the two (DNS rebinding) is not caught.
+- **Matching folds** (3.4): letters lose their diacritics rather than taking a language's spelling ("ä" → "a", not
+  "ae"), which ranks "Mädchen" and "Maedchen" apart; builds other than Windows fold ASCII only.
 - **Spotify podcasts** (3.54) play only when Apple's directory lists a public feed under the same name: a show renamed on
   one side, or listed under a very different name, counts as "no public feed" (*Apple Podcasts'ta ara* and *RSS
   adresiyle ekle* remain), and a short generic name from a different publisher is never matched. Matches are not
