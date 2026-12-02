@@ -497,7 +497,7 @@ static void testStore() {
     CHECK(!big.downloadedFile(episode("keep").id()).empty());
     CHECK(big.state(episode("s0").id()) == nullptr);
 
-    // damaged file
+    // damaged file: set aside as .corrupt (never saved over); a readable one with damaged entries is kept as .bad
     {
         std::ofstream f(g_dir / "bad.json", std::ios::binary);
         f << "{ not json";
@@ -505,7 +505,14 @@ static void testStore() {
     podcast::Store bad;
     bad.load(g_dir / "bad.json");
     CHECK(bad.subscriptions().empty());
-    CHECK(fs::exists(g_dir / "bad.json.bad"));
+    CHECK(fs::exists(g_dir / "bad.json.corrupt"));
+    CHECK(bad.save() && fs::file_size(g_dir / "bad.json.corrupt") == 10);
+    {
+        std::ofstream f(g_dir / "bad.json", std::ios::binary);
+        f << R"({"subscriptions":{"x":1},"episodes":7})";
+    }
+    bad.load(g_dir / "bad.json");
+    CHECK(bad.subscriptions().empty());
 }
 
 // Spotify shows -> directory entries: the score, the best candidate, the links kept in podcasts.json.
