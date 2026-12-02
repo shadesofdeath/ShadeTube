@@ -21,9 +21,15 @@
 #include "ui/TextBox.h"
 #include "ui/Window.h"
 
+#ifdef _WIN32
 #include <shlobj.h>
 #include <shobjidl.h>
 #include <wrl/client.h>
+#else
+#include "ui/FileDialog.h"
+
+#include <glib.h>
+#endif
 
 #include <algorithm>
 #include <unordered_map>
@@ -33,7 +39,9 @@ namespace st::app {
 using gfx::colors;
 using ui::Button;
 using ui::ButtonKind;
+#ifdef _WIN32
 using Microsoft::WRL::ComPtr;
+#endif
 using namespace catalog;
 namespace type = gfx::type;
 
@@ -44,6 +52,16 @@ constexpr size_t kMaxCards = 300;   // album / artist grids: beyond this, narrow
 // Folder picker (IFileOpenDialog, FOS_PICKFOLDERS) owned by the main window. Modal: call it posted (outside a widget
 // event). Adds the folder (+ rescan); false when cancelled or already listed.
 bool pickLocalFolder() {
+#ifndef _WIN32
+    // The desktop's folder dialog (GtkFileDialog: the portal's / GNOME's / KDE's), starting in the Music folder.
+    ui::filedialog::Options o;
+    o.title = tr(L"Müzik klasörü seç");
+    o.acceptLabel = tr(L"Klasörü ekle");
+    if (const char* music = g_get_user_special_dir(G_USER_DIRECTORY_MUSIC)) o.folder = music;
+    const std::filesystem::path chosen = ui::filedialog::folder(ctx().window, o);
+    if (chosen.empty()) return false;
+    const std::wstring folder = chosen.wstring();
+#else
     ComPtr<IFileOpenDialog> dlg;
     if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dlg)))) return false;
     FILEOPENDIALOGOPTIONS opts = 0;
@@ -60,6 +78,7 @@ bool pickLocalFolder() {
     if (FAILED(dlg->GetResult(&item)) || FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) || !path) return false;
     const std::wstring folder = path;
     CoTaskMemFree(path);
+#endif
     if (!LocalLibrary::get().addFolder(folder)) {
         toast(tr(L"Bu klasör zaten taranıyor"));
         return false;
@@ -498,8 +517,13 @@ private:
         int node = -1;
         for (std::wstring p = folder_; !p.empty() && node < 0;) {
             node = tree->find(p);
+#ifdef _WIN32
             const size_t slash = p.find_last_of(L'\\');
             p = slash == std::wstring::npos || slash < 3 ? std::wstring() : p.substr(0, slash);
+#else
+            const size_t slash = p.find_last_of(L'/');
+            p = slash == std::wstring::npos || slash < 1 ? std::wstring() : p.substr(0, slash);
+#endif
         }
         if (!folder_.empty()) {
             const std::wstring now = node >= 0 ? tree->nodes[static_cast<size_t>(node)].path : std::wstring();
@@ -751,8 +775,12 @@ private:
         }
         for (auto& g : out) g.subtitle = songCount(static_cast<int64_t>(g.tracks.size()));
         std::sort(out.begin(), out.end(), [](const Group& a, const Group& b) {
+#ifdef _WIN32
             return CompareStringEx(LOCALE_NAME_USER_DEFAULT, LINGUISTIC_IGNORECASE, a.title.c_str(), static_cast<int>(a.title.size()),
                                    b.title.c_str(), static_cast<int>(b.title.size()), nullptr, nullptr, 0) == CSTR_LESS_THAN;
+#else
+            return compareText(a.title, b.title) < 0;
+#endif
         });
         return out;
     }
