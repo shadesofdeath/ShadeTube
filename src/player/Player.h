@@ -6,6 +6,7 @@
 #include "core/Async.h"
 #include "core/Settings.h"
 #include "catalog/Models.h"
+#include "player/RemoteOutput.h"
 #include "youtube/MatchService.h"
 
 #include <cstdint>
@@ -86,22 +87,23 @@ public:
     const youtube::StreamInfo& currentStream() const { return stream_; }
     bool shuffle() const { return shuffle_; }
     RepeatMode repeat() const { return repeat_; }
-    float volume() const { return engine_->volume(); }
+    // This PC's volume, or the cast device's while one plays (setRemoteOutput).
+    float volume() const { return remote_ ? remote_->volume() : engine_->volume(); }
 
     int64_t positionMs() const;
     int64_t durationMs() const;
     float bufferedFraction() const;
-    bool spectrum(float* bands, int count) const { return engine_->spectrum(bands, count); }
+    bool spectrum(float* bands, int count) const { return !remote_ && engine_->spectrum(bands, count); }
     // The engine's waveform tap (the visualizer, app/Visualizer): the latest mono samples of what plays.
     bool waveform(float* samples, int count, audio::AudioEngine::WaveInfo* info = nullptr) const {
-        return engine_->waveform(samples, count, info);
+        return !remote_ && engine_->waveform(samples, count, info);
     }
     // The heard position with its time stamp and rate (video mode follows it). Its tag is the current item's while
     // clockTag() == clock().tag; otherwise the current item is not audible yet (loading, a crossfade not yet heard).
-    audio::AudioEngine::Clock clock() const { return engine_->clock(); }
+    audio::AudioEngine::Clock clock() const { return remote_ ? remote_->clock() : engine_->clock(); }
     uint64_t clockTag() const { return currentTag_; }
     std::string lastError() const { return lastError_; }
-    size_t bufferedBytes() const { return engine_->bufferedBytes(); }
+    size_t bufferedBytes() const { return remote_ ? 0 : engine_->bufferedBytes(); }
     // What the audio output does now (exclusive or shared mode, the device format; Ayarlar > Ses).
     audio::OutputInfo outputInfo() const { return engine_->outputInfo(); }
 
@@ -226,6 +228,16 @@ public:
     // pick, no resume position. A guest follows the host's queue and position this way.
     void playContextAt(std::vector<Track> tracks, int startIndex, PlayContext context, int64_t startMs, bool autoplay);
 
+    // ---- Cast to device (app/Casting) --------------------------------------------------------------------------------
+    // Items play on `output` instead of this PC's engine (nullptr: here again). What plays moves there at the same
+    // position, playing or paused as it was (`keepPlaying` false: paused, for a device that was lost); the old output
+    // stops. While an output is set the engine is silent: volume() / setVolume() are the device's (Settings::volume
+    // stays), positionMs() and clock() follow it, speed is 1 (setSpeed() does nothing), there are no previews
+    // (startPreview() refuses), no spectrum / waveform, no crossfade, and the next item is always prepared early (the
+    // device may queue it gaplessly). WebM is asked for only if the output takes it.
+    void setRemoteOutput(std::shared_ptr<RemoteOutput> output, bool keepPlaying = true);
+    RemoteOutput* remoteOutput() const { return remote_.get(); }
+
     // ---- Song preview (app/Preview) ----------------------------------------------------------------------------------
     // A short sample of `track` over whatever plays, outside the queue: resolved like any item (a download, a local
     // file, YouTube with the backup source; no stations or podcast episodes), then the engine's preview voice fades it
@@ -299,6 +311,17 @@ private:
 
     youtube::MatchService& matcher_;
     std::unique_ptr<audio::AudioEngine> engine_;
+    std::shared_ptr<RemoteOutput> remote_;   // a cast device (setRemoteOutput): items play there, the engine is idle
+    audio::EngineEvents makeEvents();       // the engine's / a remote output's events, posted to onEngine*()
+    // What plays the items: the remote output when set, else the engine.
+    uint64_t outTag() const { return remote_ ? remote_->currentTag() : engine_->currentTag(); }
+    int64_t outPosition() const { return remote_ ? remote_->positionMs() : engine_->positionMs(); }
+    int64_t outDuration() const { return remote_ ? remote_->durationMs() : engine_->durationMs(); }
+    void outOpen(const audio::StreamSource& s, const Track& track, int64_t startMs, bool autoplay);
+    void outPreload(const audio::StreamSource& s, const Track& track);
+    void outClearPreload();
+    void outStop();
+    bool webmAllowed() const { return allowWebm_ && (!remote_ || remote_->acceptsWebm()); }
     Lifetime life_;
 
     std::vector<Track> items_;

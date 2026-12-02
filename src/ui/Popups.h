@@ -29,6 +29,8 @@ struct MenuItem {
     // A submenu, built when it opens (hover, a click, Right / Enter / Space); `action` is not used then. The item
     // shows a chevron (a trailing "…" of its label is dropped: the chevron says the same).
     std::function<std::vector<MenuItem>()> submenu;
+    // Picking it runs `action` and leaves the menu open (a list that refreshes itself: "Yeniden ara").
+    bool keepOpen = false;
 
     static MenuItem sep() {
         MenuItem m;
@@ -72,6 +74,11 @@ public:
     bool exiting() const override;
 
     void close();
+    // Replaces the items of the open menu (its submenus close) where it stands: a list that fills in while it is open
+    // (the cast picker's devices). The highlight stays on the item with the same label.
+    void replaceItems(std::vector<MenuItem> items);
+    // Fired once when the menu starts closing (an item picked, a click outside, Esc) or is destroyed open.
+    std::function<void()> onClosed;
     // Dev / tests: open panels (1 = no submenu), the highlighted item of one (-1 = none), geometry in window DIPs.
     int depth() const;
     int highlighted(int level) const;
