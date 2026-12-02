@@ -49,6 +49,7 @@ private:
     ui::Button* friends_;   // "Arkadaş etkinliği" (only with a Spotify session)
     ui::Button *min_, *max_, *close_;
     ui::Widget* account_;   // the source tag as the account menu's button (app/Accounts: AccountChip)
+    ui::Widget* private_;   // "GİZLİ OTURUM" after it while a private session runs (app/PrivateSessionUi)
     bool nowPlaying_ = false;
 };
 
@@ -145,6 +146,7 @@ private:
     ui::PlayButton* play_;
     ui::Button *lyrics_, *queue_, *mini_, *expand_, *sleep_, *speed_;
     ui::Button *jam_, *jamLabel_;   // "Birlikte dinle": the icon, or the session pill ("Birlikte dinleniyor · Ayşe")
+    ui::Button *cast_, *castLabel_; // cast to device (app/Casting): the picker, and the device's name while one plays
     ui::Button* video_ = nullptr;   // "Video modu" (app/VideoMode): songs only
     ui::Button* viz_ = nullptr;     // the visualizer (app/Visualizer): only while the center column keeps 380 DIP
     Rect stripRect_{};              // Now Playing's spectrum strip in place of the track info (a click opens the visualizer)
@@ -213,6 +215,8 @@ public:
     // Shift+F10 open its menu. The Window draws the focus ring around the cursor's row.
     bool onKeyDown(const ui::KeyEvent& e) override;
     Rect focusRect() const override;
+    // Several queues: the picker's menu under the picker (also SHADETUBE_OVERLAY_DEMO's "queuemenu").
+    void openQueueMenu();
 
 private:
     void showRowMenu(int orderIndex, gfx::Point windowPos);
@@ -229,6 +233,10 @@ private:
     std::wstring sectionLabel(bool queued) const;
     gfx::Text title_, meta_, nowLabel_;
     ui::Button *save_, *clear_, *close_;   // close_: the side panel only (the friend / jam panels' header)
+    // Several queues (app/QueueSwitcher): the active queue's name on the "ŞİMDİ ÇALIYOR" row, its menu switches /
+    // creates / renames / deletes queues. Hidden for a listen-together guest.
+    ui::Button* picker_ = nullptr;
+    std::wstring pickerName_;
     MessagePanel* empty_;                // the empty queue (compact empty state)
     queuelist::Sections sections_;
     int secPos_ = -2, secSize_ = -1;     // the player's slot / order size sections_ were built for

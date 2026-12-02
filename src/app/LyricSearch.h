@@ -11,6 +11,7 @@
 #include <YoutubeExplode/Common/Cancellation.hpp>
 
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -57,6 +58,12 @@ struct Answer {
 // OperationCanceledException when `ct` fires.
 Answer search(const std::string& query, const YoutubeExplode::CancellationToken& ct = {});
 void resolve(spotify::Api* api, Answer& a, const YoutubeExplode::CancellationToken& ct = {});
+
+// One song named by a source (title, main artist) in the active catalog, as resolve() looks hits up: the first of the
+// catalog's tracks for "<title> <artist>" that is the same song (lyrics::sameSong). nullopt = the catalog has none or
+// couldn't be asked. Worker thread ("Şarkı hakkında" plays related songs through it, app/SongInfoUi).
+std::optional<catalog::Track> findInCatalog(spotify::Api* api, const std::string& title, const std::string& artist,
+                                            const YoutubeExplode::CancellationToken& ct = {});
 
 // The run's answers (12 queries, per catalog). UI thread.
 const Answer* cached(const std::wstring& query);

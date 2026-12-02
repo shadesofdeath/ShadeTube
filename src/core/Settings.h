@@ -36,6 +36,10 @@ struct Settings {
     std::vector<float> eqGains;
     float eqPreampDb = 0;
     int crossfadeSec = 0;                // 0 = gapless handoff, 1..12 = crossfade between tracks
+    // How songs cross with crossfadeSec > 0: "crossfade" (plain equal-power), "smart" (silent endings hand over early,
+    // leading silence skipped) or "automix" (beat-matched DJ-style transitions; smart, over crossfadeSec, where that
+    // isn't possible).
+    std::string transition = "smart";
     std::string outputDeviceId;          // WASAPI endpoint id; "" = follow the Windows default device
     std::string outputDeviceName;        // its friendly name when it was picked (shown without enumerating devices)
     bool exclusiveAudio = false;         // WASAPI exclusive mode (the device to ourselves, tracks at their own rate)
@@ -73,6 +77,9 @@ struct Settings {
     bool lyricsTranslate = false;        // the lyrics views' "Çeviri": each line's translation shown under it
     std::string lyricsTranslateTo;       // the language it translates into; "" = the UI language
     bool lyricsRomanize = false;         // "Romanizasyon": Japanese / Korean / Cyrillic lines in Latin letters under them
+    // The online lyrics sources in the order they are asked, "-" before a source switched off ("betterlyrics,apple,
+    // lrclib,spotify,kugou,-netease"); "" = the default order (lyrics/WordSources parseSourceOrder).
+    std::string lyricsSources;
 
     // Integrations
     bool scrobbleEnabled = true;         // Last.fm / ListenBrainz (credentials live DPAPI-encrypted in scrobble.dat)
@@ -113,10 +120,20 @@ struct Settings {
     std::string jamName;
     std::string jamBroker;
     bool newReleaseNotifications = false;   // Windows notification for new releases of followed artists
+    // Concerts and upcoming releases (app/ArtistEvents): the scan of the played / followed artists, and the cities of
+    // "Yakınındaki konserler" ("İstanbul, İzmir"; "" = where Spotify places the connection).
+    bool artistEvents = true;
+    std::string concertCities;
     // Phone remote control (app/RemoteControl): a LAN web server the phone's browser talks to. Off by default.
     bool remoteEnabled = false;
     int remotePort = 48484;              // the first port tried (the next free ones follow)
     std::string remoteAddress;           // the adapter IPv4 the QR code points at; "" = picked automatically
+    // Cast to device (app/Casting): the device played on last (its id, name and how to reach it without a search:
+    // a UPnP description URL / a Cast "ip:port"), listed first in the picker. Never connected to by itself.
+    std::string castDevice;
+    std::string castDeviceName;
+    std::string castDeviceAddress;
+    std::string castDeviceKind;          // "cast" / "dlna" / "sonos"
     // Updates (GitHub releases): check at startup at most once a day; a version the user dismissed stays quiet.
     bool updateCheck = true;
     int64_t lastUpdateCheck = 0;         // unix seconds
@@ -163,6 +180,24 @@ struct Settings {
     // lyric line shows.
     std::string visualizerMode = "ring";
     bool visualizerLyrics = true;
+    // Headphones, Bluetooth and calls (app/AudioFocus): pause when the output in use goes away (or the default moves
+    // off headphones / Bluetooth), play again when it is back (off by default), and what a call does: "none" (Windows'
+    // own Communications setting decides), "duck" (lower the volume) or "pause" (and play again after the call).
+    bool pauseOnDeviceLoss = true;
+    bool resumeOnDeviceReturn = false;
+    std::string callAction = "none";
+    // Gizli oturum (app/PrivateSession): when it ends ("6h" after six hours, "restart" with the app) and the end time of
+    // a six-hour session still running (unix seconds; 0 = none), so it survives a restart.
+    std::string privateSessionEnds = "6h";
+    int64_t privateSessionUntil = 0;
+    // When the Home's support card was closed (unix seconds; 0 = never): it shows again 60 days later (app/HomeCustomize).
+    int64_t supportCardHiddenAt = 0;
+    // İçerik filtreleri (app/ContentFilter): AI-generated music ("off" | "mark" = İşaretle | "hide" = Gizle; on, the
+    // app never picks it by itself) and explicit songs (true = Atla: greyed, never played by themselves).
+    std::string aiFilter = "off";
+    bool skipExplicit = false;
+    // Artists' genres learnt from MusicBrainz in the background (app/GenreLookup); off = none is looked up.
+    bool genreLookup = true;
 
     static Settings& get();
     void load();

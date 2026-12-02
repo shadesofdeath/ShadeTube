@@ -10,6 +10,11 @@
 //   report    core/MemoryStats::detailedReport() names the split, the heaps, the stacks, the heap's block sizes
 //   stats     ListenStats::readFile() leaves no capacity slack in the index and the plays, and the first new song /
 //             play after it grows them by a sixteenth, not by half
+//   retry     a failed cover loads again once its retry time has come (a fake clock): 30 s, doubling while it keeps
+//             failing; an undecodable picture waits the long backoff; retryFailed() (the connection came back) makes the
+//             failures that may pass due at once
+//   accent    fetchAccent answers every call: a picture without a vivid color (already loaded or not) and a failed one
+//             with nullopt, at once when that is known
 //   memory_test
 #include "app/ListenStats.h"
 #include "core/Dispatcher.h"
@@ -23,6 +28,8 @@
 
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
+#include <optional>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -47,8 +54,8 @@ std::filesystem::path g_dir;
 
 double mb(uint64_t b) { return static_cast<double>(b) / (1024.0 * 1024.0); }
 
-// A w x h PNG of stripes (something WIC has to scale).
-std::filesystem::path writePng(const wchar_t* name, UINT w, UINT h) {
+// A w x h PNG of stripes (something WIC has to scale); gray: shades of gray only (no accent color in it).
+std::filesystem::path writePng(const wchar_t* name, UINT w, UINT h, bool gray = false) {
     const auto path = g_dir / name;
     auto* wic = gfx::Device::get().wic();
     std::vector<uint8_t> px(static_cast<size_t>(w) * h * 4);
@@ -58,6 +65,7 @@ std::filesystem::path writePng(const wchar_t* name, UINT w, UINT h) {
             p[0] = static_cast<uint8_t>(x * 7);
             p[1] = static_cast<uint8_t>(y * 3);
             p[2] = static_cast<uint8_t>((x + y) & 0xFF);
+            if (gray) p[0] = p[1] = p[2];
             p[3] = 255;
         }
     gfx::ComPtr<IWICStream> stream;
@@ -163,6 +171,144 @@ void testExpiry(const std::string& url) {
     CHECK(cache.expire(0) > 0);
     // Expired bitmaps load again when painted.
     CHECK(load(url, 300) != nullptr);
+    cache.clear();
+}
+
+uint64_t g_fakeNow = 1'000'000;
+uint64_t fakeClock() { return g_fakeNow; }
+
+// Requests `url` every "frame" until the bitmap is ready (1) or the load failed (0); -1 after 10 s.
+int settle(const std::string& url, int px) {
+    auto& cache = gfx::ImageCache::get();
+    const ULONGLONG until = GetTickCount64() + 10000;
+    while (GetTickCount64() < until) {
+        cache.beginFrame();
+        if (cache.request(url, px)) return 1;
+        if (cache.isFailed(url, px)) return 0;
+        pump();
+        Sleep(2);
+    }
+    return -1;
+}
+
+void testRetry() {
+    std::printf("\n== retry\n");
+    using IC = gfx::ImageCache;
+    auto& cache = IC::get();
+    cache.clear();
+    IC::setClockForTests(&fakeClock);
+
+    // Not there yet (a cover that failed to download): failed, and still failed in the same session until its time.
+    const std::string later = fileUrl(g_dir / L"later.png");
+    CHECK(settle(later, 200) == 0);
+    writePng(L"later.png", 300, 300);
+    CHECK(settle(later, 200) == 0);
+    g_fakeNow += IC::kRetryMs - 1000;
+    CHECK(settle(later, 200) == 0);
+    g_fakeNow += 1000;
+    CHECK(settle(later, 200) == 1);   // due: loaded (before the fix it stayed failed for the session)
+
+    // Failing again doubles the wait.
+    const std::string twice = fileUrl(g_dir / L"twice.png");
+    CHECK(settle(twice, 200) == 0);
+    g_fakeNow += IC::kRetryMs;
+    CHECK(settle(twice, 200) == 0);   // tried again, failed again: 60 s now
+    writePng(L"twice.png", 300, 300);
+    g_fakeNow += IC::kRetryMs;
+    CHECK(settle(twice, 200) == 0);
+    g_fakeNow += IC::kRetryMs;
+    CHECK(settle(twice, 200) == 1);
+
+    // A picture that does not decode is not asked for again every 30 s.
+    const auto badPath = g_dir / L"bad.png";
+    std::ofstream(badPath, std::ios::binary) << "not a picture";
+    const std::string bad = fileUrl(badPath);
+    CHECK(settle(bad, 200) == 0);
+    writePng(L"bad.png", 300, 300);
+    g_fakeNow += IC::kRetryMs * 4;
+    CHECK(settle(bad, 200) == 0);
+    g_fakeNow += IC::kPermanentRetryMs;
+    CHECK(settle(bad, 200) == 1);
+
+    // The connection came back: what may pass is due at once; a permanent failure is not.
+    const std::string back = fileUrl(g_dir / L"back.png");
+    CHECK(settle(back, 200) == 0);
+    const auto bad2Path = g_dir / L"bad2.png";
+    std::ofstream(bad2Path, std::ios::binary) << "not a picture";
+    const std::string bad2 = fileUrl(bad2Path);
+    CHECK(settle(bad2, 200) == 0);
+    writePng(L"back.png", 300, 300);
+    writePng(L"bad2.png", 300, 300);
+    int repaints = 0;
+    cache.onLoaded = [&repaints] { ++repaints; };
+    cache.retryFailed();
+    CHECK(repaints == 1);   // the windows repaint (and request it again)
+    CHECK(settle(back, 200) == 1);
+    CHECK(settle(bad2, 200) == 0);
+    cache.onLoaded = nullptr;
+
+    IC::setClockForTests(nullptr);
+    cache.clear();
+}
+
+void testAccent() {
+    std::printf("\n== accent\n");
+    auto& cache = gfx::ImageCache::get();
+    cache.clear();
+    auto waitCalls = [](const int& calls, int want) {
+        const ULONGLONG until = GetTickCount64() + 10000;
+        while (calls < want && GetTickCount64() < until) {
+            gfx::ImageCache::get().beginFrame();
+            pump();
+            Sleep(2);
+        }
+    };
+    // Loaded at 128 px first (the player bar's thumbnail), then asked for its color: before the fix the call waited
+    // forever (the entry was ready, no color recorded, no load to come).
+    const std::string gray = fileUrl(writePng(L"gray.png", 300, 300, true));
+    CHECK(settle(gray, 128) == 1);
+    int calls = 0;
+    bool none = false;
+    cache.fetchAccent(gray, [&](std::optional<gfx::Color> c) {
+        ++calls;
+        none = !c;
+    });
+    CHECK(calls == 1 && none);
+
+    // Not loaded yet: answered once when the load ends, and at once from then on (no load again).
+    const std::string gray2 = fileUrl(writePng(L"gray2.png", 300, 300, true));
+    calls = 0;
+    cache.fetchAccent(gray2, [&](std::optional<gfx::Color> c) {
+        ++calls;
+        none = !c;
+    });
+    waitCalls(calls, 1);
+    CHECK(calls == 1 && none);
+    cache.clear();
+    cache.fetchAccent(gray2, [&](std::optional<gfx::Color>) { ++calls; });
+    CHECK(calls == 2);
+    CHECK(cache.stats().pending == 0);
+
+    // A colorful one still reports its color; a missing one reports nullopt once, and at once until its retry time.
+    const std::string colorful = fileUrl(g_dir / L"cover.png");
+    std::optional<gfx::Color> got;
+    calls = 0;
+    cache.fetchAccent(colorful, [&](std::optional<gfx::Color> c) {
+        ++calls;
+        got = c;
+    });
+    waitCalls(calls, 1);
+    CHECK(calls == 1 && got.has_value());
+    const std::string missing = fileUrl(g_dir / L"missing.png");
+    calls = 0;
+    cache.fetchAccent(missing, [&](std::optional<gfx::Color> c) {
+        ++calls;
+        none = !c;
+    });
+    waitCalls(calls, 1);
+    CHECK(calls == 1 && none);
+    cache.fetchAccent(missing, [&](std::optional<gfx::Color>) { ++calls; });
+    CHECK(calls == 2);
     cache.clear();
 }
 
@@ -319,6 +465,8 @@ int main() {
     testTrimPool();
     testReport();
     testStats();
+    testRetry();
+    testAccent();
 
     gfx::ImageCache::get().clear();
     gfx::Icons::clear();

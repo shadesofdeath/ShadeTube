@@ -8,8 +8,11 @@
 #include "app/LyricsPicker.h"
 #include "app/LyricsSync.h"
 #include "app/PlaylistTransfer.h"
+#include "app/QueueSwitcher.h"
 #include "app/Shell.h"
 #include "app/Shortcuts.h"
+#include "app/SongInfoUi.h"
+#include "app/Stations.h"
 #include "app/Together.h"
 #include "core/I18n.h"
 #include "core/Log.h"
@@ -131,6 +134,13 @@ void run(const Step& s) {
                                                     : links::Service::YouTube);
     } else if (s.action == "importmenu") {
         transfer::showImportMenu(pointArg(s.arg, {300, 200}));   // the "İçe aktar" menu at window DIPs
+    } else if (s.action == "addmenu") {
+        showAddToPlaylistMenu({sampleTrack()}, pointArg(s.arg, {600, 300}));   // "Çalma listesine ekle" (filterable)
+    } else if (s.action == "type") {
+        // Characters as typed (WM_CHAR, as TranslateMessage makes them): into the focused text field.
+        for (const wchar_t ch : toWide(s.arg)) PostMessageW(w->hwnd(), WM_CHAR, ch, 1);
+    } else if (s.action == "clearqueue") {
+        clearQueueWithUndo();                                    // "Sırayı temizle" with its "Geri al" toast
     } else if (s.action == "hover") {
         w->simulatePointer(pointArg(s.arg, {0, 0}));
     } else if (s.action == "dialog") {
@@ -148,10 +158,42 @@ void run(const Step& s) {
         openCommandPalette(toWide(s.arg));
     } else if (s.action == "credits") {
         showCredits(sampleTrack());          // the "Krediler" dialog (app/CreditsUi)
+    } else if (s.action == "songinfo") {   // "Şarkı hakkında" (app/SongInfoUi); "=Artist - Title" picks the song
+        catalog::Track t = sampleTrack();
+        if (const auto dash = s.arg.find(" - "); dash != std::string::npos) {
+            t.id = "overlay-demo:" + s.arg;
+            t.name = s.arg.substr(dash + 3);
+            t.artists = {{"", s.arg.substr(0, dash)}};
+        }
+        showSongInfo(t);
     } else if (s.action == "lyricspicker") {
         showLyricsPicker(sampleTrack());     // "Yanlış sözler mi?" (app/LyricsPicker)
     } else if (s.action == "lyricsync") {
         showLyricsSync(sampleTrack());       // "Söz senkronlayıcı" (app/LyricsSync); key=Ctrl+Enter steps on
+    } else if (s.action == "queuemenu") {
+        // Several queues: the picker's menu, under the visible queue panel's picker (or at window DIPs x,y).
+        std::function<QueuePanel*(ui::Widget*)> find = [&](ui::Widget* v) -> QueuePanel* {
+            if (!v || !v->visible()) return nullptr;
+            if (auto* q = dynamic_cast<QueuePanel*>(v)) return q;
+            for (const auto& c : v->children())
+                if (auto* hit = find(c.get())) return hit;
+            return nullptr;
+        };
+        if (auto* q = s.arg.empty() ? find(w->root()) : nullptr) q->openQueueMenu();
+        else queues::showMenu(pointArg(s.arg, {900, 120}));
+    } else if (s.action == "queuenew") {
+        queues::promptNew();                              // "Yeni sıra"
+    } else if (s.action == "queuemove") {
+        queues::promptMoveUpcoming();                     // "Kuyruğu yeni sıraya taşı"
+    } else if (s.action == "queuedelete") {
+        if (ctx().player) queues::confirmDelete(ctx().player->queues().active());   // "… sırası silinsin mi?"
+    } else if (s.action == "stationbuilder") {
+        // Radio builder: "Radyo oluştur" (empty), or the saved station with this id / the first one ("first").
+        const auto& list = stations::all();
+        if (s.arg == "first" && !list.empty()) stations::openBuilder(list.front().id);
+        else stations::openBuilder(s.arg == "first" ? std::string() : s.arg);
+    } else if (s.action == "stationstart") {
+        stations::start(s.arg);   // plays a saved station (LB Radio, the active catalog): the engine end to end
     } else if (s.action == "stats") {
         ST_LOG_INFO("overlaydemo", "acrylic captures {}, bytes held {}", ui::Acrylic::captureCount(), ui::Acrylic::liveBytes());
     } else {

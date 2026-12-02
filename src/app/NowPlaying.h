@@ -87,6 +87,7 @@ private:
     void rebuildSubLines();              // romanized / translated lines under the lyrics, for their states
     float subHeight(int i, float width); // both, with their gaps above; 0 = nothing under line i
     float lineHeight(int i, float width);
+    double lyricsFrameMs();              // how soon the lyrics want their next frame while playing
     int lineAt(gfx::Point p) const;
     void paintLyrics(Canvas& c, const Rect& r);
     void paintLive(Canvas& c, const Rect& r);      // internet radio: heard titles instead of lyrics
@@ -115,6 +116,7 @@ private:
     ui::Button *shuffle_, *prev_, *next_, *repeat_, *heart_;
     ui::PlayButton* play_;
     ui::Button *sleep_, *speed_, *jam_, *jamLabel_, *mini_;
+    ui::Button *cast_, *castLabel_;      // cast to device (app/Casting): the picker; the device's name while one plays
     ui::Button* videoBtn_;               // video mode's toggle (songs only), beside the sleep timer
     ui::Button* vizBtn_;                 // the full-screen visualizer (app/Visualizer), after it
     VideoView* video_;                   // video mode's picture over the cover (app/VideoView)
@@ -139,6 +141,7 @@ private:
     bool toolbarBelow_ = false;          // no room beside the tabs: on the label row below them
     float toolbarLeft_ = 0;              // its left edge (the label row's text stops there)
     std::wstring speedLabel_, jamText_, offsetText_;   // what the buttons show (labels are set only on a change)
+    std::wstring castText_;              // the cast pill's label as last set
     std::string likedId_;                // the track the heart showed at the last sync and whether it was liked: a
     bool likedWas_ = false;              // change of the same track plays the like feedback
 
@@ -189,6 +192,12 @@ private:
     LyricsTranslation translation_;      // "Çeviri"
     LyricsRomanization romanization_;    // "Romanizasyon"
     lyricsview::SubLines trans_, roman_; // each line's translation / romanization while shown
+    // Word-by-word lyrics: each line's words for the fill (empty = timed per line), its background vocals (drawn
+    // smaller under it) and their words, its side in a duet.
+    std::vector<std::vector<lyricsview::TimedRange>> words_, bgWords_;
+    std::vector<gfx::TextAlign> aligns_;
+    lyricsview::SubLines bg_;
+    std::vector<float> fill_;            // the fill's scratch
     // The sung line in the bigger, bolder style, and the one easing out of it: each line cross-fades between its two
     // styles while it grows or shrinks (lyricsview::LineMotion's emphasis).
     struct Big {

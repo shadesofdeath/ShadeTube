@@ -261,13 +261,13 @@ private:
     float wheelAcc_ = 0;   // notches not yet turned into a step
 };
 
-// Crossfade length: a slider (0 = off .. 12 s) with its value.
+// Crossfade length: a slider (1 .. 12 s) with its value. Shown while a transition is on (crossfadeSec > 0).
 class CrossfadeControl : public ui::Widget {
 public:
     CrossfadeControl() {
         slider_ = add<ui::Slider>(ui::Slider::Look::Plain);
-        slider_->keyStep = 1.f / 12;
-        slider_->setValue(Settings::get().crossfadeSec / 12.f);
+        slider_->keyStep = 1.f / 11;
+        slider_->setValue((std::clamp(Settings::get().crossfadeSec, 1, 12) - 1) / 11.f);
         slider_->onScrub = [this](float v) { set(v); };
         slider_->onCommit = [this](float v) { set(v); };
         label_ = add<ui::Label>(text(Settings::get().crossfadeSec), gfx::type::monoMeta, ui::Tone::Secondary);
@@ -280,9 +280,9 @@ public:
     }
 
 private:
-    static std::wstring text(int sec) { return sec <= 0 ? tr(L"Kapalı") : i18n::format(tr(L"{} sn"), {std::to_wstring(sec)}); }
+    static std::wstring text(int sec) { return i18n::format(tr(L"{} sn"), {std::to_wstring(sec)}); }
     void set(float v) {
-        const int sec = static_cast<int>(std::lround(std::clamp(v, 0.f, 1.f) * 12));
+        const int sec = 1 + static_cast<int>(std::lround(std::clamp(v, 0.f, 1.f) * 11));
         auto& s = Settings::get();
         if (sec == s.crossfadeSec) return;
         s.crossfadeSec = sec;
@@ -292,6 +292,30 @@ private:
     ui::Slider* slider_;
     ui::Label* label_;
 };
+
+// The transition mode: off (gapless), crossfade, smart crossfade, AutoMix (Settings::crossfadeSec 0 = off,
+// Settings::transition the kind).
+int transitionMode() {
+    const auto& s = Settings::get();
+    if (s.crossfadeSec <= 0) return 0;
+    return s.transition == "crossfade" ? 1 : s.transition == "automix" ? 3 : 2;
+}
+
+std::wstring transitionText(int mode) {
+    switch (mode) {
+    case 0: return tr(L"Şarkılar boşluksuz, art arda çalar.");
+    case 1:
+        return tr(L"Şarkı bitmeden bu kadar önce sıradaki başlar ve ikisi yumuşakça karışır. Sırayla çalan bir albümün "
+                  L"şarkıları kesintisiz geçer.");
+    case 2:
+        return tr(L"Crossfade gibi; ayrıca sessizleşen bir şarkının sonu beklenmez, sıradakinin başındaki sessizlik "
+                  L"atlanır. Sırayla çalan bir albüm kesintisiz geçer.");
+    default:
+        return tr(L"DJ gibi karıştırır: iki şarkının vuruşları ve tempoları eşlenir, geçiş bir müzik cümlesinin başında "
+                  L"olur, baslar takas edilir. Ritmi uymayan şarkılarda akıllı geçiş yapılır; albümler ve podcast'ler "
+                  L"kesintisiz kalır.");
+    }
+}
 
 // The output device picker: the list is enumerated (on a worker) when the menu opens.
 class DevicePicker : public ui::Button {
@@ -450,12 +474,33 @@ void buildAudioRows(ui::Column* c, const std::function<void()>& rebuild) {
         };
     }
 
-    // Crossfade.
+    // Transitions: off / crossfade / smart / AutoMix, and the crossfade length while one is on.
     {
-        auto* row = c->add<SettingRow>(tr(L"Şarkılar arası geçiş"),
-                                       tr(L"Şarkı bitmeden bu kadar önce sıradaki başlar ve ikisi yumuşakça karışır. "
-                                          L"Sırayla çalan bir albümün şarkıları kesintisiz geçer."));
-        row->control<CrossfadeControl>(260.f);
+        const int mode = transitionMode();
+        auto* row = c->add<SettingRow>(tr(L"Şarkılar arası geçiş"), transitionText(mode));
+        // "AutoMix" is the feature's name in every language.
+        const std::vector<std::wstring> modes{tr(L"Kapalı"), tr(L"Crossfade"), tr(L"Akıllı"), L"AutoMix"};
+        auto* seg = row->control<Segmented>(Segmented(modes, 0).naturalWidth(), modes, mode);
+        seg->onChange = [rebuild](int i) {
+            auto& st = Settings::get();
+            static const char* kKinds[] = {nullptr, "crossfade", "smart", "automix"};
+            if (i == 0) {
+                st.crossfadeSec = 0;
+            } else {
+                st.transition = kKinds[i];
+                if (st.crossfadeSec <= 0) st.crossfadeSec = 6;
+            }
+            st.markDirty();
+            if (rebuild) rebuild();   // the description, and the length row shown or not
+        };
+        if (mode > 0) {
+            auto* len = c->add<SettingRow>(
+                tr(L"Geçiş süresi"),
+                mode == 3 ? tr(L"AutoMix'in uzunluğu müziğe göre seçilir (4-16 ölçü); uygun bir geçiş bulunamazsa akıllı "
+                               L"geçiş bu kadar sürer.")
+                          : tr(L"Şarkı bitmeden bu kadar önce sıradaki başlar."));
+            len->control<CrossfadeControl>(260.f);
+        }
     }
 
     // Equalizer.

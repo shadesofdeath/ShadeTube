@@ -204,6 +204,19 @@ private:
 
 } // namespace
 
+std::optional<catalog::Track> findInCatalog(spotify::Api* api, const std::string& title, const std::string& artist,
+                                            const CT& ct) {
+    lyrics::LyricMatch m;
+    m.title = title;
+    m.mainArtist = artist;
+    m.artist = artist;
+    try {
+        return lookup(api, m, ct);
+    } catch (const LookupFailed&) {
+        return std::nullopt;
+    }
+}
+
 bool Answer::pending() const {
     return std::any_of(hits.begin(), hits.end(), [](const Hit& h) { return h.state == Hit::State::Pending; });
 }

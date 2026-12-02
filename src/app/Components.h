@@ -94,6 +94,9 @@ public:
     std::function<void(gfx::Point)> onContext;
     // Small accent pill on the artwork's top-left corner ("YENİ"); "" = none. Square cards only.
     void setBadge(std::wstring text) { badge_ = gfx::Text(std::move(text), gfx::type::monoBadge); }
+    // A neutral text badge before the subtitle (badge::aiLabel(): İçerik filtreleri' "AI"); nullptr = none. The label
+    // is shared, never owned.
+    void setMark(gfx::Text* label) { mark_ = label; }
     // Song preview (app/Preview): what a press and hold on the cover samples (preview::collectionTarget of the route
     // it opens); unset = none.
     std::optional<preview::Target> previewTarget;
@@ -120,6 +123,7 @@ private:
     Rect playRect() const;
     SharedCover cover() const;
     gfx::Text title_, subtitle_, badge_;
+    gfx::Text* mark_ = nullptr;
     std::vector<catalog::Image> images_;
     Shape shape_;
     Placeholder ph_;
@@ -170,8 +174,11 @@ float width(gfx::Text& label, bool icon = false);
 float draw(Canvas& c, float x, float cy, gfx::Text& label, Tone tone, std::string_view icon = {});
 float drawExplicit(Canvas& c, float x, float cy);      // returns its width (14)
 float drawDownloaded(Canvas& c, float x, float cy);    // returns its width (12)
-// The shared labels (created once): "ENGELLİ", "YEREL", "KULLANILAMIYOR".
+// The shared labels (created once): "ENGELLİ", "YEREL", "KULLANILAMIYOR", "AI" (İçerik filtreleri).
 gfx::Text& blockedLabel();
+// "ERTELENDİ · 12 GÜN" (app/Snooze): one per day count, created on first use.
+gfx::Text& snoozedLabel(int daysLeft);
+gfx::Text& aiLabel();
 gfx::Text& localLabel();
 gfx::Text& unavailableLabel();
 } // namespace badge
@@ -303,6 +310,9 @@ private:
         // the one it is drawn at would lay the text out again on every frame.
         float titleW = 0, artistW = 0;
         bool blocked = false;     // kara liste (cached with the texts; see blockRev_)
+        int snoozedDays = 0;      // "30 gün ertele": days left, 0 = not snoozed (cached the same way)
+        bool skipped = false;     // İçerik filtreleri: an explicit song while they are skipped (dimmed like blocked)
+        bool ai = false;          // ... an AI artist's song while the AI filter is on (the "AI" badge)
         bool downloaded = false;  // DownloadManager::isDownloaded, re-read when dlRev changes
         uint64_t dlRev = 0;
     };
@@ -354,7 +364,10 @@ private:
     std::string playlistId_;
     std::unordered_map<int, RowText> texts_;
     bool textsCompact_ = false;      // the density the cached rows' text styles are for
-    uint64_t blockRev_ = 0;          // blacklist::revision() the cached rows were built with
+    uint64_t blockRev_ = 0;          // filters::revision() (kara liste + content filters) the cached rows were built with
+    uint64_t snoozeRev_ = 0;         // snooze::revision() the same
+    std::string genreKey_;           // the search's "tür:<genre>" (genres::key), "" = none
+    uint64_t genreRev_ = 0;          // genrelookup::revision() the view was filtered with
     uint64_t dlRev_ = 1;             // bumped when the downloads change (rows re-read their mark)
     ui::HoverFade hoverFade_;        // the hovered row's background and glyphs fade in / out (ui/Micro)
     std::string popId_;              // the track whose heart was just clicked: its like / unlike feedback

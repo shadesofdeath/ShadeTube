@@ -11,6 +11,7 @@
 // Blocking and thread-safe: call from worker threads (st::async).
 #include "catalog/Credits.h"
 #include "catalog/Models.h"
+#include "musicbrainz/Parse.h"
 
 #include <YoutubeExplode/Common/Cancellation.hpp>
 
@@ -66,6 +67,28 @@ std::unordered_map<std::string, std::vector<Track>> recordingsByIsrc(const std::
 // The release group of a release with this barcode (UPC / EAN; with and without leading zeros), "" = none.
 std::string releaseGroupByBarcode(const std::string& barcode, const CT& ct = {});
 
+// The songs a recording is related to ("Şarkı hakkında", app/SongInfo): what it samples / is sampled in and its
+// remixes from its own relationships (one lookup), then the covers of its work, or the original it covers (one more
+// lookup of the first work). Lookups are cached like the others. Throws ApiError.
+struct SongRelations {
+    std::vector<detail::RelatedRecording> samples, sampledIn, remixOf, remixedBy, coverOf, coveredBy;
+    bool empty() const {
+        return samples.empty() && sampledIn.empty() && remixOf.empty() && remixedBy.empty() && coverOf.empty() && coveredBy.empty();
+    }
+};
+SongRelations recordingRelations(const std::string& recordingId, const CT& ct = {});
+// A song known only by name: the first of findRecordings' (at most two) recordings that relates to anything, else
+// empty relations.
+SongRelations songRelations(const std::string& title, const std::string& artist, int durationMs, const CT& ct = {});
+// The artist's Spotify URI from its MusicBrainz URL relationships ("spotify:artist:<id>", "" = none linked): the
+// artist page's lookup (shared cache). Concerts of open-catalog artists (app/ArtistEvents). Throws ApiError.
+std::string spotifyArtistOf(const std::string& artistId, const CT& ct = {});
+// Announced release groups of these artists (MBIDs): one search per 15 artists ("(arid:A OR arid:B ...) AND
+// firstreleasedate:[<tomorrow> TO 2100-12-31]", cached like searches), each with its first release date; the caller
+// keeps the ones that are really ahead (MusicBrainz' range also matches a bare "2026"). Throws ApiError.
+std::vector<Album> upcomingReleaseGroups(const std::vector<std::string>& artistIds, const std::string& tomorrow,
+                                         const CT& ct = {});
+
 // --- ListenBrainz ----------------------------------------------------------------------------------------
 std::vector<Track> topTracksForArtist(const std::string& artistId, int limit = 10, const CT& ct = {});
 std::vector<Artist> similarArtists(const std::string& artistId, int limit = 12, const CT& ct = {});
@@ -81,5 +104,14 @@ void setListenBrainzToken(std::string token);
 
 // --- Composite ------------------------------------------------------------------------------------------
 ArtistPage artistPage(const std::string& artistId, const CT& ct = {});
+
+// An artist's genres (MusicBrainz' curated genres, most votes first, at most 5): of `mbid`, else of the artist found
+// by `name` (detail::pickArtistByName over an exact-name artist search). Two requests for a name, one for an MBID.
+// `mbid` of the result: the artist the genres are of ("" = not found).
+struct ArtistGenres {
+    std::string mbid;
+    std::vector<std::string> genres;
+};
+ArtistGenres artistGenres(const std::string& mbid, const std::string& name, const CT& ct = {});
 
 } // namespace st::mb

@@ -38,7 +38,14 @@
 // Crossfade: a preloaded track whose StreamSource::crossfadeMs > 0 starts that long before the current one ends and the
 // two are mixed with equal-power curves (the caller decides per transition: e.g. none within an album). It needs the
 // next track decoded in time and the same output format; otherwise the handoff stays gapless. Every track decodes to the
-// device's mix rate, so formats normally match. Not while either plays at another speed than 1.
+// device's mix rate, so formats normally match. Not while either plays at another speed than 1. The preloaded track's
+// StreamSource::transition picks how: a plain crossfade of the last crossfadeMs, a smart one (a song that went silent
+// hands over at once, the next one's leading silence is skipped) or AutoMix (audio/AutoMix: beat-matched, from the
+// beat grids of both songs; it falls back to the smart crossfade when there is no plan in time). If the incoming track
+// ends before the fade does, the outgoing one keeps fading under whatever follows (or alone); a track that decodes to
+// nothing is never crossed into. A track opened or promoted with Transition::AutoMix runs through its crossover's
+// allpass (flat magnitude, a phase shift below ~160 Hz) from its first frame, so the bass swap never blends a filtered
+// and an unfiltered copy of the same song.
 //
 // Preview voice (song preview, app/Preview): openPreview() loads a second track that plays over the current one through
 // the same equalizer (its own filter state), volume, limiter and device, with its own loudness gain. Once it has
@@ -63,6 +70,13 @@
 
 namespace st::audio {
 
+// How a preloaded track with StreamSource::crossfadeMs > 0 is mixed in (see "Crossfade" above).
+enum class Transition {
+    Crossfade,   // the last crossfadeMs of the current track, equal power
+    Smart,       // ... and a silent end hands over at once (0.5 s), the incoming track's leading silence is skipped
+    AutoMix,     // beat-matched (audio/AutoMix); Smart when the songs give no plan or the analysis isn't ready in time
+};
+
 struct StreamSource {
     std::string url;              // direct media URL (googlevideo) - or empty when localPath is set
     int64_t contentLength = 0;    // bytes; 0 = unknown (engine will probe)
@@ -73,6 +87,8 @@ struct StreamSource {
     bool replayGain = false;      // local file: gainDb is added to the file's ReplayGain track gain; no tag = no gain
     float maxBoostDb = 8;         // replayGain: the most the sum may raise the level
     int crossfadeMs = 0;          // as a preloaded next track: crossfade into it over this long (0 = gapless)
+    Transition transition = Transition::Smart;   // ... and how (crossfadeMs > 0 only); AutoMix on an opened track:
+                                                  // its crossover path is engaged from the start (see "Crossfade")
     float speed = 1;              // playback speed, pitch kept (audio/TimeStretch, 0.5 .. 3); live streams play at 1
     SpeechDsp speech;             // podcast episodes: silence trimming / voice boost (audio/SpeechDsp); not live streams
     uint64_t tag = 0;             // opaque caller id, echoed back in events
@@ -91,7 +107,9 @@ enum class ErrorKind {
     UnsupportedFormat,  // no decoder for the codec / container (another codec than Opus / Vorbis in WebM, AAC on a
                         //   Windows N without the Media Feature Pack) -> caller retries with mp4;
                         //   live: a codec / container the engine can't play (FLAC, AC-3, SAMPLE-AES...)
-    Device,             // audio device error (engine keeps retrying on device change)
+    Device,             // no output device opens (none, held exclusively by another app, unplugged): reported once per
+                        //   outage with the published tag; the engine keeps trying (every second, and on a device
+                        //   change) and publishes Loading instead of Playing until one opens, then plays on
     Other,
 };
 
@@ -100,6 +118,12 @@ struct EngineEvents {
     // Current track finished. If a preloaded track existed, playback has ALREADY continued with it
     // gaplessly and `nextTag` is its tag; otherwise nextTag == 0.
     std::function<void(uint64_t finishedTag, uint64_t nextTag)> onEnded;
+    // A track failed for good (the engine let go of it), or no device opens (ErrorKind::Device, nothing let go of). Only
+    // tracks the engine plays are reported: a preloaded track
+    // that fails while it waits is dropped without an event (open() of it starts it anew). So an error carrying the
+    // preloaded track's tag means the engine had already moved on to it at the current track's end (gapless or
+    // crossfading; onEnded comes only once it is heard) and it failed before it was heard; state and position are
+    // still published for the finished track then.
     std::function<void(ErrorKind kind, const std::string& message, uint64_t tag)> onError;
     // Live streams: the station's title (ICY StreamTitle / ID3 / Ogg comments, UTF-8, "" = cleared) changed. Fired
     // when the audio it belongs to becomes audible, not when it is received.
@@ -205,6 +229,7 @@ public:
     int64_t positionMs() const;
     int64_t durationMs() const;
     float bufferedFraction() const;   // 0..1 of the current track downloaded
+    bool automixing() const;          // an AutoMix overlap is playing (the player bar's "AUTOMIX" badge)
 
     // Audio clock for a picture that follows the sound (video mode): the track position heard at `atMs` (a QPC time
     // in ms, the same clock as ui::frame::realNow), with the output latency (the audio engine's stream latency and the

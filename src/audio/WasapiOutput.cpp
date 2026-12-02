@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cwchar>
 #include <format>
 #include <mutex>
 #include <string>
@@ -96,7 +97,44 @@ private:
     bool followDefault_ = true;
 };
 
+namespace {
+
+// The simulated outage (simulateOutage / SHADETUBE_AUDIO_OUTAGE).
+std::atomic<bool> g_outage{false};
+
+struct OutageWindow {
+    ULONGLONG start = 0, from = 0, to = 0;   // to == 0: none
+};
+
+const OutageWindow& outageWindow() {
+    static const OutageWindow w = [] {
+        OutageWindow r;
+        wchar_t v[64] = {};
+        unsigned long long from = 0, to = 0;
+        if (GetEnvironmentVariableW(L"SHADETUBE_AUDIO_OUTAGE", v, 64) > 0 && swscanf_s(v, L"%llu-%llu", &from, &to) == 2 &&
+            to > from) {
+            r = {GetTickCount64(), from, to};
+            ST_LOG_INFO("audio", "simulated device outage {}-{} ms after startup", from, to);
+        }
+        return r;
+    }();
+    return w;
+}
+
+bool outageNow() {
+    if (g_outage.load(std::memory_order_relaxed)) return true;
+    const OutageWindow& w = outageWindow();
+    if (w.to == 0) return false;
+    const ULONGLONG t = GetTickCount64() - w.start;
+    return t >= w.from && t < w.to;
+}
+
+} // namespace
+
+void WasapiOutput::simulateOutage(bool on) { g_outage.store(on); }
+
 WasapiOutput::WasapiOutput(void* wakeEvent) : wakeEvent_(wakeEvent) {
+    outageWindow();   // its clock starts with the first output
     event_ = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     HRESULT hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&enumerator_));
     if (SUCCEEDED(hr)) {
@@ -238,6 +276,7 @@ std::vector<uint32_t> WasapiOutput::exclusiveRates() {
 HRESULT WasapiOutput::open(uint32_t sampleRate, uint32_t channels) {
     close();
     if (!enumerator_) return E_NOINTERFACE;
+    if (outageNow()) return AUDCLNT_E_DEVICE_IN_USE;
     bool followDefault = true;
     ComPtr<IMMDevice> device = pickDevice(followDefault, true);
     if (!device) return E_NOTFOUND;
@@ -411,6 +450,7 @@ HRESULT WasapiOutput::stop() {
 HRESULT WasapiOutput::padding(uint32_t& frames) {
     frames = 0;
     if (!client_) return E_UNEXPECTED;
+    if (outageNow()) return AUDCLNT_E_DEVICE_INVALIDATED;
     if (info_.exclusive) {
         UINT64 pos = 0;
         const HRESULT hr = clock_->GetPosition(&pos, nullptr);

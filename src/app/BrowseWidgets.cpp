@@ -1,6 +1,7 @@
 #include "app/BrowseWidgets.h"
 
 #include "app/BrowseModel.h"
+#include "app/HomeCustomize.h"
 #include "app/PlaylistTransfer.h"
 #include "core/I18n.h"
 #include "core/Utf.h"
@@ -209,7 +210,9 @@ void showAlbumCardMenu(const std::string& id, const sync::Target& offline, gfx::
                    {{tr(L"Aç"), "arrow-up-right", L"", [id] { ctx().router->navigate({RouteKind::Album, id}); }},
                     {tr(L"Çal"), "play", L"", [id] { ctx().router->navigate({RouteKind::Album, id + "#play"}); }},
                     sync::menuItem(offline),
-                    transfer::exportMenuItem(transfer::What::Album, offline.id, offline.name)});
+                    transfer::exportMenuItem(transfer::What::Album, offline.id, offline.name),
+                    ui::MenuItem::sep(),
+                    home::pinMenuItem(home::pinOf("album", id, offline.name, offline.images, tr(L"Albüm")))});
 }
 
 void showPlaylistCardMenu(const Route& open, const sync::Target& offline, gfx::Point wp) {
@@ -217,11 +220,18 @@ void showPlaylistCardMenu(const Route& open, const sync::Target& offline, gfx::P
     play.id += "#play";
     const auto what = offline.kind == sync::Kind::Liked ? transfer::What::Liked : transfer::What::Playlist;
     const std::string name = offline.kind == sync::Kind::Liked ? toUtf8(tr(L"Beğenilen Şarkılar")) : offline.name;
-    ui::Menu::open(ctx().window, wp,
-                   {{tr(L"Aç"), "arrow-up-right", L"", [open] { ctx().router->navigate(open); }},
-                    {tr(L"Çal"), "play", L"", [play] { ctx().router->navigate(play); }},
-                    sync::menuItem(offline),
-                    transfer::exportMenuItem(what, offline.id, name)});
+    std::vector<ui::MenuItem> items{{tr(L"Aç"), "arrow-up-right", L"", [open] { ctx().router->navigate(open); }},
+                                    {tr(L"Çal"), "play", L"", [play] { ctx().router->navigate(play); }},
+                                    sync::menuItem(offline),
+                                    transfer::exportMenuItem(what, offline.id, name)};
+    // "Ana sayfaya sabitle" (app/HomeCustomize): a playlist or Beğenilen Şarkılar.
+    if (open.kind == RouteKind::Liked || open.kind == RouteKind::Playlist) {
+        items.push_back(ui::MenuItem::sep());
+        items.push_back(home::pinMenuItem(open.kind == RouteKind::Liked ? home::pinOf("liked", {}, name, {}, tr(L"Çalma listesi"))
+                                                                        : home::pinOf("playlist", open.id, name, offline.images,
+                                                                                      tr(L"Çalma listesi"))));
+    }
+    ui::Menu::open(ctx().window, wp, std::move(items));
 }
 
 MediaCard* addAlbumCard(ui::Widget* parent, const Album& a, std::wstring subtitle) {

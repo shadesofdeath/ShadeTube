@@ -4,6 +4,8 @@
 
 #include "app/AppContext.h"
 #include "app/Blacklist.h"
+#include "app/Snooze.h"
+#include "app/ContentFilter.h"
 #include "app/Components.h"
 #include "app/InternetRadio.h"
 #include "app/LocalLibrary.h"
@@ -204,7 +206,7 @@ void deliver(const std::string& key, const std::vector<Track>& collection, const
         exclude.keys.insert(it->second.keys.begin(), it->second.keys.end());
     }
     const auto& pool = g_pools[key].tracks;
-    auto recs = smartmix::candidates(pool, exclude, [](const Track& t) { return blacklist::isBlocked(t) || notASong(t); },
+    auto recs = smartmix::candidates(pool, exclude, [](const Track& t) { return filters::keepOutOfPicks(t) || snooze::isSnoozed(t) || notASong(t); },
                                      smartmix::hash(key));
     done(std::move(recs));
 }

@@ -41,11 +41,12 @@ struct HistoryItem {
 };
 
 // The user's library, stored on this PC (%LOCALAPPDATA%\ShadeTube\library.json). No account needed.
-// UI thread only; saved by App's housekeeping when dirty (write-then-rename).
+// UI thread only; saved by App's housekeeping when dirty (core/SafeFile: flushed, the previous copy kept as .old), the
+// file written on a worker (`now`: at once, the exit).
 class Library {
 public:
     void load();
-    void saveIfDirty();
+    void saveIfDirty(bool now = false);
 
     // Liked songs (newest first)
     const std::vector<catalog::Track>& liked() const { return liked_; }
@@ -200,6 +201,13 @@ void initSongRecognition();    // app/RecognizeUi.cpp    (Şarkıyı tanı: what
 void initVisualizer();         // app/Visualizer.cpp     (the full-screen visualizer: its command, track changes)
 void initTempo();              // app/Bpm.cpp            (BPM: tags + the background tempo analysis)
 void initRuleLists();          // app/RuleListsPage.cpp  (Kurallı listeler: rule-based playlists)
+void initHomeLayout();         // app/HomeCustomize.cpp  (Ana sayfayı düzenle: the Home layout of each account)
+void initAudioFocus();         // app/AudioFocusUi.cpp   (headphones / Bluetooth gone: pause; calls: duck / pause)
+void initPrivateSession();     // app/PrivateSessionUi.cpp (Gizli oturum: plays are not recorded)
+void initCast();               // app/Casting.cpp        (cast to device: Chromecast, DLNA, Sonos)
+void initArtistEvents();       // app/ArtistEventsUi.cpp (concerts and upcoming releases of the played artists)
+void initStations();           // app/Stations.cpp       (Radyo oluştur: saved stations of several seeds)
+void initContentFilters();     // app/ContentFilterUi.cpp (İçerik filtreleri: AI music, explicit songs; genres)
 void initHeadphoneEq();        // app/HeadphoneEqSettings.cpp (Kulaklık düzeltmesi: per-device AutoEq profiles)
 inline void initFeatures() {
     initListenStats();
@@ -226,8 +234,20 @@ inline void initFeatures() {
     initVisualizer();
     initTempo();
     initRuleLists();
+    initHomeLayout();
+    initAudioFocus();
+    initPrivateSession();
+    initCast();
+    initArtistEvents();
+    initStations();
+    initContentFilters();
     initHeadphoneEq();
 }
+
+// Gizli oturum (app/PrivateSessionUi.cpp): on / off (Settings::privateSessionEnds says when it ends by itself), and the
+// checked "Gizli oturum" item of the account menu.
+void togglePrivateSession();
+ui::MenuItem privateSessionMenuItem();
 
 // Radio (app/Radio.cpp). Spotify's radio for a seed (spotify:track: / artist: / album: / playlist: URI) replaces the
 // queue and starts playing; toasts on failure. Needs a Spotify session (radioAvailable()).
@@ -279,6 +299,9 @@ std::vector<std::string> spotifyTrackUris(const std::vector<catalog::Track>& tra
 // with no app window on screen, errors and `important` messages become a (throttled) tray notification and the
 // rest is dropped.
 void toast(const std::wstring& message, bool error = false, bool important = false);
+// "Sırayı temizle" (the queue panel's trash, its menu, the command palette): clears the queue, then a toast offers
+// "Geri al" (Player::restoreOrder, while the same queue plays the same song).
+void clearQueueWithUndo();
 // Theme mode in effect (the --theme override, else Settings::theme) and the Ayarlar choice: persists, clears the
 // override and applies live.
 ThemeMode themeMode();

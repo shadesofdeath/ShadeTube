@@ -6,6 +6,10 @@
 // MusicBrainz / ListenBrainz (trending this week + fresh releases, artists similar to what you play most, popular
 // artists, more albums) or YouTube Music (artists related to the one played most, then its home feed, new albums &
 // singles, trending songs, charts and top artists, titled as YouTube Music titles them).
+#include "app/HomeCustomize.h"
+#include "app/HomeLayout.h"
+#include "app/ArtistEventsUi.h"
+#include "app/ContentFilter.h"
 #include "app/HomeWidgets.h"
 #include "app/InternetRadio.h"
 #include "app/LibraryView.h"
@@ -507,9 +511,17 @@ bool duplicatesLibrarySection(const Shelf& shelf) {
     return false;
 }
 
+// The Home layout's id of a Spotify / YouTube Music shelf (app/HomeLayout): Spotify's section URI, else its title.
+std::string shelfId(const char* source, const Shelf& shelf) {
+    if (!shelf.id.empty()) return shelf.id;
+    return std::string(source) + ":" + toUtf8(toUpperTr(toWide(shelf.title)));
+}
+
 // One Spotify / YouTube Music shelf: header + a sideways row of cards. Playlists/albums get a hover play button
 // ("#play"). YouTube Music's songs play from the card (the shelf's songs from that one on) and open their album.
-void addSpotifyShelf(ui::Column* c, const Shelf& shelf, const std::wstring& fallbackLabel = {}) {
+void addSpotifyShelf(ui::Column* c, const Shelf& source, const std::wstring& fallbackLabel = {}) {
+    Shelf shelf = source;   // İçerik filtreleri: no AI / skipped explicit cards among the picks made for the user
+    if (filters::dropKeptOut(shelf.items) > 0 && shelf.items.empty()) return;
     const std::wstring label = shelf.label.empty() ? fallbackLabel : toUpperTr(toWide(shelf.label));
     ui::Widget* row = home::addShelf(c, toWide(shelf.title), label);
     std::vector<Track> songs;   // the shelf's YouTube Music songs, in order (what a song card plays)
@@ -557,6 +569,9 @@ void addSpotifyShelf(ui::Column* c, const Shelf& shelf, const std::wstring& fall
         }
         card->onOpen = [open] { ctx().router->navigate(open); };
         if (playable) card->onPlay = [play = playing(open)] { ctx().router->navigate(play); };
+        if (it.kind != CardItem::Kind::Track)   // the shared card menus, with "Ana sayfaya sabitle"
+            card->onContext = home::cardMenu(it.kind == CardItem::Kind::Album ? "album" : it.kind == CardItem::Kind::Artist ? "artist" : "playlist",
+                                             it.id, it.title, it.images);
     }
 }
 
@@ -604,6 +619,7 @@ void addAlbumCards(ui::Widget* row, const std::vector<Album>& albums) {
         card->previewTarget = preview::collectionTarget({RouteKind::Album, id}, toWide(a.name), a.images);
         card->onOpen = [id] { ctx().router->navigate({RouteKind::Album, id}); };
         card->onPlay = [id] { ctx().router->navigate({RouteKind::Album, id + "#play"}); };
+        card->onContext = home::cardMenu("album", id, a.name, a.images);
     }
 }
 
@@ -613,6 +629,7 @@ void addArtistCards(ui::Widget* row, const std::vector<Artist>& artists, const s
         const std::string id = a.id;
         card->previewTarget = preview::collectionTarget({RouteKind::Artist, id}, toWide(a.name), a.images);
         card->onOpen = [id] { ctx().router->navigate({RouteKind::Artist, id}); };
+        card->onContext = home::cardMenu("artist", id, a.name, a.images);
     }
 }
 
@@ -646,7 +663,8 @@ void addRecentShelf(ui::Column* c) {
 struct HomeDemo {
     float scroll = 0;
     int shelfPages = 0, shelfIndex = 0;
-    bool any() const { return scroll > 0 || shelfPages != 0; }
+    bool edit = false;   // "edit": Ana sayfayı düzenle
+    bool any() const { return scroll > 0 || shelfPages != 0 || edit; }
 };
 HomeDemo homeDemo() {
     static const HomeDemo demo = [] {
@@ -659,6 +677,7 @@ HomeDemo homeDemo() {
             const size_t comma = spec.find(',', pos);
             const std::string step = spec.substr(pos, comma == std::string::npos ? std::string::npos : comma - pos);
             if (step.rfind("scroll:", 0) == 0) d.scroll = static_cast<float>(std::atof(step.c_str() + 7));
+            if (step == "edit") d.edit = true;
             if (step.rfind("shelf:", 0) == 0) {
                 d.shelfPages = std::atoi(step.c_str() + 6);
                 if (const size_t at = step.find('@'); at != std::string::npos) d.shelfIndex = std::atoi(step.c_str() + at + 1);
@@ -694,11 +713,63 @@ public:
         subscribeNewReleases(life_.ref(), [this] {
             if (source::loggedIn()) buildSpotify();
         });
+        // Ana sayfayı düzenle (app/HomeCustomize): the sections follow the layout; editing shows the editor.
+        homelayout::subscribe(life_.ref(), [this] { layoutChanged(); });
+        home::subscribeEditing(life_.ref(), [this] { editingChanged(); });
+        // ...and when the concerts / announced releases change (app/ArtistEventsUi: a scan, the cities).
+        subscribeArtistEvents(life_.ref(), [this] { reload(); });
         reload();
     }
+    ~HomePage() override { home::setEditing(false); }   // editing ends with the page
 
 private:
+    // The movable sections under the greeting / hero / quick access, with the pinned shelf first and the support card.
+    home::Sections* beginSections(ui::Column* c) {
+        sections_ = c->add<home::Sections>();
+        home::addPinnedShelf(sections_->add(homelayout::kPinnedShelf, tr(L"Sabitlenenler")), resolveContext);
+        home::addSupportCard(sections_->addAfterFirst("support", tr(L"ShadeTube'a destek ol")));
+        return sections_;
+    }
+    void finishSections() {
+        if (!sections_) return;
+        sections_->setEditing(home::editing());
+        sections_->arrange();
+    }
+    // Logged out: a section of the open catalog's part (dropped and built again when it lands).
+    ui::Column* netSection(const std::string& id, std::wstring title, bool fixed = false) {
+        return sections_->add(id, std::move(title), "net", fixed);
+    }
+    bool skipped(const std::string& id) const { return std::find(skipped_.begin(), skipped_.end(), id) != skipped_.end(); }
+    void layoutChanged() {
+        if (!sections_) return;
+        // A section whose data was not fetched while hidden is shown again: the open catalog's part is fetched again
+        // (the rest of the page, and the editor, stay where they are; the group is replaced when it lands).
+        const bool refetch = netOpen_ && std::any_of(skipped_.begin(), skipped_.end(), [](const std::string& id) {
+                                 return !homelayout::current().isHidden(id);
+                             });
+        if (refetch) {
+            netLife_.renew();
+            if (source::ytmMode()) loadYtm();
+            else load();
+        }
+        if (auto* pinned = sections_->reset(homelayout::kPinnedShelf)) home::addPinnedShelf(pinned, resolveContext);
+        sections_->arrange();
+        scroll_->contentChanged();
+    }
+    void editingChanged() {
+        if (!sections_) return;
+        sections_->setEditing(home::editing());
+        scroll_->contentChanged();
+        if (home::editing())   // the editor in view
+            Dispatcher::post([this, ref = life_.ref()] {
+                if (ref.expired() || !sections_) return;
+                scroll_->layout();
+                scroll_->scrollTo(std::max(0.f, sections_->rect().y - 24), true);
+            });
+    }
+
     void reload() {
+        skipped_.clear();
         if (source::loggedIn()) {
             buildSpotify();
             return;
@@ -716,6 +787,12 @@ private:
         auto& cache = ShelfCache::instance();
         cache.ensure(ShelfCache::kYtmUser, life_.ref());
         fillYtm();
+        skipped_.clear();
+        if (homelayout::current().isHidden("ytm:for-you")) {   // hidden: not fetched (shown again: layoutChanged())
+            skipped_.push_back("ytm:for-you");
+            fillYtm();
+            return;
+        }
         auto seeds = ctx().library.topArtists(6);
         std::erase_if(seeds, [](const ArtistRef& a) { return !source::isYtmId(a.id); });
         if (seeds.empty()) return;
@@ -724,24 +801,27 @@ private:
               [this, seed](Result<std::vector<Artist>> r) {
                   if (!r || r->empty()) return;
                   forYou_ = std::move(*r);
+                  filters::dropKeptOut(forYou_);
                   forYouSeed_ = toWide(seed.name);
                   fillYtm();
               });
     }
 
     void fillYtm() {
-        if (!net_) return;
+        if (!sections_ || !netOpen_) return;
         auto& cache = ShelfCache::instance();
         const std::vector<Shelf>* shelves = cache.shelvesFor(ShelfCache::kYtmUser);
-        net_->clearChildren();
+        sections_->clearGroup("net");
         if (!forYou_.empty())
-            addArtistCards(home::addShelf(net_, tr(L"Sana özel"),
+            addArtistCards(home::addShelf(netSection("ytm:for-you", tr(L"Sana özel")), tr(L"Sana özel"),
                                           i18n::format(tr(L"{} DİNLEYENLER BUNLARI DA SEVİYOR"), {toUpperTr(forYouSeed_)})),
                            forYou_, tr(L"Benzer sanatçı"));
+        else if (skipped("ytm:for-you"))
+            netSection("ytm:for-you", tr(L"Sana özel"));   // listed in the editor, empty
         if (shelves && !shelves->empty()) {
-            for (const auto& shelf : *shelves) addSpotifyShelf(net_, shelf, L"YOUTUBE MUSIC");
+            for (const auto& shelf : *shelves) addSpotifyShelf(netSection(shelfId("ytm", shelf), toWide(shelf.title)), shelf, L"YOUTUBE MUSIC");
         } else if (cache.failed()) {
-            errorState(net_, toWide(cache.error()), [this] {   // the shared error / offline state (app/PageWidgets)
+            errorState(netSection("net:error", {}, true), toWide(cache.error()), [this] {   // the shared error / offline state (app/PageWidgets)
                 ShelfCache::instance().retryNow();
                 Dispatcher::post([this, ref = life_.ref()] {
                     if (ref.expired()) return;
@@ -750,9 +830,10 @@ private:
                 });
             });
         } else {
-            net_->add<home::ShelfSkeleton>();
-            net_->add<home::ShelfSkeleton>(true);
+            netSection("net:loading", {}, true)->add<home::ShelfSkeleton>();
+            netSection("net:loading2", {}, true)->add<home::ShelfSkeleton>(true);
         }
+        sections_->arrange();
         scroll_->contentChanged();
         applyDemo();
     }
@@ -761,6 +842,7 @@ private:
     void showHomeSkeleton() {
         built_ = false;
         dropCatalog();
+        sections_ = nullptr;
         auto* c = resetContent();
         c->add<home::Greeting>(todayLabel(), L"SPOTIFY");
         c->add<home::TopSkeleton>();
@@ -791,40 +873,48 @@ private:
             return;
         }
         dropCatalog();
+        sections_ = nullptr;
         auto* c = resetContent();
         std::wstring meta = L"SPOTIFY";
         if (snap.loaded)
             meta += L" · " + i18n::plural(L"{} LİSTE", snap.playlists.size()) + L" · " +
                     toUpperTr(i18n::plural(L"{} albüm", snap.albums.size()));   // two counts: one plural each
         addTop(c, todayLabel(), meta);
+        // The sections (Ana sayfayı düzenle orders and hides them): Sabitlenenler and the support card first.
+        auto* s = beginSections(c);
 
         // --- Yeni çıkanlar: new releases of followed artists from the last two weeks (when there are any).
-        addNewReleasesShelf(c, home::shelfRow);
+        addNewReleasesShelf(s->add("new-releases", tr(L"Yeni çıkanlar")), home::shelfRow);
+        // --- Yakınındaki konserler ("concerts") and Yakında ("upcoming"): app/ArtistEventsUi.
+        addNearbyConcertsShelf(s->add(kConcertsShelfId, tr(L"Yakınındaki konserler")), home::shelfRow);
+        addUpcomingShelf(s->add(kUpcomingShelfId, tr(L"Yakında")), home::shelfRow);
 
         // --- Spotify's personalized shelves (placeholders while the first fetch runs).
         if (haveShelves) {
             for (const auto& shelf : *shelves)
-                if (!duplicatesLibrarySection(shelf)) addSpotifyShelf(c, shelf);
+                if (!duplicatesLibrarySection(shelf)) addSpotifyShelf(s->add(shelfId("spotify", shelf), toWide(shelf.title)), shelf);
         } else if (shelfCache.loading()) {
-            c->add<home::ShelfSkeleton>();
-            c->add<home::ShelfSkeleton>();
+            s->add("spotify:loading", {}, {}, true)->add<home::ShelfSkeleton>();
+            s->add("spotify:loading2", {}, {}, true)->add<home::ShelfSkeleton>();
         }
 
         // --- Senin için listeler (built on this PC from the listening history; hidden while there is none).
-        smart::addSection(c, home::shelfRow);
+        smart::addSection(s->add("smart", tr(L"Senin için listeler")), home::shelfRow);
 
         if (!snap.loaded) {   // library still loading: the session notify rebuilds with it
-            c->add<home::ShelfSkeleton>();
+            s->add("library:loading", {}, {}, true)->add<home::ShelfSkeleton>();
+            finishSections();
             ready();
             return;
         }
 
         // --- Son çalınanlar (local history, works across sources).
-        addRecentShelf(c);
+        addRecentShelf(s->add("recent", tr(L"Son çalınanlar")));
 
         // --- Çalma listelerin (Spotify).
         if (!snap.playlists.empty()) {
-            ui::Widget* row = home::addShelf(c, tr(L"Çalma listelerin"), std::to_wstring(snap.playlists.size()),
+            ui::Widget* row = home::addShelf(s->add("playlists", tr(L"Çalma listelerin")), tr(L"Çalma listelerin"),
+                                             std::to_wstring(snap.playlists.size()),
                                              tr(L"Tümünü gör"), go({RouteKind::Library}));
             for (const auto& p : snap.playlists) {
                 const bool liked = p.id == spotify::Api::kLikedSongsUri;
@@ -836,20 +926,22 @@ private:
                 card->previewTarget = preview::collectionTarget(open, toWide(p.name), p.images);
                 card->onOpen = [open] { ctx().router->navigate(open); };
                 card->onPlay = [play = playing(open)] { ctx().router->navigate(play); };
+                card->onContext = home::cardMenu(liked ? "liked" : "playlist", p.id, p.name, p.images);
             }
         }
 
         // --- Kaydettiğin albümler.
         if (!snap.albums.empty())
-            addAlbumCards(home::addShelf(c, tr(L"Kaydettiğin albümler"), std::to_wstring(snap.albums.size()),
-                                         tr(L"Tümünü gör"), go({RouteKind::Library, "albums"})),
+            addAlbumCards(home::addShelf(s->add("albums", tr(L"Kaydettiğin albümler")), tr(L"Kaydettiğin albümler"),
+                                         std::to_wstring(snap.albums.size()), tr(L"Tümünü gör"), go({RouteKind::Library, "albums"})),
                           snap.albums);
 
         // --- Takip ettiğin sanatçılar.
         if (!snap.artists.empty())
-            addArtistCards(home::addShelf(c, tr(L"Takip ettiğin sanatçılar"), std::to_wstring(snap.artists.size()),
-                                          tr(L"Tümünü gör"), go({RouteKind::Library, "artists"})),
+            addArtistCards(home::addShelf(s->add("artists", tr(L"Takip ettiğin sanatçılar")), tr(L"Takip ettiğin sanatçılar"),
+                                          std::to_wstring(snap.artists.size()), tr(L"Tümünü gör"), go({RouteKind::Library, "artists"})),
                            snap.artists, tr(L"Sanatçı"));
+        finishSections();
         ready();
     }
 
@@ -867,33 +959,39 @@ private:
     // listeler, the local playlists), the MusicBrainz / ListenBrainz sections under them as placeholders until load()
     // fills them in.
     void buildLocal() {
+        sections_ = nullptr;
         auto* c = resetContent();
         auto& lib = ctx().library;
         addTop(c, todayLabel(),
                toUpperTr(i18n::plural(L"{} çalma listesi", lib.playlists().size())) + L" · " +
                    toUpperTr(i18n::plural(L"{} beğeni", lib.liked().size())));
+        auto* s = beginSections(c);
 
         // --- Dev (SHADETUBE_SPOTIFY_DEMO): the social shelf and Spotify's shelves from the fixtures.
-        addNewReleasesShelf(c, home::shelfRow);
+        addNewReleasesShelf(s->add("new-releases", tr(L"Yeni çıkanlar")), home::shelfRow);
+        // --- Yakınındaki konserler ("concerts") and Yakında ("upcoming"): app/ArtistEventsUi.
+        addNearbyConcertsShelf(s->add(kConcertsShelfId, tr(L"Yakınındaki konserler")), home::shelfRow);
+        addUpcomingShelf(s->add(kUpcomingShelfId, tr(L"Yakında")), home::shelfRow);
         for (const auto& shelf : demoShelves())
-            if (!duplicatesLibrarySection(shelf)) addSpotifyShelf(c, shelf);
+            if (!duplicatesLibrarySection(shelf)) addSpotifyShelf(s->add(shelfId("spotify", shelf), toWide(shelf.title)), shelf);
 
         // --- Son çalınanlar (local history).
-        addRecentShelf(c);
+        addRecentShelf(s->add("recent", tr(L"Son çalınanlar")));
 
         // --- Senin için listeler.
-        smart::addSection(c, home::shelfRow);
+        smart::addSection(s->add("smart", tr(L"Senin için listeler")), home::shelfRow);
 
         // --- Çalma listelerin (local).
         if (!lib.playlists().empty() || !lib.liked().empty()) {
-            ui::Widget* row = home::addShelf(c, tr(L"Çalma listelerin"), std::to_wstring(lib.playlists().size()),
-                                             tr(L"Tümünü gör"), go({RouteKind::Library}));
+            ui::Widget* row = home::addShelf(s->add("playlists", tr(L"Çalma listelerin")), tr(L"Çalma listelerin"),
+                                             std::to_wstring(lib.playlists().size()), tr(L"Tümünü gör"), go({RouteKind::Library}));
             if (!lib.liked().empty()) {
                 auto* liked = row->add<MediaCard>(tr(L"Beğenilen Şarkılar"), i18n::plural(L"{} şarkı", lib.liked().size()),
                                                   std::vector<Image>{}, MediaCard::Shape::Square, Placeholder::Playlist);
                 liked->previewTarget = preview::collectionTarget({RouteKind::Liked}, tr(L"Beğenilen Şarkılar"), {});
                 liked->onOpen = [] { ctx().router->navigate({RouteKind::Liked}); };
                 liked->onPlay = [] { ctx().router->navigate({RouteKind::Liked, "#play"}); };
+                liked->onContext = home::cardMenu("liked", {}, {}, {});
             }
             for (const auto& p : lib.playlists()) {
                 auto* card = row->add<MediaCard>(toWide(p.name), i18n::plural(L"{} şarkı", p.totalTracks), p.images,
@@ -902,14 +1000,17 @@ private:
                 card->previewTarget = preview::collectionTarget({RouteKind::Playlist, id}, toWide(p.name), p.images);
                 card->onOpen = [id] { ctx().router->navigate({RouteKind::Playlist, id}); };
                 card->onPlay = [id] { ctx().router->navigate({RouteKind::Playlist, id + "#play"}); };
+                card->onContext = home::cardMenu("playlist", id, p.name, p.images);
             }
         }
 
         // --- The open catalog's sections: placeholders until they arrive.
         netLife_.renew();   // a load still running for an earlier build lands nowhere
-        net_ = c->add<ui::Column>(gfx::metrics::sectionGap);
-        net_->add<home::ShelfSkeleton>();
-        net_->add<home::ShelfSkeleton>(true);
+        netOpen_ = true;
+        s->clearGroup("net");   // the group's place: the end
+        netSection("net:loading", {}, true)->add<home::ShelfSkeleton>();
+        netSection("net:loading2", {}, true)->add<home::ShelfSkeleton>(true);
+        finishSections();
         contentReady();
     }
 
@@ -919,9 +1020,17 @@ private:
         auto seeds = ctx().library.topArtists(4);
         std::erase_if(seeds, [](const ArtistRef& a) { return a.id.empty() || source::isSpotifyId(a.id) || source::isYtmId(a.id); });
         if (seeds.size() > 2) seeds.resize(2);
+        // Sections the user hid are not fetched (shown again: fetched then, see layoutChanged()).
+        const auto& hl = homelayout::current();
+        const bool split = !hl.isHidden("mb:trending"), more = !hl.isHidden("mb:albums"), artists = !hl.isHidden("mb:artists"),
+                   forYou = !hl.isHidden("mb:for-you");
+        skipped_.clear();
+        for (const char* id : {"mb:trending", "mb:albums", "mb:artists", "mb:for-you"})
+            if (hl.isHidden(id)) skipped_.push_back(id);
+        if (!forYou) seeds.clear();
         async(
             Priority::High, netLife_.ref(),
-            [seeds] {
+            [seeds, split, more, artists] {
                 Data d;
                 auto attempt = [&](auto&& fn) {
                     try {
@@ -931,9 +1040,9 @@ private:
                         if (d.firstError.empty()) d.firstError = e.what();
                     }
                 };
-                attempt([&] { d.trendingAlbums = mb::trendingAlbums("week", 12); });
-                attempt([&] { d.trendingArtists = mb::trendingArtists("week", 12); });
-                attempt([&] { d.fresh = mb::freshReleases(14, 12); });
+                if (split || more) attempt([&] { d.trendingAlbums = mb::trendingAlbums("week", 12); });
+                if (artists) attempt([&] { d.trendingArtists = mb::trendingArtists("week", 12); });
+                if (split) attempt([&] { d.fresh = mb::freshReleases(14, 12); });
                 if (!seeds.empty()) {
                     attempt([&] {
                         std::unordered_set<std::string> seen;
@@ -948,17 +1057,24 @@ private:
                 return d;
             },
             [this](Result<Data> r) {
-                if (!net_) return;
-                net_->clearChildren();
+                if (!sections_ || !netOpen_) return;
+                sections_->clearGroup("net");
                 if (!r || (r->failures >= 3 && r->trendingAlbums.empty() && r->fresh.empty())) {
-                    errorState(net_, toWide(r ? r->firstError : r.errorMessage()), [this] {
-                                                net_->clearChildren();
-                                                net_->add<home::ShelfSkeleton>();
-                                                load();
-                                            });
+                    errorState(netSection("net:error", {}, true), toWide(r ? r->firstError : r.errorMessage()), [this] {
+                        sections_->clearGroup("net");
+                        netSection("net:loading", {}, true)->add<home::ShelfSkeleton>();
+                        sections_->arrange();
+                        load();
+                    });
                 } else {
+                    // İçerik filtreleri: the picks without AI artists' releases (as the other automatic picks).
+                    filters::dropKeptOut(r->trendingAlbums);
+                    filters::dropKeptOut(r->trendingArtists);
+                    filters::dropKeptOut(r->fresh);
+                    filters::dropKeptOut(r->forYou);
                     buildCatalog(*r);
                 }
+                sections_->arrange();
                 scroll_->contentChanged();
                 applyDemo();
             });
@@ -966,10 +1082,12 @@ private:
 
     // The open catalog's sections (logged out).
     void buildCatalog(const Data& d) {
-        auto* c = net_;
+        // Every section is added in its natural place, also an empty one: a hidden section that was not fetched stays in
+        // the editor to be shown again (an empty one that is not hidden takes no room and is not listed).
         // --- Bu hafta popüler (tiles) + Yeni çıkanlar (list).
-        if (!d.trendingAlbums.empty() || !d.fresh.empty()) {
-            auto* block = c->add<SplitBlock>();
+        auto* trending = netSection("mb:trending", std::wstring(tr(L"Bu hafta popüler")) + L" · " + tr(L"Yeni çıkanlar"));
+        if (!skipped("mb:trending") && (!d.trendingAlbums.empty() || !d.fresh.empty())) {
+            auto* block = trending->add<SplitBlock>();
             if (!d.trendingAlbums.empty()) {
                 auto* box = block->add<ui::Box>();
                 block->left = box;
@@ -1035,18 +1153,21 @@ private:
         }
 
         // --- Sana özel: similar to your most played artist.
+        auto* forYou = netSection("mb:for-you", tr(L"Sana özel"));
         if (!d.forYou.empty())
-            addArtistCards(home::addShelf(c, tr(L"Sana özel"),
+            addArtistCards(home::addShelf(forYou, tr(L"Sana özel"),
                                           i18n::format(tr(L"{} DİNLEYENLER BUNLARI DA SEVİYOR"), {toUpperTr(d.forYouSeed)})),
                            d.forYou, tr(L"Benzer sanatçı"));
 
         // --- Popüler sanatçılar.
+        auto* artists = netSection("mb:artists", tr(L"Popüler sanatçılar"));
         if (!d.trendingArtists.empty())
-            addArtistCards(home::addShelf(c, tr(L"Popüler sanatçılar"), tr(L"BU HAFTA")), d.trendingArtists, tr(L"Sanatçı"));
+            addArtistCards(home::addShelf(artists, tr(L"Popüler sanatçılar"), tr(L"BU HAFTA")), d.trendingArtists, tr(L"Sanatçı"));
 
         // --- More trending albums.
-        if (d.trendingAlbums.size() > 5)
-            addAlbumCards(home::addShelf(c, tr(L"Öne çıkan albümler")),
+        auto* more = netSection("mb:albums", tr(L"Öne çıkan albümler"));
+        if (d.trendingAlbums.size() > 5 && !skipped("mb:albums"))
+            addAlbumCards(home::addShelf(more, tr(L"Öne çıkan albümler")),
                           std::vector<Album>(d.trendingAlbums.begin() + 5, d.trendingAlbums.end()));
     }
 
@@ -1058,6 +1179,7 @@ private:
         Dispatcher::post([this, demo, ref = life_.ref()] {
             if (ref.expired()) return;
             scroll_->layout();
+            if (demo.edit) home::setEditing(true);
             if (demo.scroll > 0) scroll_->scrollTo(demo.scroll, false);
             if (demo.shelfPages != 0) {
                 std::vector<home::Shelf*> shelves;
@@ -1071,10 +1193,12 @@ private:
     // The logged-out page's open catalog part goes with a rebuild into the logged-in page.
     void dropCatalog() {
         netLife_.renew();
-        net_ = nullptr;
+        netOpen_ = false;
     }
 
-    ui::Column* net_ = nullptr;   // logged out: the open catalog's sections
+    home::Sections* sections_ = nullptr;   // the movable sections of the current build (app/HomeCustomize)
+    std::vector<std::string> skipped_;     // hidden sections whose data was not fetched
+    bool netOpen_ = false;        // logged out: the open catalog's sections (group "net") are on the page
     Lifetime netLife_;            // its load
     std::vector<Artist> forYou_;  // YouTube Music: artists related to the one played most here
     std::wstring forYouSeed_;

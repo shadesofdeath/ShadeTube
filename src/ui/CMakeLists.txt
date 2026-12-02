@@ -10,6 +10,7 @@ add_library(st_ui STATIC
     ScrollDemo.cpp
     ScrollPhysics.cpp ScrollPhysics.h
     TextBox.cpp TextBox.h
+    TextEdit.cpp TextEdit.h
     Widget.cpp Widget.h
     Window.cpp Window.h
 )

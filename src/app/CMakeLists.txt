@@ -61,6 +61,8 @@ add_executable(ShadeTube WIN32
     CommandPalette.cpp CommandPalette.h
     Commands.cpp Commands.h
     Components.cpp Components.h
+    ContentFilter.cpp ContentFilter.h   # İçerik filtreleri: the AI list, corrections, the pickers' policy (standalone)
+    ContentFilterUi.cpp ContentFilterUi.h
     ConnectScreen.cpp ConnectScreen.h
     CoverBackdrop.cpp CoverBackdrop.h
     CoverGradient.cpp CoverGradient.h
@@ -68,16 +70,26 @@ add_executable(ShadeTube WIN32
     CreditsUi.cpp CreditsUi.h
     DiscordRpc.cpp DiscordRpc.h
     Display.cpp Display.h
+    DownloadRecords.cpp DownloadRecords.h
     Downloads.cpp Downloads.h
     DownloadsPage.cpp
     DownloadSync.cpp DownloadSync.h
     DragDrop.cpp DragDrop.h
     DroppedFiles.cpp DroppedFiles.h
+    Genres.cpp Genres.h                 # genres: keys, tag values, counts, the artist-genre store (standalone)
+    GenreLookup.cpp GenreLookup.h
     HeaderCollapse.cpp HeaderCollapse.h
     HeadphoneEqSettings.cpp HeadphoneEqSettings.h
     HistoryImport.cpp HistoryImport.h
     HomePage.cpp
     HomeWidgets.cpp HomeWidgets.h
+    HomeLayout.cpp HomeLayout.h     # Ana sayfayı düzenle: shelf order / hidden / pins (standalone)
+    HomeCustomize.cpp HomeCustomize.h
+    AudioFocus.cpp AudioFocus.h     # headphones / Bluetooth lost, calls (standalone)
+    AudioFocusUi.cpp
+    Snooze.cpp Snooze.h             # 30 gün ertele (standalone)
+    PrivateSession.cpp PrivateSession.h   # Gizli oturum (standalone)
+    PrivateSessionUi.cpp
     LibrarySort.cpp LibrarySort.h
     LibraryView.cpp LibraryView.h
     OverlayDemo.cpp OverlayDemo.h
@@ -92,6 +104,7 @@ add_executable(ShadeTube WIN32
     LyricsRender.cpp LyricsRender.h
     LyricsRomanization.cpp LyricsRomanization.h
     LyricsService.cpp LyricsService.h
+    LyricsSourceSettings.cpp
     LyricsShare.cpp LyricsShare.h
     LyricsSync.cpp LyricsSync.h
     LyricSearch.cpp LyricSearch.h
@@ -104,6 +117,7 @@ add_executable(ShadeTube WIN32
     Pages.h
     PlaybackSettings.cpp
     Preview.cpp Preview.h
+    QueueSwitcher.cpp QueueSwitcher.h   # several queues: the queue panel's picker, its dialogs, palette entries
     PreviewSession.cpp PreviewSession.h
     PlaylistDetails.cpp
     PlaylistEditing.cpp PlaylistEditing.h
@@ -129,6 +143,12 @@ add_executable(ShadeTube WIN32
     PodcastChapterList.cpp PodcastChapterList.h
     PodcastExtras.cpp PodcastExtras.h
     InternetRadio.cpp InternetRadio.h
+    Casting.cpp Casting.h           # cast to device: the picker, the player's remote output, the media it serves
+    CastDiscovery.cpp CastDiscovery.h   # SSDP + mDNS discovery (standalone)
+    CastMedia.cpp CastMedia.h       # the LAN media server devices fetch from (standalone)
+    CastNet.cpp CastNet.h           # Winsock / HTTP client / Schannel TLS (standalone)
+    CastProtocol.cpp CastProtocol.h # XML, SSDP, mDNS, SOAP, DIDL-Lite, CASTV2 framing (standalone, pure)
+    CastRenderer.cpp CastRenderer.h # UPnP AVTransport + CASTV2 control (standalone)
     JamCrypto.cpp JamCrypto.h
     JamInvite.cpp JamInvite.h
     JamMqtt.cpp JamMqtt.h
@@ -149,6 +169,9 @@ add_executable(ShadeTube WIN32
     SmartMix.cpp SmartMix.h
     SongNotification.cpp SongNotification.h
     SongNotifier.cpp
+    StationMix.cpp StationMix.h        # radio builder: stations, stations.json, the batch mix
+    Stations.cpp Stations.h            # radio builder: the store, LB Radio fetching, the endless queue
+    StationsUi.cpp                     # radio builder: the builder dialog, the Radyo page's section, palette
     SmartShuffle.cpp SmartShuffle.h
     SmartLists.cpp SmartLists.h
     RuleLists.cpp RuleLists.h
@@ -175,7 +198,12 @@ add_executable(ShadeTube WIN32
     YearReviewView.cpp YearReviewView.h
     FriendActivity.cpp Social.h
     NewReleases.cpp NewReleases.h
+    NetworkWatch.cpp NetworkWatch.h
     NewReleasesPage.cpp
+    ArtistEvents.cpp ArtistEvents.h
+    ArtistEventsUi.cpp ArtistEventsUi.h
+    SongInfo.cpp SongInfo.h
+    SongInfoUi.cpp SongInfoUi.h
     VideoMode.cpp VideoMode.h
     VideoView.cpp VideoView.h
     VideoWindow.cpp VideoWindow.h

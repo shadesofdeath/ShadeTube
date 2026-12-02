@@ -66,3 +66,71 @@ TEST(TrackMatcher_keeps_variants_the_catalog_asked_for) {
     });
     CHECK_EQ(bestId(ranked), std::string("cccccccccc2"));  // "live" is not penalized when requested
 }
+
+#ifdef _WIN32   // Unicode folding uses Windows' normalization and case mapping; elsewhere only ASCII is folded.
+
+TEST(TrackMatcher_normalize_folds_case_and_diacritics) {
+    using Music::TrackMatcher;
+    // Turkish: dotted / dotless i in both cases, and the letters with cedilla / breve.
+    CHECK_EQ(TrackMatcher::normalize("YALNIZLIK SENFONİSİ"), std::string("yalnizlik senfonisi"));
+    CHECK_EQ(TrackMatcher::normalize("Yalnızlık Senfonisi"), std::string("yalnizlik senfonisi"));
+    CHECK_EQ(TrackMatcher::normalize("Şımarık"), std::string("simarik"));
+    CHECK_EQ(TrackMatcher::normalize("ĞÜŞİÖÇ ğüşıöç"), std::string("gusioc gusioc"));
+    // German.
+    CHECK_EQ(TrackMatcher::normalize("Straße"), std::string("strasse"));
+    CHECK_EQ(TrackMatcher::normalize("STRASSE"), std::string("strasse"));
+    CHECK_EQ(TrackMatcher::normalize("MÄDCHEN FÜR ALLES"), std::string("madchen fur alles"));
+    // French: accents, ligature, typographic apostrophe and guillemets.
+    CHECK_EQ(TrackMatcher::normalize("Ça plane pour moi"), std::string("ca plane pour moi"));
+    CHECK_EQ(TrackMatcher::normalize("« Où est passée l’été ? »"), std::string("ou est passee l ete"));
+    CHECK_EQ(TrackMatcher::normalize("Cœur"), std::string("coeur"));
+    // Spanish: inverted question mark, tilde.
+    CHECK_EQ(TrackMatcher::normalize("¿Dónde Están los Ladrones?"), std::string("donde estan los ladrones"));
+    CHECK_EQ(TrackMatcher::normalize("NIÑO"), std::string("nino"));
+    // Vietnamese: stacked diacritics (horn + tone marks), d with stroke.
+    CHECK_EQ(TrackMatcher::normalize("Nơi Này Có Anh"), std::string("noi nay co anh"));
+    CHECK_EQ(TrackMatcher::normalize("ĐỪNG LÀM TRÁI TIM ANH ĐAU"), std::string("dung lam trai tim anh dau"));
+    // Cyrillic: Unicode lower case; yo as ye.
+    CHECK_EQ(TrackMatcher::normalize("ГРУППА КРОВИ"), std::string("группа крови"));
+    CHECK_EQ(TrackMatcher::normalize("Ёлка"), std::string("елка"));
+    // Full-width letters, dashes and the trade mark sign.
+    CHECK_EQ(TrackMatcher::normalize("ＬＯＶＥ – Song™"), std::string("love song"));
+    // Scripts whose marks belong to the letters keep them; their punctuation separates words.
+    CHECK_EQ(TrackMatcher::normalize("がらくた・米津玄師"), std::string("がらくた 米津玄師"));
+    CHECK_EQ(TrackMatcher::normalize("ラーメン「ｶﾞﾗｸﾀ」"), std::string("ラーメン ガラクタ"));   // half-width kana as full-width
+    CHECK_EQ(TrackMatcher::normalize("봄날 (Spring Day)"), std::string("봄날 spring day"));
+    CHECK_EQ(TrackMatcher::normalize("Daft Punk - Around the World"), std::string("daft punk around the world"));
+}
+
+TEST(TrackMatcher_ranks_titles_written_without_diacritics_or_in_capitals) {
+    Music::TrackMatcher matcher{YoutubeClient()};
+    struct Case {
+        Music::TrackQuery query;
+        std::string title, channel, otherSong;
+    };
+    const Case cases[] = {
+        {{"Yalnızlık Senfonisi", {"Sezen Aksu"}, seconds(307)}, "SEZEN AKSU - YALNIZLIK SENFONİSİ", "Sezen Aksu",
+         "Sezen Aksu - Gülümse"},
+        {{"Mädchen", {"Lucilectric"}, seconds(212)}, "Lucilectric - Madchen (Official Audio)", "Lucilectric",
+         "Lucilectric - Hey Süßer"},
+        {{"Ça plane pour moi", {"Plastic Bertrand"}, seconds(181)}, "PLASTIC BERTRAND - CA PLANE POUR MOI", "Plastic Bertrand",
+         "Plastic Bertrand - Sha La La La Lee"},
+        {{"¿Dónde Están los Ladrones?", {"Shakira"}, seconds(193)}, "Shakira - Donde Estan Los Ladrones (Audio)", "Shakira",
+         "Shakira - Ojos Así"},
+        {{"Nơi Này Có Anh", {"Sơn Tùng M-TP"}, seconds(260)}, "Son Tung M-TP - Noi Nay Co Anh", "Sơn Tùng M-TP Official",
+         "Sơn Tùng M-TP - Lạc Trôi"},
+        {{"Группа крови", {"Кино"}, seconds(286)}, "ГРУППА КРОВИ", "КИНО - Topic", "Кино - Звезда по имени Солнце"},
+    };
+    for (const auto& c : cases) {
+        const auto duration = *c.query.duration;
+        auto ranked = matcher.rank(c.query, {
+            video("dddddddddd1", c.otherSong, c.channel, duration),
+            video("dddddddddd2", c.title, c.channel, duration + seconds(1)),
+        });
+        CHECK_EQ(bestId(ranked), std::string("dddddddddd2"));
+        CHECK(ranked.front().score >= 60);   // a confident match, not only the better of two
+        CHECK(ranked.back().score < 40);     // the other song by the same artist is no match
+    }
+}
+
+#endif

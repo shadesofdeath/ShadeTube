@@ -10,9 +10,11 @@
 #include "catalog/TrackKind.h"
 #include "core/Dispatcher.h"
 #include "core/I18n.h"
+#include "core/Settings.h"
 #include "core/Utf.h"
 #include "gfx/Theme.h"
 #include "lyrics/Lyrics.h"
+#include "lyrics/WordSources.h"
 #include "musicbrainz/Parse.h"
 #include "ui/Layout.h"
 #include "ui/Popups.h"
@@ -23,6 +25,7 @@
 #include <wrl/client.h>
 
 #include <algorithm>
+#include <future>
 #include <memory>
 
 namespace st::app {
@@ -87,18 +90,23 @@ void loadLyricsFile(const std::string& trackId) {
     });
 }
 
-// One LRCLIB record: "title — artist", album · length · the difference to the song, the kind, a preview of the text.
+// One result (an LRCLIB record or a word-level source's lyrics): "title — artist", the source · album · length · the
+// difference to the song, the kind, a preview of the text.
 class HitRow : public ui::Widget {
 public:
     HitRow(const lyrics::SearchHit& h, int songSec, bool current) : hit_(h), current_(current) {
         focusable = true;
         title_ = gfx::Text(toWide(h.title) + (h.artist.empty() ? L"" : L" — " + toWide(h.artist)), type::body);
-        std::wstring meta = toWide(h.album);
+        std::wstring meta = h.lyrics.source.empty() ? std::wstring() : lyricsSourceName(h.lyrics.source);
+        if (!h.album.empty()) meta += (meta.empty() ? L"" : L" · ") + toWide(h.album);
         if (h.durationSec > 0) meta += (meta.empty() ? L"" : L" · ") + ui::formatDuration(int64_t{h.durationSec} * 1000);
         if (const std::wstring hint = durationHint(h.durationSec, songSec); !hint.empty()) meta += L" · " + hint;
         meta_ = gfx::Text(meta, type::caption);
         far_ = songSec > 0 && h.durationSec > 0 && std::abs(h.durationSec - songSec) > 5;
-        const std::wstring kindLabel = h.instrumental ? tr(L"Enstrümantal") : h.synced ? tr(L"Senkronize") : tr(L"Düz metin");
+        const std::wstring kindLabel = h.instrumental              ? tr(L"Enstrümantal")
+                                       : h.lyrics.wordSynced()   ? tr(L"Kelime kelime")
+                                       : h.synced                ? tr(L"Senkronize")
+                                                                 : tr(L"Düz metin");
         gfx::TextOptions centered;
         centered.align = gfx::TextAlign::Center;
         badge_ = gfx::Text(toUpperTr(current ? std::wstring(tr(L"Şu an")) + L" · " + kindLabel : kindLabel), type::monoBadge,
@@ -164,6 +172,7 @@ public:
         std::string q = mb::detail::searchableTitle(t.name);
         if (!t.artists.empty() && !t.artists[0].name.empty()) q = t.artists[0].name + " " + q;
         query_->setText(toWide(q));
+        initialQuery_ = query_->text();
         query_->onSubmit = [this](const std::wstring& text) { search(text); };
         scroll_ = add<ui::ScrollView>();
         list_ = scroll_->setContent<ui::Column>(2.f);
@@ -227,16 +236,16 @@ public:
     }
 
 private:
+    using Hits = std::optional<std::vector<lyrics::SearchHit>>;   // nullopt = the source(s) couldn't be reached
+
+    // LRCLIB's search and the word-level sources switched on (Ayarlar › Şarkı sözleri, in their order, asked at once)
+    // run side by side; each part shows when it arrives: the word-level results above LRCLIB's.
     void search(const std::wstring& text) {
         life_.renew();
-        list_->clearChildren();
-        // The shared states (app/PageWidgets): result-row placeholders while LRCLIB answers, then the results, or the
-        // compact error / no-result state in the list's frame.
-        list_->add<SkeletonLines>(5, 52.f);
-        scroll_->contentChanged();
-        status_->setVisible(false);
-        requestLayout();
-        invalidate();
+        lrclib_.reset();
+        words_.reset();
+        lrclibDone_ = wordsDone_ = false;
+        showResults();
         const int songSec = track_.durationMs / 1000;
         async(Priority::High, life_.ref(),
               [q = toUtf8(text), songSec] {
@@ -244,34 +253,86 @@ private:
                   if (hits) lyrics::rankHits(*hits, songSec);
                   return hits;
               },
-              [this, songSec](Result<std::optional<std::vector<lyrics::SearchHit>>> r) {
-                  list_->clearChildren();
-                  if (!r || !*r || (*r)->empty()) {
-                      if (!r || !*r) {
-                          auto* p = list_->add<MessagePanel>("offline", tr(L"LRCLIB'e ulaşılamadı. Bağlantını kontrol et."),
-                                                             std::wstring(), tr(L"Tekrar dene"), [this, ref = life_.ref()] {
-                                                                 Dispatcher::post([this, ref] {   // after the click
-                                                                     if (!ref.expired()) search(query_->text());
-                                                                 });
-                                                             });
-                          p->setTone(MessagePanel::Tone::Offline).setCompact(true);
-                      } else {
-                          noResultsState(list_, tr(L"Sonuç bulunamadı. Aramayı değiştirip tekrar dene."));
-                      }
-                      scroll_->contentChanged();
-                      requestLayout();
-                      invalidate();
-                      return;
-                  }
-                  const int64_t current = choice_.kind == Kind::Lrclib ? choice_.lrclibId : choice_.kind == Kind::Auto ? shownId_ : 0;
-                  for (const auto& h : **r) {
-                      auto* row = list_->add<HitRow>(h, songSec, h.id == current);
-                      row->onPick = [this, h] { pickRecord(h); };
-                  }
-                  scroll_->contentChanged();
-                  requestLayout();
-                  invalidate();
+              [this](Result<Hits> r) {
+                  lrclibDone_ = true;
+                  if (r) lrclib_ = std::move(*r);
+                  showResults();
               });
+        std::vector<std::string> sources;
+        for (const auto& id : lyrics::enabledSources(Settings::get().lyricsSources))
+            if (lyrics::isWordSource(id)) sources.push_back(id);
+        if (sources.empty()) {
+            wordsDone_ = true;
+            words_ = std::vector<lyrics::SearchHit>{};
+            return;
+        }
+        // The text as first filled in: the track's own title / artist / length (the better match); else the words typed.
+        const std::string typed = text == initialQuery_ ? std::string() : toUtf8(text);
+        async(Priority::High, life_.ref(),
+              [q = lyricsQueryFor(track_), typed, sources]() -> Hits {
+                  std::vector<std::future<Hits>> jobs;
+                  for (const auto& id : sources)
+                      jobs.push_back(std::async(std::launch::async, [&q, &typed, id] { return lyrics::searchWordSource(id, q, typed); }));
+                  std::vector<lyrics::SearchHit> out;
+                  bool reached = false;
+                  for (auto& j : jobs) {
+                      Hits h = j.get();
+                      if (!h) continue;
+                      reached = true;
+                      for (auto& x : *h) out.push_back(std::move(x));
+                  }
+                  if (!reached) return std::nullopt;
+                  return out;
+              },
+              [this](Result<Hits> r) {
+                  wordsDone_ = true;
+                  if (r) words_ = std::move(*r);
+                  showResults();
+              });
+    }
+
+    // The list as far as the answers go: placeholders while nothing has come, the rows (and a placeholder for the
+    // part still asked), or the compact error / no-result state once both are in.
+    void showResults() {
+        list_->clearChildren();
+        status_->setVisible(false);
+        const int songSec = track_.durationMs / 1000;
+        const auto rowsOf = [](const Hits& h) { return h ? h->size() : size_t{0}; };
+        const size_t rows = rowsOf(words_) + rowsOf(lrclib_);
+        if (rows == 0 && !(lrclibDone_ && wordsDone_)) {
+            list_->add<SkeletonLines>(5, 52.f);
+        } else if (rows == 0) {
+            if (!lrclib_ && !words_) {
+                auto* p = list_->add<MessagePanel>("offline", tr(L"Söz kaynaklarına ulaşılamadı. Bağlantını kontrol et."),
+                                                   std::wstring(), tr(L"Tekrar dene"), [this, ref = life_.ref()] {
+                                                       Dispatcher::post([this, ref] {   // after the click
+                                                           if (!ref.expired()) search(query_->text());
+                                                       });
+                                                   });
+                p->setTone(MessagePanel::Tone::Offline).setCompact(true);
+            } else {
+                noResultsState(list_, tr(L"Sonuç bulunamadı. Aramayı değiştirip tekrar dene."));
+            }
+        } else {
+            bool sourceMarked = false;   // the picked source's first result is the one shown
+            if (words_)
+                for (const auto& h : *words_) {
+                    const bool current = choice_.kind == Kind::Source && !sourceMarked && h.lyrics.source == choice_.source;
+                    sourceMarked = sourceMarked || current;
+                    auto* row = list_->add<HitRow>(h, songSec, current);
+                    row->onPick = [this, h] { pickSource(h); };
+                }
+            if (!wordsDone_ || !lrclibDone_) list_->add<SkeletonLines>(1, 52.f);
+            const int64_t current = choice_.kind == Kind::Lrclib ? choice_.lrclibId : choice_.kind == Kind::Auto ? shownId_ : 0;
+            if (lrclib_)
+                for (const auto& h : *lrclib_) {
+                    auto* row = list_->add<HitRow>(h, songSec, h.id == current);
+                    row->onPick = [this, h] { pickRecord(h); };
+                }
+        }
+        scroll_->contentChanged();
+        requestLayout();
+        invalidate();
     }
 
     void pick(const lyrics::Choice& c, const std::wstring& note) {
@@ -300,7 +361,30 @@ private:
               });
     }
 
+    // A word-level source's lyrics: cached as picked (no second request), then the choice.
+    void pickSource(const lyrics::SearchHit& h) {
+        const std::string id = track_.id;
+        const std::string key = lyricsQueryFor(track_).cacheKey;
+        dialog_->close();
+        auto keep = std::make_shared<Lifetime>();
+        async(Priority::High, keep->ref(),
+              [h, key] {
+                  lyrics::rememberSourcePick(key, h);
+                  return Unit{};
+              },
+              [keep, id, source = h.lyrics.source](Result<Unit>) {
+                  lyrics::Choice c;
+                  c.kind = Kind::Source;
+                  c.source = source;
+                  setLyricsChoice(id, c);
+                  toast(tr(L"Sözler güncellendi"));
+              });
+    }
+
     catalog::Track track_;
+    std::wstring initialQuery_;
+    Hits lrclib_, words_;
+    bool lrclibDone_ = false, wordsDone_ = false;
     int64_t shownId_;
     ui::Dialog* dialog_;
     lyrics::Choice choice_;
@@ -320,8 +404,8 @@ private:
 void showLyricsPicker(const catalog::Track& t, int64_t shownLrclibId) {
     if (radio::isStationId(t.id) || catalog::isPodcastId(t.id) || t.id.empty() || !ctx().window) return;
     auto* d = ui::Dialog::open(ctx().window, tr(L"Yanlış sözler mi?"),
-                               i18n::format(tr(L"\"{}\" için LRCLIB'de bulunan sözler. Seçtiğin sözler bu şarkı için "
-                                               L"hatırlanır; zamanlama ayarı sıfırlanır."),
+                               i18n::format(tr(L"\"{}\" için söz kaynaklarında bulunan sözler. Seçtiğin sözler bu "
+                                               L"şarkı için hatırlanır; zamanlama ayarı sıfırlanır."),
                                             {toWide(t.name)}),
                                640);
     if (!d) return;

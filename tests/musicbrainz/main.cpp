@@ -110,6 +110,19 @@ static void offlineTests() {
         CHECK(d::wikidataId(lookup) == "Q485771");
         auto file = d::wikidataImageFile(fixture("wikidata_entity.json"));
         CHECK(file == "Tarkan (9).jpg");
+
+        // Artist genres (İçerik filtreleri' Tür; captured 2026-12-02): the curated genres by votes, the namesake picked.
+        const auto genres = d::parseGenres(fixture("artist_genres.json"), 4);
+        CHECK((genres == std::vector<std::string>{"alternative rock", "art rock", "rock", "electronic"}));
+        CHECK(d::parseGenres(fixture("artist_genres.json")).size() == 5);   // "indie rock" (5 of 43 votes) and below: out
+        CHECK(d::parseGenres(lookup).empty());   // a lookup without inc=genres
+        CHECK(d::parseGenres(d::json::parse(R"({"genres":[{"name":"pop","count":0},{"name":"rock","count":2}]})")) ==
+              std::vector<std::string>{"rock"});
+        const auto radiohead = fixture("artist_search_radiohead.json");
+        CHECK(d::pickArtistByName(radiohead, "radiohead") == "a74b1b7f-71a5-4011-9441-d0b5e4122711");
+        CHECK(d::pickArtistByName(radiohead, "Radiohead 3").empty());   // score 57
+        CHECK(d::pickArtistByName(fixture("artist_search.json"), "TARKAN") == "4ec2451d-ed0c-4273-b683-4c1312df25fd");
+        CHECK(d::pickArtistByName(fixture("artist_search.json"), "DJ Tarkan").empty());   // no votes, score 75
         auto photos = d::commonsImages(file);
         CHECK(photos.size() == 3);
         CHECK(photos[1].url == "https://commons.wikimedia.org/wiki/Special:FilePath/Tarkan_%289%29.jpg?width=500");

@@ -24,6 +24,8 @@
 #include "core/Settings.h"
 #include "core/Utf.h"
 
+#include <nlohmann/json.hpp>
+
 #include <windows.h>
 
 #include <mfapi.h>
@@ -315,7 +317,8 @@ int wmain(int argc, wchar_t** argv) {
         const std::wstring cover = (work / L"cover.jpg").wstring();
         run(base + L"-f lavfi -i color=c=0x3366cc:s=320x320 -frames:v 1 " + q + cover + q);
         const std::wstring meta = L" -metadata title=\"Dalga Testi\" -metadata artist=\"Test Sanatçı\" -metadata album=\"Sentez Albüm\""
-                                  L" -metadata album_artist=\"Test Sanatçı\" -metadata track=3 -metadata date=2024 ";
+                                  L" -metadata album_artist=\"Test Sanatçı\" -metadata track=3 -metadata date=2024"
+                                  L" -metadata genre=\"Rock; Hip-Hop\" ";
         const std::wstring sine = L"-f lavfi -i sine=frequency=440:duration=4 ";
         const std::wstring withCover = L"-i " + q + cover + q + L" -map 0:a -map 1:v -c:v copy -disposition:v attached_pic ";
         struct Gen {
@@ -443,9 +446,20 @@ int wmain(int argc, wchar_t** argv) {
         CHECK(e->album == "Sentez Albüm");
         CHECK(e->trackNumber == 3);
         CHECK(e->durationMs >= 3900 && e->durationMs <= 4200);
+        // The genre tag, split into its values (İçerik filtreleri' Tür).
+        std::string genres;
+        for (const auto& g : e->genres) genres += (genres.empty() ? "" : " | ") + g;
+        std::printf("        genres %s\n", genres.c_str());
+        CHECK((e->genres == std::vector<std::string>{"Rock", "Hip-Hop"}));
         if (std::wstring(n) != L"t_wma.wma" && std::wstring(n) != L"t_alac.m4a") CHECK(e->embeddedCover && fs::exists(e->cover));
         std::printf("        year %d\n", e->year);
     }
+    for (const wchar_t* n : {L"t_ogg.ogg", L"t_opus.opus"}) {   // Vorbis comments: GENRE
+        if (!generatedHas(n)) continue;
+        const auto* e = byName(first, n);
+        CHECK(e && (e->genres == std::vector<std::string>{"Rock", "Hip-Hop"}));
+    }
+    if (const auto* e = byName(first, L"Test Sanatçı - Dalga.wav")) CHECK(e->genres.empty() && e->genresRead);
     if (generatedHas(L"t_id3utf8.mp3")) {
         const auto* e = byName(first, L"t_id3utf8.mp3");
         std::printf("  t_id3utf8.mp3 (ID3v2.3 + UTF-8 APIC)\n");
@@ -494,9 +508,34 @@ int wmain(int argc, wchar_t** argv) {
         same = a.path == b.path && a.size == b.size && a.mtime == b.mtime && a.title == b.title && a.artists == b.artists &&
                a.album == b.album && a.albumArtist == b.albumArtist && a.discNumber == b.discNumber &&
                a.trackNumber == b.trackNumber && a.year == b.year &&
-               a.durationMs == b.durationMs && a.tagged == b.tagged && a.cover == b.cover && a.embeddedCover == b.embeddedCover;
+               a.durationMs == b.durationMs && a.tagged == b.tagged && a.cover == b.cover && a.embeddedCover == b.embeddedCover &&
+               a.genres == b.genres && a.genresRead;
     }
     CHECK(same);
+    // An index written before genres were read (rows without their last column): loaded with genresRead = false, and
+    // the next scan reads those files once again (then the genres are known).
+    {
+        std::ifstream in(indexFile, std::ios::binary);
+        nlohmann::json j = nlohmann::json::parse(in, nullptr, false);
+        in.close();
+        size_t rows = 0;
+        if (j.is_object() && j["files"].is_array())
+            for (auto& row : j["files"])
+                if (row.is_array() && row.size() == 15) row.erase(14), ++rows;
+        const fs::path oldIndex = work / L"local-library-old.json";
+        std::ofstream(oldIndex, std::ios::binary) << j.dump();
+        const auto old = local::loadIndex(oldIndex);
+        CHECK(rows == first.size() && old.size() == first.size());
+        CHECK(std::none_of(old.begin(), old.end(), [](const local::Entry& e) { return e.genresRead; }));
+        local::ScanStats rs;
+        const auto reread = local::scan(o, old, &rs);
+        CHECK(rs.read == expected && rs.reused == 0);
+        CHECK(std::all_of(reread.begin(), reread.end(), [](const local::Entry& e) { return e.genresRead; }));
+        if (generatedHas(L"t_flac.flac")) {
+            const auto* e = byName(reread, L"t_flac.flac");
+            CHECK(e && (e->genres == std::vector<std::string>{"Rock", "Hip-Hop"}));
+        }
+    }
 
     std::printf("\n[rescan: nothing changed]\n");
     progressCalls = 0;

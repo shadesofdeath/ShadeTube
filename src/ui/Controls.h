@@ -84,6 +84,7 @@ public:
     // Secondary / Ghost: a destructive action ("Sil", "Çıkış yap" in a confirmation): label, icon and (Secondary)
     // outline in status.error, like a destructive menu item.
     void setDestructive(bool on);
+    bool destructive() const { return destructive_; }
     // Secondary: a dropdown (a picker that opens a menu): the label on the left and a chevron at the right end, like
     // the title bar's account chip. The icon given to the constructor is not drawn then.
     void setDropdown(bool on);

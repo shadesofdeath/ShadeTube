@@ -1,9 +1,11 @@
 #include "app/NowPlaying.h"
 #include "app/Bpm.h"
+#include "app/Casting.h"
 
 #include "app/Commands.h"
 #include "app/Credits.h"
 #include "app/CreditsUi.h"
+#include "app/SongInfoUi.h"
 #include "app/InternetRadio.h"
 #include "app/LyricsFullscreen.h"
 #include "app/LyricsPicker.h"
@@ -53,6 +55,10 @@ namespace {
 // A line's translation under it: smaller and dimmer than the inactive lines.
 constexpr gfx::TextStyle kTranslationStyle{19, 500, 1.2f, -0.01f};
 constexpr float kTranslationGap = 6;
+// Background vocals under their line (word-by-word lyrics): a little larger than a translation, in the lines' weight.
+constexpr gfx::TextStyle kBgVocalStyle{20, 600, 1.15f, -0.02f};
+// Word-by-word lyrics: the sung line's words not sung yet, against the sung ones.
+constexpr float kUnsungAlpha = 0.42f;
 constexpr float kTabRowH = 40;      // the tab row (tabs + toolbar)
 constexpr float kTabGap = 24;       // between the tab row's labels
 constexpr float kAboutArt = 76;     // Hakkında: album / artist / show pictures
@@ -290,6 +296,19 @@ NowPlayingView::NowPlayingView()
     jamLabel_->setTooltip(tr(L"Birlikte dinle"));
     jamLabel_->onClick = [] { commands::run("listen-together"); };
     jamLabel_->setVisible(false);
+    // Cast to device (app/Casting): the picker beside the volume; while a device plays, a pill with its name.
+    cast_ = add<Button>(ButtonKind::Icon, L"", "cast");
+    cast_->setTooltip(tr(L"Cihazda çal"));
+    cast_->onClick = [this] {
+        const Rect br = cast_->toWindow(cast_->rect());
+        cast::showPicker(ctx().window, {br.x, br.y - 6});
+    };
+    castLabel_ = add<Button>(ButtonKind::Ghost, L"", "tv");
+    castLabel_->onClick = [this] {
+        const Rect br = castLabel_->toWindow(castLabel_->rect());
+        cast::showPicker(ctx().window, {br.x, br.y - 6});
+    };
+    castLabel_->setVisible(false);
     knob_ = add<ui::Knob>();
     knob_->setValue(Settings::get().volume);
     knob_->onChange = [](float v) { ctx().player->setVolume(v); };
@@ -622,6 +641,15 @@ void NowPlayingView::syncControls() {
         shuffle_->setEnabled(true);
         repeat_->setEnabled(true);
     }
+    cast_->setActive(cast::active());
+    cast_->setTooltip(cast::tooltip());
+    if (const std::wstring label = cast::pillLabel(); label != castText_) {
+        castText_ = label;
+        castLabel_->setLabel(label);
+    }
+    castLabel_->setIcon(cast::deviceIcon());
+    castLabel_->setActive(cast::active());
+    castLabel_->setTooltip(cast::tooltip());
     if (p) knob_->setValue(p->volume());
     const int64_t durMs = p ? p->durationMs() : 0;
     seek_->keyStep = durMs > 0 ? std::clamp(5000.f / static_cast<float>(durMs), 0.001f, 0.25f) : 0.f;
@@ -801,7 +829,7 @@ void NowPlayingView::layout() {
         seekRow = {ix, y, iw, kSeekH};
         y += kSeekH + kTransGap;
         const float transportW = 4 * transport + playSize + 4 * gapT;
-        const float utilW = 32 + 6 + 32 + 6 + 32 + 6 + 64 + 6 + 32 + 16 + 36 + 6 + 32;   // sleep, video, viz, speed, jam | knob, mini
+        const float utilW = 32 + 6 + 32 + 6 + 32 + 6 + 64 + 6 + 32 + 16 + 32 + 6 + 36 + 6 + 32;   // sleep, video, viz, speed, jam | cast, knob, mini
         if (iw >= transportW + 24 + utilW) {   // one row: transport on the left, the utilities on the right
             transRow = {ix, y, transportW, playSize};
             utilRow = {ix + transportW + 24, y + (playSize - kUtilH) * 0.5f, iw - transportW - 24, kUtilH};
@@ -842,7 +870,9 @@ void NowPlayingView::layout() {
         mini_->setRect({rx - 32, cy - 16, 32, 32});
         rx -= 32 + 8;
         knob_->setRect({rx - 36, cy - 18, 36, 36});
-        rx -= 36 + 16;
+        rx -= 36 + 6;
+        cast_->setRect({rx - 32, cy - 16, 32, 32});
+        rx -= 32 + 16;
         float lx = wide_ ? utilRow.x - 4 : utilRow.x;
         sleep_->setRect({lx, cy - 16, 32, 32});
         lx += 32 + 6;
@@ -863,6 +893,12 @@ void NowPlayingView::layout() {
         jam_->setVisible(!pill);
         if (pill) jamLabel_->setRect({lx, cy - 16, pillW, 32});
         else jam_->setRect({lx, cy - 16, 32, 32});
+        lx += (pill ? pillW : 32) + 6;
+        // The cast device's name after them, where it fits (a long name trimmed with "…").
+        const float castW = std::min({200.f, std::ceil(castLabel_->naturalWidth()), rx - lx});
+        const bool castPill = cast::active() && castW >= 96;
+        castLabel_->setVisible(castPill);
+        if (castPill) castLabel_->setRect({lx, cy - 16, castW, 32});
     }
     // The tab column: the tab row, its toolbar, the content below.
     const float tabsW = std::min(columnRect_.w, tabs_->naturalWidth());
@@ -890,6 +926,10 @@ void NowPlayingView::fetchLyrics() {
     romanization_.clear();
     trans_.clear();
     roman_.clear();
+    bg_.clear();
+    words_.clear();
+    bgWords_.clear();
+    aligns_.clear();
     active_ = -2;
     scroll_.snap(0);
     manualUntil_ = 0;
@@ -945,7 +985,27 @@ void NowPlayingView::fetchLyrics() {
               lines_.clear();
               lines_.reserve(lyrics_.lines.size());
               const gfx::TextStyle inactive = wide_ ? type::lyricInactive : type::lyricInactive.withSize(22);
-              for (const auto& l : lyrics_.lines) lines_.emplace_back(l.text.empty() ? L"♪" : toWide(l.text), inactive, wrap);
+              // Word times for the fill, background vocals under their line, a duet's second voice on the right.
+              const size_t n = lyrics_.lines.size();
+              const bool duet = lyrics_.duet();
+              words_.assign(n, {});
+              bgWords_.assign(n, {});
+              aligns_.assign(n, gfx::TextAlign::Leading);
+              std::vector<std::wstring> bg(n);
+              for (size_t i = 0; i < n; ++i) {
+                  const auto& l = lyrics_.lines[i];
+                  if (lyrics_.synced) {
+                      const int end = lyricsview::lineEnd(l, i + 1 < n ? lyrics_.lines[i + 1].timeMs : -1);
+                      words_[i] = lyricsview::wordRanges(l.words, end);
+                      bgWords_[i] = lyricsview::wordRanges(l.bg, std::max(end, l.bg.empty() ? 0 : l.bg.back().endMs));
+                  }
+                  aligns_[i] = lyricsview::voiceAlign(l.voice, duet, gfx::TextAlign::Leading, gfx::TextAlign::Leading);
+                  bg[i] = toWide(l.bgText);
+                  wrap.align = aligns_[i];
+                  lines_.emplace_back(l.text.empty() ? L"♪" : toWide(l.text), inactive, wrap);
+              }
+              if (std::any_of(bg.begin(), bg.end(), [](const std::wstring& s) { return !s.empty(); }))
+                  bg_.set(bg, wide_ ? kBgVocalStyle : kBgVocalStyle.withSize(17), aligns_);
               shapes_.assign(lines_.size(), {});
               lineH_.assign(lines_.size(), -1.f);
               big_.clear();
@@ -968,16 +1028,27 @@ void NowPlayingView::rebuildSubLines() {
         for (size_t i = 0; i < lines_.size(); ++i) v.push_back(toWide(source.line(i)));
         return v;
     };
-    if (romanization_.shown()) roman_.set(lines(romanization_), kTranslationStyle, gfx::TextAlign::Leading);
+    if (romanization_.shown()) roman_.set(lines(romanization_), kTranslationStyle, aligns_);
     else roman_.clear();
-    if (translation_.shown()) trans_.set(lines(translation_), kTranslationStyle, gfx::TextAlign::Leading);
+    if (translation_.shown()) trans_.set(lines(translation_), kTranslationStyle, aligns_);
     else trans_.clear();
     invalidate();
 }
 
 float NowPlayingView::subHeight(int i, float width) {
     const float r = roman_.height(static_cast<size_t>(i), width), t = trans_.height(static_cast<size_t>(i), width);
-    return (r > 0 ? kTranslationGap + r : 0) + (t > 0 ? kTranslationGap + t : 0);
+    const float b = bg_.height(static_cast<size_t>(i), width);
+    return (b > 0 ? kTranslationGap + b : 0) + (r > 0 ? kTranslationGap + r : 0) + (t > 0 ? kTranslationGap + t : 0);
+}
+
+double NowPlayingView::lyricsFrameMs() {
+    // Synced lines follow at 20 fps; a line sung word by word fills at ~60 fps (Hareketi azalt: at its next word).
+    if (active_ < 0 || active_ >= static_cast<int>(words_.size()) || words_[active_].empty()) return 50;
+    const int pos = lyricsClockMs(trackId_) + 150;
+    if (!lyricsview::singing(words_[active_], pos)) return 50;
+    if (!ui::motion::reduced()) return 16;
+    const int next = lyricsview::nextWordStart(words_[active_], pos);
+    return next < 0 ? 50 : std::clamp(static_cast<double>(next - pos), 16.0, 50.0);
 }
 
 NowPlayingView::Big* NowPlayingView::bigFor(int line) {
@@ -994,6 +1065,7 @@ NowPlayingView::Big* NowPlayingView::bigFor(int line) {
     }
     gfx::TextOptions wrap;
     wrap.wrap = true;
+    wrap.align = line < static_cast<int>(aligns_.size()) ? aligns_[line] : gfx::TextAlign::Leading;
     slot->line = line;
     slot->text = gfx::Text(lines_[line].text(), wide_ ? type::lyricActive : type::lyricActive.withSize(32), wrap);
     slot->shape.reset();
@@ -1035,10 +1107,14 @@ void NowPlayingView::paintLyrics(Canvas& c, const Rect& r) {
         !lines_.empty() && !(lines_[0].style() == inactive)) {
         for (auto& l : lines_) l.setStyle(inactive);
         for (auto& b : big_) b.text.setStyle(wide_ ? type::lyricActive : type::lyricActive.withSize(32));
+        bg_.setStyle(wide_ ? kBgVocalStyle : kBgVocalStyle.withSize(17));
         lineH_.assign(lines_.size(), -1.f);
     }
-    std::wstring text = state_ == LyricsState::Synced ? tr(L"ŞARKI SÖZLERİ · SENKRONİZE") : toUpperTr(tr(L"Şarkı sözleri"));
-    if (kind() == Kind::Episode) text = state_ == LyricsState::Synced ? tr(L"DÖKÜM · SENKRONİZE") : toUpperTr(tr(L"Döküm"));
+    std::wstring text = state_ != LyricsState::Synced ? toUpperTr(tr(L"Şarkı sözleri"))
+                        : lyrics_.wordSynced()        ? tr(L"ŞARKI SÖZLERİ · KELİME KELİME")
+                                                      : tr(L"ŞARKI SÖZLERİ · SENKRONİZE");
+    if (kind() == Kind::Episode)   // a podcast transcript (app/PodcastExtras)
+        text = state_ == LyricsState::Synced ? tr(L"DÖKÜM · SENKRONİZE") : toUpperTr(tr(L"Döküm"));
     if ((state_ == LyricsState::Synced || state_ == LyricsState::Plain) && !lyrics_.source.empty())
         text += L" · " + lyricsSourceLabel(lyrics_.source);
     if (pick_.kind != lyrics::Choice::Kind::Auto && pick_.kind != lyrics::Choice::Kind::None &&
@@ -1118,7 +1194,7 @@ void NowPlayingView::paintLyrics(Canvas& c, const Rect& r) {
         if (pick_.kind == lyrics::Choice::Kind::None)
             centered(tr(L"Bu şarkıda sözleri kapattın."), toUpperTr(tr(L"Senin seçimin")).c_str());
         else
-            centered(tr(L"Bu şarkı için söz bulunamadı."), askedSpotify_ ? tr(L"KAYNAK · LRCLIB · SPOTIFY") : tr(L"KAYNAK · LRCLIB"));
+            centered(tr(L"Bu şarkı için söz bulunamadı."), lyricsSourcesNote(askedSpotify_).c_str());
         // Find them by hand (app/LyricsPicker); not when lyrics are off in Ayarlar.
         if (Settings::get().lyricsEnabled) {
             const std::wstring link = tr(L"Sözleri ara");
@@ -1209,6 +1285,7 @@ void NowPlayingView::paintLyrics(Canvas& c, const Rect& r) {
             shapes_[i].reset();
             trans_.release(li);
             roman_.release(li);
+            bg_.release(li);
             continue;
         }
         Color colr = synced ? col.fgPrimary.withAlpha(motion_.alpha(li)) : col.fgSecondary;
@@ -1217,19 +1294,54 @@ void NowPlayingView::paintLyrics(Canvas& c, const Rect& r) {
         colr = colr.mulAlpha(fade * (0.15f + 0.85f * edgeA));
         const float e = synced ? motion_.emphasis(li) : 0.f;
         Big* big = e > 0.001f ? bigFor(i) : nullptr;
+        // A duet's second voice grows from the right edge.
+        const float ax = lyricsview::anchorX(li < aligns_.size() ? aligns_[li] : gfx::TextAlign::Leading, area.w);
+        // Word-by-word lyrics: the sung line brightens word by word, smoothly through the word being sung (Hareketi
+        // azalt: a whole word at once); a line handing over is all sung, one coming back after a seek none of it.
+        const bool wordTimed = synced && li < words_.size() && !words_[li].empty();
+        auto wordFill = [&](gfx::Text& t, gfx::TextShape& shape, const lyricsview::Place& at, const Color& cl) {
+            if (i == active_)
+                lyricsview::fillRows(t.layout(area.w), static_cast<uint32_t>(t.text().size()), words_[li], pos + 150,
+                                     ui::motion::reduced(), fill_);
+            else
+                fill_.assign(64, i < active_ ? 1e9f : -1e9f);
+            lyricsview::drawFill(c, t, shape, area.w, at, fill_, cl, cl.mulAlpha(kUnsungAlpha), t.style().size * 0.5f);
+        };
         if (!big) {
-            lyricsview::draw(c, lines_[i], shapes_[i], area.w, {{lr.x, lr.y}}, colr, ratio);
+            lyricsview::draw(c, lines_[i], shapes_[i], area.w, {{lr.x, lr.y}, 1.f, {ax, 0}}, colr, ratio);
         } else {
             // Alphas such that where both cover a pixel it gets colr's.
             float k = 1, w = 0;
             grow(e, k, w);
             const float a1 = colr.a * w;
             const float a0 = a1 < 0.999f ? colr.a * (1.f - w) / (1.f - a1) : 0.f;
-            if (a0 > 0.002f) lyricsview::draw(c, lines_[i], shapes_[i], area.w, {{lr.x, lr.y}, k}, colr.withAlpha(a0), ratio);
-            lyricsview::draw(c, big->text, big->shape, area.w, {{lr.x, lr.y}, k / ratio}, colr.withAlpha(a1));
+            const lyricsview::Place atSmall{{lr.x, lr.y}, k, {ax, 0}}, atLarge{{lr.x, lr.y}, k / ratio, {ax, 0}};
+            if (a0 > 0.002f) {
+                if (wordTimed) wordFill(lines_[i], shapes_[i], atSmall, colr.withAlpha(a0));
+                else lyricsview::draw(c, lines_[i], shapes_[i], area.w, atSmall, colr.withAlpha(a0), ratio);
+            }
+            if (wordTimed) wordFill(big->text, big->shape, atLarge, colr.withAlpha(a1));
+            else lyricsview::draw(c, big->text, big->shape, area.w, atLarge, colr.withAlpha(a1));
         }
-        // Romanization, then translation, under the line.
         float sy = lr.y + mainH(i, e);
+        // Background vocals right under the line: smaller and dimmer, filling with their own word times.
+        if (bg_.has(li)) {
+            sy += kTranslationGap;
+            const lyricsview::Place at{{lr.x, sy}};
+            const Color bgc = colr.mulAlpha(0.62f);
+            if (wordTimed && e > 0.001f && li < bgWords_.size() && !bgWords_[li].empty()) {
+                if (i == active_)
+                    lyricsview::fillRows(bg_.layout(li, area.w), bg_.length(li), bgWords_[li], pos + 150, ui::motion::reduced(), fill_);
+                else
+                    fill_.assign(64, i < active_ ? 1e9f : -1e9f);
+                bg_.drawFill(c, li, area.w, at, fill_, bgc, bgc.mulAlpha(kUnsungAlpha), 10);
+            } else {
+                bg_.draw(c, li, area.w, at, bgc);
+            }
+            sy += bg_.height(li, area.w);
+        }
+        // Romanization, then translation, under the line. A romanized line is not filled word by word: its words
+        // don't line up with the source's.
         if (roman_.has(li)) {
             sy += kTranslationGap;
             roman_.draw(c, li, area.w, {{lr.x, sy}}, colr.mulAlpha(0.72f));
@@ -1409,6 +1521,10 @@ float NowPlayingView::paintAboutCredits(Canvas& c, float x, float y, float w) {
         c.text(!cr ? tr(L"Krediler yüklenemedi. Bağlantını kontrol et.") : tr(L"Bu şarkı için kredi bilgisi yok."), type::caption,
                {x, y, w, 18}, col.fgSecondary.mulAlpha(fade), gfx::TextAlign::Leading, gfx::VAlign::Center);
         y += 26;
+        if (const auto cur = ctx().player->current(); cur && songInfoAvailable(*cur)) {   // app/SongInfoUi
+            paintLink(c, tr(L"Şarkı hakkında"), x, y, [track = catalog::Track(*cur)] { showSongInfo(track); });
+            y += 28;
+        }
     } else {
         for (size_t i = 0; i < about_.summary.size() && i < creditTexts_.size(); ++i) {
             const auto& p = about_.summary[i];
@@ -1422,7 +1538,12 @@ float NowPlayingView::paintAboutCredits(Canvas& c, float x, float y, float w) {
             y += 46;
         }
         const catalog::Track track = *ctx().player->current();
-        paintLink(c, tr(L"Tüm krediler"), x, y, [track] { showCredits(track); });
+        const float lw = paintLink(c, tr(L"Tüm krediler"), x, y, [track] { showCredits(track); });
+        if (songInfoAvailable(track)) {   // "Şarkı hakkında" (app/SongInfoUi) beside it, else under it
+            const bool beside = lw + 20 + 150 <= w;
+            if (!beside) y += 28;
+            paintLink(c, tr(L"Şarkı hakkında"), beside ? x + lw + 20 : x, y, [track] { showSongInfo(track); });
+        }
         y += 28;
     }
     if (cr && !cr->sources.empty()) {
@@ -1939,7 +2060,7 @@ void NowPlayingView::paint(Canvas& c) {
     if (playing && !covered) {
         double next = 250;
         if (seek_->waveMoving()) next = ui::kWaveFrameMs;
-        if (shownTab_ == Tab::Lyrics && state_ == LyricsState::Synced) next = std::min(next, 50.0);
+        if (shownTab_ == Tab::Lyrics && state_ == LyricsState::Synced) next = std::min(next, lyricsFrameMs());
         if (driftMs > 0) next = std::min(next, driftMs);
         if (auto* w = window()) {   // the flowing wave alone: paced by presentation (~30 fps at any refresh rate)
             if (next == ui::kWaveFrameMs) w->invalidateAfterShown(next);

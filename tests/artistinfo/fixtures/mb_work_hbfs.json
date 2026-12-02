@@ -1,0 +1,2559 @@
+{
+ "title": "Harder, Better, Faster, Stronger",
+ "type": "Song",
+ "language": "eng",
+ "relations": [
+  {
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "attribute-values": {},
+   "source-credit": "",
+   "recording": {
+    "artist-credit": [
+     {
+      "joinphrase": "",
+      "artist": {
+       "sort-name": "Daft Punk",
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "country": "FR",
+       "type": null,
+       "disambiguation": "French electronic duo",
+       "name": "Daft Punk",
+       "type-id": null
+      },
+      "name": "Daft Punk"
+     }
+    ],
+    "length": 325000,
+    "title": "Around the World (Around the World / Higher, Better, Faster, Stronger)",
+    "video": false,
+    "id": "16802711-7ba1-4544-b6a5-1d3fd3496bc5",
+    "disambiguation": ""
+   },
+   "end": "2006-04-29",
+   "direction": "backward",
+   "target-type": "recording",
+   "attributes": [
+    "live"
+   ],
+   "begin": "2006-04-29",
+   "target-credit": "",
+   "ordering-key": 2,
+   "type": "performance",
+   "attribute-ids": {
+    "live": "70007db6-a8bc-46d7-a770-80e6a0bb551a"
+   },
+   "ended": true
+  },
+  {
+   "attributes": [
+    "live"
+   ],
+   "target-credit": "",
+   "ordering-key": 2,
+   "begin": "2006-06-30",
+   "type": "performance",
+   "ended": true,
+   "attribute-ids": {
+    "live": "70007db6-a8bc-46d7-a770-80e6a0bb551a"
+   },
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "recording": {
+    "title": "Face to Face vs. Harder Better Faster Stronger vs. Short Circuit",
+    "video": false,
+    "length": 295000,
+    "artist-credit": [
+     {
+      "name": "Daft Punk",
+      "joinphrase": "",
+      "artist": {
+       "disambiguation": "French electronic duo",
+       "name": "Daft Punk",
+       "type-id": null,
+       "sort-name": "Daft Punk",
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "country": "FR",
+       "type": null
+      }
+     }
+    ],
+    "disambiguation": "live, 2006-06-30: Eurockéennes de Belfort",
+    "id": "122913b5-0f69-4b39-98de-fc2957354465"
+   },
+   "attribute-values": {},
+   "source-credit": "",
+   "end": "2006-06-30",
+   "target-type": "recording",
+   "direction": "backward"
+  },
+  {
+   "type": "performance",
+   "ended": true,
+   "attribute-ids": {
+    "live": "70007db6-a8bc-46d7-a770-80e6a0bb551a"
+   },
+   "attributes": [
+    "live"
+   ],
+   "target-credit": "",
+   "ordering-key": 2,
+   "begin": "2007-06-14",
+   "end": "2007-06-14",
+   "target-type": "recording",
+   "direction": "backward",
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "recording": {
+    "id": "58af6b1e-ec63-4db6-b921-1fd8b02624c3",
+    "disambiguation": "live, 2007-06-14: Bercy, Paris",
+    "length": 342626,
+    "artist-credit": [
+     {
+      "artist": {
+       "type-id": null,
+       "name": "Daft Punk",
+       "disambiguation": "French electronic duo",
+       "country": "FR",
+       "type": null,
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "sort-name": "Daft Punk"
+      },
+      "joinphrase": "",
+      "name": "Daft Punk"
+     }
+    ],
+    "video": false,
+    "title": "Around the World / Harder Better Faster Stronger"
+   },
+   "attribute-values": {},
+   "source-credit": ""
+  },
+  {
+   "end": "2007-06-16",
+   "target-type": "recording",
+   "direction": "backward",
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "recording": {
+    "id": "99682958-0723-4685-b0a4-bfd6ccc430da",
+    "disambiguation": "live, 2007-06-16: Hyde Park, Westminster, London, UK",
+    "artist-credit": [
+     {
+      "name": "Daft Punk",
+      "joinphrase": "",
+      "artist": {
+       "type-id": null,
+       "name": "Daft Punk",
+       "disambiguation": "French electronic duo",
+       "type": null,
+       "country": "FR",
+       "sort-name": "Daft Punk",
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56"
+      }
+     }
+    ],
+    "length": 343000,
+    "title": "Around the World, Harder Better Faster Stronger",
+    "video": false
+   },
+   "source-credit": "",
+   "attribute-values": {},
+   "type": "performance",
+   "ended": true,
+   "attribute-ids": {
+    "live": "70007db6-a8bc-46d7-a770-80e6a0bb551a"
+   },
+   "attributes": [
+    "live"
+   ],
+   "ordering-key": 2,
+   "target-credit": "",
+   "begin": "2007-06-16"
+  },
+  {
+   "end": "2007-10-27",
+   "direction": "backward",
+   "target-type": "recording",
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "attribute-values": {},
+   "source-credit": "",
+   "recording": {
+    "id": "b93d599f-2a3f-4266-9d84-e7a1a9c13e68",
+    "disambiguation": "",
+    "artist-credit": [
+     {
+      "joinphrase": "",
+      "artist": {
+       "type": null,
+       "country": "FR",
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "sort-name": "Daft Punk",
+       "type-id": null,
+       "name": "Daft Punk",
+       "disambiguation": "French electronic duo"
+      },
+      "name": "Daft Punk"
+     }
+    ],
+    "length": 327000,
+    "video": false,
+    "title": "Around the World / Harder, Better, Faster, Stronger"
+   },
+   "type": "performance",
+   "attribute-ids": {
+    "live": "70007db6-a8bc-46d7-a770-80e6a0bb551a"
+   },
+   "ended": true,
+   "attributes": [
+    "live"
+   ],
+   "begin": "2007-10-27",
+   "target-credit": "",
+   "ordering-key": 2
+  },
+  {
+   "attribute-ids": {
+    "live": "70007db6-a8bc-46d7-a770-80e6a0bb551a"
+   },
+   "ended": true,
+   "type": "performance",
+   "begin": "2007-10-27",
+   "ordering-key": 2,
+   "target-credit": "",
+   "attributes": [
+    "live"
+   ],
+   "direction": "backward",
+   "target-type": "recording",
+   "end": "2007-10-27",
+   "attribute-values": {},
+   "source-credit": "",
+   "recording": {
+    "length": 327000,
+    "artist-credit": [
+     {
+      "name": "Daft Punk",
+      "artist": {
+       "country": "FR",
+       "type": null,
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "sort-name": "Daft Punk",
+       "type-id": null,
+       "name": "Daft Punk",
+       "disambiguation": "French electronic duo"
+      },
+      "joinphrase": ""
+     }
+    ],
+    "title": "Around the World + Harder, Better, Faster, Stronger + Burnin’",
+    "video": false,
+    "id": "11dd891e-2064-425f-ba69-0f8ac972dd04",
+    "disambiguation": ""
+   },
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0"
+  },
+  {
+   "ended": true,
+   "attribute-ids": {
+    "live": "70007db6-a8bc-46d7-a770-80e6a0bb551a"
+   },
+   "type": "performance",
+   "target-credit": "",
+   "ordering-key": 2,
+   "begin": "2007-10-27",
+   "attributes": [
+    "live"
+   ],
+   "target-type": "recording",
+   "direction": "backward",
+   "end": "2007-10-27",
+   "recording": {
+    "id": "be96ebe2-f1a4-46ff-8bf4-7fde79c2ae78",
+    "disambiguation": "",
+    "artist-credit": [
+     {
+      "joinphrase": "",
+      "artist": {
+       "name": "Daft Punk",
+       "disambiguation": "French electronic duo",
+       "type-id": null,
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "sort-name": "Daft Punk",
+       "type": null,
+       "country": "FR"
+      },
+      "name": "Daft Punk"
+     }
+    ],
+    "length": 310000,
+    "title": "Face to Face / Harder, Better, Faster, Stronger / Short Circuit / Aerodynamic Bells",
+    "video": false
+   },
+   "source-credit": "",
+   "attribute-values": {},
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0"
+  },
+  {
+   "attributes": [
+    "live"
+   ],
+   "target-credit": "",
+   "ordering-key": 2,
+   "begin": "2007-10-27",
+   "type": "performance",
+   "ended": true,
+   "attribute-ids": {
+    "live": "70007db6-a8bc-46d7-a770-80e6a0bb551a"
+   },
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "recording": {
+    "video": false,
+    "title": "Face to Face + Harder, Better, Faster, Stronger + Short Circuit",
+    "artist-credit": [
+     {
+      "name": "Daft Punk",
+      "joinphrase": "",
+      "artist": {
+       "sort-name": "Daft Punk",
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "type": null,
+       "country": "FR",
+       "disambiguation": "French electronic duo",
+       "name": "Daft Punk",
+       "type-id": null
+      }
+     }
+    ],
+    "length": 295000,
+    "disambiguation": "",
+    "id": "1e7b369f-995e-4725-acf2-e7c3f3417f88"
+   },
+   "source-credit": "",
+   "attribute-values": {},
+   "end": "2007-10-27",
+   "target-type": "recording",
+   "direction": "backward"
+  },
+  {
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "attribute-values": {},
+   "source-credit": "",
+   "recording": {
+    "length": 652000,
+    "artist-credit": [
+     {
+      "artist": {
+       "sort-name": "Daft Punk",
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "country": "FR",
+       "type": null,
+       "disambiguation": "French electronic duo",
+       "name": "Daft Punk",
+       "type-id": null
+      },
+      "joinphrase": "",
+      "name": "Daft Punk"
+     }
+    ],
+    "video": false,
+    "title": "Harder Better Faster Stronger / Burnin’ / Too Long",
+    "id": "71b29885-aae4-48dc-ab5c-4c8c52953606",
+    "disambiguation": ""
+   },
+   "end": "2007-10-27",
+   "direction": "backward",
+   "target-type": "recording",
+   "attributes": [
+    "live"
+   ],
+   "begin": "2007-10-27",
+   "target-credit": "",
+   "ordering-key": 1,
+   "type": "performance",
+   "attribute-ids": {
+    "live": "70007db6-a8bc-46d7-a770-80e6a0bb551a"
+   },
+   "ended": true
+  },
+  {
+   "end": "2007-12-13",
+   "direction": "backward",
+   "target-type": "recording",
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "attribute-values": {},
+   "source-credit": "",
+   "recording": {
+    "artist-credit": [
+     {
+      "name": "Daft Punk",
+      "joinphrase": "",
+      "artist": {
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "sort-name": "Daft Punk",
+       "country": "FR",
+       "type": null,
+       "disambiguation": "French electronic duo",
+       "name": "Daft Punk",
+       "type-id": null
+      }
+     }
+    ],
+    "length": 295366,
+    "title": "Face to Face / Harder, Better, Faster, Stronger / Short Circuit",
+    "video": false,
+    "id": "3a061291-2605-414f-a062-335dde8f5058",
+    "disambiguation": ""
+   },
+   "type": "performance",
+   "attribute-ids": {
+    "live": "70007db6-a8bc-46d7-a770-80e6a0bb551a"
+   },
+   "ended": true,
+   "attributes": [
+    "live"
+   ],
+   "begin": "2007-12-13",
+   "ordering-key": 2,
+   "target-credit": ""
+  },
+  {
+   "target-type": "recording",
+   "direction": "backward",
+   "end": "2007-12-13",
+   "recording": {
+    "length": 220813,
+    "artist-credit": [
+     {
+      "joinphrase": "",
+      "artist": {
+       "type": null,
+       "country": "FR",
+       "sort-name": "Daft Punk",
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "type-id": null,
+       "name": "Daft Punk",
+       "disambiguation": "French electronic duo"
+      },
+      "name": "Daft Punk"
+     }
+    ],
+    "title": "Harder, Better, Faster, Stronger / Around the World",
+    "video": false,
+    "id": "3420ece5-acaf-408a-96b7-7e8ad553fd29",
+    "disambiguation": ""
+   },
+   "source-credit": "",
+   "attribute-values": {},
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "ended": true,
+   "attribute-ids": {
+    "live": "70007db6-a8bc-46d7-a770-80e6a0bb551a"
+   },
+   "type": "performance",
+   "ordering-key": 1,
+   "target-credit": "",
+   "begin": "2007-12-13",
+   "attributes": [
+    "live"
+   ]
+  },
+  {
+   "target-type": "recording",
+   "direction": "backward",
+   "end": "2011-07-01",
+   "recording": {
+    "id": "594cd991-b7d9-45d4-8354-45398aac5932",
+    "disambiguation": "live, 2011-07-01: Triple J Studios, Sydney, Australia",
+    "length": 247000,
+    "artist-credit": [
+     {
+      "name": "Art vs. Science",
+      "artist": {
+       "sort-name": "Art vs Science",
+       "id": "f76fdc73-a709-4863-9123-4b0723a5a7ef",
+       "type": null,
+       "country": "AU",
+       "disambiguation": "",
+       "name": "Art vs Science",
+       "type-id": null
+      },
+      "joinphrase": ""
+     }
+    ],
+    "title": "Harder, Better, Faster, Stronger",
+    "video": false
+   },
+   "source-credit": "",
+   "attribute-values": {},
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "ended": true,
+   "attribute-ids": {
+    "live": "70007db6-a8bc-46d7-a770-80e6a0bb551a",
+    "cover": "1e8536bd-6eda-3822-8e78-1c0f4d3d2113"
+   },
+   "type": "performance",
+   "target-credit": "",
+   "begin": "2011-07-01",
+   "attributes": [
+    "cover",
+    "live"
+   ]
+  },
+  {
+   "source-credit": "",
+   "attribute-values": {},
+   "recording": {
+    "video": true,
+    "title": "Harder, Better, Faster, Stronger",
+    "artist-credit": [
+     {
+      "name": "Art vs. Science",
+      "artist": {
+       "type": null,
+       "country": "AU",
+       "id": "f76fdc73-a709-4863-9123-4b0723a5a7ef",
+       "sort-name": "Art vs Science",
+       "type-id": null,
+       "disambiguation": "",
+       "name": "Art vs Science"
+      },
+      "joinphrase": ""
+     }
+    ],
+    "length": 248000,
+    "disambiguation": "live, 2011-07-01: Like a Version: Sydney, Australia",
+    "id": "31e128b1-c63b-4d65-a8fe-e89d9e6cf8ad"
+   },
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "direction": "backward",
+   "target-type": "recording",
+   "end": "2011-07-01",
+   "begin": "2011-07-01",
+   "target-credit": "",
+   "attributes": [
+    "cover",
+    "live"
+   ],
+   "attribute-ids": {
+    "cover": "1e8536bd-6eda-3822-8e78-1c0f4d3d2113",
+    "live": "70007db6-a8bc-46d7-a770-80e6a0bb551a"
+   },
+   "ended": true,
+   "type": "performance"
+  },
+  {
+   "ordering-key": 2,
+   "target-credit": "",
+   "begin": null,
+   "attributes": [
+    "live"
+   ],
+   "ended": false,
+   "attribute-ids": {
+    "live": "70007db6-a8bc-46d7-a770-80e6a0bb551a"
+   },
+   "type": "performance",
+   "recording": {
+    "title": "Array of Sirens / Harder, Better, Faster, Stronger",
+    "video": false,
+    "artist-credit": [
+     {
+      "joinphrase": " / ",
+      "artist": {
+       "id": "d51d0c5b-8003-4b38-97a2-6400a5128784",
+       "sort-name": "No Mana",
+       "country": "US",
+       "type": null,
+       "name": "No Mana",
+       "disambiguation": "",
+       "type-id": null
+      },
+      "name": "No Mana"
+     },
+     {
+      "artist": {
+       "type-id": null,
+       "name": "Daft Punk",
+       "disambiguation": "French electronic duo",
+       "country": "FR",
+       "type": null,
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "sort-name": "Daft Punk"
+      },
+      "joinphrase": "",
+      "name": "Daft Punk"
+     }
+    ],
+    "length": 224000,
+    "disambiguation": "part of “Deadmau5 at EDC Mexico, 2025: Circuit Grounds Stage” DJ‐mix",
+    "id": "2cff342c-7577-4c5b-9800-fca1b1d1fcda"
+   },
+   "source-credit": "",
+   "attribute-values": {},
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "target-type": "recording",
+   "direction": "backward",
+   "end": null
+  },
+  {
+   "type": "performance",
+   "ended": false,
+   "attribute-ids": {
+    "cover": "1e8536bd-6eda-3822-8e78-1c0f4d3d2113"
+   },
+   "attributes": [
+    "cover"
+   ],
+   "target-credit": "",
+   "begin": null,
+   "end": null,
+   "target-type": "recording",
+   "direction": "backward",
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "recording": {
+    "id": "e00bb9fe-f439-480d-ba25-47c625c9840b",
+    "disambiguation": "",
+    "length": 222000,
+    "artist-credit": [
+     {
+      "joinphrase": "",
+      "artist": {
+       "sort-name": "Ribeiro, Walt",
+       "id": "ecce4724-1238-4286-8753-7ba52928cbd5",
+       "type": null,
+       "country": "US",
+       "disambiguation": "",
+       "name": "Walt Ribeiro",
+       "type-id": null
+      },
+      "name": "Walt Ribeiro"
+     }
+    ],
+    "title": "Daft Punk ‘Harder Better Faster Stronger’",
+    "video": false
+   },
+   "source-credit": "",
+   "attribute-values": {}
+  },
+  {
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "recording": {
+    "video": false,
+    "title": "Daft Punk Meets Metal",
+    "artist-credit": [
+     {
+      "artist": {
+       "type": null,
+       "country": "US",
+       "id": "1647eded-7f5b-416b-8ed9-a9d27437e0bf",
+       "sort-name": "Erock",
+       "type-id": null,
+       "disambiguation": "guitarist Eric Calderone",
+       "name": "Erock"
+      },
+      "joinphrase": "",
+      "name": "Erock"
+     }
+    ],
+    "length": 292000,
+    "disambiguation": "",
+    "id": "10b378a2-4746-4ef7-a41b-8b4f15a546a9"
+   },
+   "attribute-values": {},
+   "source-credit": "",
+   "end": null,
+   "target-type": "recording",
+   "direction": "backward",
+   "attributes": [
+    "cover",
+    "medley"
+   ],
+   "target-credit": "",
+   "begin": null,
+   "type": "performance",
+   "ended": false,
+   "attribute-ids": {
+    "cover": "1e8536bd-6eda-3822-8e78-1c0f4d3d2113",
+    "medley": "37da3398-5d1b-4acb-be25-df95e33e423c"
+   }
+  },
+  {
+   "recording": {
+    "id": "78868736-8604-4e48-98fd-325131a946b7",
+    "disambiguation": "",
+    "length": 3082000,
+    "artist-credit": [
+     {
+      "artist": {
+       "id": "5998e673-d039-4b43-bf9f-7ee7db3e83cf",
+       "sort-name": "verymilkee",
+       "country": null,
+       "type": null,
+       "disambiguation": "",
+       "name": "verymilkee",
+       "type-id": null
+      },
+      "joinphrase": "",
+      "name": "verymilkee"
+     }
+    ],
+    "video": false,
+    "title": "Daft Punk’s Discovery, but with the SM64 soundfont [PROOF OF CONCEPT]"
+   },
+   "source-credit": "",
+   "attribute-values": {},
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "target-type": "recording",
+   "direction": "backward",
+   "end": null,
+   "target-credit": "",
+   "ordering-key": 4,
+   "begin": null,
+   "attributes": [
+    "cover",
+    "instrumental"
+   ],
+   "ended": false,
+   "attribute-ids": {
+    "instrumental": "c031ed4f-c9bb-4394-8cf5-e8ce4db512ae",
+    "cover": "1e8536bd-6eda-3822-8e78-1c0f4d3d2113"
+   },
+   "type": "performance"
+  },
+  {
+   "recording": {
+    "id": "66b1031f-04a3-471c-89e7-85a12529bd5c",
+    "disambiguation": "part of “12 Inches of Cox” DJ-mix",
+    "artist-credit": [
+     {
+      "name": "Daft Punk",
+      "artist": {
+       "country": "FR",
+       "type": null,
+       "sort-name": "Daft Punk",
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "type-id": null,
+       "name": "Daft Punk",
+       "disambiguation": "French electronic duo"
+      },
+      "joinphrase": ""
+     }
+    ],
+    "length": 264573,
+    "title": "Faster, Better, Harder, Stronger (Pete Heller mix)",
+    "video": false
+   },
+   "source-credit": "",
+   "attribute-values": {},
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "target-type": "recording",
+   "direction": "backward",
+   "end": null,
+   "target-credit": "",
+   "begin": null,
+   "attributes": [],
+   "ended": false,
+   "attribute-ids": {},
+   "type": "performance"
+  },
+  {
+   "recording": {
+    "id": "b94fe8c0-1d35-49e9-bcaf-b9ef748db3d4",
+    "disambiguation": "live",
+    "length": 340000,
+    "artist-credit": [
+     {
+      "name": "Daft Punk",
+      "joinphrase": ", ",
+      "artist": {
+       "disambiguation": "French electronic duo",
+       "name": "Daft Punk",
+       "type-id": null,
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "sort-name": "Daft Punk",
+       "type": null,
+       "country": "FR"
+      }
+     },
+     {
+      "name": "Nile Rodgers",
+      "artist": {
+       "type": null,
+       "country": "US",
+       "id": "c6d571dd-c0ae-4ac8-9500-780b1b9b25e5",
+       "sort-name": "Rodgers, Nile",
+       "type-id": null,
+       "name": "Nile Rodgers",
+       "disambiguation": ""
+      },
+      "joinphrase": ", "
+     },
+     {
+      "joinphrase": " & ",
+      "artist": {
+       "name": "Pharrell Williams",
+       "disambiguation": "",
+       "type-id": null,
+       "sort-name": "Williams, Pharrell",
+       "id": "149f91ef-1287-46da-9a8e-87fee02f1471",
+       "type": null,
+       "country": "US"
+      },
+      "name": "Pharrell Williams"
+     },
+     {
+      "name": "Stevie Wonder",
+      "joinphrase": "",
+      "artist": {
+       "sort-name": "Wonder, Stevie",
+       "id": "1ee18fb3-18a6-4c7f-8ba0-bc41cdd0462e",
+       "type": null,
+       "country": "US",
+       "name": "Stevie Wonder",
+       "disambiguation": "",
+       "type-id": null
+      }
+     }
+    ],
+    "video": false,
+    "title": "Get Lucky Medley"
+   },
+   "source-credit": "",
+   "attribute-values": {},
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "target-type": "recording",
+   "direction": "backward",
+   "end": null,
+   "ordering-key": 2,
+   "target-credit": "",
+   "begin": null,
+   "attributes": [
+    "live",
+    "medley",
+    "partial"
+   ],
+   "ended": false,
+   "attribute-ids": {
+    "live": "70007db6-a8bc-46d7-a770-80e6a0bb551a",
+    "partial": "d2b63be6-91ec-426a-987a-30b47f8aae2d",
+    "medley": "37da3398-5d1b-4acb-be25-df95e33e423c"
+   },
+   "type": "performance"
+  },
+  {
+   "target-credit": "",
+   "begin": null,
+   "attributes": [
+    "cover"
+   ],
+   "ended": false,
+   "attribute-ids": {
+    "cover": "1e8536bd-6eda-3822-8e78-1c0f4d3d2113"
+   },
+   "type": "performance",
+   "recording": {
+    "id": "d2320424-5064-4be9-8da0-9af3356a0c4b",
+    "disambiguation": "",
+    "length": 252000,
+    "artist-credit": [
+     {
+      "joinphrase": "",
+      "artist": {
+       "id": "40647726-b0bc-4b56-9f61-838f51982373",
+       "sort-name": "Cheapshot",
+       "type": null,
+       "country": "GB",
+       "name": "Cheapshot",
+       "disambiguation": "chiptune producer James York",
+       "type-id": null
+      },
+      "name": "Cheapshot"
+     }
+    ],
+    "video": false,
+    "title": "Harder Better Faster Cheaper"
+   },
+   "source-credit": "",
+   "attribute-values": {},
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "target-type": "recording",
+   "direction": "backward",
+   "end": null
+  },
+  {
+   "attributes": [],
+   "target-credit": "",
+   "begin": null,
+   "type": "performance",
+   "ended": false,
+   "attribute-ids": {},
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "recording": {
+    "disambiguation": "",
+    "id": "816c4e12-1cf3-44a6-9782-e5fadbf99d90",
+    "title": "Harder Better Faster Illamerica (Kid Crookes bootleg)",
+    "video": false,
+    "length": 296000,
+    "artist-credit": [
+     {
+      "joinphrase": "",
+      "artist": {
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "sort-name": "Daft Punk",
+       "country": "FR",
+       "type": null,
+       "disambiguation": "French electronic duo",
+       "name": "Daft Punk",
+       "type-id": null
+      },
+      "name": "Daft Punk"
+     }
+    ]
+   },
+   "source-credit": "",
+   "attribute-values": {},
+   "end": null,
+   "target-type": "recording",
+   "direction": "backward"
+  },
+  {
+   "attributes": [],
+   "target-credit": "",
+   "begin": null,
+   "type": "performance",
+   "ended": false,
+   "attribute-ids": {},
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "recording": {
+    "title": "Harder Better Faster Mother (Daft Punk vs. M Factor)",
+    "video": false,
+    "artist-credit": [
+     {
+      "name": "Daft Punk",
+      "artist": {
+       "sort-name": "Daft Punk",
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "type": null,
+       "country": "FR",
+       "disambiguation": "French electronic duo",
+       "name": "Daft Punk",
+       "type-id": null
+      },
+      "joinphrase": ""
+     }
+    ],
+    "length": 411000,
+    "disambiguation": "",
+    "id": "225bbd7c-6965-4a24-a776-be53c28d821f"
+   },
+   "source-credit": "",
+   "attribute-values": {},
+   "end": null,
+   "target-type": "recording",
+   "direction": "backward"
+  },
+  {
+   "begin": null,
+   "target-credit": "",
+   "attributes": [
+    "cover"
+   ],
+   "attribute-ids": {
+    "cover": "1e8536bd-6eda-3822-8e78-1c0f4d3d2113"
+   },
+   "ended": false,
+   "type": "performance",
+   "attribute-values": {},
+   "source-credit": "",
+   "recording": {
+    "disambiguation": "",
+    "id": "b0f83a7a-e814-481e-8ce7-a23264b4e0d8",
+    "title": "Harder Better Faster Stronger",
+    "video": false,
+    "artist-credit": [
+     {
+      "name": "Uminski",
+      "joinphrase": "",
+      "artist": {
+       "disambiguation": "",
+       "name": "Philippe Uminski",
+       "type-id": null,
+       "id": "44d49b91-dd43-4cd5-843f-878b9afc288b",
+       "sort-name": "Uminski, Philippe",
+       "country": "FR",
+       "type": null
+      }
+     }
+    ],
+    "length": 230826
+   },
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "direction": "backward",
+   "target-type": "recording",
+   "end": null
+  },
+  {
+   "attribute-ids": {
+    "cover": "1e8536bd-6eda-3822-8e78-1c0f4d3d2113"
+   },
+   "ended": false,
+   "type": "performance",
+   "begin": null,
+   "target-credit": "",
+   "attributes": [
+    "cover"
+   ],
+   "direction": "backward",
+   "target-type": "recording",
+   "end": null,
+   "source-credit": "",
+   "attribute-values": {},
+   "recording": {
+    "id": "4fd5c5f0-8407-438c-bbb5-a44ce0926b56",
+    "disambiguation": "",
+    "artist-credit": [
+     {
+      "joinphrase": "",
+      "artist": {
+       "type-id": null,
+       "disambiguation": "",
+       "name": "Philippe Uminski",
+       "country": "FR",
+       "type": null,
+       "id": "44d49b91-dd43-4cd5-843f-878b9afc288b",
+       "sort-name": "Uminski, Philippe"
+      },
+      "name": "Uminski"
+     }
+    ],
+    "length": 177480,
+    "title": "Harder Better Faster Stronger",
+    "video": false
+   },
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0"
+  },
+  {
+   "type": "performance",
+   "ended": false,
+   "attribute-ids": {},
+   "attributes": [],
+   "target-credit": "",
+   "begin": null,
+   "end": null,
+   "target-type": "recording",
+   "direction": "backward",
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "recording": {
+    "video": false,
+    "title": "Harder Better Faster Stronger",
+    "artist-credit": [
+     {
+      "artist": {
+       "disambiguation": "French electronic duo",
+       "name": "Daft Punk",
+       "type-id": null,
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "sort-name": "Daft Punk",
+       "country": "FR",
+       "type": null
+      },
+      "joinphrase": "",
+      "name": "Daft Punk"
+     }
+    ],
+    "length": 195360,
+    "disambiguation": "part of a “Ultra Dance 09” DJ‐mix",
+    "id": "162acc03-b432-45d9-9db8-1117f6c30ddb"
+   },
+   "attribute-values": {},
+   "source-credit": ""
+  },
+  {
+   "target-credit": "",
+   "begin": null,
+   "attributes": [
+    "cover"
+   ],
+   "ended": false,
+   "attribute-ids": {
+    "cover": "1e8536bd-6eda-3822-8e78-1c0f4d3d2113"
+   },
+   "type": "performance",
+   "recording": {
+    "artist-credit": [
+     {
+      "artist": {
+       "type-id": null,
+       "disambiguation": "",
+       "name": "Son of Dave",
+       "country": "CA",
+       "type": null,
+       "id": "b245aa8f-8026-4a64-8be8-2b19594ac8da",
+       "sort-name": "Son of Dave"
+      },
+      "joinphrase": "",
+      "name": "Son of Dave"
+     }
+    ],
+    "length": 148000,
+    "video": false,
+    "title": "Harder Better Faster Stronger",
+    "id": "eb5ce3df-a8ec-42cf-8dcf-8a82aacd85df",
+    "disambiguation": ""
+   },
+   "source-credit": "",
+   "attribute-values": {},
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "target-type": "recording",
+   "direction": "backward",
+   "end": null
+  },
+  {
+   "target-credit": "",
+   "begin": null,
+   "attributes": [
+    "cover"
+   ],
+   "ended": false,
+   "attribute-ids": {
+    "cover": "1e8536bd-6eda-3822-8e78-1c0f4d3d2113"
+   },
+   "type": "performance",
+   "recording": {
+    "length": 264000,
+    "artist-credit": [
+     {
+      "name": "The Algorithm",
+      "artist": {
+       "disambiguation": "",
+       "name": "The Algorithm",
+       "type-id": null,
+       "id": "77d71b20-17a7-4945-b184-4a9871416fee",
+       "sort-name": "Algorithm, The",
+       "type": null,
+       "country": "FR"
+      },
+      "joinphrase": ""
+     }
+    ],
+    "title": "Harder Better Faster Stronger",
+    "video": false,
+    "id": "2031f798-d0ce-463d-b64e-73a851e46fa2",
+    "disambiguation": ""
+   },
+   "source-credit": "",
+   "attribute-values": {},
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "target-type": "recording",
+   "direction": "backward",
+   "end": null
+  },
+  {
+   "target-credit": "",
+   "begin": null,
+   "attributes": [
+    "cover"
+   ],
+   "ended": false,
+   "attribute-ids": {
+    "cover": "1e8536bd-6eda-3822-8e78-1c0f4d3d2113"
+   },
+   "type": "performance",
+   "recording": {
+    "disambiguation": "",
+    "id": "65b7251d-f36d-4db7-bf20-64bba42c491d",
+    "title": "Harder Better Faster Stronger",
+    "video": false,
+    "length": 177000,
+    "artist-credit": [
+     {
+      "artist": {
+       "sort-name": "Tompkins, Mike",
+       "id": "2e831033-138d-4458-917e-c3e210c0f1ae",
+       "type": null,
+       "country": "CA",
+       "name": "Mike Tompkins",
+       "disambiguation": "",
+       "type-id": null
+      },
+      "joinphrase": "",
+      "name": "Mike Tompkins"
+     }
+    ]
+   },
+   "attribute-values": {},
+   "source-credit": "",
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "target-type": "recording",
+   "direction": "backward",
+   "end": null
+  },
+  {
+   "end": null,
+   "target-type": "recording",
+   "direction": "backward",
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "recording": {
+    "disambiguation": "",
+    "id": "cf68b0fb-637f-4c6d-ab5f-5452004529ee",
+    "video": false,
+    "title": "Harder Better Faster Stronger",
+    "artist-credit": [
+     {
+      "artist": {
+       "country": "KR",
+       "type": null,
+       "sort-name": "eAeon",
+       "id": "dffbcbc8-de8f-4941-999e-e6c7b272079f",
+       "type-id": null,
+       "disambiguation": "",
+       "name": "이이언"
+      },
+      "joinphrase": "",
+      "name": "eAeon"
+     }
+    ],
+    "length": 221880
+   },
+   "source-credit": "",
+   "attribute-values": {},
+   "type": "performance",
+   "ended": false,
+   "attribute-ids": {
+    "cover": "1e8536bd-6eda-3822-8e78-1c0f4d3d2113"
+   },
+   "attributes": [
+    "cover"
+   ],
+   "target-credit": "",
+   "begin": null
+  },
+  {
+   "type": "performance",
+   "ended": false,
+   "attribute-ids": {
+    "instrumental": "c031ed4f-c9bb-4394-8cf5-e8ce4db512ae",
+    "cover": "1e8536bd-6eda-3822-8e78-1c0f4d3d2113"
+   },
+   "attributes": [
+    "cover",
+    "instrumental"
+   ],
+   "target-credit": "",
+   "begin": null,
+   "end": null,
+   "target-type": "recording",
+   "direction": "backward",
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "recording": {
+    "length": 224000,
+    "artist-credit": [
+     {
+      "name": "Pignickel",
+      "artist": {
+       "type-id": null,
+       "name": "Pignickel",
+       "disambiguation": "",
+       "type": null,
+       "country": null,
+       "id": "288dcae2-62c0-4884-8fb2-a69b2d4c396b",
+       "sort-name": "Pignickel"
+      },
+      "joinphrase": ""
+     }
+    ],
+    "video": false,
+    "title": "Harder Better Faster Stronger",
+    "id": "89d93b3e-5b57-498b-bdb8-2aaf067ad56f",
+    "disambiguation": ""
+   },
+   "source-credit": "",
+   "attribute-values": {}
+  },
+  {
+   "ended": false,
+   "attribute-ids": {
+    "cover": "1e8536bd-6eda-3822-8e78-1c0f4d3d2113"
+   },
+   "type": "performance",
+   "target-credit": "",
+   "begin": null,
+   "attributes": [
+    "cover"
+   ],
+   "target-type": "recording",
+   "direction": "backward",
+   "end": null,
+   "recording": {
+    "title": "Harder Better Faster Stronger",
+    "video": false,
+    "artist-credit": [
+     {
+      "name": "Les Punks Idiotes",
+      "artist": {
+       "type-id": null,
+       "disambiguation": "",
+       "name": "Les Punks Idiotes",
+       "country": "FR",
+       "type": null,
+       "id": "bb81533a-af2f-47f8-abd6-831055f72f2b",
+       "sort-name": "Punks Idiotes, Les"
+      },
+      "joinphrase": ""
+     }
+    ],
+    "length": 150000,
+    "disambiguation": "",
+    "id": "49d83972-6d09-4100-8b84-d4d10829056b"
+   },
+   "source-credit": "",
+   "attribute-values": {},
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0"
+  },
+  {
+   "attributes": [],
+   "begin": null,
+   "target-credit": "",
+   "type": "performance",
+   "attribute-ids": {},
+   "ended": false,
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "source-credit": "",
+   "attribute-values": {},
+   "recording": {
+    "disambiguation": "",
+    "id": "471667fb-17d8-4714-8c52-193897964c45",
+    "title": "Harder Better Faster Stronger (Alive 2007 extended)",
+    "video": false,
+    "length": 278000,
+    "artist-credit": [
+     {
+      "joinphrase": "",
+      "artist": {
+       "type": null,
+       "country": "FR",
+       "sort-name": "Daft Punk",
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "type-id": null,
+       "disambiguation": "French electronic duo",
+       "name": "Daft Punk"
+      },
+      "name": "Daft Punk"
+     }
+    ]
+   },
+   "end": null,
+   "direction": "backward",
+   "target-type": "recording"
+  },
+  {
+   "ended": false,
+   "attribute-ids": {},
+   "type": "performance",
+   "target-credit": "",
+   "begin": null,
+   "attributes": [],
+   "target-type": "recording",
+   "direction": "backward",
+   "end": null,
+   "recording": {
+    "title": "Harder Better Faster Stronger (Breakers Break remix)",
+    "video": false,
+    "length": 225000,
+    "artist-credit": [
+     {
+      "joinphrase": "",
+      "artist": {
+       "type-id": null,
+       "name": "Daft Punk",
+       "disambiguation": "French electronic duo",
+       "type": null,
+       "country": "FR",
+       "sort-name": "Daft Punk",
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56"
+      },
+      "name": "Daft Punk"
+     }
+    ],
+    "disambiguation": "part of “Daft Punk: DJ Mix”",
+    "id": "db35f9ba-8e06-43e5-a958-4e1224df046b"
+   },
+   "source-credit": "",
+   "attribute-values": {},
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0"
+  },
+  {
+   "end": null,
+   "target-type": "recording",
+   "direction": "backward",
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "recording": {
+    "artist-credit": [
+     {
+      "name": "Daft Punk",
+      "joinphrase": "",
+      "artist": {
+       "country": "FR",
+       "type": null,
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "sort-name": "Daft Punk",
+       "type-id": null,
+       "disambiguation": "French electronic duo",
+       "name": "Daft Punk"
+      }
+     }
+    ],
+    "length": 267000,
+    "video": false,
+    "title": "Harder Better Faster Stronger (Christophe Jourdan remix extended)",
+    "id": "1168c8d7-bb35-4f7d-869f-339b4bce8698",
+    "disambiguation": ""
+   },
+   "attribute-values": {},
+   "source-credit": "",
+   "type": "performance",
+   "ended": false,
+   "attribute-ids": {},
+   "attributes": [],
+   "target-credit": "",
+   "begin": null
+  },
+  {
+   "end": null,
+   "direction": "backward",
+   "target-type": "recording",
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "source-credit": "",
+   "attribute-values": {},
+   "recording": {
+    "artist-credit": [
+     {
+      "name": "Daft Punk",
+      "joinphrase": "",
+      "artist": {
+       "disambiguation": "French electronic duo",
+       "name": "Daft Punk",
+       "type-id": null,
+       "sort-name": "Daft Punk",
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "type": null,
+       "country": "FR"
+      }
+     }
+    ],
+    "length": 380000,
+    "video": false,
+    "title": "Harder Better Faster Stronger (deadmau5 edit)",
+    "id": "87f51ded-b296-4368-9c46-cd94276117a8",
+    "disambiguation": ""
+   },
+   "type": "performance",
+   "attribute-ids": {},
+   "ended": false,
+   "attributes": [],
+   "begin": null,
+   "target-credit": ""
+  },
+  {
+   "attribute-values": {},
+   "source-credit": "",
+   "recording": {
+    "video": false,
+    "title": "Harder Better Faster Stronger (Dirty Disco Youth remix)",
+    "length": 295000,
+    "artist-credit": [
+     {
+      "joinphrase": "",
+      "artist": {
+       "disambiguation": "French electronic duo",
+       "name": "Daft Punk",
+       "type-id": null,
+       "sort-name": "Daft Punk",
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "type": null,
+       "country": "FR"
+      },
+      "name": "Daft Punk"
+     }
+    ],
+    "disambiguation": "",
+    "id": "3a9397f6-a528-4086-b439-c875cfa1688b"
+   },
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "direction": "backward",
+   "target-type": "recording",
+   "end": null,
+   "begin": null,
+   "target-credit": "",
+   "attributes": [],
+   "attribute-ids": {},
+   "ended": false,
+   "type": "performance"
+  },
+  {
+   "attributes": [
+    "live"
+   ],
+   "target-credit": "",
+   "begin": null,
+   "type": "performance",
+   "ended": false,
+   "attribute-ids": {
+    "live": "70007db6-a8bc-46d7-a770-80e6a0bb551a"
+   },
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "recording": {
+    "artist-credit": [
+     {
+      "name": "deadmau5",
+      "artist": {
+       "type-id": null,
+       "disambiguation": "",
+       "name": "deadmau5",
+       "country": "CA",
+       "type": null,
+       "id": "4a00ec9d-c635-463a-8cd4-eb61725f0c60",
+       "sort-name": "deadmaus"
+      },
+      "joinphrase": ""
+     }
+    ],
+    "length": 64751,
+    "title": "Harder Better Faster Stronger (live)",
+    "video": false,
+    "id": "3cb51239-bf53-4120-b881-730ce042900d",
+    "disambiguation": ""
+   },
+   "source-credit": "",
+   "attribute-values": {},
+   "end": null,
+   "target-type": "recording",
+   "direction": "backward"
+  },
+  {
+   "attribute-values": {},
+   "source-credit": "",
+   "recording": {
+    "disambiguation": "",
+    "id": "3d9c412c-abfd-4659-b9ff-95970fee3d4b",
+    "title": "Harder Better Faster Stronger (MH YS2019 edit)",
+    "video": false,
+    "artist-credit": [
+     {
+      "artist": {
+       "sort-name": "Daft Punk",
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "country": "FR",
+       "type": null,
+       "disambiguation": "French electronic duo",
+       "name": "Daft Punk",
+       "type-id": null
+      },
+      "joinphrase": "",
+      "name": "Daft Punk"
+     }
+    ],
+    "length": 296991
+   },
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "direction": "backward",
+   "target-type": "recording",
+   "end": null,
+   "begin": null,
+   "target-credit": "",
+   "attributes": [],
+   "attribute-ids": {},
+   "ended": false,
+   "type": "performance"
+  },
+  {
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "attribute-values": {},
+   "source-credit": "",
+   "recording": {
+    "length": 266340,
+    "artist-credit": [
+     {
+      "artist": {
+       "type": null,
+       "country": "FR",
+       "sort-name": "Daft Punk",
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "type-id": null,
+       "disambiguation": "French electronic duo",
+       "name": "Daft Punk"
+      },
+      "joinphrase": "",
+      "name": "Daft Punk"
+     }
+    ],
+    "title": "Harder Better Faster Stronger (OTIK dubstep remix)",
+    "video": false,
+    "id": "f5a9e98b-8c66-42cc-8c17-ec55f30864dd",
+    "disambiguation": ""
+   },
+   "end": null,
+   "direction": "backward",
+   "target-type": "recording",
+   "attributes": [],
+   "begin": null,
+   "target-credit": "",
+   "type": "performance",
+   "attribute-ids": {},
+   "ended": false
+  },
+  {
+   "begin": null,
+   "target-credit": "",
+   "attributes": [
+    "cover",
+    "instrumental"
+   ],
+   "attribute-ids": {
+    "instrumental": "c031ed4f-c9bb-4394-8cf5-e8ce4db512ae",
+    "cover": "1e8536bd-6eda-3822-8e78-1c0f4d3d2113"
+   },
+   "ended": false,
+   "type": "performance",
+   "attribute-values": {},
+   "source-credit": "",
+   "recording": {
+    "video": false,
+    "title": "Harder Better Faster Stronger (Pokemon Emerald soundfont)",
+    "artist-credit": [
+     {
+      "name": "Marston Connell",
+      "joinphrase": "",
+      "artist": {
+       "sort-name": "Connell, Marston",
+       "id": "f49b9fc5-d6e0-4f66-ba71-ae7983c82c59",
+       "country": null,
+       "type": null,
+       "name": "Marston Connell",
+       "disambiguation": "",
+       "type-id": null
+      }
+     }
+    ],
+    "length": 240000,
+    "disambiguation": "",
+    "id": "2dc85f1a-cc9f-468f-8514-5fd285cd4e9b"
+   },
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "direction": "backward",
+   "target-type": "recording",
+   "end": null
+  },
+  {
+   "attributes": [],
+   "begin": null,
+   "target-credit": "",
+   "type": "performance",
+   "attribute-ids": {},
+   "ended": false,
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "attribute-values": {},
+   "source-credit": "",
+   "recording": {
+    "disambiguation": "",
+    "id": "51533dcc-7332-4459-acc1-9317c391fecf",
+    "video": false,
+    "title": "Harder Better Faster Stronger (remix)",
+    "length": 275533,
+    "artist-credit": [
+     {
+      "joinphrase": "",
+      "artist": {
+       "country": "FR",
+       "type": null,
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "sort-name": "Daft Punk",
+       "type-id": null,
+       "name": "Daft Punk",
+       "disambiguation": "French electronic duo"
+      },
+      "name": "Daft Punk"
+     }
+    ]
+   },
+   "end": null,
+   "direction": "backward",
+   "target-type": "recording"
+  },
+  {
+   "type": "performance",
+   "ended": false,
+   "attribute-ids": {},
+   "attributes": [],
+   "target-credit": "",
+   "begin": null,
+   "end": null,
+   "target-type": "recording",
+   "direction": "backward",
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "recording": {
+    "video": false,
+    "title": "Harder Better Faster Stronger (Vass remix)",
+    "artist-credit": [
+     {
+      "name": "Daft Punk",
+      "artist": {
+       "disambiguation": "French electronic duo",
+       "name": "Daft Punk",
+       "type-id": null,
+       "sort-name": "Daft Punk",
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "type": null,
+       "country": "FR"
+      },
+      "joinphrase": ""
+     }
+    ],
+    "length": 107000,
+    "disambiguation": "part of “Girl Trapz, Volume Two” DJ-mix",
+    "id": "72132b7b-8931-4311-bd75-4ebf49148b1f"
+   },
+   "source-credit": "",
+   "attribute-values": {}
+  },
+  {
+   "type": "performance",
+   "attribute-ids": {},
+   "ended": false,
+   "attributes": [],
+   "begin": null,
+   "target-credit": "",
+   "end": null,
+   "direction": "backward",
+   "target-type": "recording",
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "source-credit": "",
+   "attribute-values": {},
+   "recording": {
+    "length": 411000,
+    "artist-credit": [
+     {
+      "name": "Daft Punk",
+      "joinphrase": "",
+      "artist": {
+       "disambiguation": "French electronic duo",
+       "name": "Daft Punk",
+       "type-id": null,
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "sort-name": "Daft Punk",
+       "type": null,
+       "country": "FR"
+      }
+     }
+    ],
+    "title": "Harder Better Faster Stronger 2008 (Alive club mix)",
+    "video": false,
+    "id": "fa7bdb7f-71b7-4e17-9257-27d464aa1199",
+    "disambiguation": ""
+   }
+  },
+  {
+   "ended": false,
+   "attribute-ids": {},
+   "type": "performance",
+   "target-credit": "",
+   "begin": null,
+   "attributes": [],
+   "target-type": "recording",
+   "direction": "backward",
+   "end": null,
+   "recording": {
+    "disambiguation": "",
+    "id": "231477ad-5cd1-4876-a0c7-4ca9b2e64d2e",
+    "video": false,
+    "title": "Harder Better Faster Stronger 2008 (Raindropz radio edit)",
+    "length": 190000,
+    "artist-credit": [
+     {
+      "artist": {
+       "disambiguation": "French electronic duo",
+       "name": "Daft Punk",
+       "type-id": null,
+       "sort-name": "Daft Punk",
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "country": "FR",
+       "type": null
+      },
+      "joinphrase": "",
+      "name": "Daft Punk"
+     }
+    ]
+   },
+   "attribute-values": {},
+   "source-credit": "",
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0"
+  },
+  {
+   "ended": false,
+   "attribute-ids": {
+    "cover": "1e8536bd-6eda-3822-8e78-1c0f4d3d2113",
+    "partial": "d2b63be6-91ec-426a-987a-30b47f8aae2d"
+   },
+   "type": "performance",
+   "target-credit": "",
+   "begin": null,
+   "attributes": [
+    "cover",
+    "partial"
+   ],
+   "target-type": "recording",
+   "direction": "backward",
+   "end": null,
+   "recording": {
+    "artist-credit": [
+     {
+      "artist": {
+       "type-id": null,
+       "disambiguation": "",
+       "name": "jan Misali",
+       "country": "US",
+       "type": null,
+       "sort-name": "Misali, jan",
+       "id": "e4acb86c-55bb-4661-9f04-5f352f92850d"
+      },
+      "joinphrase": "",
+      "name": "jan Misali"
+     }
+    ],
+    "length": 136000,
+    "title": "harder better faster witcher",
+    "video": false,
+    "id": "7cc110ba-18b4-4e6a-a8e1-e73e85ee6ded",
+    "disambiguation": ""
+   },
+   "attribute-values": {},
+   "source-credit": "",
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0"
+  },
+  {
+   "direction": "backward",
+   "target-type": "recording",
+   "end": null,
+   "source-credit": "",
+   "attribute-values": {},
+   "recording": {
+    "length": 91000,
+    "artist-credit": [
+     {
+      "joinphrase": "",
+      "artist": {
+       "sort-name": "Daft Punk",
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "type": null,
+       "country": "FR",
+       "name": "Daft Punk",
+       "disambiguation": "French electronic duo",
+       "type-id": null
+      },
+      "name": "Daft Punk"
+     }
+    ],
+    "title": "Harder Faster (Alive a cappella)",
+    "video": false,
+    "id": "ba418aca-074e-4cb2-a321-a501b8c430cc",
+    "disambiguation": ""
+   },
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "attribute-ids": {},
+   "ended": false,
+   "type": "performance",
+   "begin": null,
+   "target-credit": "",
+   "attributes": []
+  },
+  {
+   "recording": {
+    "id": "bf7d3e43-d116-4fc3-9087-d74275a0a5a4",
+    "disambiguation": "part of \"Hang All DJ’s, Volume 3\" DJ mix",
+    "length": 31733,
+    "artist-credit": [
+     {
+      "joinphrase": "",
+      "artist": {
+       "sort-name": "Daft Punk",
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "country": "FR",
+       "type": null,
+       "disambiguation": "French electronic duo",
+       "name": "Daft Punk",
+       "type-id": null
+      },
+      "name": "Daft Punk"
+     }
+    ],
+    "title": "Harder Stronger Better Faster",
+    "video": false
+   },
+   "attribute-values": {},
+   "source-credit": "",
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "target-type": "recording",
+   "direction": "backward",
+   "end": null,
+   "target-credit": "",
+   "begin": null,
+   "attributes": [],
+   "ended": false,
+   "attribute-ids": {},
+   "type": "performance"
+  },
+  {
+   "type": "performance",
+   "attribute-ids": {},
+   "ended": false,
+   "attributes": [],
+   "begin": null,
+   "target-credit": "",
+   "end": null,
+   "direction": "backward",
+   "target-type": "recording",
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "attribute-values": {},
+   "source-credit": "",
+   "recording": {
+    "artist-credit": [
+     {
+      "artist": {
+       "country": "FR",
+       "type": null,
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "sort-name": "Daft Punk",
+       "type-id": null,
+       "name": "Daft Punk",
+       "disambiguation": "French electronic duo"
+      },
+      "joinphrase": "",
+      "name": "Daft Punk"
+     }
+    ],
+    "length": 224293,
+    "video": false,
+    "title": "Harder, Better, Faster, Stronger",
+    "id": "f1a6a40f-78f5-4918-968d-f64363bae94c",
+    "disambiguation": ""
+   }
+  },
+  {
+   "type": "performance",
+   "ended": false,
+   "attribute-ids": {},
+   "attributes": [],
+   "target-credit": "",
+   "begin": null,
+   "end": null,
+   "target-type": "recording",
+   "direction": "backward",
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "recording": {
+    "length": 203746,
+    "artist-credit": [
+     {
+      "name": "Daft Punk",
+      "joinphrase": "",
+      "artist": {
+       "type": null,
+       "country": "FR",
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "sort-name": "Daft Punk",
+       "type-id": null,
+       "name": "Daft Punk",
+       "disambiguation": "French electronic duo"
+      }
+     }
+    ],
+    "title": "Harder, Better, Faster, Stronger",
+    "video": false,
+    "id": "37038c07-492f-434b-9094-a22e8aeaf599",
+    "disambiguation": "part of “Ministry of Sound: Dance Nation 2002” DJ‐mix"
+   },
+   "source-credit": "",
+   "attribute-values": {}
+  },
+  {
+   "direction": "backward",
+   "target-type": "recording",
+   "end": null,
+   "attribute-values": {},
+   "source-credit": "",
+   "recording": {
+    "id": "2862aa26-1b45-46b3-ae43-e617d8a6bcbf",
+    "disambiguation": "part of “House Anthems, Vol.1” DJ-mix",
+    "length": 280160,
+    "artist-credit": [
+     {
+      "joinphrase": "",
+      "artist": {
+       "disambiguation": "French electronic duo",
+       "name": "Daft Punk",
+       "type-id": null,
+       "sort-name": "Daft Punk",
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "type": null,
+       "country": "FR"
+      },
+      "name": "Daft Punk"
+     }
+    ],
+    "title": "Harder, Better, Faster, Stronger",
+    "video": false
+   },
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "attribute-ids": {},
+   "ended": false,
+   "type": "performance",
+   "begin": null,
+   "target-credit": "",
+   "attributes": []
+  },
+  {
+   "begin": null,
+   "target-credit": "",
+   "attributes": [],
+   "attribute-ids": {},
+   "ended": false,
+   "type": "performance",
+   "source-credit": "",
+   "attribute-values": {},
+   "recording": {
+    "video": false,
+    "title": "Harder, Better, Faster, Stronger",
+    "length": 189493,
+    "artist-credit": [
+     {
+      "artist": {
+       "type-id": null,
+       "name": "Daft Punk",
+       "disambiguation": "French electronic duo",
+       "country": "FR",
+       "type": null,
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "sort-name": "Daft Punk"
+      },
+      "joinphrase": "",
+      "name": "Daft Punk"
+     }
+    ],
+    "disambiguation": "part of “Daft Punk: Decks n’ Drums n’ 909” DJ-mix",
+    "id": "7d19eb67-2acf-493b-ab54-4716f6d62163"
+   },
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "direction": "backward",
+   "target-type": "recording",
+   "end": null
+  },
+  {
+   "source-credit": "",
+   "attribute-values": {},
+   "recording": {
+    "artist-credit": [
+     {
+      "name": "Daft Punk",
+      "joinphrase": "",
+      "artist": {
+       "sort-name": "Daft Punk",
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "country": "FR",
+       "type": null,
+       "name": "Daft Punk",
+       "disambiguation": "French electronic duo",
+       "type-id": null
+      }
+     }
+    ],
+    "length": 218000,
+    "video": false,
+    "title": "Harder, Better, Faster, Stronger",
+    "id": "c945487c-eb28-4663-a038-458541436b6e",
+    "disambiguation": ""
+   },
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "direction": "backward",
+   "target-type": "recording",
+   "end": null,
+   "begin": null,
+   "target-credit": "",
+   "attributes": [],
+   "attribute-ids": {},
+   "ended": false,
+   "type": "performance"
+  },
+  {
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "recording": {
+    "artist-credit": [
+     {
+      "artist": {
+       "name": "Philippe Uminski",
+       "disambiguation": "",
+       "type-id": null,
+       "id": "44d49b91-dd43-4cd5-843f-878b9afc288b",
+       "sort-name": "Uminski, Philippe",
+       "type": null,
+       "country": "FR"
+      },
+      "joinphrase": "",
+      "name": "Uminski"
+     }
+    ],
+    "length": 273066,
+    "title": "Harder, Better, Faster, Stronger",
+    "video": false,
+    "id": "bd8c32ca-7323-483c-9d49-aeba829a563f",
+    "disambiguation": ""
+   },
+   "attribute-values": {},
+   "source-credit": "",
+   "end": null,
+   "target-type": "recording",
+   "direction": "backward",
+   "attributes": [
+    "cover"
+   ],
+   "target-credit": "",
+   "begin": null,
+   "type": "performance",
+   "ended": false,
+   "attribute-ids": {
+    "cover": "1e8536bd-6eda-3822-8e78-1c0f4d3d2113"
+   }
+  },
+  {
+   "attribute-ids": {},
+   "ended": false,
+   "type": "performance",
+   "begin": null,
+   "target-credit": "",
+   "attributes": [],
+   "direction": "backward",
+   "target-type": "recording",
+   "end": null,
+   "attribute-values": {},
+   "source-credit": "",
+   "recording": {
+    "video": false,
+    "title": "Harder, Better, Faster, Stronger",
+    "artist-credit": [
+     {
+      "joinphrase": "",
+      "artist": {
+       "type-id": null,
+       "disambiguation": "French electronic duo",
+       "name": "Daft Punk",
+       "country": "FR",
+       "type": null,
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "sort-name": "Daft Punk"
+      },
+      "name": "Daft Punk"
+     }
+    ],
+    "length": 112000,
+    "disambiguation": "part of “As Heard on Radio Soulwax, Part 11” DJ-mix",
+    "id": "6296e7f5-f8d1-4312-8675-b6df8290e7f9"
+   },
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0"
+  },
+  {
+   "ended": false,
+   "attribute-ids": {},
+   "type": "performance",
+   "target-credit": "",
+   "begin": null,
+   "attributes": [],
+   "target-type": "recording",
+   "direction": "backward",
+   "end": null,
+   "recording": {
+    "title": "Harder, Better, Faster, Stronger",
+    "video": true,
+    "artist-credit": [
+     {
+      "artist": {
+       "disambiguation": "French electronic duo",
+       "name": "Daft Punk",
+       "type-id": null,
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "sort-name": "Daft Punk",
+       "country": "FR",
+       "type": null
+      },
+      "joinphrase": "",
+      "name": "Daft Punk"
+     }
+    ],
+    "length": 222000,
+    "disambiguation": "",
+    "id": "be8cdfd0-9b47-4fa4-81ed-dff227e9781b"
+   },
+   "attribute-values": {},
+   "source-credit": "",
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0"
+  },
+  {
+   "source-credit": "",
+   "attribute-values": {},
+   "recording": {
+    "length": 163000,
+    "artist-credit": [
+     {
+      "name": "Cicada",
+      "joinphrase": "",
+      "artist": {
+       "type": null,
+       "country": "US",
+       "sort-name": "Cicada",
+       "id": "0b9853e9-27ef-41c4-b143-c3cd64c0cc50",
+       "type-id": null,
+       "disambiguation": "US experimental electronica artist Judson Cowan",
+       "name": "Cicada"
+      }
+     }
+    ],
+    "video": false,
+    "title": "Harder, Better, Faster, Stronger",
+    "id": "da39e947-ffe4-4cf6-ab34-88520d9afd90",
+    "disambiguation": ""
+   },
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "direction": "backward",
+   "target-type": "recording",
+   "end": null,
+   "begin": null,
+   "target-credit": "",
+   "attributes": [
+    "cover"
+   ],
+   "attribute-ids": {
+    "cover": "1e8536bd-6eda-3822-8e78-1c0f4d3d2113"
+   },
+   "ended": false,
+   "type": "performance"
+  },
+  {
+   "ended": false,
+   "attribute-ids": {
+    "cover": "1e8536bd-6eda-3822-8e78-1c0f4d3d2113"
+   },
+   "type": "performance",
+   "target-credit": "",
+   "begin": null,
+   "attributes": [
+    "cover"
+   ],
+   "target-type": "recording",
+   "direction": "backward",
+   "end": null,
+   "recording": {
+    "id": "ca6f61b0-305b-495a-afcf-5fdc3fdd1512",
+    "disambiguation": "",
+    "artist-credit": [
+     {
+      "artist": {
+       "type": null,
+       "country": null,
+       "id": "a9aa48dc-a096-41a1-9265-59786f1ceaa1",
+       "sort-name": "Recodd",
+       "type-id": null,
+       "name": "Recodd",
+       "disambiguation": ""
+      },
+      "joinphrase": "",
+      "name": "Recodd"
+     }
+    ],
+    "length": 328000,
+    "video": false,
+    "title": "Harder, Better, Faster, Stronger"
+   },
+   "attribute-values": {},
+   "source-credit": "",
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0"
+  },
+  {
+   "type": "performance",
+   "attribute-ids": {},
+   "ended": false,
+   "attributes": [],
+   "begin": null,
+   "target-credit": "",
+   "end": null,
+   "direction": "backward",
+   "target-type": "recording",
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "source-credit": "",
+   "attribute-values": {},
+   "recording": {
+    "id": "45d81201-fae5-4b2c-9aa9-f5c7c5a9b635",
+    "disambiguation": "part of “DJ Spinbad Live in Japan” DJ-mix",
+    "length": 15000,
+    "artist-credit": [
+     {
+      "joinphrase": "",
+      "artist": {
+       "type-id": null,
+       "disambiguation": "French electronic duo",
+       "name": "Daft Punk",
+       "type": null,
+       "country": "FR",
+       "sort-name": "Daft Punk",
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56"
+      },
+      "name": "Daft Punk"
+     }
+    ],
+    "title": "Harder, Better, Faster, Stronger",
+    "video": false
+   }
+  },
+  {
+   "ended": false,
+   "attribute-ids": {
+    "cover": "1e8536bd-6eda-3822-8e78-1c0f4d3d2113",
+    "instrumental": "c031ed4f-c9bb-4394-8cf5-e8ce4db512ae"
+   },
+   "type": "performance",
+   "target-credit": "",
+   "begin": null,
+   "attributes": [
+    "cover",
+    "instrumental"
+   ],
+   "target-type": "recording",
+   "direction": "backward",
+   "end": null,
+   "recording": {
+    "id": "439f743c-8892-4137-b48c-dedd3969b137",
+    "disambiguation": "",
+    "length": 187000,
+    "artist-credit": [
+     {
+      "artist": {
+       "type-id": null,
+       "name": "Vitamin String Quartet",
+       "disambiguation": "",
+       "type": null,
+       "country": "US",
+       "sort-name": "Vitamin String Quartet",
+       "id": "56cfe6aa-b464-43d2-bec7-8ec52f313e7d"
+      },
+      "joinphrase": "",
+      "name": "Vitamin String Quartet"
+     }
+    ],
+    "video": false,
+    "title": "Harder, Better, Faster, Stronger"
+   },
+   "attribute-values": {},
+   "source-credit": "",
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0"
+  },
+  {
+   "end": null,
+   "target-type": "recording",
+   "direction": "backward",
+   "type-id": "a3005666-a872-32c3-ad06-98af558e99b0",
+   "recording": {
+    "video": false,
+    "title": "Harder, Better, Faster, Stronger",
+    "artist-credit": [
+     {
+      "joinphrase": "",
+      "artist": {
+       "sort-name": "Madd Wikkid, The",
+       "id": "7d578982-030f-4962-b8ca-784ad461a4cd",
+       "country": null,
+       "type": null,
+       "name": "The Madd Wikkid",
+       "disambiguation": "",
+       "type-id": null
+      },
+      "name": "The Madd Wikkid"
+     }
+    ],
+    "length": 238000,
+    "disambiguation": "",
+    "id": "584c5306-ee8e-4d7b-837d-d288cda1ff75"
+   },
+   "attribute-values": {},
+   "source-credit": "",
+   "type": "performance",
+   "ended": false,
+   "attribute-ids": {
+    "cover": "1e8536bd-6eda-3822-8e78-1c0f4d3d2113"
+   },
+   "attributes": [
+    "cover"
+   ],
+   "target-credit": "",
+   "begin": null
+  }
+ ],
+ "id": "fb670a7d-4e22-3f65-8d3f-7cf2c29c6601",
+ "type-id": "f061270a-2fd6-32f1-a641-f0f8676d14e6",
+ "attributes": [
+  {
+   "value": "003083 786 51",
+   "type": "SUISA ID",
+   "type-id": "034f35ae-d250-3749-95e7-854e606d5960"
+  },
+  {
+   "value": "837585",
+   "type": "SPA ID",
+   "type-id": "f15e9a05-231e-415b-8b7d-8ec44c736bde"
+  },
+  {
+   "type": "SOCAN ID",
+   "type-id": "00370bc6-7388-34a1-aa5b-b0e081ccb53d",
+   "value": "27745501"
+  },
+  {
+   "value": "823055300",
+   "type-id": "2e4f9e12-d094-4bd0-b4dd-a560cc5c4977",
+   "type": "SIAE ID"
+  },
+  {
+   "type": "SGAE ID",
+   "type-id": "6a200b13-ca08-3b32-87a9-7aaa46368d75",
+   "value": "4.752.285"
+  },
+  {
+   "type": "SAYCO ID",
+   "type-id": "4439b1a5-47da-4774-9caa-8b8589129297",
+   "value": "3875376"
+  },
+  {
+   "value": "3875376",
+   "type-id": "4bcbb212-a973-46ee-8160-e9f0f89ca6ef",
+   "type": "SAYCE ID"
+  },
+  {
+   "type-id": "d8aa6512-314a-478d-bd30-e8d7411509cb",
+   "type": "SADAIC ID",
+   "value": "806695"
+  },
+  {
+   "value": "3976144",
+   "type": "SACVEN ID",
+   "type-id": "91064561-0c00-4574-ad18-247c7216675f"
+  },
+  {
+   "type": "SACM ID",
+   "type-id": "519f3860-0b48-4532-8752-25984f662360",
+   "value": "095269930"
+  },
+  {
+   "type": "SABAM ID",
+   "type-id": "b2e4067b-a9e4-44fb-bfcd-3c1fc41dc06d",
+   "value": "663517000"
+  },
+  {
+   "type": "PRS tune code",
+   "type-id": "cd76035f-b94e-4e47-850d-aa2cd825d1a6",
+   "value": "35493HV"
+  },
+  {
+   "type-id": "2f9f66e4-c32c-4215-b7f4-4a146d0b2a0e",
+   "type": "OSA ID",
+   "value": "I000.74.92.29"
+  },
+  {
+   "value": "0L7-0128-0",
+   "type-id": "31048fcc-3dbb-3979-8f85-805afb933e0c",
+   "type": "JASRAC ID"
+  },
+  {
+   "type": "GEMA ID",
+   "type-id": "01eeee67-f514-3801-bdce-279e04872f91",
+   "value": "5679366-001"
+  },
+  {
+   "type": "ECAD ID",
+   "type-id": "d37a8c27-8f83-47c7-954d-175d35759990",
+   "value": "667233"
+  },
+  {
+   "type-id": "5ea37343-be89-4cd0-8a37-f471738df641",
+   "type": "COMPASS ID",
+   "value": "2173900"
+  },
+  {
+   "type": "COMPASS ID",
+   "type-id": "5ea37343-be89-4cd0-8a37-f471738df641",
+   "value": "6836654"
+  },
+  {
+   "value": "2362908",
+   "type": "COMPASS ID",
+   "type-id": "5ea37343-be89-4cd0-8a37-f471738df641"
+  },
+  {
+   "value": "7028282",
+   "type": "COMPASS ID",
+   "type-id": "5ea37343-be89-4cd0-8a37-f471738df641"
+  },
+  {
+   "type-id": "5ea37343-be89-4cd0-8a37-f471738df641",
+   "type": "COMPASS ID",
+   "value": "2020367"
+  },
+  {
+   "value": "13380853",
+   "type-id": "5ea37343-be89-4cd0-8a37-f471738df641",
+   "type": "COMPASS ID"
+  },
+  {
+   "value": "10585933",
+   "type": "COMPASS ID",
+   "type-id": "5ea37343-be89-4cd0-8a37-f471738df641"
+  },
+  {
+   "type-id": "a6492434-b847-4f1b-9869-9184ade990ed",
+   "type": "BUMA/STEMRA ID",
+   "value": "W-002950329"
+  },
+  {
+   "type": "BMI ID",
+   "type-id": "c8ac7e55-fd45-3002-9f89-e8b43911a479",
+   "value": "5571794"
+  },
+  {
+   "type-id": "d833318c-6c6a-370e-8b16-9cb15873ba76",
+   "type": "ASCAP ID",
+   "value": "380453090"
+  },
+  {
+   "type": "APRA ID",
+   "type-id": "bdf50af8-0881-322a-8ab7-f031a4935d04",
+   "value": "GW25086720"
+  },
+  {
+   "value": "3789164",
+   "type-id": "b66d6f47-2a58-4bc1-ac75-b44c47a198f8",
+   "type": "APDAYC ID"
+  },
+  {
+   "type-id": "84afca1d-80dc-4d44-8d7a-e1e84e70aa65",
+   "type": "APA ID",
+   "value": "5266588"
+  },
+  {
+   "value": "349407001",
+   "type": "AKM ID",
+   "type-id": "eee68598-7f51-44a7-bd5a-fc728f1854d2"
+  },
+  {
+   "type": "AGADU ID",
+   "type-id": "27ea7f59-9f9c-4aee-b31a-61109ac03819",
+   "value": "4428208"
+  }
+ ],
+ "iswcs": [
+  "T-071.495.166-2"
+ ],
+ "languages": [
+  "eng"
+ ],
+ "disambiguation": ""
+}

@@ -58,6 +58,26 @@ namespace pio = playlistio;
 Lifetime g_life;   // work of this module dies with the app
 int g_reading = 0;  // imports being read
 
+struct ImportJob;
+std::vector<std::weak_ptr<ImportJob>>& liveJobs();
+void cancelJob(ImportJob& job);
+
+// Exit: a list being read or matched stops (its worker uses the Spotify Api / MatchService App frees next; App waits
+// for the pool before it does). The token of the workers that have none of their own; UI thread.
+CT exitToken() {
+    static YoutubeExplode::CancellationTokenSource exit;
+    static const bool hooked = [] {
+        ctx().persistHooks.push_back([] {
+            exit.cancel();
+            for (const auto& j : liveJobs())
+                if (const auto job = j.lock()) cancelJob(*job);
+        });
+        return true;
+    }();
+    (void)hooked;
+    return exit.token();
+}
+
 // ---- Fetching a whole list ------------------------------------------------------------------------------------------
 
 // Worker thread: every page of a Spotify playlist / Liked Songs (a short pause between pages: rate limits).
@@ -71,7 +91,7 @@ std::vector<Track> spotifyTracks(spotify::Api* api, const std::string& uri, cons
         for (auto& t : p.items) out.push_back(std::move(t));
         if (next <= offset || next >= p.total) break;
         offset = next;
-        std::this_thread::sleep_for(std::chrono::milliseconds(250));
+        for (int i = 0; i < 5 && !ct.isCancellationRequested(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
     return out;
 }
@@ -468,8 +488,7 @@ void runImport(std::function<pio::Parsed(const CT&)> read, std::wstring source) 
     });
     async(
         Priority::High, g_life.ref(),
-        [read = std::move(read), api, matcher] {
-            const CT ct;
+        [read = std::move(read), api, matcher, ct = exitToken()] {
             return std::make_shared<Prepared>(prepare(read(ct), api, matcher, ct));
         },
         [source](Result<std::shared_ptr<Prepared>> r) {
@@ -560,6 +579,15 @@ struct ImportJob {
     bool cancelled = false;         // UI thread: "Vazgeç" / Escape
 };
 
+std::vector<std::weak_ptr<ImportJob>>& liveJobs() {
+    static std::vector<std::weak_ptr<ImportJob>> jobs;
+    return jobs;
+}
+void cancelJob(ImportJob& job) {
+    job.cancelled = true;
+    job.cts.cancel();
+}
+
 // The progress dialog's content: the step, songs done / all and a 2 px progress line (Stats' import banner's look);
 // it repaints itself ~7 times a second until the job is done.
 class ImportProgressView : public ui::Widget {
@@ -621,6 +649,9 @@ private:
 // "Vazgeç", fetches its cover, then shows the preview.
 void importService(const svc::Ref& ref, std::shared_ptr<svc::List> preRead) {
     auto job = std::make_shared<ImportJob>();
+    (void)exitToken();   // the exit hook cancels live jobs too
+    std::erase_if(liveJobs(), [](const auto& j) { return j.expired(); });
+    liveJobs().push_back(job);
     job->service = ref.service;
     job->kind = ref.kind;
     const catmatch::Catalog catalog = activeCatalog();
@@ -705,10 +736,10 @@ void playServiceTrack(const svc::Ref& ref) {
     toast(tr(L"Bağlantı açılıyor…"));
     async(
         Priority::High, g_life.ref(),
-        [ref, catalog, api] {
-            const svc::List l = svc::read(ref, svc::liveFetch());
+        [ref, catalog, api, ct = exitToken()] {
+            const svc::List l = svc::read(ref, svc::liveFetch(), {}, ct);
             catmatch::Counters c;
-            auto results = catmatch::matchAll(l.songs, catalog, api, c, {});
+            auto results = catmatch::matchAll(l.songs, catalog, api, c, ct);
             if (results.empty()) throw svc::Error(svc::Error::NotFound, "no song");
             return results.front();
         },
@@ -736,11 +767,11 @@ void openServiceAlbum(const svc::Ref& ref, bool importAlways) {
     };
     async(
         Priority::High, g_life.ref(),
-        [ref, catalog, api] {
+        [ref, catalog, api, ct = exitToken()] {
             Out o;
-            o.album = std::make_shared<svc::List>(svc::read(ref, svc::liveFetch()));
+            o.album = std::make_shared<svc::List>(svc::read(ref, svc::liveFetch(), {}, ct));
             try {
-                o.catalogId = catmatch::findAlbum(*o.album, catalog, api, {});
+                o.catalogId = catmatch::findAlbum(*o.album, catalog, api, ct);
             } catch (const std::exception& e) {
                 ST_LOG_WARN("transfer", "album lookup failed: {}", e.what());
             }
@@ -820,8 +851,7 @@ void exportList(What what, const std::string& id, const std::string& name) {
     toast(tr(L"Liste hazırlanıyor…"));
     async(
         Priority::High, g_life.ref(),
-        [api, uri, what, ytmList] {
-            const CT ct;
+        [api, uri, what, ytmList, ct = exitToken()] {
             if (ytmList) return ytm::playlistTracks(uri, 5000, ct);
             if (what == What::Album) {
                 auto album = source::album(api, uri, ct);

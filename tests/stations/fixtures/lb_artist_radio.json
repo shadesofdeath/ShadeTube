@@ -1,0 +1,68 @@
+{
+ "067102ea-9519-4622-9077-57ca4164cfbb": [
+  {
+   "recording_mbid": "a1a24e26-241f-4e17-b851-a6356d39d5d3",
+   "similar_artist_mbid": "067102ea-9519-4622-9077-57ca4164cfbb",
+   "similar_artist_name": "Morcheeba",
+   "total_listen_count": 282
+  },
+  {
+   "recording_mbid": "c5833af4-f647-4304-9f26-f6720a127d37",
+   "similar_artist_mbid": "067102ea-9519-4622-9077-57ca4164cfbb",
+   "similar_artist_name": "Morcheeba",
+   "total_listen_count": 137
+  },
+  {
+   "recording_mbid": "7933a5a4-e82f-4397-a550-cc327574dd80",
+   "similar_artist_mbid": "067102ea-9519-4622-9077-57ca4164cfbb",
+   "similar_artist_name": "Morcheeba",
+   "total_listen_count": 12
+  },
+  {
+   "recording_mbid": "a1a24e26-241f-4e17-b851-a6356d39d5d3",
+   "similar_artist_mbid": "067102ea-9519-4622-9077-57ca4164cfbb",
+   "similar_artist_name": "Morcheeba",
+   "total_listen_count": 282
+  }
+ ],
+ "10adbe5e-a2c0-4bf3-8249-2b4cbf6e6ca8": [
+  {
+   "recording_mbid": "90d7ef38-efc3-4815-9fa8-709cfb9fd82c",
+   "similar_artist_mbid": "10adbe5e-a2c0-4bf3-8249-2b4cbf6e6ca8",
+   "similar_artist_name": "Massive Attack",
+   "total_listen_count": 217
+  },
+  {
+   "recording_mbid": "9cfe0af5-e2eb-4cd0-bc70-34e46e45bcdd",
+   "similar_artist_mbid": "10adbe5e-a2c0-4bf3-8249-2b4cbf6e6ca8",
+   "similar_artist_name": "Massive Attack",
+   "total_listen_count": 39
+  },
+  {
+   "recording_mbid": "a34538d5-2342-4f99-95da-c35e764f12c1",
+   "similar_artist_mbid": "10adbe5e-a2c0-4bf3-8249-2b4cbf6e6ca8",
+   "similar_artist_name": "Massive Attack",
+   "total_listen_count": 7
+  }
+ ],
+ "8970d868-0723-483b-a75b-51088913d3d4": [
+  {
+   "recording_mbid": "40f7cded-64d9-4f83-9ba2-3b8e4ab8cf25",
+   "similar_artist_mbid": "8970d868-0723-483b-a75b-51088913d3d4",
+   "similar_artist_name": "Moby",
+   "total_listen_count": 32
+  },
+  {
+   "recording_mbid": "aeb0b52a-a4b8-46ca-8414-bb4af2923225",
+   "similar_artist_mbid": "8970d868-0723-483b-a75b-51088913d3d4",
+   "similar_artist_name": "Moby",
+   "total_listen_count": 13
+  },
+  {
+   "recording_mbid": "b45cee9d-92c2-459e-bf1b-d544140afe09",
+   "similar_artist_mbid": "8970d868-0723-483b-a75b-51088913d3d4",
+   "similar_artist_name": "Moby",
+   "total_listen_count": 84
+  }
+ ]
+}

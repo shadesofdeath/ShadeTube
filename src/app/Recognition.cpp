@@ -2,6 +2,7 @@
 
 #include "app/CatalogJson.h"
 #include "core/Log.h"
+#include "core/SafeFile.h"
 #include "core/Utf.h"
 #include "musicbrainz/Parse.h"
 
@@ -170,13 +171,10 @@ catalog::Track fallbackTrack(const recognize::Song& song) {
 void History::load(const std::filesystem::path& file) {
     file_ = file;
     entries_.clear();
-    std::ifstream f(file, std::ios::binary);
-    if (!f) return;
-    const json j = json::parse(f, nullptr, false);
-    if (!j.is_object()) {
-        ST_LOG_WARN("recognize", "recognized.json is unreadable: starting a new history");
-        return;
-    }
+    // A damaged file is set aside as recognized.json.corrupt and the previous copy (.old) loaded (core/SafeFile).
+    const auto loaded = safefile::readJson(file);
+    if (!loaded) return;
+    const json& j = *loaded;
     if (j.value("source", std::string()) == "microphone") source_ = recognize::Source::Microphone;
     if (const auto it = j.find("songs"); it != j.end() && it->is_array())
         for (const auto& e : *it) {
@@ -203,18 +201,8 @@ bool History::save() const {
         songs.push_back(std::move(o));
     }
     j["songs"] = std::move(songs);
-    std::error_code ec;
-    std::filesystem::create_directories(file_.parent_path(), ec);
-    const auto tmp = std::filesystem::path(file_).concat(L".tmp");
-    {
-        std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-        if (!f) return false;
-        f << j.dump(1);
-        if (!f) return false;
-    }
-    std::filesystem::rename(tmp, file_, ec);
-    if (ec) {
-        ST_LOG_WARN("recognize", "recognized.json not written: {}", ec.message());
+    if (!safefile::write(file_, j.dump(1, ' ', false, json::error_handler_t::replace))) {
+        ST_LOG_WARN("recognize", "recognized.json not written");
         return false;
     }
     return true;

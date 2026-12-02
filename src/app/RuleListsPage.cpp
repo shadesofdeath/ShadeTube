@@ -5,6 +5,7 @@
 #include "app/AppContext.h"
 #include "app/Bpm.h"
 #include "app/CollapsingHeader.h"
+#include "app/GenreLookup.h"
 #include "app/ListenStats.h"
 #include "app/LocalLibrary.h"
 #include "app/PageTransition.h"
@@ -17,6 +18,7 @@
 #include "core/Dispatcher.h"
 #include "core/I18n.h"
 #include "core/Log.h"
+#include "core/SafeFile.h"
 #include "core/Utf.h"
 #include "gfx/Theme.h"
 #include "player/Player.h"
@@ -79,7 +81,7 @@ struct Engine {
     Pool pool;
     struct Memo {
         uint64_t defHash = 0;
-        std::array<uint64_t, 6> revs{};
+        std::array<uint64_t, kDeps> revs{};
         int64_t day = -1;
     };
     std::unordered_map<std::string, Memo> memo;
@@ -111,6 +113,7 @@ struct Job {
     std::optional<HistoryIn> history;
     std::optional<std::unordered_set<std::string>> liked, downloaded;
     std::shared_ptr<const bpm::Store> bpm;
+    std::shared_ptr<const genrelookup::Snapshot> genres;   // the songs' genres (Tür)
     int64_t now = 0, day = 0;
     std::vector<std::pair<std::string, Definition>> defs;
     std::unordered_set<std::string> full, forceFull, resetMemo;
@@ -232,8 +235,12 @@ JobOut runJob(Job j) {
         auto store = j.bpm;
         pool.setBpm([store](const Track& t, const std::wstring& key) { return store->of(t.id, t.videoId, key); });
     }
+    if (j.genres) {
+        auto g = j.genres;
+        pool.setGenres([g](const Track& t) { return g->ofTrack(t); });
+    }
     const auto& songs = pool.songs();
-    std::array<uint64_t, 6> revs{};
+    std::array<uint64_t, kDeps> revs{};
     for (size_t i = 0; i < revs.size(); ++i) revs[i] = pool.revision(static_cast<Dep>(1u << i));
     const Context base{j.now, j.day, {}};
     auto materialize = [&](const Result& r, size_t limit) {
@@ -308,6 +315,7 @@ struct State {
     bool running = false, again = false;
     std::unordered_map<std::string, uint64_t> sent;   // slice id -> fingerprint the engine holds
     uint64_t sentLocalGen = ~0ull, sentLikedFp = 0, sentDownloadedFp = 0, sentBpmRev = ~0ull, sentHistoryFp = 0;
+    uint64_t sentGenreRev = ~0ull;
     bool sentHistorySlice = false;
     size_t sentHistoryTracks = SIZE_MAX;
     int64_t historyAt = 0;
@@ -357,21 +365,19 @@ json listsJson() {
     return {{"v", kFileVersion}, {"lists", a}};
 }
 
-void saveNow() {
+// The lists, written by core/SafeFile (flushed .tmp + rename, the previous file kept as .old). The ticket keeps a
+// worker's save from landing after a newer one (the exit's or an account switch's, written right away).
+void saveNow(bool now = false) {
     auto& s = state();
     s.dirty = false;
     auto text = std::make_shared<std::string>(listsJson().dump(-1, ' ', false, json::error_handler_t::replace));
-    async(Priority::Low, s.life.ref(), [text, file = listsFile()] {
-        auto tmp = file;
-        tmp += L".tmp";
-        {
-            std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-            f << *text;
-            f.flush();
-            if (!f) return;
-        }
-        MoveFileExW(tmp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING);
-    }, [](st::Result<Unit>) {});
+    const uint64_t ticket = safefile::ticket();
+    if (now) {
+        safefile::write(listsFile(), *text, {.ticket = ticket});
+        return;
+    }
+    async(Priority::Low, s.life.ref(), [text, file = listsFile(), ticket] { safefile::write(file, *text, {.ticket = ticket}); },
+          [](st::Result<Unit>) {});
 }
 
 void markDirty() {
@@ -412,11 +418,9 @@ void load() {
     async(
         Priority::Normal, s.life.ref(),
         [file = listsFile()] {
-            std::ifstream f(file, std::ios::binary);
-            if (!f) return std::vector<List>{};
-            std::ostringstream ss;
-            ss << f.rdbuf();
-            return parseLists(json::parse(ss.str(), nullptr, false));
+            // A damaged file is set aside (.corrupt) and the previous copy loaded (core/SafeFile).
+            const auto j = safefile::readJson(file);
+            return j ? parseLists(*j) : std::vector<List>{};
         },
         [](st::Result<std::vector<List>> r) {
             auto& st = state();
@@ -485,6 +489,7 @@ void release() {
     s.sentLocalGen = ~0ull;
     s.sentLikedFp = s.sentDownloadedFp = s.sentHistoryFp = 0;
     s.sentBpmRev = ~0ull;
+    s.sentGenreRev = ~0ull;
     s.sentHistoryTracks = SIZE_MAX;
     s.sentHistorySlice = false;
     s.lastSongs.clear();
@@ -637,6 +642,10 @@ void startJob() {
     if (bpm::revision() != s.sentBpmRev) {
         s.sentBpmRev = bpm::revision();
         j.bpm = bpm::snapshot();
+    }
+    if (genrelookup::revision() != s.sentGenreRev) {
+        s.sentGenreRev = genrelookup::revision();
+        j.genres = genrelookup::snapshot();
     }
     for (auto it = s.sent.begin(); it != s.sent.end();) {
         if (!desired.contains(it->first)) {
@@ -791,6 +800,7 @@ std::wstring fieldLabel(Field f) {
     case Field::Explicit: return tr(L"Açık içerik");
     case Field::Playlist: return tr(L"Çalma listesi");
     case Field::Catalog: return tr(L"Kaynak");
+    case Field::Genre: return tr(L"Tür");
     default: return {};
     }
 }
@@ -1027,24 +1037,15 @@ void init() {
     ctx().downloads.subscribe(subs.ref(), [] { kick(); });
     listenStats().subscribe(subs.ref(), [] { kick(); });
     bpm::subscribe(subs.ref(), [] { kick(); });
+    genrelookup::subscribe(subs.ref(), [] { kick(); });
     rulesrc::subscribe(subs.ref(), [] { kick(); });
     ctx().housekeepingHooks.push_back([] { tick(); });
     ctx().persistHooks.push_back([] {
-        if (state().dirty) {
-            const std::string text = listsJson().dump(-1, ' ', false, json::error_handler_t::replace);
-            std::ofstream f(listsFile(), std::ios::binary | std::ios::trunc);
-            f << text;
-            state().dirty = false;
-        }
+        if (state().dirty) saveNow(/*now=*/true);
     });
     ctx().accountLeaveHooks.push_back([] {
         auto& st = state();
-        if (st.dirty) {
-            const std::string text = listsJson().dump(-1, ' ', false, json::error_handler_t::replace);
-            std::ofstream f(listsFile(), std::ios::binary | std::ios::trunc);
-            f << text;
-            st.dirty = false;
-        }
+        if (st.dirty) saveNow(/*now=*/true);
         st.life.renew();
         st.running = false;
         st.lists.clear();
@@ -1438,7 +1439,7 @@ std::wstring numberText(double v) {
 constexpr Field kFieldMenu[] = {Field::Title,     Field::Artist,     Field::Album,      Field::Year,     Field::Duration,
                                 Field::Bpm,       Field::Plays,      Field::Skips,      Field::LastPlayed, Field::FirstPlayed,
                                 Field::Added,     Field::LikedAt,    Field::Liked,      Field::Downloaded, Field::LocalFile,
-                                Field::Explicit,  Field::Playlist,   Field::Catalog};
+                                Field::Explicit,  Field::Playlist,   Field::Catalog,    Field::Genre};
 
 // The playlists a rule can name (what the sidebar lists): Spotify's while signed in, else the local ones.
 std::vector<std::pair<std::string, std::wstring>> playlistChoices() {

@@ -135,7 +135,7 @@ static void testStore(const fs::path& dir) {
     }
     CHECK(t.attempts.size() == 2 && t.attempts.at("a").count == 1 && t.attempts.at("d").count == 0);
 
-    // A damaged file: kept as .bad, empty state.
+    // A damaged file with no earlier copy: set aside as .corrupt (never saved over), empty state.
     const fs::path broken = dir / "broken.json";
     {
         std::ofstream f(broken, std::ios::binary);
@@ -143,7 +143,16 @@ static void testStore(const fs::path& dir) {
     }
     const State d = loadState(broken);
     CHECK(d.rules.empty());
-    CHECK(fs::exists(dir / "broken.json.bad"));
+    CHECK(fs::exists(dir / "broken.json.corrupt") && !fs::exists(broken));
+
+    // A power cut cut the file short after a save: the previous save (.old) loads.
+    CHECK(saveState(s, broken));
+    State more = s;
+    more.attempts["z"] = {1, 5};
+    CHECK(saveState(more, broken));
+    fs::resize_file(broken, fs::file_size(broken) / 2);
+    const State back = loadState(broken);
+    CHECK(back.rules.size() == s.rules.size() && !back.attempts.contains("z"));
 }
 
 static void testFilter() {

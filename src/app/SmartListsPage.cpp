@@ -4,6 +4,7 @@
 
 #include "app/Accounts.h"
 #include "app/Blacklist.h"
+#include "app/ContentFilter.h"
 #include "app/Blends.h"
 #include "app/CollapsingHeader.h"
 #include "app/PageWidgets.h"
@@ -13,6 +14,7 @@
 #include "core/Dispatcher.h"
 #include "core/I18n.h"
 #include "core/Log.h"
+#include "core/SafeFile.h"
 #include "core/Paths.h"
 #include "core/Utf.h"
 #include "gfx/Theme.h"
@@ -128,7 +130,7 @@ void applyBlocklist() {
         std::vector<Track> tracks;
         std::vector<bool> fresh;
         for (size_t i = 0; i < copy.tracks.size(); ++i) {
-            if (blacklist::isBlocked(copy.tracks[i])) continue;
+            if (filters::keepOutOfPicks(copy.tracks[i])) continue;   // kara liste + content filters
             tracks.push_back(std::move(copy.tracks[i]));
             fresh.push_back(i < copy.fresh.size() && copy.fresh[i]);
         }
@@ -234,16 +236,9 @@ void saveCache() {
         j["likedUser"] = s.likedUser;
     }
     auto text = std::make_shared<std::string>(j.dump(-1, ' ', false, json::error_handler_t::replace));
-    async(Priority::Low, s.work.ref(), [text, file = cacheFile()] {
-        auto tmp = file;
-        tmp += L".tmp";
-        {
-            std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-            f << *text;
-            if (!f) return;
-        }
-        std::error_code ec;
-        std::filesystem::rename(tmp, file, ec);
+    // A cache (built again when lost or damaged): flushed and renamed in place, no .old copy (core/SafeFile).
+    async(Priority::Low, s.work.ref(), [text, file = cacheFile(), ticket = safefile::ticket()] {
+        safefile::write(file, *text, {.keepOld = false, .ticket = ticket});
     }, [](Result<Unit>) {});
 }
 
@@ -457,11 +452,13 @@ void wire() {
     s.wired = true;
     listenStats().subscribe(s.life.ref(), [] { ensure(); });
     if (ctx().session) ctx().session->subscribe(s.life.ref(), [] { ensure(); });
-    blacklist::onChanged([] {
+    auto reapply = [] {
         applyBlocklist();
         enrichCovers(0);
         notify();
-    });
+    };
+    blacklist::onChanged(reapply);
+    filters::onChanged(reapply);
     // Another Spotify account: its own lists (built from its history), from its cache file, rebuilt when due.
     ctx().accountLeaveHooks.push_back([] {
         auto& s = state();
@@ -507,7 +504,8 @@ void ensure() {
     }
     if (s.cacheLoading || s.building || !listenStats().loaded()) return;
     // A saved Spotify session still connecting: build once it has (its notification calls ensure() again), not twice.
-    if (ctx().session && ctx().session->state() == spotify::SessionState::Connecting) return;
+    // One that waits offline for its next try may take long: build now.
+    if (ctx().session && ctx().session->state() == spotify::SessionState::Connecting && !ctx().session->offline()) return;
     const std::string user = currentUser();
     const size_t plays = listenStats().playCount();
     const bool due = !s.builtOnce || s.builtDay != today() || s.builtUser != user ||

@@ -3,13 +3,22 @@
 // the active one's web-player access token (auto-refreshed), its profile and library, and the Api. The WebView login
 // only hands over the sp_dc cookie (beginLogin / finishLogin); everything else is here. UI-thread facing; network on
 // workers.
+//
+// Failures: a connect or token renewal that fails for a reason that may pass (no network, a Spotify server error) keeps
+// the cookie and tries again with exponential backoff and jitter (5 s doubling up to 5 min; at once when the network
+// comes back), offline() meanwhile. A cookie Spotify refuses (spotify/Auth: AuthError::refused) marks the account
+// expired() and stops the tries until it signs in again.
 #include "core/Async.h"
+#include "core/Backoff.h"
 #include "spotify/Accounts.h"
 #include "spotify/Auth.h"
 #include "spotify/SpotifyApi.h"
+#include "spotify/TokenRefresh.h"
 
+#include <chrono>
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -49,6 +58,9 @@ class Session {
 public:
     // `dataRoot`: the profile folder (default paths::appData()).
     explicit Session(std::filesystem::path dataRoot = {});
+    ~Session();   // a token renewal still running on a worker no longer reaches this Session
+    Session(const Session&) = delete;
+    Session& operator=(const Session&) = delete;
 
     // Reads the saved accounts (a single-account profile from before 0.11 becomes the first account). Call before
     // anything reads dataDir(). `perAccountFiles`: the app's files that belong to an account (see AccountStore).
@@ -140,8 +152,31 @@ public:
         editListeners_.emplace_back(std::move(owner), std::move(fn));
     }
 
-    // Called from the app's housekeeping tick (UI thread): refreshes the token shortly before it expires.
+    // Called from the app's housekeeping tick (UI thread): refreshes the token shortly before it expires (any worker
+    // that gets HTTP 401 asks the same TokenRefresher), and tries a failed connect again when its backoff wait is over.
     void maybeRefresh();
+
+    // ---- Connection trouble ------------------------------------------------------------------------------------------
+    // The last connect / token renewal failed for a reason that may pass: tries go on (backoff), the cookie stays. A
+    // connect that fails this way at startup (or in a sign-out hand-over) stays Connecting meanwhile: the app keeps its
+    // pages and doesn't fall back to the connect screen.
+    bool offline() const { return offline_; }
+    // The account's cookie was refused: it must sign in again (a login of the same Spotify user brings it back). After
+    // a refused connect the session is LoggedOut; after a refused renewal it stays LoggedIn with what it has (the library
+    // on screen, the music) and its requests fail until then. The cookie stays until a sign out.
+    bool expired() const { return expired(accounts_.activeId()); }
+    bool expired(const std::string& accountId) const { return expired_.count(accountId) > 0; }
+    // Fired on the UI thread once when an account's cookie turns out refused (the app's "sign in again" prompt).
+    std::function<void(const std::string& accountId)> onExpired;
+    // The network may be back (app/NetworkWatch): when something is waiting to be tried again, it goes now; one that is
+    // under way (sent before the network came back) is tried again at once if it fails.
+    void networkChanged();
+    // "Tekrar dene": the waiting connect / renewal goes now (the same for one under way).
+    void retryNow();
+    // Tests: how tokens are renewed (worker thread; throw AuthError; unset = fetchAccessToken) and the backoff timing.
+    void setTokenFetch(std::function<TokenBundle(const std::string& spDc)> fetch);
+    void setRetryTiming(std::chrono::milliseconds first, std::chrono::milliseconds cap, double jitter = 0);
+    const TokenRefresher& tokens() const { return *refresher_; }
 
     // UI observers; die with their Lifetime. Fired on the UI thread when state/profile changes.
     void subscribe(Lifetime::Ref owner, std::function<void()> fn) { listeners_.emplace_back(std::move(owner), std::move(fn)); }
@@ -157,6 +192,14 @@ public:
 
 private:
     std::function<Connected()> connectJob(std::string spDc) const;
+    void newConnect();   // supersedes the connect in flight (its result is dropped)
+    // restore()'s connect of `id`, also its retries.
+    void startConnect(const std::string& id, const std::string& cookie);
+    // A connect of `id` failed: refused -> expired (logged out when nothing else is on); may pass -> tried again later
+    // (only when no account is on: a quick switch that fails keeps the current one).
+    void connectFailed(const std::string& id, const std::exception_ptr& error);
+    void markExpired(const std::string& id);
+    void syncTokens();   // the refresher's state (renewals on workers) -> offline_ / expired_ (UI thread)
     void notify();
     void applyEdit(const PlaylistEdit& e);   // snapshot update + notifications
     // Makes `id` the signed-in active account with these credentials (UI thread). `add`: a new account (from a login)
@@ -170,9 +213,16 @@ private:
     UserProfile profile_;
     LibrarySnapshot library_;
     std::string spDc_;
-    TokenBundle token_;
+    // The token, renewed by one request at a time for the housekeeping tick and every 401 (shared with the Api's hook).
+    std::shared_ptr<TokenRefresher> refresher_ = std::make_shared<TokenRefresher>();
     SessionState state_ = SessionState::LoggedOut;
     bool refreshing_ = false;
+    Backoff connectBackoff_;          // a failed connect's next try
+    std::string retryId_;             // the account a failed connect keeps trying ("" = none)
+    bool connecting_ = false;         // startConnect() in flight
+    bool retryAfterAttempt_ = false;  // retryNow() while a connect was under way: if it fails, the next one goes at once
+    bool offline_ = false;
+    std::unordered_set<std::string> expired_;
     int editSeq_ = 0;   // bumped by every applied edit: a library load that overlapped one re-fetches the playlists
     std::string switchingTo_;
     std::vector<std::string> pendingDiscards_;   // login folders WebView2 still held (retried by maybeRefresh)

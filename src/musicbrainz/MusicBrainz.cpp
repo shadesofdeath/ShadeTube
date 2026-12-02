@@ -275,6 +275,19 @@ SearchResults search(const std::string& query, int limit, const CT& ct) {
     return r;
 }
 
+ArtistGenres artistGenres(const std::string& mbid, const std::string& name, const CT& ct) {
+    ArtistGenres out;
+    out.mbid = mbid;
+    if (out.mbid.empty()) {
+        if (name.empty()) return out;
+        const std::string q = "artist:\"" + detail::luceneEscape(name) + "\"";
+        out.mbid = detail::pickArtistByName(mbGet(std::format("artist?query={}&limit=5", enc(q)), net::ttl::search, ct), name);
+        if (out.mbid.empty()) return out;
+    }
+    out.genres = detail::parseGenres(mbGet("artist/" + out.mbid + "?inc=genres", net::ttl::lookup, ct), 5);
+    return out;
+}
+
 // ---- lookups -------------------------------------------------------------------------------------------------
 Artist artist(const std::string& artistId, const CT& ct) {
     const json lookup = mbGet(artistLookupPath(artistId), net::ttl::lookup, ct);
@@ -427,6 +440,57 @@ Credits songCredits(const std::string& title, const std::string& artist, int dur
     return first ? std::move(*first) : Credits{"musicbrainz", {}, {}};
 }
 
+// ---- Song relations and announced releases --------------------------------------------------------------------
+SongRelations recordingRelations(const std::string& recordingId, const CT& ct) {
+    const json rec = mbGet("recording/" + recordingId + "?inc=recording-rels+work-rels+artist-credits", net::ttl::lookup, ct);
+    auto r = detail::parseRecordingRelations(rec);
+    SongRelations out;
+    out.samples = std::move(r.samples);
+    out.sampledIn = std::move(r.sampledIn);
+    out.remixOf = std::move(r.remixOf);
+    out.remixedBy = std::move(r.remixedBy);
+    if (!r.workIds.empty()) {
+        // The work's performances: its covers, or (this one being a cover) the original it covers.
+        const json work = mbGet("work/" + r.workIds[0] + "?inc=recording-rels+artist-credits", net::ttl::lookup, ct);
+        auto w = detail::parseWorkRecordings(work, r.artist);
+        if (r.cover) {
+            for (auto& o : w.originals)
+                if (o.mainArtist != r.artist && out.coverOf.empty()) out.coverOf.push_back(std::move(o));
+        } else {
+            out.coveredBy = std::move(w.covers);
+        }
+    }
+    return out;
+}
+
+SongRelations songRelations(const std::string& title, const std::string& artist, int durationMs, const CT& ct) {
+    for (const auto& id : findRecordings(title, artist, durationMs, 2, ct)) {
+        SongRelations r = recordingRelations(id, ct);
+        if (!r.empty()) return r;
+    }
+    return {};
+}
+
+std::string spotifyArtistOf(const std::string& artistId, const CT& ct) {
+    return detail::spotifyArtistId(mbGet(artistLookupPath(artistId), net::ttl::lookup, ct));
+}
+
+std::vector<Album> upcomingReleaseGroups(const std::vector<std::string>& artistIds, const std::string& tomorrow,
+                                         const CT& ct) {
+    std::vector<Album> out;
+    constexpr size_t kBatch = 15;
+    for (size_t i = 0; i < artistIds.size(); i += kBatch) {
+        std::string ids;
+        for (size_t k = i; k < std::min(artistIds.size(), i + kBatch); ++k)
+            ids += (ids.empty() ? "arid:" : " OR arid:") + artistIds[k];
+        const std::string q = "(" + ids + ") AND firstreleasedate:[" + tomorrow + " TO 2100-12-31]";
+        const json root = mbGet(std::format("release-group?query={}&limit=100", enc(q)), net::ttl::search, ct);
+        for (auto& a : detail::parseReleaseGroupSearch(root, false, 100))
+            if (std::none_of(out.begin(), out.end(), [&](const Album& x) { return x.id == a.id; })) out.push_back(std::move(a));
+    }
+    return out;
+}
+
 // ---- ListenBrainz --------------------------------------------------------------------------------------------
 std::vector<Track> topTracksForArtist(const std::string& artistId, int limit, const CT& ct) {
     initTokenFromEnv();
@@ -529,6 +593,7 @@ ArtistPage artistPage(const std::string& artistId, const CT& ct) {
         [&] {
             const json lookup = mbGet(artistLookupPath(artistId), net::ttl::lookup, ct);
             page.links = detail::parseArtistLinks(lookup);
+            page.spotifyId = detail::spotifyArtistId(lookup);   // concerts (app/ArtistEvents)
             addWikipediaBio(page, lookup, ct);
         },
         "about");

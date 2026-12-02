@@ -1,0 +1,512 @@
+{
+ "created": "2026-12-02T18:57:27.223Z",
+ "count": 1500,
+ "offset": 0,
+ "release-groups": [
+  {
+   "id": "8a9c54df-fd4a-4c74-b34c-451f8a59197d",
+   "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+   "score": 100,
+   "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+   "artist-credit-id": "c0517a8e-8d11-374d-a526-21e9f4f0a892",
+   "count": 1,
+   "title": "Radiation Therapy",
+   "first-release-date": "2026",
+   "primary-type": "Album",
+   "artist-credit": [
+    {
+     "name": "Crossbreed",
+     "artist": {
+      "id": "23191335-9d3a-486e-8199-539d46dd4611",
+      "name": "Crossbreed",
+      "sort-name": "Crossbreed",
+      "disambiguation": "industrial metal band from Clearwater, Florida"
+     }
+    }
+   ],
+   "releases": [
+    {
+     "id": "67756ceb-96b1-4543-b0f9-0e939ebdae10",
+     "title": "Radiation Therapy"
+    }
+   ]
+  },
+  {
+   "id": "3731cdf7-48cb-4540-86a9-1b23db0f2246",
+   "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+   "score": 100,
+   "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+   "artist-credit-id": "30dc8483-17b0-49f1-bae2-987578ee0c36",
+   "count": 1,
+   "title": "Castlevania: Piano Collections",
+   "first-release-date": "2026",
+   "primary-type": "Album",
+   "artist-credit": [
+    {
+     "joinphrase": " & ",
+     "name": "Benyamin Nuss",
+     "artist": {
+      "id": "01578c2d-32b4-4593-bbf5-e743baf24ac1",
+      "name": "Benyamin Nuss",
+      "sort-name": "Nuss, Benyamin",
+      "disambiguation": "German pianist",
+      "aliases": [
+       {
+        "sort-name": "Benjamin Nuss",
+        "type-id": "1937e404-b981-3cb7-8151-4c86ebfc8d8e",
+        "name": "Benjamin Nuss",
+        "locale": null,
+        "type": "Search hint",
+        "primary": null,
+        "begin-date": null,
+        "end-date": null
+       }
+      ]
+     }
+    },
+    {
+     "name": "Ramon van Engelenhoven",
+     "artist": {
+      "id": "1942938b-0185-41c5-9b78-15cdfb7dfab8",
+      "name": "Ramon van Engelenhoven",
+      "sort-name": "Engelenhoven, Ramon van",
+      "disambiguation": "Dutch pianist"
+     }
+    }
+   ],
+   "releases": [
+    {
+     "id": "ba69f3ee-d210-4082-be89-e0d171c9272c",
+     "title": "Castlevania: Piano Collections"
+    }
+   ]
+  },
+  {
+   "id": "e0b91d6b-ab3b-4dfa-8a1e-b6d818435837",
+   "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+   "score": 100,
+   "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+   "artist-credit-id": "866f79ba-f606-3529-ad49-9a3cf256fd97",
+   "count": 1,
+   "title": "The Ballad of General Jupiter",
+   "first-release-date": "2026",
+   "primary-type": "Album",
+   "artist-credit": [
+    {
+     "name": "Anton Roolaart",
+     "artist": {
+      "id": "8b1e61b1-6f12-4907-b725-4e97f30d6831",
+      "name": "Anton Roolaart",
+      "sort-name": "Roolaart, Anton",
+      "disambiguation": "Symphonic prog artist from United States"
+     }
+    }
+   ],
+   "releases": [
+    {
+     "id": "37b69a61-c68d-4f3e-984d-4ee7167d874c",
+     "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+     "title": "The Ballad of General Jupiter",
+     "status": "Official"
+    }
+   ]
+  },
+  {
+   "id": "e5120329-c2fc-49cf-8bd3-9d9a78904464",
+   "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+   "score": 100,
+   "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+   "artist-credit-id": "a59675ec-8f89-3357-8926-c6e39a604646",
+   "count": 1,
+   "title": "Electric Fantasy",
+   "first-release-date": "2026",
+   "primary-type": "Album",
+   "artist-credit": [
+    {
+     "name": "Pierre Schott",
+     "artist": {
+      "id": "f1ec301b-c5bd-4029-aa1d-0dc85e470d98",
+      "name": "Pierre Schott",
+      "sort-name": "Schott, Pierre"
+     }
+    }
+   ],
+   "releases": [
+    {
+     "id": "34d3d1fe-7944-461f-a0c9-7d2104441109",
+     "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+     "title": "Electric Fantasy",
+     "status": "Official"
+    }
+   ]
+  },
+  {
+   "id": "a91a7159-15bc-41e2-951c-5a800584265e",
+   "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+   "score": 100,
+   "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+   "artist-credit-id": "1209efd4-f139-42e7-be54-78ffa4bed61d",
+   "count": 1,
+   "title": "Dvorak Slavonic Dances - Brahms Hungarian Dances - Reiner Vienna Philharmonic (Redux)",
+   "first-release-date": "2026",
+   "primary-type": "Album",
+   "artist-credit": [
+    {
+     "joinphrase": " & ",
+     "name": "Fritz Reiner",
+     "artist": {
+      "id": "6a720f84-d307-4aa4-a75f-7d85bef56ede",
+      "name": "Fritz Reiner",
+      "sort-name": "Reiner, Fritz",
+      "disambiguation": "conductor",
+      "aliases": [
+       {
+        "sort-name": "Reiner, Fritz",
+        "name": "Fritz Reiner",
+        "locale": null,
+        "type": null,
+        "primary": null,
+        "begin-date": null,
+        "end-date": null
+       },
+       {
+        "sort-name": "Reiner, Frederick Martin",
+        "type-id": "d4dcd0c0-b341-3612-a332-c0ce797b25cf",
+        "name": "Frederick Martin Reiner",
+        "locale": null,
+        "type": "Legal name",
+        "primary": null,
+        "begin-date": null,
+        "end-date": null
+       }
+      ]
+     }
+    },
+    {
+     "name": "Reiner Vienna Philharmonic",
+     "artist": {
+      "id": "d770374d-05e9-4ed3-a068-3fbd4e6e4dd6",
+      "name": "Wiener Philharmoniker",
+      "sort-name": "Wiener Philharmoniker",
+      "aliases": [
+       {
+        "sort-name": "VPO",
+        "type-id": "1937e404-b981-3cb7-8151-4c86ebfc8d8e",
+        "name": "VPO",
+        "locale": null,
+        "type": "Search hint",
+        "primary": null,
+        "begin-date": null,
+        "end-date": null
+       },
+       {
+        "sort-name": "Orchestre philharmonique de Vienne",
+        "type-id": "894afba6-2816-3c24-8072-eadb66bd04bc",
+        "name": "Orchestre philharmonique de Vienne",
+        "locale": "fr",
+        "type": "Artist name",
+        "primary": true,
+        "begin-date": null,
+        "end-date": null
+       },
+       {
+        "sort-name": "Orchestre Philarmonique de Vienne",
+        "type-id": "1937e404-b981-3cb7-8151-4c86ebfc8d8e",
+        "name": "Orchestre Philarmonique de Vienne",
+        "locale": null,
+        "type": "Search hint",
+        "primary": null,
+        "begin-date": null,
+        "end-date": null
+       },
+       {
+        "sort-name": "Orchestre philarmonique de Vienne",
+        "type-id": "1937e404-b981-3cb7-8151-4c86ebfc8d8e",
+        "name": "Orchestre philarmonique de Vienne",
+        "locale": null,
+        "type": "Search hint",
+        "primary": null,
+        "begin-date": null,
+        "end-date": null
+       },
+       {
+        "sort-name": "Weiner Philharmoniker",
+        "type-id": "1937e404-b981-3cb7-8151-4c86ebfc8d8e",
+        "name": "Weiner Philharmoniker",
+        "locale": null,
+        "type": "Search hint",
+        "primary": null,
+        "begin-date": null,
+        "end-date": null
+       },
+       {
+        "sort-name": "Wiener Philarmoniker",
+        "type-id": "1937e404-b981-3cb7-8151-4c86ebfc8d8e",
+        "name": "Wiener Philarmoniker",
+        "locale": null,
+        "type": "Search hint",
+        "primary": null,
+        "begin-date": null,
+        "end-date": null
+       },
+       {
+        "sort-name": "Vienna Philarmonica",
+        "name": "Vienna Philarmonica",
+        "locale": null,
+        "type": null,
+        "primary": null,
+        "begin-date": null,
+        "end-date": null
+       },
+       {
+        "sort-name": "Vienna Philharmonic Orchestra",
+        "name": "Vienna Philharmonic Orchestra",
+        "locale": null,
+        "type": null,
+        "primary": null,
+        "begin-date": null,
+        "end-date": null
+       },
+       {
+        "sort-name": "Wiener Philharmonic",
+        "name": "Wiener Philharmonic",
+        "locale": null,
+        "type": null,
+        "primary": null,
+        "begin-date": null,
+        "end-date": null
+       },
+       {
+        "sort-name": "Vienna Philharmonic Orchestra, The",
+        "type-id": "894afba6-2816-3c24-8072-eadb66bd04bc",
+        "name": "The Vienna Philharmonic Orchestra",
+        "locale": "en",
+        "type": "Artist name",
+        "primary": null,
+        "begin-date": null,
+        "end-date": null
+       },
+       {
+        "sort-name": "Wiener Hofoper Orchestra",
+        "type-id": "1937e404-b981-3cb7-8151-4c86ebfc8d8e",
+        "name": "Wiener Hofoper Orchestra",
+        "locale": null,
+        "type": "Search hint",
+        "primary": null,
+        "begin-date": null,
+        "end-date": null
+       },
+       {
+        "sort-name": "Orquesta Filarmónica de Viena",
+        "type-id": "894afba6-2816-3c24-8072-eadb66bd04bc",
+        "name": "Orquesta Filarmónica de Viena",
+        "locale": "es",
+        "type": "Artist name",
+        "primary": true,
+        "begin-date": null,
+        "end-date": null
+       },
+       {
+        "sort-name": "Vienna Philharmonic",
+        "type-id": "894afba6-2816-3c24-8072-eadb66bd04bc",
+        "name": "Vienna Philharmonic",
+        "locale": "en",
+        "type": "Artist name",
+        "primary": true,
+        "begin-date": null,
+        "end-date": null
+       },
+       {
+        "sort-name": "ウィーン・フィルハーモニーかんげんがくだん",
+        "name": "ウィーン・フィルハーモニー管弦楽団",
+        "locale": "ja",
+        "type": null,
+        "primary": true,
+        "begin-date": null,
+        "end-date": null
+       },
+       {
+        "sort-name": "Wiener Philharmoniker",
+        "name": "Wiener Philharmoniker",
+        "locale": "de",
+        "type": null,
+        "primary": true,
+        "begin-date": null,
+        "end-date": null
+       }
+      ]
+     }
+    }
+   ],
+   "releases": [
+    {
+     "id": "51b7cdb1-0d14-4997-bff4-4c618a9de9d9",
+     "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+     "title": "Dvorak Slavonic Dances - Brahms Hungarian Dances - Reiner Vienna Philharmonic (Redux)",
+     "status": "Official"
+    }
+   ]
+  },
+  {
+   "id": "ecd9914c-79f2-402a-b84e-96f91aed70e0",
+   "type-id": "6fd474e2-6b58-3102-9d17-d6f7eb7da0a0",
+   "score": 100,
+   "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+   "artist-credit-id": "479de49b-2d3d-37cb-bf3f-15bb1ed0b132",
+   "count": 1,
+   "title": "Eastward Bound (live New York ’75)",
+   "first-release-date": "2026",
+   "primary-type": "Album",
+   "secondary-types": [
+    "Live"
+   ],
+   "secondary-type-ids": [
+    "6fd474e2-6b58-3102-9d17-d6f7eb7da0a0"
+   ],
+   "artist-credit": [
+    {
+     "name": "Savoy Brown",
+     "artist": {
+      "id": "f0167ca4-f151-4194-813f-021bca2ecf7b",
+      "name": "Savoy Brown",
+      "sort-name": "Savoy Brown",
+      "aliases": [
+       {
+        "sort-name": "Savoy Brown Blues Band",
+        "name": "Savoy Brown Blues Band",
+        "locale": null,
+        "type": null,
+        "primary": null,
+        "begin-date": null,
+        "end-date": null
+       }
+      ]
+     }
+    }
+   ],
+   "releases": [
+    {
+     "id": "011d775d-3f46-4ebb-ba44-8c4b0a8c8129",
+     "status-id": "1156806e-d06a-38bd-83f0-cf2284a808b9",
+     "title": "Eastward Bound (live New York ’75)",
+     "status": "Bootleg"
+    }
+   ],
+   "tags": [
+    {
+     "count": 1,
+     "name": "blues"
+    }
+   ]
+  },
+  {
+   "id": "73ddf532-92d2-45e6-aa68-431e5ecfee27",
+   "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+   "score": 100,
+   "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+   "artist-credit-id": "d26e7724-78d8-4233-826f-5004984591a0",
+   "count": 1,
+   "title": "Аудионаркотики. Часть 2",
+   "first-release-date": "2026",
+   "primary-type": "Album",
+   "artist-credit": [
+    {
+     "name": "Еперный театор",
+     "artist": {
+      "id": "5ed34515-ee26-41df-be8f-ec85d4d33d75",
+      "name": "Еперный театор",
+      "sort-name": "Epernyi Teator",
+      "aliases": [
+       {
+        "sort-name": "Epernyi Teator",
+        "name": "Epernyi Teator",
+        "locale": null,
+        "type": null,
+        "primary": null,
+        "begin-date": null,
+        "end-date": null
+       },
+       {
+        "sort-name": "Еперный театор",
+        "name": "Еперный театор",
+        "locale": null,
+        "type": null,
+        "primary": null,
+        "begin-date": null,
+        "end-date": null
+       }
+      ]
+     }
+    }
+   ],
+   "releases": [
+    {
+     "id": "fd75e377-6458-48ba-a903-df2a253b99c5",
+     "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+     "title": "Аудионаркотики. Часть 2",
+     "status": "Official"
+    }
+   ]
+  },
+  {
+   "id": "663065b7-6f95-4723-80e5-d1e0b7a3a404",
+   "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+   "score": 100,
+   "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+   "artist-credit-id": "a4c01495-0383-301d-bf8d-c871afbd3170",
+   "count": 1,
+   "title": "Thunk",
+   "first-release-date": "2026",
+   "primary-type": "Album",
+   "artist-credit": [
+    {
+     "joinphrase": " & ",
+     "name": "Jim Moginie",
+     "artist": {
+      "id": "5875ee63-d2de-47d5-b298-f4bdac1f8ead",
+      "name": "Jim Moginie",
+      "sort-name": "Moginie, Jim",
+      "aliases": [
+       {
+        "sort-name": "Moginie",
+        "name": "Moginie",
+        "locale": "en",
+        "type": null,
+        "primary": null,
+        "begin-date": null,
+        "end-date": null
+       },
+       {
+        "sort-name": "Moginie, James Paul",
+        "type-id": "d4dcd0c0-b341-3612-a332-c0ce797b25cf",
+        "name": "James Paul Moginie",
+        "locale": null,
+        "type": "Legal name",
+        "primary": null,
+        "begin-date": null,
+        "end-date": null
+       }
+      ]
+     }
+    },
+    {
+     "name": "The Family Dog",
+     "artist": {
+      "id": "404682ec-ead2-46c2-8889-0b1080410376",
+      "name": "The Family Dog",
+      "sort-name": "Family Dog, The",
+      "disambiguation": "Support band of Jim Moginie"
+     }
+    }
+   ],
+   "releases": [
+    {
+     "id": "6ae666e6-eff1-49f9-a815-98722be49133",
+     "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+     "title": "Thunk",
+     "status": "Official"
+    }
+   ]
+  }
+ ]
+}

@@ -226,7 +226,9 @@ http::HttpResponse sendWithPolicy(const Request& r, const CT& ct) {
         req.body = r.body;
         req.headers.emplace_back("Content-Type", "application/json");
     }
-    if (r.service == Service::ListenBrainz && r.sendToken) {
+    if (r.service == Service::ListenBrainz && !r.token.empty()) {
+        req.headers.emplace_back("Authorization", "Token " + r.token);
+    } else if (r.service == Service::ListenBrainz && r.sendToken) {
         std::lock_guard lock(g_lbMutex);
         if (!g_lbToken.empty()) req.headers.emplace_back("Authorization", "Token " + g_lbToken);
     }
