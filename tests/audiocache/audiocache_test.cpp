@@ -20,12 +20,15 @@
 //      played.
 //   audiocache_test
 // Runs in a temporary profile (SHADETUBE_DATA_DIR); parts 5 and 6 need an audio output device.
-#include <winsock2.h>
-#include <ws2tcpip.h>
+#include "../TestSocket.h"
 
 #include "audio/AudioEngine.h"
 #include "audio/ProgressiveBuffer.h"
+#ifdef _WIN32
 #include "audio/WasapiOutput.h"
+#else
+#include "audio/MiniaudioOutput.h"
+#endif
 #include "core/Dispatcher.h"
 #include "core/Http.h"
 #include "core/Settings.h"
@@ -33,7 +36,13 @@
 #include "player/Player.h"
 #include "youtube/MatchService.h"
 
-#include <windows.h>
+#include "../TestEnv.h"
+
+#ifdef _WIN32
+using TestOutput = st::audio::WasapiOutput;   // its simulated device outage
+#else
+using TestOutput = st::audio::MiniaudioOutput;
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -296,7 +305,7 @@ public:
         a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
         bind(listen_, reinterpret_cast<sockaddr*>(&a), sizeof a);
         listen(listen_, 16);
-        int len = sizeof a;
+        socklen_type len = sizeof a;
         getsockname(listen_, reinterpret_cast<sockaddr*>(&a), &len);
         port_ = ntohs(a.sin_port);
         acceptor_ = std::thread([this] { acceptLoop(); });
@@ -382,11 +391,11 @@ private:
 };
 
 template <class F>
-bool waitFor(F done, DWORD timeoutMs) {
-    const ULONGLONG start = GetTickCount64();
+bool waitFor(F done, unsigned timeoutMs) {
+    const unsigned long long start = st::testenv::tickMs();
     while (!done()) {
-        if (GetTickCount64() - start > timeoutMs) return false;
-        Sleep(10);
+        if (st::testenv::tickMs() - start > timeoutMs) return false;
+        st::testenv::sleepMs(10);
     }
     return true;
 }
@@ -438,7 +447,7 @@ void testBufferHook() {
         auto buf = std::make_unique<ProgressiveBuffer>(server.url(), L"", static_cast<int64_t>(body.size()), nullptr);
         buf->setOnComplete(hook(seen));
         buf->start();
-        Sleep(600);
+        st::testenv::sleepMs(600);
         CHECK(buf->fraction() > 0.f && buf->fraction() < 1.f);
         buf->cancel();
         buf->release();
@@ -503,10 +512,10 @@ void testEngine(const fs::path& tmp) {
     auto song = AudioCache::songFor(resolved("engine00001", 140, "audio/wav"), "wh", "t:engine");
     CHECK(song.has_value());
     s.onComplete = [&cache, song = *song](const uint8_t* data, int64_t n) { cache.store(song, data, n); };
-    ULONGLONG t0 = GetTickCount64();
+    unsigned long long t0 = st::testenv::tickMs();
     engine.open(s);
     CHECK(waitFor([&] { return stateTag == 1 && state == static_cast<int>(State::Playing); }, 10000));
-    std::printf("        over HTTP: playing after %llu ms\n", GetTickCount64() - t0);
+    std::printf("        over HTTP: playing after %llu ms\n", st::testenv::tickMs() - t0);
     CHECK(waitFor([&] { return cache.stats().count == 1; }, 10000));
     const auto hit = cache.find("engine00001", "wh", "");
     CHECK(hit && fs::file_size(hit->path) == body.size());
@@ -515,27 +524,17 @@ void testEngine(const fs::path& tmp) {
     local.localPath = hit->path;
     local.mimeType = hit->song.mimeType;
     local.tag = 2;
-    t0 = GetTickCount64();
+    t0 = st::testenv::tickMs();
     engine.open(local);
     CHECK(waitFor([&] { return stateTag == 2 && state == static_cast<int>(State::Playing); }, 10000));
-    std::printf("        from the cache: playing after %llu ms\n", GetTickCount64() - t0);
+    std::printf("        from the cache: playing after %llu ms\n", st::testenv::tickMs() - t0);
     engine.stop();
 }
 
 // Pumps the UI thread (Dispatcher posts, the player's WM_TIMER prefetch tick) until `done()` or the timeout.
 template <class F>
-bool pumpUntil(F done, DWORD timeoutMs) {
-    const ULONGLONG start = GetTickCount64();
-    while (!done()) {
-        if (GetTickCount64() - start > timeoutMs) return false;
-        MsgWaitForMultipleObjects(0, nullptr, FALSE, 20, QS_ALLINPUT);
-        MSG m;
-        while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
-            TranslateMessage(&m);
-            DispatchMessageW(&m);
-        }
-    }
-    return true;
+bool pumpUntil(F done, unsigned timeoutMs) {
+    return done() || st::Dispatcher::pump(std::chrono::milliseconds(timeoutMs), done);
 }
 
 void testPlayer(const fs::path& tmp) {
@@ -596,10 +595,10 @@ void testPlayer(const fs::path& tmp) {
             });
         };
 
-        const ULONGLONG t0 = GetTickCount64();
+        const unsigned long long t0 = st::testenv::tickMs();
         player.playContext({T("song:a"), T("song:b")}, 0, {"test", L"Test"});
         CHECK(pumpUntil([&] { return player.status() == Status::Playing; }, 10000));
-        std::printf("        first song playing after %llu ms\n", GetTickCount64() - t0);
+        std::printf("        first song playing after %llu ms\n", st::testenv::tickMs() - t0);
         CHECK(pumpUntil([&] { return started.size() >= 2 && player.status() == Status::Idle; }, 20000));
         CHECK((started == std::vector<std::string>{"song:a", "song:b"}));
         CHECK(playingFromCache("song:a", "aaaaaaaaaaa"));
@@ -610,8 +609,8 @@ void testPlayer(const fs::path& tmp) {
 
         // Crossfade between two cached songs: b takes over 2 s before a ends (3 s songs: ~1 s in).
         {
-            std::vector<std::pair<std::string, ULONGLONG>> changes;
-            player.onTrackChanged = [&](const st::catalog::Track& t) { changes.push_back({t.id, GetTickCount64()}); };
+            std::vector<std::pair<std::string, unsigned long long>> changes;
+            player.onTrackChanged = [&](const st::catalog::Track& t) { changes.push_back({t.id, st::testenv::tickMs()}); };
             st::Settings::get().crossfadeSec = 2;
             player.playContext({T("song:a"), T("song:b")}, 0, {"xfade", L"Test"});
             const bool handed = pumpUntil([&] { return changes.size() >= 2; }, 15000);
@@ -635,10 +634,10 @@ void testPlayer(const fs::path& tmp) {
         st::Settings::get().quality = st::AudioQuality::Normal;
         seen.clear();
         error.clear();
-        const ULONGLONG t1 = GetTickCount64();
+        const unsigned long long t1 = st::testenv::tickMs();
         player.playContext({T("song:a")}, 0, {"test2", L"Test"});
         CHECK(pumpUntil([&] { return player.status() == Status::Playing || player.status() == Status::Error; }, 60000));
-        std::printf("        other quality, resolve failed: playing after %llu ms\n", GetTickCount64() - t1);
+        std::printf("        other quality, resolve failed: playing after %llu ms\n", st::testenv::tickMs() - t1);
         CHECK(playingFromCache("song:a", "aaaaaaaaaaa"));
         player.pause();
         st::Settings::get().quality = st::AudioQuality::High;
@@ -695,13 +694,13 @@ void testPlayer(const fs::path& tmp) {
             player.playContext({T("song:b")}, 0, {"device", L"Test"});
             CHECK(pumpUntil([&] { return player.status() == Status::Playing; }, 10000));
             CHECK(player.currentFromCache());
-            st::audio::WasapiOutput::simulateOutage(true);
+            TestOutput::simulateOutage(true);
             CHECK(pumpUntil([&] { return !error.empty(); }, 4000));
             CHECK(pumpUntil([&] { return player.status() == Status::Buffering; }, 3000));
             pumpUntil([] { return false; }, 2000);   // longer than a failed song waits before the next one
             CHECK(cache.hasVideo("bbbbbbbbbbb"));
             CHECK(player.current() && player.current()->id == "song:b" && player.currentFromCache());
-            st::audio::WasapiOutput::simulateOutage(false);
+            TestOutput::simulateOutage(false);
             CHECK(pumpUntil([&] { return player.status() == Status::Playing; }, 4000));
             CHECK(cache.hasVideo("bbbbbbbbbbb") && player.currentFromCache());
             player.pause();
@@ -724,15 +723,15 @@ void testPlayer(const fs::path& tmp) {
 
 } // namespace
 
-int wmain() {
+int main() {
     setvbuf(stdout, nullptr, _IONBF, 0);   // progress shows up as it happens, also when redirected
     // Per process: parallel runs (several checkouts) must not delete each other's files.
-    const fs::path tmp = fs::temp_directory_path() / (L"shadetube_audiocache_test_" + std::to_wstring(GetCurrentProcessId()));
+    const fs::path tmp = st::testenv::tempDir() / ("shadetube_audiocache_test_" + std::to_string(st::testenv::pid()));
     std::error_code ec;
     fs::remove_all(tmp, ec);
     fs::create_directories(tmp);
-    SetEnvironmentVariableW(L"SHADETUBE_DATA_DIR", (tmp / L"profile").c_str());   // never the user's profile
-    SetEnvironmentVariableW(L"SHADETUBE_OFFLINE", L"1");                         // YouTube unreachable (part 6)
+    st::testenv::setEnv("SHADETUBE_DATA_DIR", tmp / L"profile");   // never the user's profile
+    st::testenv::setEnv("SHADETUBE_OFFLINE", "1");                // YouTube unreachable (part 6)
     testStore(tmp);
     testSafety(tmp);
     testSize(tmp);

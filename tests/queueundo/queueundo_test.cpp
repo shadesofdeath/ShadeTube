@@ -10,7 +10,7 @@
 #include "player/Player.h"
 #include "youtube/MatchService.h"
 
-#include <windows.h>
+#include "../TestEnv.h"
 
 #include <cstdio>
 #include <filesystem>
@@ -69,17 +69,7 @@ void writeSilentWav(const fs::path& path) {
     f.write(zeros.data(), static_cast<std::streamsize>(zeros.size()));
 }
 
-void pumpFor(DWORD ms) {
-    const DWORD start = GetTickCount();
-    while (GetTickCount() - start < ms) {
-        MsgWaitForMultipleObjects(0, nullptr, FALSE, 10, QS_ALLINPUT);
-        MSG m;
-        while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
-            TranslateMessage(&m);
-            DispatchMessageW(&m);
-        }
-    }
-}
+void pumpFor(unsigned ms) { st::Dispatcher::pump(std::chrono::milliseconds(ms)); }
 
 std::vector<std::string> ids(const Player& p) {
     std::vector<std::string> out;
@@ -91,12 +81,12 @@ using S = std::vector<std::string>;
 
 } // namespace
 
-int wmain() {
-    const fs::path tmp = fs::temp_directory_path() / (L"shadetube_queueundo_test_" + std::to_wstring(GetCurrentProcessId()));
+int main() {
+    const fs::path tmp = st::testenv::tempDir() / ("shadetube_queueundo_test_" + std::to_string(st::testenv::pid()));
     std::error_code ec;
     fs::remove_all(tmp, ec);
     fs::create_directories(tmp);
-    SetEnvironmentVariableW(L"SHADETUBE_DATA_DIR", (tmp / L"profile").c_str());   // never the user's profile
+    st::testenv::setEnv("SHADETUBE_DATA_DIR", tmp / L"profile");   // never the user's profile
     st::Dispatcher::init();
     std::map<std::string, fs::path> files;
     for (const char* id : {"a", "b", "c", "d", "e", "f", "x", "y"}) {

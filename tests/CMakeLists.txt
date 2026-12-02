@@ -16,6 +16,7 @@ endif()
 set(_linux_tests
     accounts
     altsource
+    audiocache
     coreport
     credits
     links
@@ -23,6 +24,8 @@ set(_linux_tests
     matching
     musicbrainz
     proxy
+    queues
+    queueundo
     ytmusic
 )
 foreach(_dir ${_linux_tests})
