@@ -477,6 +477,55 @@ void testBpmStore() {
     bpm::Store f = s;
     CHECK(f.forget({"local:aa"}) && !f.current("local:aa", 0) && f.of("local:aa", "", L"") == 0 && !f.forget({"local:aa"}));
     CHECK(f.put({150, bpm::Source::Analysis, 0.5f, kNow, 0, {"local:aa"}, {}}) && f.of("local:aa", "", L"") == 150);
+    // The musical key and the energy next to the tempo.
+    {
+        bpm::Store k;
+        bpm::Entry a{120, bpm::Source::Analysis, 0.6f, kNow, bpm::stampOf(5, 5), {"local:k"}, {}};
+        a.musicalKey = 21;   // A minor
+        a.keyFrom = bpm::KeyFrom::Analysis;
+        a.keyConfidence = 0.8f;
+        a.energy = 0.4f;
+        CHECK(k.put(a) && !k.put(a));
+        auto m = k.music("local:k", "", L"");
+        CHECK(m.bpm == 120 && m.key == 21 && std::abs(m.keyConfidence - 0.8f) < 1e-6f && std::abs(m.energy - 0.4f) < 1e-6f && m.keyLooked);
+        CHECK(k.keyCurrent("local:k", bpm::stampOf(5, 5)) && !k.keyCurrent("local:k", bpm::stampOf(5, 6)));
+        // An entry of 0.12 (no key looked at): current for its tempo, not for its key.
+        CHECK(k.put({100, bpm::Source::Analysis, 0.5f, kNow, 0, {"local:old"}, {}}));
+        CHECK(k.current("local:old", 0) && !k.keyCurrent("local:old", 0) && !k.music("local:old", "", L"").keyLooked);
+        // Analysed, no key found: looked at, none.
+        bpm::Entry n{90, bpm::Source::Analysis, 0.5f, kNow, 0, {"local:none"}, {}};
+        n.keyFrom = bpm::KeyFrom::Analysis;
+        CHECK(k.put(n) && k.keyCurrent("local:none", 0) && k.music("local:none", "", L"").key == -1 && k.music("local:none", "", L"").keyLooked);
+        // The same file's tempo again without a key keeps its key.
+        CHECK(!k.put({120, bpm::Source::Analysis, 0.6f, kNow, bpm::stampOf(5, 5), {"local:k"}, {}}) && k.music("local:k", "", L"").key == 21);
+        // A tempo tag holds its id; a later analysis' key and energy land on it.
+        CHECK(k.put({170, bpm::Source::Tag, 1, kNow, bpm::stampOf(7, 7), {"local:t"}, {}}));
+        bpm::Entry an{150, bpm::Source::Analysis, 0.5f, kNow, bpm::stampOf(7, 7), {"local:t"}, {}};
+        an.musicalKey = 3;
+        an.keyFrom = bpm::KeyFrom::Analysis;
+        an.keyConfidence = 0.7f;
+        an.energy = 0.7f;
+        CHECK(k.put(an));
+        m = k.music("local:t", "", L"");
+        CHECK(m.bpm == 170 && m.key == 3 && std::abs(m.energy - 0.7f) < 1e-6f && k.keyCurrent("local:t", bpm::stampOf(7, 7)));
+        // A key tag beats the analysis' key; the analysis' energy still lands.
+        CHECK(k.putKey({"local:t"}, 5, bpm::KeyFrom::Tag, 0, -1) && k.music("local:t", "", L"").key == 5);
+        CHECK(k.putKey({"local:t"}, 7, bpm::KeyFrom::Analysis, 0.9f, 0.2f) && k.music("local:t", "", L"").key == 5 &&
+              std::abs(k.music("local:t", "", L"").energy - 0.2f) < 1e-6f && k.music("local:t", "", L"").keyConfidence == 1);
+        CHECK(!k.putKey({"local:t"}, 7, bpm::KeyFrom::Analysis, 0.9f, 0.2f) && !k.putKey({"nobody"}, 1, bpm::KeyFrom::Tag, 1, -1));
+        CHECK(k.knownKeys() == 2);
+        // JSON round trip: key, source, confidence, energy; "y": "" = looked at, none.
+        const auto kb = bpm::Store::fromJson(nlohmann::json::parse(k.toJson().dump()));
+        CHECK(kb.music("local:k", "", L"").key == 21 && std::abs(kb.music("local:k", "", L"").keyConfidence - 0.8f) < 0.006f &&
+              std::abs(kb.music("local:k", "", L"").energy - 0.4f) < 0.006f && kb.byId("local:t")->keyFrom == bpm::KeyFrom::Tag &&
+              kb.music("local:t", "", L"").key == 5 && kb.keyCurrent("local:none", 0) && !kb.keyCurrent("local:old", 0));
+        CHECK(bpm::Store::fromJson(nlohmann::json::parse(R"({"v":1,"e":[{"b":128,"i":["x"],"y":"8A","ys":"t"}]})")).music("x", "", L"").key == 21);
+        // Forgetting the analyses keeps the tag's key.
+        bpm::Store kc = k;
+        kc.clearAnalysis();
+        CHECK(kc.music("local:t", "", L"").key == 5 && kc.music("local:t", "", L"").energy < 0 && kc.music("local:k", "", L"").key == -1);
+        CHECK(bpm::keyLabel(21, true) == L"8A" && bpm::keyLabel(21, false) == L"A min" && bpm::keyLabel(-1, true).empty());
+    }
     // A file on disk.
     wchar_t tmp[MAX_PATH];
     GetTempPathW(MAX_PATH, tmp);
