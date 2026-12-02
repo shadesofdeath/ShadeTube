@@ -14,8 +14,10 @@
 //   5. The engine: a WAV streamed over HTTP with StreamSource::onComplete lands in the cache, and the cached file plays.
 //   6. A real player::Player with SHADETUBE_OFFLINE=1 (YouTube unreachable): pinned songs play from the cache with
 //      their match, the next one is preloaded from it (a gapless handoff, no resolve in between), a preview plays from
-//      it, another quality setting still plays the cached format once resolving fails, and a damaged file is dropped
-//      instead of played.
+//      it, another quality setting still plays the cached format once resolving fails, a seek made while a song (or a
+//      podcast episode, served by the HTTP server) still resolves is where it starts, an audio device outage (the
+//      simulated one of audio/WasapiOutput) keeps the song and its cache file, and a damaged file is dropped instead of
+//      played.
 //   audiocache_test
 // Runs in a temporary profile (SHADETUBE_DATA_DIR); parts 5 and 6 need an audio output device.
 #include <winsock2.h>
@@ -23,6 +25,7 @@
 
 #include "audio/AudioEngine.h"
 #include "audio/ProgressiveBuffer.h"
+#include "audio/WasapiOutput.h"
 #include "core/Dispatcher.h"
 #include "core/Http.h"
 #include "core/Settings.h"
@@ -41,6 +44,7 @@
 #include <fstream>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <random>
 #include <string>
 #include <thread>
@@ -638,6 +642,70 @@ void testPlayer(const fs::path& tmp) {
         CHECK(playingFromCache("song:a", "aaaaaaaaaaa"));
         player.pause();
         st::Settings::get().quality = st::AudioQuality::High;
+
+        // A seek made while the song resolves (here its cache lookup, on a worker) is where it starts: the bar used to
+        // show it and then jump back to 0:00.
+        {
+            player.playContext({T("song:b")}, 0, {"seek", L"Test"});
+            CHECK(player.status() == Status::Resolving);
+            player.seek(1800);
+            CHECK(player.positionMs() == 1800);
+            CHECK(pumpUntil([&] { return player.status() == Status::Playing; }, 10000));
+            const int64_t at = player.positionMs();
+            pumpUntil([] { return false; }, 300);
+            std::printf("        seek while resolving: playing at %lld ms, %lld ms 0.3 s later\n", static_cast<long long>(at),
+                        static_cast<long long>(player.positionMs()));
+            CHECK(at >= 1700 && player.positionMs() >= 1800);
+            player.pause();
+        }
+        // The same for a podcast episode, whose media URL resolves on a worker first.
+        {
+            const std::string episode = wav(4000);
+            HttpServer server(episode);
+            player.directStreamFor = [&](const st::catalog::Track& t) -> std::optional<st::player::Player::DirectStream> {
+                if (t.id != "episode:1") return std::nullopt;
+                st::player::Player::DirectStream d;
+                d.url = server.url();
+                d.mimeType = "audio/wav";
+                d.contentLength = static_cast<int64_t>(episode.size());
+                d.resolve = [copy = d](const YoutubeExplode::CancellationToken&) { return copy; };
+                return d;
+            };
+            st::catalog::Track ep = T("song:e");
+            ep.id = "episode:1";
+            ep.durationMs = 4000;
+            player.playContext({ep}, 0, {"episode", L"Test"});
+            CHECK(player.status() == Status::Resolving);
+            player.seek(2500);
+            CHECK(pumpUntil([&] { return player.status() == Status::Playing; }, 10000));
+            const int64_t at = player.positionMs();
+            std::printf("        episode, seek while resolving: playing at %lld ms\n", static_cast<long long>(at));
+            CHECK(at >= 2400);
+            player.pause();
+            player.playContext({T("song:a")}, 0, {"after", L"Test"});   // off the server before it goes
+            player.pause();
+            pumpUntil([] { return false; }, 300);
+            player.directStreamFor = nullptr;
+        }
+
+        // An audio device outage while a cached song plays: it waits and plays on; its file is not taken for a damaged
+        // one (it used to be deleted and the song resolved again, which fails offline).
+        {
+            error.clear();
+            player.playContext({T("song:b")}, 0, {"device", L"Test"});
+            CHECK(pumpUntil([&] { return player.status() == Status::Playing; }, 10000));
+            CHECK(player.currentFromCache());
+            st::audio::WasapiOutput::simulateOutage(true);
+            CHECK(pumpUntil([&] { return !error.empty(); }, 4000));
+            CHECK(pumpUntil([&] { return player.status() == Status::Buffering; }, 3000));
+            pumpUntil([] { return false; }, 2000);   // longer than a failed song waits before the next one
+            CHECK(cache.hasVideo("bbbbbbbbbbb"));
+            CHECK(player.current() && player.current()->id == "song:b" && player.currentFromCache());
+            st::audio::WasapiOutput::simulateOutage(false);
+            CHECK(pumpUntil([&] { return player.status() == Status::Playing; }, 4000));
+            CHECK(cache.hasVideo("bbbbbbbbbbb") && player.currentFromCache());
+            player.pause();
+        }
 
         // A damaged file is dropped, never played (and the song is unavailable offline).
         patchFile(tmp / L"player" / L"ccccccccccc-140.bin", 50, 0x5A);
