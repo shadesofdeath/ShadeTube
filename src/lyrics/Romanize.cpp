@@ -5,11 +5,16 @@
 #include "core/Utf.h"
 
 #include <nlohmann/json.hpp>
+#ifndef _WIN32
+#include <glib.h>
+#endif
+#ifdef _WIN32
 #include <windows.h>
 #include <unknwn.h>
 #include <winrt/base.h>
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Globalization.h>
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -349,9 +354,13 @@ std::wstring kanaOnly(std::wstring_view w) {
 // ---- Cyrillic ------------------------------------------------------------------------------------------------------
 
 wchar_t lowerCyr(wchar_t c) {
+#ifdef _WIN32
     wchar_t buf[2] = {c, 0};
     CharLowerBuffW(buf, 1);
     return buf[0];
+#else
+    return static_cast<wchar_t>(g_unichar_tolower(static_cast<gunichar>(c)));
+#endif
 }
 bool upperCyr(wchar_t c) { return isCyrillic(c) && lowerCyr(c) != c; }
 bool cyrVowel(wchar_t l) { return std::wstring_view(L"аеёиоуыэюяіїєу").find(l) != std::wstring_view::npos; }
@@ -518,7 +527,9 @@ void writeCache(const fs::path& p, const Lyrics& l, const Romanization& r) {
 }
 
 // ---- Windows' Japanese phonetic analyzer ---------------------------------------------------------------------------
+// Linux has none (kanji readings need Windows' Japanese language data): kana, Hangul and Cyrillic still romanize.
 
+#ifdef _WIN32
 std::atomic<int> g_analyzer{-1};   // -1 unknown, 0 gives nothing on this PC, 1 works
 
 // Runs the analyzer on an STA thread of its own (JapanesePhoneticAnalyzer refuses the MTA of the worker threads), one
@@ -616,14 +627,19 @@ private:
     bool hasJob_ = false, done_ = false, stop_ = false;
     std::thread thread_;
 };
+#endif
 
 } // namespace
 
 // ---- Public ----------------------------------------------------------------------------------------------------------
 
 std::unique_ptr<JapaneseReader> systemJapaneseReader() {
+#ifdef _WIN32
     if (g_analyzer.load() == 0) return nullptr;
     return std::make_unique<WinRtReader>();
+#else
+    return nullptr;
+#endif
 }
 
 std::string romanizeKorean(std::string_view utf8) {

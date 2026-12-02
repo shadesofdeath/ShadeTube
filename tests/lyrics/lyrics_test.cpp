@@ -29,7 +29,8 @@
 #include "spotify/SpotifyApi.h"
 
 #include <nlohmann/json.hpp>
-#include <windows.h>
+
+#include "../TestEnv.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -276,8 +277,12 @@ static void testLocal() {
     CHECK(s.has_value() && s->synced && s->source == lyrics::kSourceFile && s->lines.size() == 2 && s->lines[1].text == "Dünya");
 
     // UTF-16 LE sidecar.
-    std::wstring wide = L"\xFEFF[00:03.00]Ünlü";
-    std::string u16(reinterpret_cast<const char*>(wide.data()), wide.size() * 2);
+    const std::u16string wide = u"\xFEFF[00:03.00]Ünlü";   // (not wchar_t: 32-bit on Linux)
+    std::string u16;
+    for (const char16_t c : wide) {
+        u16 += static_cast<char>(c & 0xFF);
+        u16 += static_cast<char>(c >> 8);
+    }
     CHECK(lyrics::decodeText(u16) == "[00:03.00]\xC3\x9Cnl\xC3\xBC");
     // ANSI (not UTF-8) decodes through the code page: only check it turns into valid UTF-8 text.
     const std::string ansi = "Caf\xE9";
@@ -670,11 +675,13 @@ static void testPicker() {
 
 static void testLive(const std::vector<std::string>& ids) {
     std::printf("live\n");
-    // The app's cookie, copied into the temp profile (read-only use of the user's profile).
+#ifdef _WIN32
+    // The app's cookie, copied into the temp profile (read-only use of the user's profile). Linux: SHADETUBE_SPDC.
     if (const wchar_t* lad = _wgetenv(L"LOCALAPPDATA")) {
         std::error_code ec;
         fs::copy_file(fs::path(lad) / L"ShadeTube" / L"spotify.dat", g_dir / L"spotify.dat", fs::copy_options::overwrite_existing, ec);
     }
+#endif
     std::string sp;
     if (const char* e = std::getenv("SHADETUBE_SPDC"); e && *e) sp = e;
     else sp = spotify::store::loadCookie();
@@ -706,14 +713,13 @@ static void testLive(const std::vector<std::string>& ids) {
 }
 
 int main(int argc, char** argv) {
-    SetConsoleOutputCP(CP_UTF8);
-    wchar_t tmp[MAX_PATH];
-    GetTempPathW(MAX_PATH, tmp);
-    g_dir = fs::path(tmp) / (L"shadetube_lyrics_test_" + std::to_wstring(GetCurrentProcessId()));   // runs may overlap
+    st::testenv::utf8Console();
+    // runs may overlap
+    g_dir = st::testenv::tempDir() / ("shadetube_lyrics_test_" + std::to_string(st::testenv::pid()));
     std::error_code ec;
     fs::remove_all(g_dir, ec);
     fs::create_directories(g_dir, ec);
-    SetEnvironmentVariableW(L"SHADETUBE_DATA_DIR", g_dir.c_str());   // before anything asks paths::appData()
+    st::testenv::setEnv("SHADETUBE_DATA_DIR", g_dir);   // before anything asks paths::appData()
     // Offline: a request of the lyrics sources would be refused here (and counted).
     static int requests = 0;
     lyrics::setTransport([](const std::string&, const YoutubeExplode::Http::Headers&, const YoutubeExplode::CancellationToken&) {

@@ -151,7 +151,7 @@ Playlist playlistFrom(const json& d, const std::string& me = {}) {
 // "2022-06-14T16:13:04.660Z" -> unix seconds (0 for the epoch placeholder / garbage).
 int64_t isoToUnix(const std::string& iso) {
     int y = 0, mo = 0, d = 0, h = 0, mi = 0, se = 0;
-    if (iso.size() < 19 || sscanf_s(iso.c_str(), "%d-%d-%dT%d:%d:%d", &y, &mo, &d, &h, &mi, &se) != 6) return 0;
+    if (iso.size() < 19 || std::sscanf(iso.c_str(), "%d-%d-%dT%d:%d:%d", &y, &mo, &d, &h, &mi, &se) != 6) return 0;
     if (y <= 1970 || mo < 1 || mo > 12 || d < 1 || d > 31) return 0;
     const auto days = std::chrono::sys_days(std::chrono::year(y) / std::chrono::month(static_cast<unsigned>(mo)) /
                                             std::chrono::day(static_cast<unsigned>(d)));
@@ -1798,7 +1798,7 @@ std::string releaseDateOf(const json& date) {
         return precision == "YEAR" ? iso.substr(0, 4) : precision == "MONTH" ? iso.substr(0, 7) : iso.substr(0, 10);
     const int y = integer(date, "year"), m = integer(date, "month"), d = integer(date, "day");
     if (y <= 0) return {};
-    char buf[16];
+    char buf[32];
     if (m >= 1 && m <= 12 && d >= 1 && d <= 31 && precision != "YEAR" && precision != "MONTH")
         std::snprintf(buf, sizeof buf, "%04d-%02d-%02d", y, m, d);
     else if (m >= 1 && m <= 12 && precision != "YEAR")

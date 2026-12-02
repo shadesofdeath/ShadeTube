@@ -81,6 +81,13 @@ else()
     message(FATAL_ERROR "Unknown YTE_HTTP_BACKEND '${YTE_HTTP_BACKEND}' (expected WINHTTP or CURL).")
 endif()
 
+if(NOT WIN32)
+    # The track matcher's Unicode folding (decomposition, case, character classes): GLib's tables (Windows: its own).
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(YTE_GLIB REQUIRED IMPORTED_TARGET GLOBAL glib-2.0)
+    target_link_libraries(YoutubeExplode PRIVATE PkgConfig::YTE_GLIB)
+endif()
+
 if(MSVC)
     # /utf-8: sources contain UTF-8; /bigobj: nlohmann/json; /Zc:__cplusplus for correct feature detection.
     target_compile_options(YoutubeExplode PRIVATE /W4 /utf-8 /bigobj /Zc:__cplusplus /permissive-)

@@ -34,7 +34,7 @@ std::string MusicClient::clientVersion() {
 #endif
     if (tm.tm_year + 1900 < 2025)
         return kFallbackVersion;
-    char buf[32];
+    char buf[64];   // room for any int (GCC's -Wformat-truncation)
     std::snprintf(buf, sizeof buf, "1.%04d%02d%02d.01.00", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);
     return buf;
 }

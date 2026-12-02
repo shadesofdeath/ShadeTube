@@ -10,7 +10,7 @@
 
 #include <YoutubeExplode/Exceptions.hpp>
 
-#include <windows.h>
+#include "../TestEnv.h"
 
 #include <chrono>
 #include <cstdio>
@@ -390,7 +390,7 @@ static void liveTests(bool clearCache) {
 }
 
 int main(int argc, char** argv) {
-    SetConsoleOutputCP(CP_UTF8);
+    st::testenv::utf8Console();
     bool offlineOnly = false, keep = false;
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];

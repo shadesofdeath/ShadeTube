@@ -50,6 +50,38 @@ the build makes `bin\ShadeTubeSetup.exe`, the setup that carries that exe (3.57)
 Spotify*, *YouTube Music* or *MusicBrainz* browses that open catalog (3.56). User data lives in `%LOCALAPPDATA%\ShadeTube` ([3.14](#314-user-data)); during
 development use a sandbox profile instead ([5.1](#51-sandbox-profiles)).
 
+### Linux
+
+The Linux port (0.14.0, in progress) builds the same sources with GCC 13+ (or Clang 17+), CMake 3.25+ and Ninja; it is
+developed on Ubuntu 24.04. Modules join one by one: `ST_LINUX_<module>` in the top-level `CMakeLists.txt` says which
+build there, the list in `tests/CMakeLists.txt` which test programs ([3.83](#383-linux-port--core)). Packages
+(Ubuntu / Debian names):
+
+```sh
+# core, catalog, musicbrainz, spotify, youtube, ytmusic, lyrics, player
+sudo apt-get install build-essential cmake ninja-build pkg-config \
+    libglib2.0-dev libsecret-1-dev libcurl4-openssl-dev libssl-dev
+# audio (FFmpeg decoding)
+sudo apt-get install libavformat-dev libavcodec-dev libswresample-dev libavutil-dev
+# the desktop integration and the Spotify login window
+sudo apt-get install libgtk-4-dev librsvg2-dev libwebkitgtk-6.0-dev
+```
+
+```sh
+cmake -S . -B build/linux-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug     # Release: -DCMAKE_BUILD_TYPE=Release
+cmake --build build/linux-debug -j8
+SHADETUBE_DATA_DIR=/tmp/st-dev build/linux-debug/tests/coreport/coreport_test
+```
+
+Assets are compiled into each executable (`st_embed_assets`, `cmake/Assets.cmake`), so a binary works from anywhere
+with no data folder to find. User data follows the XDG base directories: `~/.local/share/ShadeTube` (accounts,
+library, history), `~/.config/ShadeTube/settings.json`, `~/.cache/ShadeTube`, logs in `~/.local/state/ShadeTube/logs`,
+downloads in the Music folder's `ShadeTube`, sockets and locks in `$XDG_RUNTIME_DIR/ShadeTube` (0700).
+`SHADETUBE_DATA_DIR` puts everything in that one folder, laid out as on Windows ([5.1](#51-sandbox-profiles)).
+**WSL**: build from a copy on the Linux disk (`rsync -a --exclude .git --exclude build <repo>/ ~/st/src/`), not from
+`/mnt/c` (much slower); WSLg plays sound on the Windows speakers, so test programs that play audio run with the null
+backend or at volume 0.
+
 ## 2. Repository layout
 
 ```
@@ -5054,6 +5086,62 @@ store or file.
   tempo already does); a generated WAV through the whole file analysis 372 ms Debug, 67 ms Release. The order: 500
   songs 113 ms Debug / 11 ms Release, 5 000 songs 1.6 s / 0.18 s.
 
+### 3.83 Linux port — core
+
+The platform layer and the modules above it (catalog, musicbrainz, spotify, youtube, ytmusic, lyrics, player) build and
+pass their offline tests on Linux; Windows builds exactly as before.
+
+- **Split**: a module's shared code stays in `Foo.cpp`; what differs lives in `Foo_win.cpp` / `Foo_linux.cpp` (listed per
+  platform in the module's CMakeLists.txt), small differences behind `#ifdef _WIN32`. `wchar_t` is 32-bit on Linux:
+  `std::wstring` holds UTF-32 there, and `core/Utf` converts and folds case on both (GLib, with the Turkish i rules
+  applied explicitly). Windows-only system libraries are linked through quoted generator expressions
+  (`"$<$<PLATFORM_ID:Windows>:winhttp;crypt32>"`); Linux libraries come from pkg-config `IMPORTED_TARGET`s.
+- **Modules on Linux**: `ST_LINUX_<module>` (one line each in the top-level CMakeLists.txt, so owners don't conflict).
+  `st_player` builds without `st_audio`, but a program that links it needs `ST_LINUX_audio` ON.
+- **Main loop** (`core/Dispatcher.h` holds the contract): the UI thread runs GLib's default main context (GTK's loop
+  runs inside it); `post` / `postDelayed` / `cancelDelayed` are GLib idle / timeout sources there, and test programs
+  without a window call `pump()`. The player's prefetch check and error advance use `postDelayed` on Linux (Windows:
+  `SetTimer`, as before).
+- **HTTP**: `core/Http` and YoutubeExplode's CURL backend on libcurl. All handles share one `CURLSH` (connections, DNS,
+  TLS sessions); `http::networkChanged()` starts a new one (the old one is freed when its last transfer ends), which
+  the os layer's network monitor calls before `Session::networkChanged`. A module with its own CURL handle (alternative
+  sources, radio, podcasts) calls `http::prepareCurl(handle, url)` for the shared pool and proxy, and
+  `proxy::reportCurl(handle, code)` after the transfer.
+- **Proxy**: libcurl speaks HTTP and SOCKS5 (`socks5h`, the proxy resolves names) itself, so Linux has no local bridge;
+  `proxy::openConnection` gives a socket tunnelled through the proxy for raw TCP. Every transfer through the named proxy
+  reports success or the kind of problem (name not found, unreachable, timeout, refused, credentials wanted or
+  refused, not a proxy) to the status the proxy settings show. A setting change applies to the next request;
+  long-lived connections watch `proxy::generation()`.
+- **Secrets at rest** (`core/Secret`; the sp_dc cookies, and for the app the proxy password, scrobbler and remote
+  keys): Windows keeps DPAPI, byte for byte. Linux seals with AES-256-GCM under a per-profile master key kept in the
+  Secret Service (GNOME Keyring, KWallet, the Flatpak portal): unlocked with the user's login like DPAPI's key, so a
+  copy of the profile or disk is useless alone. With no Secret Service (a bare window manager, headless), the key is
+  derived (HKDF-SHA256) from `/etc/machine-id`, the user id and a random 0600 `secret.salt` in the profile: that only
+  stops the files from working on another machine or for another user; anything running as the user can read them.
+  The blob header says which key sealed it. Empty secrets are refused on both (DPAPI takes no empty data).
+  A sandbox profile (`SHADETUBE_DATA_DIR`), `SHADETUBE_SECRET_BACKEND=file` and `secret::useDerivedKeyOnly` (tests)
+  never touch the user's keyring (`SHADETUBE_SECRET_BACKEND=keyring` tries it anyway, e.g. under a private
+  `dbus-run-session`).
+- **Files**: `SafeFile` writes with fsync + rename + a directory fsync, mode 0600. `sanitizeFileName` on Linux replaces
+  only `/`, NUL and control characters, keeps names within 200 UTF-8 bytes and turns a leading dot into `_` (no hidden
+  files). `envVar()` (`core/Env`) reads the environment the same way on both (Windows: `GetEnvironmentVariableW`, which
+  also sees variables set at run time). The song cache (`player/AudioCache`) has small per-platform file helpers.
+- **Diagnostics**: a fatal signal writes a text report with a backtrace to `<appData>/crashes/` (no minidump);
+  `MemoryStats` reads `/proc/self` and glibc's allocator.
+- **Unicode without Windows' NLS**: the track matcher's folding (YoutubeExplode `foldText`: NFKD, marks dropped,
+  ligatures spelled out, lower case, punctuation as spaces), Cyrillic romanization and the translator's checks use
+  GLib's tables. Language detection without ELS: the writing system (Hangul, kana, Han, Cyrillic, Arabic, Devanagari,
+  Thai, Greek, Hebrew, Turkish letters), then the short words of the Latin-script languages the app translates; ""
+  when unsure (Google detects the source). ANSI `.lrc` files are converted with GLib (Windows-1254 for a Turkish
+  locale, else 1252).
+- **Tests**: `tests/TestEnv.h` (console, temp folder, environment, executable path, command line, running the UI
+  queue, a millisecond clock) and `tests/TestSocket.h` (the Winsock names over BSD sockets) let a test program build
+  on both; `Dispatcher::pump` replaces hand-written message loops. On Linux: `accounts altsource coreport credits links
+  lyrics matching musicbrainz proxy ytmusic` (the lyrics folder's `translate_test`, `lyrictools_test`,
+  `romanize_test`, `wordlyrics_test`), and once `st_audio` builds also `lyrics_test`, `queues_test`, `queueundo_test`
+  and `audiocache_test` (run with `SHADETUBE_AUDIO_BACKEND=null`). `smartshuffle`, `playback` and `preview` compile app
+  sources and Media Foundation code and wait for those ports.
+
 ## 4. Coding conventions
 
 - C++20, MSVC `/W4 /permissive- /utf-8`. Namespace `st::<module>`. Files `PascalCase.h/.cpp`.
@@ -5369,6 +5457,13 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
 
 ## 7. Known limitations and open items
 
+- **Linux port — core** (3.83): Japanese lyrics are romanized without kanji readings (Windows' Japanese analyzer has
+  no Linux counterpart; kana are still romanized); lyrics embedded in a local file's tags through the Windows
+  property store are not read; language detection for translation knows fewer languages than ELS (Latin-script text
+  outside en / de / es / fr / pt / it / nl / tr / id / pl is "unknown" and Google detects it); a crash leaves a text
+  backtrace, not a minidump. Without a Secret Service, secrets fall back to the derived key (3.83): weaker than
+  DPAPI against other programs of the same user. The app's other DPAPI users (`app/JamCrypto`, `ProxySettings`,
+  `RemoteAuth`, `Scrobbler`) still call DPAPI directly and move to `core/Secret` with the app's port.
 - **Windows nobody can see** (3.3): the cover check looks at whole windows above ours; a window that is opaque but
   has a region (`SetWindowRgn`) or a layered one that paints opaque at full alpha counts as covering by its frame
   bounds, and a translucent one never covers. A covered window is checked every 250 ms, so a covering window that

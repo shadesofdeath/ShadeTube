@@ -1,7 +1,11 @@
 # lyrics/ is standalone; the download lyrics frames come from st_audio (Media Foundation libs for its encoder), the
 # live mode's Spotify lyrics from st_spotify.
-add_executable(lyrics_test lyrics_test.cpp)
-target_link_libraries(lyrics_test PRIVATE st_lyrics st_audio st_spotify st_core mfplat mfreadwrite mfuuid ole32)
+# Linux: once st_audio builds there.
+if(WIN32 OR TARGET st_audio)
+    add_executable(lyrics_test lyrics_test.cpp)
+    target_link_libraries(lyrics_test PRIVATE st_lyrics st_audio st_spotify st_core
+                          "$<$<PLATFORM_ID:Windows>:mfplat;mfreadwrite;mfuuid;ole32>")
+endif()
 
 # The lyrics translation (lyrics/Translate): offline with a stub translator; "live" asks Google once.
 add_executable(translate_test translate_test.cpp)

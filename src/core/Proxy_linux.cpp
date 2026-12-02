@@ -88,7 +88,92 @@ bool envProxySet() {
     return false;
 }
 
+// A finished transfer through the named proxy `c`: why the proxy failed it (None: the proxy did its part, or the
+// transfer was cancelled - see `worked`). The same problems the Windows bridge reports.
+Problem classify(CURL* h, CURLcode code, const Config& c, bool& worked, std::string& why) {
+    worked = false;
+    if (code == CURLE_ABORTED_BY_CALLBACK) return Problem::None;   // cancelled
+    if (!c.usable()) {
+        why = "no proxy address";
+        return Problem::Unusable;
+    }
+    long connectCode = 0, status = 0;
+    curl_easy_getinfo(h, CURLINFO_HTTP_CONNECTCODE, &connectCode);
+    curl_easy_getinfo(h, CURLINFO_RESPONSE_CODE, &status);
+    const auto auth = [&] { return c.user.empty() ? Problem::AuthRequired : Problem::AuthFailed; };
+    if (c.mode == Mode::Http) {
+        if (connectCode == 407 || (connectCode == 0 && status == 407)) {
+            why = "407 Proxy Authentication Required";
+            return auth();
+        }
+        if (connectCode >= 300) {   // the proxy refused that target (502...)
+            why = std::format("CONNECT answered {}", connectCode);
+            return Problem::Refused;
+        }
+    }
+    curl_off_t pretransfer = 0;
+    curl_easy_getinfo(h, CURLINFO_PRETRANSFER_TIME_T, &pretransfer);
+    const bool forwarded = c.mode == Mode::Http && connectCode == 0;   // plain http: the request itself goes to the proxy
+    if (code == CURLE_OK || (pretransfer > 0 && !(forwarded && status == 0))) {
+        worked = true;
+        return Problem::None;
+    }
+    why = curl_easy_strerror(code);
+    switch (code) {
+    case CURLE_COULDNT_RESOLVE_PROXY: return Problem::NameNotFound;
+    case CURLE_COULDNT_CONNECT: return Problem::Unreachable;
+    case CURLE_OPERATION_TIMEDOUT: return Problem::Timeout;
+    case CURLE_COULDNT_RESOLVE_HOST: return Problem::Refused;
+#if LIBCURL_VERSION_NUM >= 0x074900
+    case CURLE_PROXY: {
+        long px = 0;
+        curl_easy_getinfo(h, CURLINFO_PROXY_ERROR, &px);
+        switch (static_cast<CURLproxycode>(px)) {
+        case CURLPX_USER_REJECTED:
+            why = "user name or password refused";
+            return Problem::AuthFailed;
+        case CURLPX_NO_AUTH:
+            why = c.user.empty() ? "the proxy wants a user name and password" : "no authentication method in common";
+            return c.user.empty() ? Problem::AuthRequired : Problem::Protocol;
+        case CURLPX_REPLY_CONNECTION_REFUSED:
+        case CURLPX_REPLY_GENERAL_SERVER_FAILURE:
+        case CURLPX_REPLY_HOST_UNREACHABLE:
+        case CURLPX_REPLY_NETWORK_UNREACHABLE:
+        case CURLPX_REPLY_NOT_ALLOWED:
+        case CURLPX_REPLY_TTL_EXPIRED:
+        case CURLPX_RESOLVE_HOST:
+            why = std::format("the proxy could not reach the target ({})", why);
+            return Problem::Refused;
+        default:
+            why = std::format("not a working SOCKS5 proxy ({})", why);
+            return Problem::Protocol;
+        }
+    }
+#endif
+    default: return Problem::Protocol;   // the proxy answered something else (or closed)
+    }
+}
+
+// Reports a finished transfer of a named mode (not Sistem / Kapalı, not a target that went direct).
+void reportTransfer(CURL* h, CURLcode code, const Config& c, std::string_view url) {
+    if (!c.named() || (c.bypassLocal && c.usable() && isLocalName(hostOf(url)))) return;
+    bool worked = false;
+    std::string why;
+    const Problem p = classify(h, code, c, worked, why);
+    if (worked) detail::reportSuccess();
+    else if (p != Problem::None)
+        detail::reportProblem({p, std::format("{} proxy {}: {}", c.mode == Mode::Http ? "HTTP" : "SOCKS5",
+                                              detail::where(c.host, c.port), why)});
+}
+
 } // namespace
+
+void reportCurl(void* handle, int code) {
+    CURL* h = static_cast<CURL*>(handle);
+    const char* url = nullptr;
+    curl_easy_getinfo(h, CURLINFO_EFFECTIVE_URL, &url);
+    reportTransfer(h, static_cast<CURLcode>(code), current(), url ? url : "");
+}
 
 void detail::configured() {}
 
@@ -160,18 +245,9 @@ int openConnection(const std::string& host, uint16_t port, int timeoutMs, const 
         error = "cancelled";
     } else {
         error = curl_easy_strerror(code);
-        if (c.named()) {
-            Problem p = Problem::Unreachable;
-            if (code == CURLE_COULDNT_RESOLVE_PROXY) p = Problem::NameNotFound;
-            else if (code == CURLE_OPERATION_TIMEDOUT) p = Problem::Timeout;
-            else if (code == CURLE_PROXY) p = Problem::Protocol;
-            else if (code == CURLE_COULDNT_RESOLVE_HOST || code == CURLE_RECV_ERROR) p = Problem::Refused;
-            detail::reportProblem({p, std::format("{} proxy {}: {}", c.mode == Mode::Http ? "HTTP" : "SOCKS5",
-                                                  detail::where(c.host, c.port), error)});
-        }
     }
+    reportTransfer(h, fd >= 0 ? CURLE_OK : code, c, url);
     curl_easy_cleanup(h);
-    if (fd >= 0 && c.named()) detail::reportSuccess();
     return fd;
 }
 

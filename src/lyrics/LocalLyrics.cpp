@@ -5,6 +5,10 @@
 #include "core/Log.h"
 #include "core/Utf.h"
 
+#ifndef _WIN32
+#include <glib.h>
+#endif
+#ifdef _WIN32
 #include <windows.h>
 #include <shobjidl.h>
 #include <propsys.h>
@@ -12,6 +16,7 @@
 #include <wrl/client.h>
 #include <initguid.h>
 #include <propkey.h>
+#endif
 
 #include <algorithm>
 #include <climits>
@@ -187,6 +192,10 @@ std::optional<Lyrics> parseSylt(std::string_view d) {
 
 // ---- Windows property system -----------------------------------------------------------------------------------
 
+#ifndef _WIN32
+// Linux has no shell property system: FLAC / Ogg / M4A lyrics tags are not read yet (sidecar .lrc and ID3 frames are).
+std::string propertyLyrics(const fs::path&) { return {}; }
+#else
 std::string propertyLyrics(const fs::path& path) {
     const HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);   // RPC_E_CHANGED_MODE on an STA thread: not ours
     std::string out;
@@ -206,6 +215,7 @@ std::string propertyLyrics(const fs::path& path) {
     if (SUCCEEDED(co)) CoUninitialize();
     return out;
 }
+#endif
 
 std::optional<Lyrics> embedded(const fs::path& path) {
     std::string ext = path.extension().string();
@@ -235,12 +245,26 @@ std::string decodeText(const std::string& bytes) {
     if (n >= 2 && p[0] == 0xFE && p[1] == 0xFF) return utf16ToUtf8(p + 2, n - 2, true);
     if (n == 0) return {};
     if (n > static_cast<size_t>(INT_MAX)) return {};
+#ifdef _WIN32
     if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, bytes.data(), static_cast<int>(n), nullptr, 0) > 0) return bytes;
     // Not UTF-8: an older tool's ANSI file (e.g. Windows-1254 for Turkish).
     const int len = MultiByteToWideChar(CP_ACP, 0, bytes.data(), static_cast<int>(n), nullptr, 0);
     std::wstring w(static_cast<size_t>(std::max(0, len)), L'\0');
     if (len > 0) MultiByteToWideChar(CP_ACP, 0, bytes.data(), static_cast<int>(n), w.data(), len);
     return toUtf8(w);
+#else
+    if (g_utf8_validate(bytes.data(), static_cast<gssize>(n), nullptr)) return bytes;
+    // Not UTF-8: an older (Windows) tool's ANSI file. Linux has no ANSI code page: Windows-1254 under a Turkish
+    // locale, Windows-1252 otherwise.
+    const char* const* langs = g_get_language_names();
+    const bool turkish = langs && langs[0] && std::string_view(langs[0]).starts_with("tr");
+    gchar* out = g_convert(bytes.data(), static_cast<gssize>(n), "UTF-8", turkish ? "WINDOWS-1254" : "WINDOWS-1252", nullptr,
+                           nullptr, nullptr);
+    if (!out) return {};
+    std::string s(out);
+    g_free(out);
+    return s;
+#endif
 }
 
 std::optional<Lyrics> readId3Lyrics(const std::string& bytes) {

@@ -6,11 +6,18 @@
 //   paths      : SHADETUBE_DATA_DIR puts the profile, settings, logs and caches in one folder
 //   safefile   : a save keeps .old, a damaged file goes aside as .corrupt and .old comes back
 //   i18n       : month / weekday names and digit grouping of a few UI languages
+//   secret     : protect / unprotect round trips; a changed or foreign blob is refused (Linux: the derived key only,
+//                never the user's keyring; the salt file is 0600)
+//   filename   : sanitizeFileName's rules of the platform (Windows: reserved names / characters; Linux: "/" and NUL)
+//   http       : networkChanged() (Linux: a new libcurl share) is harmless at any time; local URLs are told apart
 #include "core/Dispatcher.h"
+#include "core/FileName.h"
+#include "core/Http.h"
 #include "core/I18n.h"
 #include "core/Paths.h"
 #include "core/Resources.h"
 #include "core/SafeFile.h"
+#include "core/Secret.h"
 #include "core/ThreadPool.h"
 #include "core/Utf.h"
 
@@ -28,6 +35,7 @@
 #include <process.h>
 #define getpid _getpid
 #else
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
@@ -157,6 +165,69 @@ static void i18nData() {
     i18n::init("tr");
 }
 
+static void secretTest(const fs::path& dir) {
+    std::printf("secret\n");
+    secret::useDerivedKeyOnly(true);   // Linux: never the user's keyring (Windows: DPAPI, nothing to ask)
+    static constexpr char kRaw[] = "sp_dc=AQ\x01\xFF\x00 cookie value \xC5\x9F";   // a NUL and invalid UTF-8 inside
+    const std::string plain(kRaw, sizeof kRaw - 1);
+    const auto blob = secret::protect(plain, L"coreport");
+    CHECK(blob.has_value());
+    if (!blob) return;
+    CHECK(blob->find("cookie value") == std::string::npos);
+    CHECK(secret::unprotect(*blob) == plain);
+    const auto again = secret::protect(plain, L"coreport");
+    CHECK(again && *again != *blob);   // a fresh nonce / salt each time
+    std::string bad = *blob;
+    bad[bad.size() / 2] ^= 0x01;
+    CHECK(!secret::unprotect(bad).has_value());
+    CHECK(!secret::unprotect("not a blob").has_value());
+    CHECK(!secret::unprotect({}).has_value());
+    CHECK(!secret::protect({}, L"coreport").has_value());   // DPAPI takes no empty data: neither platform does
+    const auto one = secret::protect("x", L"coreport");
+    CHECK(one && secret::unprotect(*one) == "x");
+#ifndef _WIN32
+    struct stat st {};
+    CHECK(::stat((dir / "secret.salt").c_str(), &st) == 0 && (st.st_mode & 0777) == 0600);
+#else
+    (void)dir;
+#endif
+}
+
+static void fileNameTest() {
+    std::printf("filename\n");
+    CHECK(sanitizeFileName(std::string("Artist - Song"), 120) == L"Artist - Song");
+    CHECK(sanitizeFileName(std::string("a/b"), 120) == L"a_b");
+    CHECK(sanitizeFileName(std::string("tab\there  two"), 120) == L"tab here two");
+    CHECK(sanitizeFileName(std::string(""), 120) == L"_");
+    CHECK(sanitizeFileName(std::string("\xF0\x9F\x8E\xB5 \xC5\x9E" "arki"), 120) == toWide("\xF0\x9F\x8E\xB5 \xC5\x9E" "arki"));
+#ifdef _WIN32
+    CHECK(sanitizeFileName(std::string("a:b?c*"), 120) == L"a_b_c_");
+    CHECK(sanitizeFileName(std::string("CON.mp3"), 120) == L"_CON.mp3");
+    CHECK(sanitizeFileName(std::string("name. "), 120) == L"name");
+#else
+    CHECK(sanitizeFileName(std::string("a:b?c*\\d"), 120) == L"a:b?c*\\d");   // legal on Linux file systems
+    CHECK(sanitizeFileName(std::string("CON.mp3"), 120) == L"CON.mp3");
+    CHECK(sanitizeFileName(std::string(".hidden"), 120) == L"_hidden");
+    CHECK(sanitizeFileName(std::string(".."), 120) == L"_.");
+    // 101 x "ş" (2 bytes each) is cut to 200 UTF-8 bytes; 80 emoji (one code point each here) to `maxChars`.
+    std::string longName;
+    for (int i = 0; i < 101; ++i) longName += "\xC5\x9F";
+    CHECK(toUtf8(sanitizeFileName(longName, 500)).size() == 200);
+    std::string emoji;
+    for (int i = 0; i < 80; ++i) emoji += "\xF0\x9F\x8E\xB5";
+    CHECK(sanitizeFileName(emoji, 30).size() == 30);
+    CHECK(toUtf8(sanitizeFileName(emoji, 500)).size() == 200);
+#endif
+}
+
+static void httpTest() {
+    std::printf("http\n");
+    http::networkChanged();
+    http::networkChanged();
+    CHECK(http::isLocalUrl("http://127.0.0.1:9/x", false));
+    CHECK(!http::isLocalUrl("https://music.youtube.com/", false));
+}
+
 // `coreport_test locale`: every UI language's locale data as one UTF-8 text (Windows prints what Windows says; the
 // Linux table in core/I18n.cpp must print the same).
 static void dumpLocale() {
@@ -179,6 +250,19 @@ int main(int argc, char** argv) {
         dumpLocale();
         return 0;
     }
+    // `coreport_test secret-default`: the default backend (Linux: the Secret Service if one answers, else the derived
+    // key) round trip; prints the key kind and the time. Run it under `dbus-run-session` (a private, empty bus) with a
+    // scratch SHADETUBE_DATA_DIR and SHADETUBE_SECRET_BACKEND=keyring (a sandbox profile alone keeps to the derived
+    // key): never against the user's own keyring.
+    if (argc > 1 && std::string_view(argv[1]) == "secret-default") {
+        const auto t0 = std::chrono::steady_clock::now();
+        const auto blob = secret::protect("value", L"coreport");
+        const bool ok = blob && secret::unprotect(*blob) == "value";
+        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
+        std::printf("round trip %s, kind %d, %lld ms\n", ok ? "ok" : "FAILED", blob && blob->size() > 4 ? (*blob)[4] : -1,
+                    static_cast<long long>(ms));
+        return ok ? 0 : 1;
+    }
     const fs::path dir = fs::temp_directory_path() / ("st-coreport-" + std::to_string(getpid()));
     std::error_code ec;
     fs::remove_all(dir, ec);
@@ -194,6 +278,9 @@ int main(int argc, char** argv) {
     pathsTest(dir);
     safefileTest(dir);
     i18nData();
+    secretTest(dir);
+    fileNameTest();
+    httpTest();
     Dispatcher::shutdown();
     fs::remove_all(dir, ec);
     std::printf("%d checks, %d failures\n", g_checks, g_failures);
