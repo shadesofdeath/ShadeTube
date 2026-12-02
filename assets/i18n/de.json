@@ -2719,5 +2719,6 @@
   "{} şarkının temposu biliniyor": {
     "one": "Tempo von {} Song bekannt",
     "other": "Tempo von {} Songs bekannt"
-  }
+  },
+  "Ses aygıtı açılamadı — aygıt kullanılabilir olunca çalma sürecek": "Audiogerät lässt sich nicht öffnen – die Wiedergabe geht weiter, sobald es verfügbar ist"
 }

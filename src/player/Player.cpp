@@ -552,7 +552,10 @@ void Player::pause() {
 void Player::seek(int64_t ms) {
     if (!current() || live_) return;
     if (CommandArgs a{nullptr, -1, -1, ms}; filtered(Command::Seek, a)) return;
-    ms = std::clamp<int64_t>(ms, 0, std::max<int64_t>(0, durationMs() - 250));
+    // An item whose length is not known yet (resolving, no catalog duration) takes the position as it is: the engine
+    // keeps it within the track once it knows.
+    const int64_t dur = durationMs();
+    ms = dur > 0 ? std::clamp<int64_t>(ms, 0, std::max<int64_t>(0, dur - 250)) : std::max<int64_t>(0, ms);
     if (status_ == Status::Resolving) {
         pendingSeekMs_ = ms;
         return;
@@ -894,7 +897,8 @@ void Player::startResolve(int orderIndex, int64_t startMs, bool autoplay, bool b
             s.durationMsHint = durationMs;
             s.tag = tag;
             s.speed = speed;
-            engine_->open(s, startMs, autoplay);
+            // A seek made while it resolved (seek() keeps it in pendingSeekMs_) wins over the position it started for.
+            engine_->open(s, pendingSeekMs_ >= 0 ? pendingSeekMs_ : startMs, autoplay);
             notify();
         };
         if (!direct->resolve) {
@@ -960,7 +964,7 @@ void Player::startResolve(int orderIndex, int64_t startMs, bool autoplay, bool b
             status_ = Status::Buffering;
             audio::StreamSource s = sourceFor(*r, tag, track.durationMs, true);
             s.speed = speedFor(track);
-            engine_->open(s, startMs, autoplay);
+            engine_->open(s, pendingSeekMs_ >= 0 ? pendingSeekMs_ : startMs, autoplay);   // a seek made meanwhile wins
             notify();
         });
 }
@@ -1052,35 +1056,44 @@ void Player::onEngineState(audio::State s, uint64_t tag, uint64_t at) {
     notify();
 }
 
+bool Player::followPrepared() {
+    // Its slot is re-checked against the queue (it may have moved, or left).
+    int slot = prepared_->orderIndex;
+    const int n = static_cast<int>(order_.size());
+    if (slot < 0 || slot >= n || items_[order_[slot]].id != prepared_->trackId) {
+        slot = -1;
+        for (int i = std::max(pos_ + 1, 0); i < n && slot < 0; ++i)
+            if (items_[order_[i]].id == prepared_->trackId) slot = i;
+    }
+    if (slot < 0) {
+        prepared_.reset();
+        return false;
+    }
+    pos_ = slot;
+    currentTag_ = prepared_->tag;
+    currentCacheKey_ = prepared_->cacheKey;
+    currentLocal_ = !prepared_->source.localPath.empty() && currentCacheKey_.empty();
+    loadStartedAt_ = 0;   // already audible (or failed before it was)
+    if (currentLocal_) match_.reset();
+    else match_ = prepared_->resolved.match;
+    stream_ = prepared_->resolved.stream;
+    prepared_.reset();
+    retries_ = 0;
+    live_ = false;
+    direct_ = false;
+    clearLiveTitle();
+    return true;
+}
+
 void Player::onEngineEnded(uint64_t finished, uint64_t next) {
     if (finished != currentTag_) return;
     if (next != 0 && prepared_ && prepared_->tag == next) {
-        // Gapless: the engine is already playing the prepared track. Its slot is re-checked against the queue.
-        int slot = prepared_->orderIndex;
-        const int n = static_cast<int>(order_.size());
-        if (slot < 0 || slot >= n || items_[order_[slot]].id != prepared_->trackId) {
-            slot = -1;
-            for (int i = std::max(pos_ + 1, 0); i < n && slot < 0; ++i)
-                if (items_[order_[i]].id == prepared_->trackId) slot = i;
-        }
-        if (slot < 0) {   // the prepared item left the queue: load what really comes next
-            prepared_.reset();
+        // Gapless: the engine is already playing the prepared track.
+        if (!followPrepared()) {   // the prepared item left the queue: load what really comes next
             advance(false);
             return;
         }
-        pos_ = slot;
-        currentTag_ = next;
-        currentCacheKey_ = prepared_->cacheKey;
-        currentLocal_ = !prepared_->source.localPath.empty() && currentCacheKey_.empty();
-        loadStartedAt_ = 0;   // already audible
-        if (currentLocal_) match_.reset();
-        else match_ = prepared_->resolved.match;
-        stream_ = prepared_->resolved.stream;
-        prepared_.reset();
         status_ = Status::Playing;
-        live_ = false;
-        direct_ = false;
-        clearLiveTitle();
         if (const Track* t = current(); t && onTrackChanged) onTrackChanged(*t);
         notify();
         checkQueueLow();
@@ -1090,10 +1103,35 @@ void Player::onEngineEnded(uint64_t finished, uint64_t next) {
 }
 
 void Player::onEngineError(audio::ErrorKind kind, const std::string& message, uint64_t tag) {
-    if (prepared_ && tag == prepared_->tag) {   // preload failed: resolve / open normally when it becomes current
-        preloadFailed_ = prepared_->trackId;
-        prepared_.reset();
+    if (kind == audio::ErrorKind::Device) {
+        // No output device opens (another app holds it exclusively, it was unplugged before Windows picked another
+        // default, there is none): nothing is wrong with the item. The engine reports it once per outage, keeps trying
+        // and shows Loading (Buffering here) meanwhile, so the item, its position and its song-cache file stay, and it
+        // plays on by itself once a device opens. Never a skip, a re-resolve or a dropped cache file.
+        ST_LOG_WARN("player", "audio device unavailable: {}", message);
+        if (onError) onError(tr(L"Ses aygıtı açılamadı — aygıt kullanılabilir olunca çalma sürecek"));
         return;
+    }
+    bool promoted = false;
+    if (prepared_ && tag == prepared_->tag) {
+        // The engine reports errors only for the track it plays (a preload that fails is dropped without an event and
+        // opened anew when its turn comes). So it had moved on to the prepared track at the current one's end, gapless
+        // or crossfading (its onEnded comes only once it is heard), and that failed before a sound of it was heard: a
+        // network drop or a refused stream URL in the last seconds. The player follows it there and handles the failure
+        // as the current item's (retried from its start, the song cache, or skipped).
+        if (!followPrepared()) {   // it left the queue meanwhile: what really comes next
+            ST_LOG_WARN("player", "the next item failed before it was heard (it left the queue): {}", message);
+            advance(false);
+            return;
+        }
+        promoted = true;
+        status_ = Status::Buffering;
+        if (const Track* t = current()) {
+            ST_LOG_WARN("player", "\"{}\" failed after the handoff, before it was heard", t->name);
+            if (onTrackChanged) onTrackChanged(*t);
+        }
+        notify();
+        checkQueueLow();
     }
     if (tag != currentTag_) return;
     ST_LOG_WARN("player", "engine error ({}): {}", static_cast<int>(kind), message);
@@ -1126,7 +1164,7 @@ void Player::onEngineError(audio::ErrorKind kind, const std::string& message, ui
         scheduleErrorAdvance();
         return;
     }
-    const int64_t at = engine_->positionMs();
+    const int64_t at = promoted ? 0 : engine_->positionMs();   // the engine's position is still the previous item's
     if (!currentCacheKey_.empty()) {
         // The cached file did not play (damaged since its check, a decoder gone): it goes, and the song is resolved
         // again from the network (refresh: the cache is not asked first), where it was.

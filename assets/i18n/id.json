@@ -2459,5 +2459,6 @@
   "{} kuraldan birine uyan şarkılar": "Lagu yang cocok dengan salah satu dari {} aturan",
   "{} kuralın hepsine uyan şarkılar": "Lagu yang cocok dengan semua {} aturan",
   "{} şarkı indirme sırasına eklendi": "{} lagu ditambahkan ke unduhan",
-  "{} şarkının temposu biliniyor": "Tempo {} lagu diketahui"
+  "{} şarkının temposu biliniyor": "Tempo {} lagu diketahui",
+  "Ses aygıtı açılamadı — aygıt kullanılabilir olunca çalma sürecek": "Perangkat audio tidak dapat dibuka — pemutaran berlanjut setelah perangkat tersedia"
 }

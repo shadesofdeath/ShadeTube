@@ -2719,5 +2719,6 @@
   "{} şarkının temposu biliniyor": {
     "one": "The tempo of {} song is known",
     "other": "The tempo of {} songs is known"
-  }
+  },
+  "Ses aygıtı açılamadı — aygıt kullanılabilir olunca çalma sürecek": "Couldn't open the audio device — playback continues once it's available"
 }
