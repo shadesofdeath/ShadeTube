@@ -229,6 +229,7 @@ private:
     std::wstring sectionLabel(bool queued) const;
     gfx::Text title_, meta_, nowLabel_;
     ui::Button *save_, *clear_, *close_;   // close_: the side panel only (the friend / jam panels' header)
+    ui::Button* smart_;                  // Akıllı sırala (app/SmartReorder::openQueue)
     MessagePanel* empty_;                // the empty queue (compact empty state)
     queuelist::Sections sections_;
     int secPos_ = -2, secSize_ = -1;     // the player's slot / order size sections_ were built for

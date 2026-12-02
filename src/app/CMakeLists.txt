@@ -143,6 +143,7 @@ add_executable(ShadeTube WIN32
     ShareCard.cpp ShareCard.h
     SmartMix.cpp SmartMix.h
     SmartOrder.cpp SmartOrder.h
+    SmartReorder.cpp SmartReorder.h
     SongNotification.cpp SongNotification.h
     SongNotifier.cpp
     SmartShuffle.cpp SmartShuffle.h

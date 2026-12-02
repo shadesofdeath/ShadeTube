@@ -9,6 +9,8 @@
 //   dialog        a delete confirmation dialog
 //   toast=<text>  a toast ("!" first = an error); toastaction=<text>: one with an action button
 //   palette[=q]   the command palette
+//   smartreorder  "Akıllı sırala" (app/SmartReorder) over the queue, else over 24 sample songs (ids overlay-demo-1..24:
+//                 their keys / tempos from the sandbox's bpm.json)
 //   stats         logs the acrylic captures made so far and the bytes held
 namespace st::app::overlaydemo {
 

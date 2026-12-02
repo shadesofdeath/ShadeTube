@@ -9,6 +9,8 @@
 #include "app/PlaylistTransfer.h"
 #include "app/Radio.h"
 #include "app/SmartMix.h"
+#include "app/SmartOrder.h"
+#include "app/SmartReorder.h"
 #include "app/SmartShuffle.h"
 #include "app/Source.h"
 #include "core/I18n.h"
@@ -24,6 +26,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace st::app {
@@ -38,6 +42,58 @@ namespace type = gfx::type;
 namespace {
 
 enum class Kind { Album, Liked, Playlist };
+
+// A new order of a Spotify playlist's rows (Akıllı sırala and its undo): from `from` (their uids as the playlist has
+// them) to `to` (the same uids), written as blocks of rows moved behind a row that stays (flow::movesFor), one request
+// after another. done(false) at the first refusal (the rows moved so far stay moved).
+struct SpotifyOrderWrite : std::enable_shared_from_this<SpotifyOrderWrite> {
+    std::string uri;
+    std::vector<std::string> uids;   // the rows as they were before the first move
+    std::vector<flow::Move> moves;
+    size_t next = 0;
+    std::function<void(bool)> done;
+
+    void step() {
+        auto* s = ctx().session;
+        if (next >= moves.size() || !s) {
+            done(next >= moves.size());
+            return;
+        }
+        const flow::Move& m = moves[next++];
+        std::vector<std::string> rows;
+        for (const int r : m.rows) rows.push_back(uids[static_cast<size_t>(r)]);
+        spotify::PlaylistPosition to;
+        if (m.after < 0) {
+            to.kind = spotify::PlaylistPosition::Kind::Top;
+        } else {
+            to.kind = spotify::PlaylistPosition::Kind::AfterUid;
+            to.uid = uids[static_cast<size_t>(m.after)];
+        }
+        s->moveInPlaylist(uri, std::move(rows), to, [self = shared_from_this()](bool ok) {
+            if (ok) self->step();
+            else self->done(false);
+        });
+    }
+};
+
+void writeSpotifyOrder(const std::string& uri, const std::vector<std::string>& from, const std::vector<std::string>& to,
+                       std::function<void(bool)> done) {
+    std::unordered_map<std::string, int> at;
+    for (size_t i = 0; i < from.size(); ++i) at.emplace(from[i], static_cast<int>(i));
+    std::vector<int> order;
+    for (const auto& u : to)
+        if (const auto it = at.find(u); it != at.end()) order.push_back(it->second);
+    if (from.empty() || order.size() != from.size() || at.size() != from.size()) {
+        done(false);
+        return;
+    }
+    auto w = std::make_shared<SpotifyOrderWrite>();
+    w->uri = uri;
+    w->uids = from;
+    w->moves = flow::movesFor(order);
+    w->done = std::move(done);
+    w->step();
+}
 
 struct Meta {
     std::wstring label;        // "ALBÜM · 1997"
@@ -351,6 +407,7 @@ private:
         const bool liked = kind_ == Kind::Liked;
         const int gen = ++gen_;   // a reload supersedes pages still in flight
         firstPending_ = true;
+        afterLoad_ = {};
         struct First {
             catalog::Playlist meta;
             std::string owner;
@@ -418,7 +475,11 @@ private:
               [this, gen, pageGen, offset](Result<catalog::Page<Track>> r) {
                   if (gen != gen_ || pageGen != pageGen_) return;   // the list was reloaded / edited meanwhile
                   loading_ = false;
-                  if (!r) return;
+                  if (!r) {
+                      if (afterLoad_) toast(tr(L"Listenin tamamı yüklenemedi"), true);
+                      afterLoad_ = {};
+                      return;
+                  }
                   const int next = r->nextOffset >= 0 ? r->nextOffset : offset + static_cast<int>(r->items.size());
                   loadedOffset_ = next > offset ? next : total_;   // no progress: stop (guards against a stuck tail)
                   const bool none = r->items.empty();
@@ -430,6 +491,10 @@ private:
                   header_->setTotalMs(ms);
                   scroll_->contentChanged();
                   if (none && table_->tracks().empty() && loadedOffset_ < total_) loadMore();   // see the first page
+                  if (afterLoad_) {   // every row wanted (Akıllı sırala): the next page, or what waited for them
+                      if (loadedOffset_ < total_) loadMore();
+                      else std::exchange(afterLoad_, {})();
+                  }
               });
     }
 
@@ -567,6 +632,14 @@ private:
             scroll_->scrollTo(y, false);
         } else {
             header_->setMeta(localMeta());
+            // The same songs in a new order (Akıllı sırala, "Eski sıraya dön"): the rows follow.
+            const auto own = ownTracks();
+            if (!std::equal(tracks.begin(), tracks.end(), own.begin(), own.end(),
+                            [](const Track& a, const Track& b) { return a.id == b.id; })) {
+                table_->setTracks(tracks);
+                applyEnhance();
+                scroll_->contentChanged();
+            }
         }
         invalidate();
     }
@@ -801,6 +874,8 @@ private:
                 const std::string id = id_;
                 const std::wstring title = header_->meta().title;
                 items.push_back(ui::MenuItem::sep());
+                if ((spotifyEdit ? total_ : static_cast<int>(ownTracks().size())) >= 2)
+                    items.push_back({tr(L"Akıllı sırala…"), "sort", L"", [this] { smartReorder(); }});
                 if (canEditDetails()) items.push_back({tr(L"Ayrıntıları düzenle"), "edit", L"", [this] { editDetails(); }});
                 ui::MenuItem del{local || owned_ ? tr(L"Çalma listesini sil") : tr(L"Kitaplıktan kaldır"), "trash",
                                  L"", [id, title] { confirmDeletePlaylist(id, title); }};
@@ -988,6 +1063,88 @@ private:
                           });
     }
 
+    // "Akıllı sırala" (app/SmartReorder): the dialog over the list's own rows; applying writes the new order (a local
+    // list at once; a Spotify one as moves of rows, after every page of it is loaded) and shows it in the list's own
+    // order (a column sort the table had is dropped). "Eski sıraya dön" writes the old order back, also after leaving
+    // the page.
+    void smartReorder() {
+        if (!table_ || !header_ || moving_ || afterLoad_) return;
+        if (spotifyMode_ && loadedOffset_ < total_) {
+            toast(tr(L"Listenin tamamı yükleniyor…"));
+            afterLoad_ = [this] { smartReorder(); };
+            loadMore();
+            return;
+        }
+        const std::vector<Track> own = ownTracks();
+        if (own.size() < 2) return;
+        smartreorder::Target t;
+        t.title = header_->meta().title;
+        t.tracks = own;
+        auto showOwnOrder = [this] {   // the new order as the list's own order (no column sort over it)
+            if (!table_ || table_->sortKey() == TrackTable::SortKey::None) return;
+            table_->setSort(TrackTable::SortKey::None, false);
+            showSortLabel();
+        };
+        if (!spotifyMode_) {
+            t.apply = [this, ref = editLife_.ref(), id = id_, own, showOwnOrder](const std::vector<int>& order,
+                                                                               std::function<void(bool)> done) {
+                std::vector<std::string> ids;
+                for (const int k : order) ids.push_back(own[static_cast<size_t>(k)].id);
+                const bool ok = ctx().library.reorderPlaylist(id, ids);   // the rows follow (refreshLocal)
+                if (ok && !ref.expired()) showOwnOrder();
+                done(ok);
+            };
+        } else {
+            std::vector<std::string> uids;
+            for (const auto& x : own) uids.push_back(x.uid);
+            if (std::any_of(uids.begin(), uids.end(), [](const std::string& u) { return u.empty(); })) {
+                toast(tr(L"Sıra değiştirilemedi"), true);
+                return;
+            }
+            // The order the playlist has as far as this knows (the last write's); empty after a failed one.
+            auto server = std::make_shared<std::vector<std::string>>(uids);
+            t.apply = [this, ref = editLife_.ref(), uri = uri_, own, uids, server, showOwnOrder](
+                          const std::vector<int>& order, std::function<void(bool)> done) {
+                std::vector<std::string> to;
+                std::vector<Track> rows;
+                for (const int k : order) {
+                    to.push_back(uids[static_cast<size_t>(k)]);
+                    rows.push_back(own[static_cast<size_t>(k)]);
+                }
+                if (server->empty() || (!ref.expired() && moving_)) {
+                    done(false);
+                    return;
+                }
+                // On the page (the same rows still): the new order shows at once, the writes follow.
+                const bool here = !ref.expired() && table_ && ownTracks().size() == rows.size();
+                if (here) {
+                    moving_ = true;
+                    table_->setReorderable(false);
+                    table_->setTracks(std::move(rows));
+                    applyEnhance();
+                    showOwnOrder();
+                    scroll_->contentChanged();
+                }
+                writeSpotifyOrder(uri, *server, to, [this, ref, server, to, here, done](bool ok) {
+                    if (ok) *server = to;
+                    else server->clear();
+                    if (!ref.expired()) {
+                        if (here) {
+                            moving_ = false;
+                            if (table_) table_->setReorderable(true);
+                        }
+                        if (!ok || !here) {   // what the playlist holds now
+                            pendingScroll_ = scroll_ ? scroll_->scrollY() : 0.f;
+                            loadSpotifyCollection();
+                        }
+                    }
+                    done(ok);
+                });
+            };
+        }
+        smartreorder::open(std::move(t));
+    }
+
     // Delete key / "Bu çalma listesinden kaldır" on the list's own rows; the toast offers to put them back.
     void removeRows(const std::vector<Track>& rows) {
         if (!table_ || rows.empty()) return;
@@ -1086,6 +1243,7 @@ private:
     bool editable_ = false;   // the user may add/remove items (owner or collaborator)
     bool owned_ = false;      // the user owns it (details / delete)
     bool moving_ = false;     // a reorder is being written to Spotify
+    std::function<void()> afterLoad_;   // waits for every page of the Spotify playlist (Akıllı sırala)
     Lifetime editLife_;
     // "Geliştir".
     std::vector<Track> recs_;     // this list's recommendations (shown while it is on)

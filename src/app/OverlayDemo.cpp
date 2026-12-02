@@ -10,6 +10,7 @@
 #include "app/PlaylistTransfer.h"
 #include "app/Shell.h"
 #include "app/Shortcuts.h"
+#include "app/SmartReorder.h"
 #include "app/Together.h"
 #include "core/I18n.h"
 #include "core/Log.h"
@@ -152,6 +153,23 @@ void run(const Step& s) {
         showLyricsPicker(sampleTrack());     // "Yanlış sözler mi?" (app/LyricsPicker)
     } else if (s.action == "lyricsync") {
         showLyricsSync(sampleTrack());       // "Söz senkronlayıcı" (app/LyricsSync); key=Ctrl+Enter steps on
+    } else if (s.action == "smartreorder") {
+        if (smartreorder::queueAvailable()) {
+            smartreorder::openQueue();
+        } else {
+            smartreorder::Target t;
+            t.title = L"Demo";
+            for (int i = 1; i <= 24; ++i) {
+                catalog::Track x;
+                x.id = "overlay-demo-" + std::to_string(i);
+                x.name = "Demo " + std::to_string(i);
+                x.artists = {{"", "ShadeTube"}};
+                x.durationMs = 200000;
+                t.tracks.push_back(std::move(x));
+            }
+            t.apply = [](const std::vector<int>&, std::function<void(bool)> done) { done(true); };
+            smartreorder::open(std::move(t));
+        }
     } else if (s.action == "stats") {
         ST_LOG_INFO("overlaydemo", "acrylic captures {}, bytes held {}", ui::Acrylic::captureCount(), ui::Acrylic::liveBytes());
     } else {

@@ -12,6 +12,7 @@
 #include "app/PlaylistTransfer.h"
 #include "app/RuleListsPage.h"
 #include "app/PodcastUi.h"
+#include "app/SmartReorder.h"
 #include "app/SmartShuffle.h"
 #include "app/Social.h"
 #include "app/Source.h"
@@ -1452,6 +1453,10 @@ QueuePanel::QueuePanel()
         if (auto* p = ctx().player) p->clearQueue();
     };
     clear_->setVisible(false);
+    smart_ = add<Button>(ButtonKind::Icon, L"", "sort");
+    smart_->setTooltip(tr(L"Akıllı sırala"));
+    smart_->onClick = [] { smartreorder::openQueue(); };
+    smart_->setVisible(false);
     // The side panels share one header: title, their actions, then "Kapat" at the right end (the friend activity and
     // "Birlikte dinle" panels have it too). Not in Now Playing's tab.
     close_ = add<Button>(ButtonKind::Icon, L"", "close");
@@ -1509,6 +1514,7 @@ void QueuePanel::sync() {
     const bool any = p && p->currentOrderIndex() >= 0 && !p->order().empty();
     save_->setVisible(any && !stations);
     clear_->setVisible(any && count > 0);
+    smart_->setVisible(any && !stations && smartreorder::queueAvailable());
     empty_->setVisible(!any);
     requestLayout();
     invalidate();
@@ -1519,12 +1525,15 @@ void QueuePanel::layout() {
     close_->setVisible(!embedded_);
     if (embedded_) {   // on the "ŞİMDİ ÇALIYOR" row, ending with the row
         const float y = kNowLabelY + oy() - 8;
-        clear_->setRect({w - kPadX - 32 + 6, y, 32, 32});
-        save_->setRect({w - kPadX - 32 + 6 - (clear_->visible() ? 36 : 0), y, 32, 32});
+        float x = w - kPadX - 32 + 6;
+        for (Button* b : {clear_, save_, smart_}) {
+            b->setRect({x, y, 32, 32});
+            if (b->visible()) x -= 36;
+        }
     } else {           // the side panels' header geometry (FriendPanel, JamPanel): 32 DIP buttons 4 apart, y 22
         float x = w - kPadX - 32;
         close_->setRect({x, 22, 32, 32});
-        for (Button* b : {clear_, save_}) {
+        for (Button* b : {clear_, save_, smart_}) {
             if (!b->visible()) continue;
             x -= 36;
             b->setRect({x, 22, 32, 32});
@@ -1611,6 +1620,8 @@ void QueuePanel::showRowMenu(int i, gfx::Point windowPos) {
         items.push_back({tr(L"Önerileri gösterme"), "close", L"", [] { smartshuffle::stop({}); }});
     }
     items.push_back(ui::MenuItem::sep());
+    if (smartreorder::queueAvailable())
+        items.push_back({tr(L"Akıllı sırala…"), "sort", L"", [] { smartreorder::openQueue(); }});
     items.push_back({tr(L"Sırayı dışa aktar…"), "share", L"", [] { transfer::exportList(transfer::What::Queue, {}, {}); }});
     items.push_back({tr(L"Sırayı temizle"), "trash", L"", [] { ctx().player->clearQueue(); }});
     ui::Menu::open(ctx().window, windowPos, std::move(items));

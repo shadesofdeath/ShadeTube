@@ -2719,5 +2719,69 @@
   "{} şarkının temposu biliniyor": {
     "one": "Andamento conhecido de {} música",
     "other": "Andamento conhecido de {} músicas"
-  }
+  },
+  "{} şarkının tonu biliniyor.": {
+    "one": "Tom conhecido de {} música.",
+    "other": "Tom conhecido de {} músicas."
+  },
+  "Ton gösterimi": "Notação do tom",
+  "Şarkıların tonu, tempo analizinde aynı sesten ölçülür (ya da dosyanın ton etiketinden okunur). Camelot çarkı uyumlu tonları kolay gösterir: aynı numara, bir yanındaki ya da aynı numaranın öbür harfi.": "O tom de uma música é medido no mesmo áudio que o andamento (ou lido da tag de tom do arquivo). A roda Camelot mostra facilmente os tons compatíveis: o mesmo número, o vizinho ou a outra letra do mesmo número.",
+  "Müzikal (A min)": "Musical (A min)",
+  "Listenin tamamı yüklenemedi": "Não foi possível carregar a lista inteira",
+  "Akıllı sırala…": "Ordenação inteligente…",
+  "Ton": "Tom",
+  "Listenin tamamı yükleniyor…": "Carregando a lista inteira…",
+  "şununla uyumlu": "é compatível com",
+  "Akıllı sırala (ton, tempo, enerji)": "Ordem inteligente (tom, andamento, energia)",
+  "Ton seç…": "Escolher tom…",
+  "Akıllı sırala": "Ordenação inteligente",
+  "Bu bilgisayarda olmayanları indir": "Baixar as que não estão neste computador",
+  "Analiz et": "Analisar",
+  "Enerji": "Energia",
+  "Şimdiki sıra": "Ordem atual",
+  "Yeni sıra": "Nova ordem",
+  "{} uyumlu geçiş": {
+    "one": "{} transição compatível",
+    "other": "{} transições compatíveis"
+  },
+  "Ton uyumuna, tempoya ve enerjiye göre: sakin başlar, yükselir, yumuşak biter.": "Pela compatibilidade de tom, andamento e energia: começa calma, cresce e termina suave.",
+  "Sıralanıyor…": "Ordenando…",
+  "Sıralamak için en az iki şarkının tonu ya da temposu bilinmeli.": "Para ordenar, é preciso saber o tom ou o andamento de pelo menos duas músicas.",
+  "Liste zaten bu sırada.": "A lista já está nesta ordem.",
+  "Tonu ve temposu bilinmeyen {} şarkı sona, eski sıralarıyla eklenir.": {
+    "one": "{} música sem tom nem andamento conhecidos vai para o fim, na ordem anterior.",
+    "other": "{} músicas sem tom nem andamento conhecidos vão para o fim, na ordem anterior."
+  },
+  "{} şarkının tonu ya da temposu eksik.": {
+    "one": "Falta o tom ou o andamento de {} música.",
+    "other": "Falta o tom ou o andamento de {} músicas."
+  },
+  "Analiz ediliyor: {} / {}": "Analisando: {} / {}",
+  "{} indirildi": "{} baixados",
+  "Şarkılar analiz ediliyor.": "Analisando as músicas.",
+  "YouTube istekleri geri çeviriyor; kalanlar indirilmedi. Biraz sonra yeniden dene.": "O YouTube está recusando os pedidos; o restante não foi baixado. Tente de novo daqui a pouco.",
+  "Analiz bitti; {} şarkı analiz edilemedi.": {
+    "one": "Análise concluída; não foi possível analisar {} música.",
+    "other": "Análise concluída; não foi possível analisar {} músicas."
+  },
+  "Analiz bitti.": "Análise concluída.",
+  "Bütün şarkıların tonu ve temposu biliniyor.": "O tom e o andamento de todas as músicas são conhecidos.",
+  "{} şarkı bu bilgisayarda analiz edilir": {
+    "one": "{} música é analisada neste computador",
+    "other": "{} músicas são analisadas neste computador"
+  },
+  "{} şarkının sesi YouTube'dan indirilir: şarkı başına ~{}, toplam ~{}": {
+    "one": "{} música é baixada do YouTube: ~{} por música, ~{} no total",
+    "other": "{} músicas são baixadas do YouTube: ~{} por música, ~{} no total"
+  },
+  "{} şarkı analiz edilemez": {
+    "one": "{} música não pode ser analisada",
+    "other": "{} músicas não podem ser analisadas"
+  },
+  "Yeni sıra uygulanamadı": "Não foi possível aplicar a nova ordem",
+  "Yeni sıra uygulandı": "Nova ordem aplicada",
+  "Eski sıraya dön": "Restaurar ordem",
+  "Eski sıra geri getirilemedi": "Não foi possível restaurar a ordem anterior",
+  "Müzikal ton: \"Am\", \"F#\" ya da Camelot \"8A\". Dosyaya \"Am\" biçiminde yazılır.": "Tom: \"Am\", \"F#\" ou Camelot \"8A\". Gravado no arquivo como \"Am\".",
+  "Ton anlaşılamadı: \"Am\", \"F#\" ya da \"8A\" gibi yaz": "Tom não reconhecido: escreva como \"Am\", \"F#\" ou \"8A\""
 }

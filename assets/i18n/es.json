@@ -2719,5 +2719,69 @@
   "{} şarkının temposu biliniyor": {
     "one": "Se conoce el tempo de {} canción",
     "other": "Se conoce el tempo de {} canciones"
-  }
+  },
+  "{} şarkının tonu biliniyor.": {
+    "one": "Se conoce el tono de {} canción.",
+    "other": "Se conoce el tono de {} canciones."
+  },
+  "Ton gösterimi": "Notación del tono",
+  "Şarkıların tonu, tempo analizinde aynı sesten ölçülür (ya da dosyanın ton etiketinden okunur). Camelot çarkı uyumlu tonları kolay gösterir: aynı numara, bir yanındaki ya da aynı numaranın öbür harfi.": "El tono de una canción se mide con el mismo audio que su tempo (o se lee de la etiqueta de tono del archivo). La rueda Camelot muestra fácilmente los tonos compatibles: el mismo número, el contiguo o la otra letra del mismo número.",
+  "Müzikal (A min)": "Musical (A min)",
+  "Listenin tamamı yüklenemedi": "No se ha podido cargar la lista completa",
+  "Akıllı sırala…": "Ordenar con inteligencia…",
+  "Ton": "Tono",
+  "Listenin tamamı yükleniyor…": "Cargando la lista completa…",
+  "şununla uyumlu": "es compatible con",
+  "Akıllı sırala (ton, tempo, enerji)": "Orden inteligente (tono, tempo, energía)",
+  "Ton seç…": "Elegir tono…",
+  "Akıllı sırala": "Ordenar con inteligencia",
+  "Bu bilgisayarda olmayanları indir": "Descargar las que no están en este equipo",
+  "Analiz et": "Analizar",
+  "Enerji": "Energía",
+  "Şimdiki sıra": "Orden actual",
+  "Yeni sıra": "Orden nuevo",
+  "{} uyumlu geçiş": {
+    "one": "{} transición compatible",
+    "other": "{} transiciones compatibles"
+  },
+  "Ton uyumuna, tempoya ve enerjiye göre: sakin başlar, yükselir, yumuşak biter.": "Según la compatibilidad de tono, el tempo y la energía: empieza tranquila, sube y termina suave.",
+  "Sıralanıyor…": "Ordenando…",
+  "Sıralamak için en az iki şarkının tonu ya da temposu bilinmeli.": "Para ordenarlas hace falta conocer el tono o el tempo de al menos dos canciones.",
+  "Liste zaten bu sırada.": "La lista ya está en este orden.",
+  "Tonu ve temposu bilinmeyen {} şarkı sona, eski sıralarıyla eklenir.": {
+    "one": "{} canción sin tono ni tempo conocidos va al final, en su orden anterior.",
+    "other": "{} canciones sin tono ni tempo conocidos van al final, en su orden anterior."
+  },
+  "{} şarkının tonu ya da temposu eksik.": {
+    "one": "Falta el tono o el tempo de {} canción.",
+    "other": "Falta el tono o el tempo de {} canciones."
+  },
+  "Analiz ediliyor: {} / {}": "Analizando: {} / {}",
+  "{} indirildi": "{} descargados",
+  "Şarkılar analiz ediliyor.": "Analizando las canciones.",
+  "YouTube istekleri geri çeviriyor; kalanlar indirilmedi. Biraz sonra yeniden dene.": "YouTube está rechazando las solicitudes; el resto no se ha descargado. Vuelve a intentarlo dentro de un rato.",
+  "Analiz bitti; {} şarkı analiz edilemedi.": {
+    "one": "Análisis terminado; no se ha podido analizar {} canción.",
+    "other": "Análisis terminado; no se han podido analizar {} canciones."
+  },
+  "Analiz bitti.": "Análisis terminado.",
+  "Bütün şarkıların tonu ve temposu biliniyor.": "Se conocen el tono y el tempo de todas las canciones.",
+  "{} şarkı bu bilgisayarda analiz edilir": {
+    "one": "{} canción se analiza en este equipo",
+    "other": "{} canciones se analizan en este equipo"
+  },
+  "{} şarkının sesi YouTube'dan indirilir: şarkı başına ~{}, toplam ~{}": {
+    "one": "{} canción se descarga de YouTube: ~{} por canción, ~{} en total",
+    "other": "{} canciones se descargan de YouTube: ~{} por canción, ~{} en total"
+  },
+  "{} şarkı analiz edilemez": {
+    "one": "{} canción no se puede analizar",
+    "other": "{} canciones no se pueden analizar"
+  },
+  "Yeni sıra uygulanamadı": "No se ha podido aplicar el nuevo orden",
+  "Yeni sıra uygulandı": "Nuevo orden aplicado",
+  "Eski sıraya dön": "Restaurar orden",
+  "Eski sıra geri getirilemedi": "No se ha podido restaurar el orden anterior",
+  "Müzikal ton: \"Am\", \"F#\" ya da Camelot \"8A\". Dosyaya \"Am\" biçiminde yazılır.": "Tono: \"Am\", \"F#\" o Camelot \"8A\". Se escribe en el archivo como \"Am\".",
+  "Ton anlaşılamadı: \"Am\", \"F#\" ya da \"8A\" gibi yaz": "No se ha entendido el tono: escríbelo como \"Am\", \"F#\" u \"8A\""
 }
