@@ -507,7 +507,8 @@ void ensure() {
     }
     if (s.cacheLoading || s.building || !listenStats().loaded()) return;
     // A saved Spotify session still connecting: build once it has (its notification calls ensure() again), not twice.
-    if (ctx().session && ctx().session->state() == spotify::SessionState::Connecting) return;
+    // One that waits offline for its next try may take long: build now.
+    if (ctx().session && ctx().session->state() == spotify::SessionState::Connecting && !ctx().session->offline()) return;
     const std::string user = currentUser();
     const size_t plays = listenStats().playCount();
     const bool due = !s.builtOnce || s.builtDay != today() || s.builtUser != user ||

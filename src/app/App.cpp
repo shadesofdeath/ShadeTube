@@ -449,6 +449,12 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
         onAccountSwitched();
     };
     c.startSpotifyLogin = [this] { startLogin(); };
+    // A cookie Spotify refused (signed out elsewhere, expired): say so, with the way back in.
+    session_->onExpired = [this](const std::string& accountId) { spotifyExpired(accountId); };
+    // The network coming back: a connect / token renewal waiting for its next try goes at once.
+    netWatch_ = std::make_unique<NetworkWatch>([this] {
+        if (session_) session_->networkChanged();
+    });
     c.showConnect = [this](bool on) {
         if (shell_) shell_->setConnect(on);
     };
@@ -514,6 +520,21 @@ void App::startLogin() {
         });
         toast(tr(L"Spotify'a bağlanılıyor…"));
     });
+}
+
+// Spotify refused an account's cookie (spotify/Session::onExpired): a prompt that stays out of the way, with the login
+// as its action (signing in as the same Spotify user brings that account back with its data). The title bar chip, the
+// account menu and Ayarlar keep saying it until then.
+void App::spotifyExpired(const std::string& accountId) {
+    std::wstring message = tr(L"Spotify oturumu sona erdi");
+    if (const auto* a = session_->accounts().find(accountId); a && session_->signedInAccounts().size() > 1)
+        message += L" (" + toWide(a->label()) + L")";
+    if (window_ && window_->isShown())
+        ui::Toasts::show(window_.get(), message, ui::ToastKind::Warning, tr(L"Tekrar bağlan"), [] {
+            if (ctx().startSpotifyLogin) ctx().startSpotifyLogin();
+        });
+    else
+        toast(message, false, true);   // the mini player's toast / a tray notification
 }
 
 // The active Spotify account changed (a switch, a login of another account, a sign out with another account taking
@@ -1078,8 +1099,9 @@ void App::housekeeping() {
     // The song cache's index: plays and SponsorBlock data only mark it (written on a worker).
     if (audioCache_ && audioCache_->dirty()) background(Priority::Low, [cache = audioCache_.get()] { cache->flush(); });
     if (session_) session_->maybeRefresh();
-    // Dev: --open-link, once a saved Spotify session has finished connecting (its login re-applies the start route).
-    if (!options_.openLink.empty() && session_ && session_->state() != spotify::SessionState::Connecting)
+    // Dev: --open-link, once a saved Spotify session has finished connecting (its login re-applies the start route) or
+    // waits offline for its next try.
+    if (!options_.openLink.empty() && session_ && (session_->state() != spotify::SessionState::Connecting || session_->offline()))
         openLink(links::parse(std::wstring_view(std::exchange(options_.openLink, {}))));
 
     // Started hidden in the tray but the icon never made it (no taskbar after 30 s): show the window minimized, so the

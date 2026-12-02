@@ -3,6 +3,7 @@
 #include "app/AppContext.h"
 #include "app/DiscordRpc.h"
 #include "app/MiniPlayer.h"
+#include "app/NetworkWatch.h"
 #include "app/Router.h"
 #include "app/Scrobbler.h"
 #include "app/SponsorBlock.h"
@@ -74,6 +75,7 @@ private:
     void wireSession();
     void startLogin();
     void onAccountSwitched();    // the active Spotify account changed (app/Accounts)
+    void spotifyExpired(const std::string& accountId);   // Spotify refused the account's cookie: "Tekrar bağlan" prompt
     void syncAccent(const catalog::Track& t);
     void showMatchPicker(const catalog::Track& t);
     bool handleKey(const ui::KeyEvent& e);
@@ -112,6 +114,7 @@ private:
     std::unique_ptr<player::Player> player_;
     SponsorBlock sponsor_;               // UI thread; follows player_->currentMatch()
     std::unique_ptr<spotify::Session> session_;
+    std::unique_ptr<NetworkWatch> netWatch_;   // the network coming back: the session's waiting retry goes at once
     std::unique_ptr<ui::Window> window_;
     std::unique_ptr<Router> router_;
     std::unique_ptr<Smtc> smtc_;         // Windows media flyout / lock screen / media keys
