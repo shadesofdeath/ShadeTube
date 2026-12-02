@@ -2719,5 +2719,7 @@
   "{} şarkının temposu biliniyor": {
     "one": "Andamento conhecido de {} música",
     "other": "Andamento conhecido de {} músicas"
-  }
+  },
+  "Bozuk bir kayıt dosyası bulundu ({}); son sağlam kopyası yüklendi.": "Foi encontrado um arquivo de dados danificado ({}); a última cópia intacta foi carregada.",
+  "Bir kayıt dosyası okunamadı ({}). Bozuk dosya silinmedi, yanında saklandı.": "Não foi possível ler um arquivo de dados ({}). O arquivo danificado não foi excluído: foi guardado ao lado."
 }

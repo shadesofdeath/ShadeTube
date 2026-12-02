@@ -2459,5 +2459,7 @@
   "{} kuraldan birine uyan şarkılar": "{}個のルールのいずれかに合う曲",
   "{} kuralın hepsine uyan şarkılar": "{}個のルールすべてに合う曲",
   "{} şarkı indirme sırasına eklendi": "{}曲をダウンロードに追加しました",
-  "{} şarkının temposu biliniyor": "{}曲のテンポが分かっています"
+  "{} şarkının temposu biliniyor": "{}曲のテンポが分かっています",
+  "Bozuk bir kayıt dosyası bulundu ({}); son sağlam kopyası yüklendi.": "破損したデータファイルが見つかりました ({})。最後の正常なコピーを読み込みました。",
+  "Bir kayıt dosyası okunamadı ({}). Bozuk dosya silinmedi, yanında saklandı.": "データファイルを読み込めませんでした ({})。破損したファイルは削除せず、同じ場所に保管しました。"
 }

@@ -2459,5 +2459,7 @@
   "{} kuraldan birine uyan şarkılar": "Lagu yang cocok dengan salah satu dari {} aturan",
   "{} kuralın hepsine uyan şarkılar": "Lagu yang cocok dengan semua {} aturan",
   "{} şarkı indirme sırasına eklendi": "{} lagu ditambahkan ke unduhan",
-  "{} şarkının temposu biliniyor": "Tempo {} lagu diketahui"
+  "{} şarkının temposu biliniyor": "Tempo {} lagu diketahui",
+  "Bozuk bir kayıt dosyası bulundu ({}); son sağlam kopyası yüklendi.": "Ditemukan file data yang rusak ({}); salinan utuh terakhirnya telah dimuat.",
+  "Bir kayıt dosyası okunamadı ({}). Bozuk dosya silinmedi, yanında saklandı.": "Sebuah file data tidak dapat dibaca ({}). File yang rusak tidak dihapus, melainkan disimpan di sebelahnya."
 }

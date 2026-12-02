@@ -32,7 +32,9 @@
 #include "core/Log.h"
 #include "core/MemoryStats.h"
 #include "core/Paths.h"
+#include "core/SafeFile.h"
 #include "core/Settings.h"
+#include "core/ThreadPool.h"
 #include "core/Utf.h"
 #include "gfx/Device.h"
 #include "gfx/Icons.h"
@@ -558,11 +560,20 @@ void App::wireSession() {
     });
 }
 
+namespace {
+bool g_servicesKept = false;
+} // namespace
+
+bool App::servicesKept() { return g_servicesKept; }
+
 App::~App() {
+    if (window_) SetPropW(window_->hwnd(), kExitingProp, reinterpret_cast<HANDLE>(1));   // a launch now waits for us
     smtc_.reset();   // while its window still exists; drops any queued button callbacks
     commands::shutdownGlobalHotkeys();
     commands::clearHandlers();   // they capture this
-    persist();       // also stores the mini player position while it is still on screen
+    persist();       // also stores the mini player position while it is still on screen; the persist hooks stop the
+                     // features' long pool work (a sync listing, imports, scans, podcast downloads, video lookups)
+    ctx().downloads.shutdown();   // the active download stops (its record was saved queued just now)
     auto& c = ctx();
     c.openMiniPlayer = nullptr;
     c.miniToast = nullptr;
@@ -581,6 +592,7 @@ App::~App() {
     thumbBar_.reset();
     windowIcon_.reset();   // the class icon back while the window still exists
     winshell::clearWindowIdentity(window_->hwnd());
+    RemovePropW(window_->hwnd(), kExitingProp);
     window_.reset();
     c.window = nullptr;
     player_.reset();
@@ -590,6 +602,25 @@ App::~App() {
     c.discord = nullptr;
     scrobbler_.reset();
     discord_.reset();   // joins the RPC thread promptly; closing the pipe removes the presence
+    // Pool tasks still running may use the services freed below through raw pointers (MatchService, AudioCache, the
+    // Spotify Api): wait for them. The pages are gone (their queued work is skipped) and the long jobs were cancelled
+    // above, so what is left are single requests. One still running after a few seconds keeps the services alive
+    // rather than having them freed under it; main then ends the process.
+    const auto waitStart = std::chrono::steady_clock::now();
+    if (!ThreadPool::shared().waitIdle(std::chrono::seconds(4))) {
+        g_servicesKept = true;
+        ST_LOG_WARN("app", "exit: {} pool task(s) still running after 4 s ({} queued); the services stay until the end",
+                    ThreadPool::shared().running(), ThreadPool::shared().pending());
+        c.matcher = nullptr;
+        c.audioCache = nullptr;
+        c.session = nullptr;
+        (void)matcher_.release();
+        (void)audioCache_.release();
+        (void)session_.release();
+        return;
+    }
+    if (const auto waited = std::chrono::steady_clock::now() - waitStart; waited > std::chrono::milliseconds(100))
+        ST_LOG_INFO("app", "exit: waited {} ms for the pool", std::chrono::duration_cast<std::chrono::milliseconds>(waited).count());
     matcher_.reset();
     c.matcher = nullptr;
     audioCache_.reset();   // after the player: its download threads are joined (flushes the index)
@@ -1062,6 +1093,7 @@ void App::housekeeping() {
         gfx::Device::get().trim();
         SetProcessWorkingSetSize(GetCurrentProcess(), static_cast<SIZE_T>(-1), static_cast<SIZE_T>(-1));
     }
+    reportDamagedFiles();
     auto& s = Settings::get();
     if (s.consumeDirty()) s.save();
     ctx().library.saveIfDirty();
@@ -1354,12 +1386,32 @@ void App::syncTray() {
     tray_->setTooltip(tip);
 }
 
+void App::reportDamagedFiles() {
+    // Files read since the last tick (startup, an account switch) that were damaged: set aside as <name>.corrupt and
+    // the previous copy loaded where there was one (core/SafeFile). Said once, in one toast.
+    const auto incidents = safefile::takeIncidents();
+    if (incidents.empty()) return;
+    std::wstring names;
+    bool restored = true;
+    for (const auto& i : incidents) {
+        const std::wstring name = i.file.filename().wstring();
+        if (names.find(name) == std::wstring::npos) names += (names.empty() ? L"" : L", ") + name;
+        restored = restored && i.restored;
+        ST_LOG_WARN("app", "damaged user file {}: {}{}", toUtf8(i.file.wstring()),
+                    i.keptAs.empty() ? "left in place (not saved over this session)" : "kept as " + toUtf8(i.keptAs.filename().wstring()),
+                    i.restored ? ", the previous copy loaded" : ", no earlier copy");
+    }
+    toast(restored ? i18n::format(tr(L"Bozuk bir kayıt dosyası bulundu ({}); son sağlam kopyası yüklendi."), {names})
+                   : i18n::format(tr(L"Bir kayıt dosyası okunamadı ({}). Bozuk dosya silinmedi, yanında saklandı."), {names}),
+          !restored, true);
+}
+
 void App::persist() {
     // A dev capture (--mini --screenshot) leaves the saved placements alone, like captureScreenshot() promises.
     if (mini_ && options_.screenshotAfterMs <= 0) mini_->savePosition();
     if (player_) player_->saveSession();
-    ctx().library.saveIfDirty();
-    ctx().downloads.saveIfDirty();
+    ctx().library.saveIfDirty(/*now=*/true);
+    ctx().downloads.saveIfDirty(/*now=*/true);
     if (matcher_) matcher_->flush();
     if (audioCache_) audioCache_->flush();
     for (auto& hook : ctx().persistHooks) hook();

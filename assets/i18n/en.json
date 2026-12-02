@@ -2719,5 +2719,7 @@
   "{} şarkının temposu biliniyor": {
     "one": "The tempo of {} song is known",
     "other": "The tempo of {} songs is known"
-  }
+  },
+  "Bozuk bir kayıt dosyası bulundu ({}); son sağlam kopyası yüklendi.": "A damaged data file was found ({}); its last good copy was loaded.",
+  "Bir kayıt dosyası okunamadı ({}). Bozuk dosya silinmedi, yanında saklandı.": "A data file could not be read ({}). The damaged file was not deleted but kept alongside."
 }
