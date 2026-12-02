@@ -2459,5 +2459,22 @@
   "{} kuraldan birine uyan şarkılar": "{}個のルールのいずれかに合う曲",
   "{} kuralın hepsine uyan şarkılar": "{}個のルールすべてに合う曲",
   "{} şarkı indirme sırasına eklendi": "{}曲をダウンロードに追加しました",
-  "{} şarkının temposu biliniyor": "{}曲のテンポが分かっています"
+  "{} şarkının temposu biliniyor": "{}曲のテンポが分かっています",
+  "Cihazda çal": "デバイスで再生",
+  "Cihazda çal…": "デバイスで再生…",
+  "Cihazda çal: {}": "{}で再生",
+  "Cihazda çalıyor: {}": "{}で再生中",
+  "Bağlanıyor: {}": "{}に接続中",
+  "Bu bilgisayar": "このコンピューター",
+  "Bu bilgisayarda çal": "このコンピューターで再生",
+  "Bu bilgisayarda çalıyor": "このコンピューターで再生中",
+  "Cihazlar aranıyor…": "デバイスを検索中…",
+  "Cihaz bulunamadı": "デバイスが見つかりません",
+  "Aynı ağdaki Chromecast, DLNA ve Sonos cihazları burada listelenir": "同じネットワーク上の Chromecast、DLNA、Sonos デバイスがここに表示されます",
+  "Yeniden ara": "再検索",
+  "Cihaza bağlanılamadı: {}": "{}に接続できませんでした",
+  "Cihaz bağlantısı kesildi: {} — bu bilgisayarda duraklatıldı": "{}との接続が切れました — このコンピューターで一時停止中",
+  "Bu cihaza ağdan ulaşılamıyor: {}": "ネットワーク経由で{}に接続できません",
+  "Medya sunucusu başlatılamadı": "メディアサーバーを起動できませんでした",
+  "{} şarkıyı bu bilgisayardan alamadı: Windows Güvenlik Duvarı'nda ShadeTube'a izin ver": "{}がこのコンピューターから曲を取得できませんでした: Windows ファイアウォールで ShadeTube を許可してください"
 }

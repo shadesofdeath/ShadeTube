@@ -4,6 +4,7 @@
 #include "app/Accounts.h"
 #include "app/AppContext.h"
 #include "app/Blends.h"
+#include "app/Casting.h"
 #include "app/Commands.h"
 #include "app/LyricSearch.h"
 #include "app/LyricsSync.h"
@@ -267,6 +268,8 @@ std::vector<Item> staticItems() {
     }
     for (auto& jc : together::paletteCommands())   // "Birlikte dinle": start / join / copy the link / leave
         items.push_back(commandItem(jc.key, jc.title, tr(L"Birlikte dinle"), jc.icon, std::move(jc.run)));
+    for (auto& cc : cast::paletteCommands())       // cast to device: the picker, this PC, each device found
+        items.push_back(commandItem(cc.key, cc.title, tr(L"Cihazda çal"), cc.icon, std::move(cc.run)));
     for (auto& bc : blends::paletteCommands())     // Blend: create / join / each blend
         items.push_back(commandItem(bc.key, bc.title, bc.subtitle, bc.icon, std::move(bc.run)));
     items.push_back(commandItem("cmd:year-review", tr(L"Yılın özeti hikâyesi"), tr(L"İstatistikler"), "sparkle", [] { review::open(); }));

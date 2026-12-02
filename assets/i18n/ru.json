@@ -2951,5 +2951,22 @@
     "few": "Темп известен для {} треков",
     "many": "Темп известен для {} треков",
     "other": "Темп известен для {} треков"
-  }
+  },
+  "Cihazda çal": "Воспроизвести на устройстве",
+  "Cihazda çal…": "Воспроизвести на устройстве…",
+  "Cihazda çal: {}": "Воспроизвести на {}",
+  "Cihazda çalıyor: {}": "Воспроизводится на {}",
+  "Bağlanıyor: {}": "Подключение к {}",
+  "Bu bilgisayar": "Этот компьютер",
+  "Bu bilgisayarda çal": "Воспроизвести на этом компьютере",
+  "Bu bilgisayarda çalıyor": "Воспроизводится на этом компьютере",
+  "Cihazlar aranıyor…": "Поиск устройств…",
+  "Cihaz bulunamadı": "Устройства не найдены",
+  "Aynı ağdaki Chromecast, DLNA ve Sonos cihazları burada listelenir": "Здесь появляются устройства Chromecast, DLNA и Sonos из той же сети",
+  "Yeniden ara": "Искать снова",
+  "Cihaza bağlanılamadı: {}": "Не удалось подключиться к {}",
+  "Cihaz bağlantısı kesildi: {} — bu bilgisayarda duraklatıldı": "Связь с {} потеряна — пауза на этом компьютере",
+  "Bu cihaza ağdan ulaşılamıyor: {}": "{} недоступно по сети",
+  "Medya sunucusu başlatılamadı": "Не удалось запустить медиасервер",
+  "{} şarkıyı bu bilgisayardan alamadı: Windows Güvenlik Duvarı'nda ShadeTube'a izin ver": "{} не удалось получить песню с этого компьютера: разрешите ShadeTube в брандмауэре Windows"
 }

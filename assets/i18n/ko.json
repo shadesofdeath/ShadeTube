@@ -2459,5 +2459,22 @@
   "{} kuraldan birine uyan şarkılar": "규칙 {}개 중 하나에 맞는 곡",
   "{} kuralın hepsine uyan şarkılar": "규칙 {}개 모두에 맞는 곡",
   "{} şarkı indirme sırasına eklendi": "{}곡을 다운로드에 추가했습니다",
-  "{} şarkının temposu biliniyor": "{}곡의 템포를 알고 있습니다"
+  "{} şarkının temposu biliniyor": "{}곡의 템포를 알고 있습니다",
+  "Cihazda çal": "기기에서 재생",
+  "Cihazda çal…": "기기에서 재생…",
+  "Cihazda çal: {}": "{}에서 재생",
+  "Cihazda çalıyor: {}": "{}에서 재생 중",
+  "Bağlanıyor: {}": "{}에 연결 중",
+  "Bu bilgisayar": "이 컴퓨터",
+  "Bu bilgisayarda çal": "이 컴퓨터에서 재생",
+  "Bu bilgisayarda çalıyor": "이 컴퓨터에서 재생 중",
+  "Cihazlar aranıyor…": "기기 찾는 중…",
+  "Cihaz bulunamadı": "기기를 찾을 수 없음",
+  "Aynı ağdaki Chromecast, DLNA ve Sonos cihazları burada listelenir": "같은 네트워크의 Chromecast, DLNA, Sonos 기기가 여기에 표시됩니다",
+  "Yeniden ara": "다시 검색",
+  "Cihaza bağlanılamadı: {}": "{}에 연결할 수 없습니다",
+  "Cihaz bağlantısı kesildi: {} — bu bilgisayarda duraklatıldı": "{}와(과) 연결이 끊겼습니다 — 이 컴퓨터에서 일시 정지됨",
+  "Bu cihaza ağdan ulaşılamıyor: {}": "네트워크에서 {}에 연결할 수 없습니다",
+  "Medya sunucusu başlatılamadı": "미디어 서버를 시작할 수 없습니다",
+  "{} şarkıyı bu bilgisayardan alamadı: Windows Güvenlik Duvarı'nda ShadeTube'a izin ver": "{}이(가) 이 컴퓨터에서 노래를 가져오지 못했습니다: Windows 방화벽에서 ShadeTube를 허용하세요"
 }

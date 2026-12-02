@@ -59,6 +59,7 @@ struct NowPlaying {
     };
     Accent accentDark, accentLight;
     std::string contextName;                 // what the queue plays ("Gece Sürüşü")
+    std::string castDevice;                  // the cast device playing it ("Salon TV"; app/Casting), "" = this PC
 };
 std::string stateJson(const NowPlaying& s, const CoverMapper& covers);
 

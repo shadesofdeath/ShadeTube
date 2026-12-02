@@ -2459,5 +2459,22 @@
   "{} kuraldan birine uyan şarkılar": "Lagu yang cocok dengan salah satu dari {} aturan",
   "{} kuralın hepsine uyan şarkılar": "Lagu yang cocok dengan semua {} aturan",
   "{} şarkı indirme sırasına eklendi": "{} lagu ditambahkan ke unduhan",
-  "{} şarkının temposu biliniyor": "Tempo {} lagu diketahui"
+  "{} şarkının temposu biliniyor": "Tempo {} lagu diketahui",
+  "Cihazda çal": "Putar di perangkat",
+  "Cihazda çal…": "Putar di perangkat…",
+  "Cihazda çal: {}": "Putar di {}",
+  "Cihazda çalıyor: {}": "Diputar di {}",
+  "Bağlanıyor: {}": "Menghubungkan ke {}",
+  "Bu bilgisayar": "Komputer ini",
+  "Bu bilgisayarda çal": "Putar di komputer ini",
+  "Bu bilgisayarda çalıyor": "Diputar di komputer ini",
+  "Cihazlar aranıyor…": "Mencari perangkat…",
+  "Cihaz bulunamadı": "Tidak ada perangkat",
+  "Aynı ağdaki Chromecast, DLNA ve Sonos cihazları burada listelenir": "Perangkat Chromecast, DLNA, dan Sonos di jaringan yang sama tercantum di sini",
+  "Yeniden ara": "Cari lagi",
+  "Cihaza bağlanılamadı: {}": "Tidak dapat terhubung ke {}",
+  "Cihaz bağlantısı kesildi: {} — bu bilgisayarda duraklatıldı": "Koneksi ke {} terputus — dijeda di komputer ini",
+  "Bu cihaza ağdan ulaşılamıyor: {}": "{} tidak dapat dijangkau lewat jaringan",
+  "Medya sunucusu başlatılamadı": "Server media tidak dapat dimulai",
+  "{} şarkıyı bu bilgisayardan alamadı: Windows Güvenlik Duvarı'nda ShadeTube'a izin ver": "{} tidak dapat mengambil lagu dari komputer ini: izinkan ShadeTube di Windows Firewall"
 }

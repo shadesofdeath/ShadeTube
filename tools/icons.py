@@ -1311,6 +1311,52 @@ def _(g):
     g.parc(cx + g.L(6), base, W, -62, 0)
 
 
+@icon("cast")
+def _(g):
+    # Cast to device: a screen whose lower left corner gives way to the signal (arcs and a dot from that corner).
+    x0, x1, y0, y1 = g.X(2.5), g.X(21.5), g.X(4.5), g.X(19.5)
+    radii = (g.L(6),) if g.small else (g.L(4), g.L(8))
+    gap = g.L(3)
+    reach = radii[-1] + gap
+    g.pline((x0, y1 - reach), (x0, y0), (x1, y0), (x1, y1), (x0 + reach, y1), r=g.U(1.5))
+    for r in radii:
+        g.parc(x0, y1, r, -90, 0)
+    g.pdot(x0, y1)
+
+
+@icon("laptop")
+def _(g):
+    # This computer (the cast picker's first row): a laptop's screen over its base.
+    x0, x1, y0, y1 = g.X(4.5), g.X(19.5), g.X(5), g.X(15.5)
+    g.prect(x0, y0, x1, y1, g.U(1.5))
+    yb = g.X(19)
+    g.pline((g.X(2.5), yb), (g.X(21.5), yb))
+
+
+@icon("speaker")
+def _(g):
+    # A loudspeaker (Sonos, Nest, a receiver's pair): a tall box, the woofer below, the tweeter above.
+    x0, x1, y0, y1 = g.X(5), g.X(19), g.X(2.5), g.X(21.5)
+    g.prect(x0, y0, x1, y1, g.U(1.5))
+    cx = mid(x0, x1)
+    if cx % 1 == 0:   # a crisp ring needs its centre on a pixel centre
+        cx += 0.5
+    r = max(1, math.ceil(g.U(3.5) - 0.5 - EPS))
+    g.pcircle(cx, g.X(15), r)
+    g.pdot(cx, g.X(7))
+
+
+@icon("tv")
+def _(g):
+    # A television (smart TVs, Android / Google TV): the screen over a short stand.
+    x0, x1, y0, y1 = g.X(2.5), g.X(21.5), g.X(4.5), g.X(16.5)
+    g.prect(x0, y0, x1, y1, g.U(1.5))
+    cx = mid(x0, x1)
+    h = g.half(cx, 4.5)
+    yb = g.X(20)
+    g.pline((cx - h, yb), (cx + h, yb))
+
+
 @icon("video")
 def _(g):
     x0, x1, y0, y1 = g.X(2.75), g.X(15), g.X(6.5), g.X(17.5)

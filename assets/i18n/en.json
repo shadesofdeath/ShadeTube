@@ -2719,5 +2719,22 @@
   "{} şarkının temposu biliniyor": {
     "one": "The tempo of {} song is known",
     "other": "The tempo of {} songs is known"
-  }
+  },
+  "Cihazda çal": "Play on a device",
+  "Cihazda çal…": "Play on a device…",
+  "Cihazda çal: {}": "Play on {}",
+  "Cihazda çalıyor: {}": "Playing on {}",
+  "Bağlanıyor: {}": "Connecting to {}",
+  "Bu bilgisayar": "This computer",
+  "Bu bilgisayarda çal": "Play on this computer",
+  "Bu bilgisayarda çalıyor": "Playing on this computer",
+  "Cihazlar aranıyor…": "Looking for devices…",
+  "Cihaz bulunamadı": "No devices found",
+  "Aynı ağdaki Chromecast, DLNA ve Sonos cihazları burada listelenir": "Chromecast, DLNA and Sonos devices on the same network are listed here",
+  "Yeniden ara": "Search again",
+  "Cihaza bağlanılamadı: {}": "Couldn't connect to {}",
+  "Cihaz bağlantısı kesildi: {} — bu bilgisayarda duraklatıldı": "Lost the connection to {} — paused on this computer",
+  "Bu cihaza ağdan ulaşılamıyor: {}": "Can't reach {} over the network",
+  "Medya sunucusu başlatılamadı": "Couldn't start the media server",
+  "{} şarkıyı bu bilgisayardan alamadı: Windows Güvenlik Duvarı'nda ShadeTube'a izin ver": "{} couldn't get the song from this computer: allow ShadeTube in Windows Firewall"
 }

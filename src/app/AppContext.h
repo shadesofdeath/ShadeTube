@@ -200,6 +200,7 @@ void initSongRecognition();    // app/RecognizeUi.cpp    (Şarkıyı tanı: what
 void initVisualizer();         // app/Visualizer.cpp     (the full-screen visualizer: its command, track changes)
 void initTempo();              // app/Bpm.cpp            (BPM: tags + the background tempo analysis)
 void initRuleLists();          // app/RuleListsPage.cpp  (Kurallı listeler: rule-based playlists)
+void initCast();               // app/Casting.cpp        (cast to device: Chromecast, DLNA, Sonos)
 inline void initFeatures() {
     initListenStats();
     initPlaybackFeatures();
@@ -225,6 +226,7 @@ inline void initFeatures() {
     initVisualizer();
     initTempo();
     initRuleLists();
+    initCast();
 }
 
 // Radio (app/Radio.cpp). Spotify's radio for a seed (spotify:track: / artist: / album: / playlist: URI) replaces the

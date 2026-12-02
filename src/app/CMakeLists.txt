@@ -124,6 +124,12 @@ add_executable(ShadeTube WIN32
     ProfilePage.cpp
     Podcasts.cpp Podcasts.h
     InternetRadio.cpp InternetRadio.h
+    Casting.cpp Casting.h           # cast to device: the picker, the player's remote output, the media it serves
+    CastDiscovery.cpp CastDiscovery.h   # SSDP + mDNS discovery (standalone)
+    CastMedia.cpp CastMedia.h       # the LAN media server devices fetch from (standalone)
+    CastNet.cpp CastNet.h           # Winsock / HTTP client / Schannel TLS (standalone)
+    CastProtocol.cpp CastProtocol.h # XML, SSDP, mDNS, SOAP, DIDL-Lite, CASTV2 framing (standalone, pure)
+    CastRenderer.cpp CastRenderer.h # UPnP AVTransport + CASTV2 control (standalone)
     JamCrypto.cpp JamCrypto.h
     JamInvite.cpp JamInvite.h
     JamMqtt.cpp JamMqtt.h
