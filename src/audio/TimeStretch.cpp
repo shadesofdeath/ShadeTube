@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <utility>
 
 namespace st::audio {
 
@@ -55,13 +56,26 @@ void TimeStretch::clear() {
     pending_.clear();
     pendingOff_ = 0;
     pendingPos_ = -1;
+    anchors_.clear();
+    anchor_ = 0;
+}
+
+void TimeStretch::setAnchors(std::vector<int64_t> frames) {
+    anchors_ = std::move(frames);
+    anchor_ = 0;
+}
+
+// Whether the next sequence's input (its seek window and itself) holds an anchor; passes the ones behind it.
+bool TimeStretch::anchored() {
+    while (anchor_ < anchors_.size() && anchors_[anchor_] < inPos_) ++anchor_;
+    return anchor_ < anchors_.size() && anchors_[anchor_] < inPos_ + static_cast<int64_t>(seek_ + seq_);
 }
 
 bool TimeStretch::haveSequenceInput() const { return channels_ && in_.size() / channels_ >= seek_ + seq_; }
 
-// Offset in [0, seek_) where the input continues the previous tail best: normalised cross-correlation on a mono mix,
+// Offset in [from, to) where the input continues the previous tail best: normalised cross-correlation on a mono mix,
 // a coarse pass every 4 frames, then the neighbours of the winner.
-size_t TimeStretch::seekBest() const {
+size_t TimeStretch::seekBest(size_t from0, size_t to0) const {
     const size_t ch = channels_;
     auto corr = [&](size_t off) {
         double dot = 0, energy = 1e-12;
@@ -80,16 +94,16 @@ size_t TimeStretch::seekBest() const {
         }
         return dot / std::sqrt(energy);
     };
-    size_t best = 0;
+    size_t best = from0;
     double bestCorr = -1e300;
-    for (size_t off = 0; off < seek_; off += 4) {
+    for (size_t off = from0; off < to0; off += 4) {
         const double c = corr(off);
         if (c > bestCorr) {
             bestCorr = c;
             best = off;
         }
     }
-    const size_t from = best >= 3 ? best - 3 : 0, to = std::min(seek_ - 1, best + 3);
+    const size_t from = best >= from0 + 3 ? best - 3 : from0, to = std::min(to0 - 1, best + 3);
     for (size_t off = from; off <= to; ++off) {
         const double c = corr(off);
         if (c > bestCorr) {
@@ -102,7 +116,20 @@ size_t TimeStretch::seekBest() const {
 
 void TimeStretch::runSequence() {
     const size_t ch = channels_;
-    const size_t best = haveTail_ ? seekBest() : 0;
+    size_t best = 0;
+    if (anchored()) {
+        // A beat at input X: a sequence plays at 1x, so the beat is heard at this sequence's output start + (X - inPos_
+        // - best), and on time (its nominal output position, less the mean lead the caller started early by) when
+        // best = (lead + (X - inPos_) (tempo - 1)) / tempo. Within +-1 ms of that.
+        const double lead = 0.5 * static_cast<double>(seek_);
+        const double x = static_cast<double>(anchors_[anchor_] - inPos_);
+        const double target = std::clamp((lead + x * (tempo_ - 1)) / tempo_, 0.0, static_cast<double>(seek_ - 1));
+        const size_t mid = static_cast<size_t>(std::lround(target)), tol = std::max<size_t>(1, rate_ / 1000);
+        const size_t from = mid > tol ? mid - tol : 0, to = std::min(seek_, mid + tol + 1);
+        best = haveTail_ ? seekBest(from, to) : mid;
+    } else if (haveTail_) {
+        best = seekBest(0, seek_);
+    }
     const float* seg = in_.data() + best * ch;
     if (pendingOff_ * ch >= pending_.size()) {   // nothing left to hand out: start a fresh block here
         pending_.clear();

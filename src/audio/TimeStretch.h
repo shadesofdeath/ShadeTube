@@ -29,6 +29,14 @@ public:
     double tempo() const { return tempo_; }
     void clear();                                             // drops buffered input and output (seek, new track)
     bool empty() const { return in_.empty() && pendingOff_ * channels_ >= pending_.size() && !haveTail_; }
+    // Each sequence's content starts up to one seek window past its nominal input position (the best-matching offset),
+    // so what is heard runs ahead of the nominal position by half the seek window on average (frames, at the current
+    // tempo). AutoMix starts a stretched song that much earlier so its beats land on the grid on average.
+    double meanLead() const { return 0.5 * static_cast<double>(seek_); }
+    // Beat anchors (AutoMix): ascending input frames where a beat starts. A sequence whose input reaches one takes its
+    // offset from +-1 ms around the mean lead instead of the whole seek window, so the beat is heard within 1 ms of its
+    // nominal time (plus the lead); the other sequences keep the free choice. clear() drops them.
+    void setAnchors(std::vector<int64_t> frames);
 
     // Produces up to `frames` output frames into `out`; `firstPos` = input position of the first one (-1 if none were
     // produced). When `pull` has nothing and `inputEnded()` says the source is done, the buffered input is flushed.
@@ -39,7 +47,8 @@ private:
     bool haveSequenceInput() const;
     void runSequence();
     void flushRemainder();
-    size_t seekBest() const;
+    size_t seekBest(size_t from, size_t to) const;
+    bool anchored();
 
     uint32_t rate_ = 0, channels_ = 0;
     double tempo_ = 1.0;
@@ -54,6 +63,8 @@ private:
     size_t pendingOff_ = 0;                     // frames of pending_ already handed out
     double pendingPos_ = -1;                    // input position of the next frame handed out
     std::vector<float> scratch_;
+    std::vector<int64_t> anchors_;              // setAnchors
+    size_t anchor_ = 0;                         // the first one not passed yet
 };
 
 } // namespace st::audio
