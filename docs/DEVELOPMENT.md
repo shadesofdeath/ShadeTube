@@ -76,12 +76,12 @@ ShadeTube/
 │   icons.py                     the icon set: draws assets/icons/<grid>/*.svg (and the design package's copy), 3.43
 │   import_design.py             regenerates assets/ from the design package
 ├─ src/
-│   core/        st_core         ThreadPool, Dispatcher, Async (Lifetime, Result), Http, Proxy + ProxyProtocol (3.66),
+│   core/        st_core         ThreadPool, Dispatcher, Async (Lifetime, Result), Http, Proxy + ProxyProtocol (3.68),
 │                                Settings, Paths, Log, Resources, Utf, I18n, CrashHandler, SafeFile (user files, 3.14),
 │                                FileName
 │   catalog/     st_catalog      source-independent models (Track, Album, Artist, Playlist, Page<T>, ...), Credits
 │   musicbrainz/ st_musicbrainz  MusicBrainz, Cover Art Archive, ListenBrainz, Wikidata client (rate limit, disk cache),
-│                                LB Radio (3.67)
+│                                LB Radio (3.78)
 │   spotify/     st_spotify      Totp, Auth, SpotifyApi (Pathfinder + spclient), HashRegistry, Session, Accounts
 │   youtube/     st_youtube      MatchService (track -> video -> stream, caches), AltSource (Piped / Invidious),
 │                                VideoStreams + OfficialVideo (video mode's streams and official video search, 3.41 / 3.42)
@@ -91,19 +91,17 @@ ShadeTube/
 │                                Track, Downloader (MP3 transcode + trimming), TagWriter (tag editor core),
 │                                XiphDecoder + XiphCodecs + Matroska + Resampler + XiphTags (built-in Opus / Vorbis, 3.52),
 │                                Tempo (BPM estimate of audio, 3.65), MediaFeed (what a cast device fetches: the
-│                                stream's bytes or decoded PCM as WAV / L16, 3.66)
-│                                Tempo (BPM estimate of audio, 3.65), AutoMix (beat-matched transitions, 3.66)
-│                                Key + KeyNotation (musical key, energy, 3.66)
+│                                stream's bytes or decoded PCM as WAV / L16, 3.74), AutoMix (beat-matched transitions, 3.80),
+│                                Key + KeyNotation (musical key, energy, 3.82),
 │                                ParametricEq (headphone correction, 3.66), SpeechDsp (podcast silence trimming / voice boost, 3.67)
 │   lyrics/      st_lyrics       LRCLIB client, LRC / Spotify / ID3 lyrics parsers, local lyrics, offsets, translation,
 │                                romanization (Romanize, 3.63); the synchronizer's draft, LRCLIB publishing, Genius'
-│                                lyrics search (3.58), SongFacts (Genius' song page: description + related songs, 3.67)
+│                                lyrics search (3.58), SongFacts (Genius' song page: description + related songs, 3.76)
 │   recognize/   st_recognize    song recognition (3.59): Signature (Shazam-format peaks), Shazam (request / answer),
 │                                Capture (WASAPI process / endpoint loopback, microphone -> 16 kHz), Session
-│   player/      st_player       Player: queue, shuffle, repeat, prefetch, recovery, session restore; AudioCache (song
-│                                cache, 3.45); RemoteOutput (the output while a cast device plays, 3.66)
 │   player/      st_player       Player: queue, shuffle, repeat, prefetch, recovery, session restore; Queues (several
-│                                queues, 3.66); AudioCache (song cache, 3.45)
+│                                queues, 3.77); AudioCache (song cache, 3.45); RemoteOutput (the output while a cast
+│                                device plays, 3.74)
 │   gfx/         st_gfx          Device, Canvas, Text, TextShape (display text as geometry, 3.62), Icons, ImageCache, Theme,
 │                                Types
 │   video/       st_video        video mode's picture: VideoDecoder (MF + DXVA), SyncScheduler, VideoPlayer, Fmp4Index;
@@ -141,35 +139,32 @@ ShadeTube/
 │                                JamCrypto, JamInvite, JamProtocol, JamSync), Blend + Blends + BlendPage (Blend, 3.50),
 │                                Recognition + RecognizeUi (Şarkıyı tanı, 3.59),
 │                                RuleLists + RuleListsPage + RuleSources (Kurallı listeler, 3.64), Bpm + BpmStore (tempo, key, 3.65),
-│                                RuleLists + RuleListsPage + RuleSources (Kurallı listeler, 3.64), Bpm + BpmStore (tempo, 3.65),
 │                                AutoEq + HeadphoneEqSettings (Kulaklık düzeltmesi, 3.66), PodcastChapters + PodcastExtras +
 │                                PodcastChapterList (podcast chapters / transcripts / speech, 3.67),
-│                                HomeLayout + HomeCustomize (Ana sayfayı düzenle, the support card; 3.66, 3.70),
-│                                AudioFocus + AudioFocusUi (headphones, calls; 3.67), Snooze (3.68),
-│                                PrivateSession + PrivateSessionUi (Gizli oturum, 3.69),
-│                                Casting (cast to device, 3.66) on the standalone Cast* core (CastProtocol, CastNet,
+│                                HomeLayout + HomeCustomize (Ana sayfayı düzenle, the support card; 3.69, 3.73),
+│                                AudioFocus + AudioFocusUi (headphones, calls; 3.70), Snooze (3.71),
+│                                PrivateSession + PrivateSessionUi (Gizli oturum, 3.72),
+│                                Casting (cast to device, 3.74) on the standalone Cast* core (CastProtocol, CastNet,
 │                                CastDiscovery, CastMedia, CastRenderer),
-│                                ArtistEvents + ArtistEventsUi (concerts and announced releases, 3.66),
-│                                SongInfo + SongInfoUi (Şarkı hakkında, 3.67),
-│                                ContentFilter + ContentFilterUi (İçerik filtreleri), Genres + GenreLookup (genres; 3.66),
-│                                SmartOrder + SmartReorder (Akıllı sırala, 3.66),
+│                                ArtistEvents + ArtistEventsUi (concerts and announced releases, 3.75),
+│                                SongInfo + SongInfoUi (Şarkı hakkında, 3.76),
+│                                ContentFilter + ContentFilterUi (İçerik filtreleri), Genres + GenreLookup (genres; 3.79),
+│                                SmartOrder + SmartReorder (Akıllı sırala, 3.82),
 │                                MemDemo (SHADETUBE_MEM_DEMO) + MemProfile (ST_MEMPROFILE builds): memory measurements
 │                st_install      Installer + Updater + Autostart (defined in app/CMakeLists.txt, sources in app/): the
 │                                app and the setup link it
 │   setup/       ShadeTubeSetup.exe  the setup (3.57): st_setup_core (Payload, SetupArgs, SetupEngine), setup_pack (the
 │                                build-host packer), SetupUi + main
-└─ tests/                        console test programs (not shipped, see 5.2): accounts, altsource, audio, audiocache,
-                                 audiodsp, autoeq, blend, browse, codecs, collections, credits, downloads, headers, history,
-                                 audiodsp, blend, browse, codecs, collections, credits, downloads, headers, history,
-                                 homecontrols, icons, jam, library, links, lists, liveaudio, localfiles, lyrics, lyricsview, memory, micro,
-                                 audiodsp, blend, browse, cast, codecs, collections, credits, downloads, headers, history,
-                                 artistinfo, audiodsp, blend, browse, codecs, collections, credits, downloads, headers, history,
-                                 audiodsp, automix, blend, browse, codecs, collections, credits, downloads, headers, history,
-                                 icons, jam, library, links, lists, liveaudio, localfiles, lyrics, lyricsview, memory, micro,
-                                 miniplayer, musicbrainz, newreleases, nowplaying, pagetx, playback, podcasts, popups,
-                                 preview, radio, recognize, remote, review, rules, scrobble, scroll, services, setup,
-                                 shortcuts, smartlists, smartshuffle, smtc, songnotify, sponsorblock, spotify, stats, sync,
-                                 tags, tempo, theme, updater, userdata, video, visualizer, winshell, ytmusic, ytstreams
+└─ tests/                        console test programs (not shipped, see 5.2): accounts, altsource, artistinfo, audio,
+                                 audiocache, audiodsp, autoeq, automix, blend, browse, cast, codecs, collections,
+                                 contentfilter, credits, downloads, gpuloss, headers, history, homecontrols, icons,
+                                 jam, key, library, links, lists, liveaudio, localfiles, lyrics, lyricsview, matching,
+                                 memory, micro, miniplayer, musicbrainz, network, newreleases, nowplaying, pagetx,
+                                 playback, podcasts, popups, preview, proxy, queues, queueundo, radio, recognize,
+                                 remote, review, rules, scrobble, scroll, services, setup, shortcuts, smartlists,
+                                 smartshuffle, smtc, songnotify, sponsorblock, spotify, stations, stats, sync, tags,
+                                 tempo, textedit, theme, updater, userdata, video, visualizer, winshell, ytmusic,
+                                 ytstreams
 ```
 
 The original design package (`ShadeTube-Design/`: specs, tokens, screens) is **not part of the repository**.
@@ -405,7 +400,7 @@ gets `src/<module>/CMakeLists.txt`, links only what it uses and is added to this
    first real sample, on the presentation timeline (identical to the stream's Opus, measured). Streams, passthrough
    downloads and the song cache's files go through the same path.
 5. The next queue item is resolved at Low priority and preloaded 25 s before the end (75 s when it will be AutoMixed,
-   3.66; `Settings.preloadNext`, implied by a crossfade) for a gapless handoff; downloads and local files are preloaded
+   3.80; `Settings.preloadNext`, implied by a crossfade) for a gapless handoff; downloads and local files are preloaded
    straight from disk. The queue is saved to `session.json` and restored at startup.
 6. *Wrong match?* lists `MatchService::candidates()`; choosing one pins it in the cache. SponsorBlock
    (`app/SponsorBlock`, k-anonymity hash-prefix lookups) skips non-music segments of the matched video.
@@ -449,7 +444,7 @@ gets `src/<module>/CMakeLists.txt`, links only what it uses and is added to this
   `"crossfade"` / `"smart"` / `"automix"`, default smart, so older settings keep the smart crossfade they had):
   `Player::crossfadeInto()` puts the length on the preloaded track's `StreamSource::crossfadeMs` (0 inside an album
   playing in order, for podcast episodes, repeat-one and any speed but 1x) and `Player::transitionFor()` the kind on
-  `StreamSource::transition` (opened tracks get it too: AutoMix engages their crossover path, 3.66). AutoMix becomes
+  `StreamSource::transition` (opened tracks get it too: AutoMix engages their crossover path, 3.80). AutoMix becomes
   smart for podcast episodes and for a listen-together guest (`Player::setFollowingHost`, set by `app/Together` while
   a guest's command filter is installed). The engine starts the mix when the current track has that much left and the
   next one is decoded in the same output format, moves the old track to `fading` and mixes it under the new one with
@@ -472,7 +467,7 @@ gets `src/<module>/CMakeLists.txt`, links only what it uses and is added to this
   changes the current one. `audio/TimeStretch` is a WSOLA stretcher (SoundTouch's method: sequences joined where the
   cross-correlation of their overlap is highest; sequence and seek lengths follow the tempo) between the track and the
   mix; runs record the speed, so positions stay in track time. Back at 1x it hands out what it holds and steps aside.
-  AutoMix (3.66) drives it too: a tempo that changes per block, and beat anchors (`setAnchors`) that put a sequence
+  AutoMix (3.80) drives it too: a tempo that changes per block, and beat anchors (`setAnchors`) that put a sequence
   join's content lead on its mean wherever a beat falls inside the sequence, so beats come out where the tempo says
   (±1 ms instead of WSOLA's ±10 ms).
 - **Output device** (`Settings.outputDeviceId` / `outputDeviceName`): `WasapiOutput` opens that endpoint while it is
@@ -549,7 +544,7 @@ request-shape change and needs a code fix in `SpotifyApi.cpp`. Keep the built-in
 - **Autoplay / endless playback** (`Settings.endlessPlayback`): when at most one playable item is left and repeat
   is off (`Player::onQueueLow`), the radio of the current Spotify track is appended (only new, unblocked tracks),
   one fetch at a time, each seed once per queue generation and a bounded number of seeds per queue. A queue built by
-  the radio builder (context `station:<id>`, 3.67) is extended by its station instead, whatever the setting says.
+  the radio builder (context `station:<id>`, 3.78) is extended by its station instead, whatever the setting says.
 - **Blocklist** (`app/Blacklist`, `blacklist.json`): blocked tracks and artists are never picked by the player on its
   own (auto-advance, next/previous, shuffle, repeat wrap, prefetch) and are dropped from radio and autoplay; a row
   the user picks explicitly still plays. Matching: track id, or the same title + first artist with durations within
@@ -850,7 +845,7 @@ Everything lives under `%LOCALAPPDATA%\ShadeTube` (or `SHADETUBE_DATA_DIR`): `se
 `accounts\<id>\` (one folder per Spotify account, 3.48: `spotify.dat` (DPAPI), its login's `webview2\`, and its
 `listening.json`, `listening-imported.json`, `listening-lastfm.json`, `listening-listenbrainz.json` (3.55),
 `blacklist.json`, `new-releases.json`, `smart-lists.json`, `library-recents.json`, `rule-lists.json`,
-`rule-sources.json` + `rule-sources\` (3.64), `home-layout.json` (3.66) and `snoozed.json` (3.68), which sit in the
+`rule-sources.json` + `rule-sources\` (3.64), `home-layout.json` (3.69) and `snoozed.json` (3.71), which sit in the
 root itself while there is no account), `bpm.json` (the songs' tempo, per PC, 3.65), `scrobble.dat` and `remote.dat` (DPAPI), `library.json`, `session.json`,
 `downloads.json`, `sync.json`, `local-library.json`, `dropped-files.json`, `podcasts.json`, `radio.json`,
 `recent-searches.json`, `palette-recent.json`, `lyrics-offsets.json` (timing offsets and lyrics picks; `lyrics\`
@@ -920,7 +915,7 @@ files and caches are written without an `.old` copy. `listening*.json` keep thei
   lyrics. An unsynced local text beats an unsynced online one. Spotify answering 429 / 403 pauses that provider for
   10 / 30 minutes. The user's own pick ("Yanlış sözler mi?", `Query::choice`) comes before all of this (3.46). The
   online part is a list of sources in the user's order, word-by-word ones among them (Better Lyrics, Apple Music,
-  KuGou, NetEase; 3.66).
+  KuGou, NetEase; 3.81).
 - **Cache** (`cache\lyrics\<id>.json`): the online answer plus the providers already asked (`tried`); a definitive
   "none" is kept 7 days, a transient failure is never cached, and a provider that wasn't asked yet (the user logged in
   later) still is. Enhanced-LRC word times are kept (`words`).
@@ -1183,7 +1178,7 @@ ours. Standalone core (`app/Jam*`, `jam_test`): `JamMqtt` (MQTT 3.1.1 codec + cl
 the invite hand-off), `JamSync` (clock estimator, guest reconciliation). App side: `app/Together` (the session on the
 UI thread, player hooks, palette commands) and `app/TogetherPanel.cpp` (side panel, settings rows).
 
-- **Transport**: MQTT over secure WebSocket (WinHTTP's WebSocket API, subprotocol `mqtt`, the app-wide proxy (3.66), IPv6 fast
+- **Transport**: MQTT over secure WebSocket (WinHTTP's WebSocket API, subprotocol `mqtt`, the app-wide proxy (3.68), IPv6 fast
   fallback) to public brokers: `wss://broker.emqx.io:8084/mqtt`, `wss://test.mosquitto.org:8081/mqtt`,
   `wss://broker.hivemq.com:8884/mqtt` (all three passed `jam_test live` on 2026-11-11 through WinHTTP; HiveMQ's first
   connect took ~9 s there, its IPv6 addresses don't answer). QoS 0 only: CONNECT (clean session, 20 s keep-alive, a
@@ -1418,7 +1413,7 @@ time of the event.
   elapsed · wave · total, mono 11, elapsed `fg.secondary`, total `fg.tertiary`). The column is 40 % of the bar
   (380..640 DIP) but narrows to keep ~140 DIP of title and the right group free (about 316 DIP at the 960 DIP minimum
   window). A `hairline.subtle` marks the bar's top edge. Now Playing covers the bar with its own controls (3.40).
-  After the artist line: smart shuffle's *ÖNERİLEN* badge and, while an AutoMix overlap plays (3.66,
+  After the artist line: smart shuffle's *ÖNERİLEN* badge and, while an AutoMix overlap plays (3.80,
   `Player::automixing()`), an accent *AUTOMIX* badge (the shuffle glyph; the feature's name in every language).
 - **Thin outline icons**: the bar uses the app's one icon set (3.43; in 0.9.0 it had its own `<name>-thin` files, now
   aliases of the plain names): next / prev as an outlined triangle + bar, the liked heart `heart-filled` in the accent.
@@ -2703,7 +2698,7 @@ Two features around Now Playing: who made the song, and a way out when the autom
   in use) and a two-line preview; rows are Tab stops (Enter picks). Below: "Spotify'ın sözleri" (a Spotify track
   while logged in), "Dosyadan yükle…" (closes the dialog, then a posted `IFileOpenDialog` for .lrc / .txt and the copy
   on a worker) and "Söz yok"; in the footer "Otomatik seçime dön" while a pick is stored. The word-level sources
-  switched on are searched beside LRCLIB and listed above it (3.66).
+  switched on are searched beside LRCLIB and listed above it (3.81).
 - **Entry points**: Now Playing's lyrics header ("Yanlış sözler mi?" after the label, which gives way on a short row;
   "Sözleri ara" under "no lyrics"), the full-screen lyrics' search button (a picker over the view). A stored pick adds
   "SENİN SEÇİMİN" to both headers; None shows "Bu şarkıda sözleri kapattın.".
@@ -2720,7 +2715,7 @@ Dev: `SHADETUBE_OVERLAY_DEMO` steps `credits` and `lyricspicker` open the two di
   actions are always reserved, the actions fade in and slide 6 DIP into them (`HoverFade`, 120 ms; instant without
   micro-interactions), the heart stays while liked. As the table narrows the optional columns give way to the title
   (240 DIP minimum, 200 compact) in this order: plays, Ton, BPM, year, added, album, then the queue action; narrowing never
-  brings one back. BPM (3.65) and Ton (3.66) are offered in every list but on only when the user picks them. Which optional columns a list shows is the user's (`Settings::trackColumns`, `"album,added,plays"`; the
+  brings one back. BPM (3.65) and Ton (3.82) are offered in every list but on only when the user picks them. Which optional columns a list shows is the user's (`Settings::trackColumns`, `"album,added,plays"`; the
   column header's context menu toggles them, *Varsayılan sütunlar* resets) intersected with what the list has
   (`Options::showAlbum / showAdded`; *Dinlenme* only when a row has a play count, `Track::listenCount`). There is no
   year or "added by" data in `catalog::Track` yet, so the Year column is laid out but never offered.
@@ -4217,7 +4212,8 @@ episode), `app/PodcastChapterList` (Now Playing's *Kısımlar* tab), `audio/Spee
 - **Network**: chapter files, transcripts and range requests go through the podcast client (public hosts only, unless
   the feed was added by URL on the local network; capped bodies: 512 KB chapters, 8 MB transcripts).
 - **Dev**: `SHADETUBE_PLAY_EPISODE=<feed URL>[|<index>]` plays a feed's episode at startup; `SHADETUBE_NP_TAB=chapters`.
-### 3.66 Proxy
+
+### 3.68 Proxy
 
 Ayarlar › Bağlantılar › Proxy: **Sistem** (the default and the old behaviour: WinHTTP's automatic proxy, i.e. WPAD /
 PAC / the Windows setting), **Kapalı** (always direct), **HTTP** or **SOCKS5** with a server, a port, an optional user
@@ -4263,7 +4259,7 @@ startup apply and the failure toasts.
   `::1`) to a named proxy: they stay direct with or without *Yerel adresleri atla*. That toggle makes the bridge
   connect directly to local names: no dot, `.local` / `.lan` / `.home.arpa` / `.internal` / `.localdomain` / `.home`,
   private, link-local and loopback addresses. Discord RPC (a local pipe), the phone remote, the LAN servers and casting
-  (3.66 Cast to device: SSDP, DLNA control, the Cast channel, the media server) are not proxied; while a proxy is set,
+  (3.74 Cast to device: SSDP, DLNA control, the Cast channel, the media server) are not proxied; while a proxy is set,
   `cast::tcpConnect` reaches only local targets (an IP literal on the LAN or a local name), so an address from a
   device's answer can't send a connection past the proxy. A cover the app serves to a device is fetched through the
   proxy (`http::getLimited`); what a device fetches by itself is its own traffic.
@@ -4294,11 +4290,11 @@ startup apply and the failure toasts.
   through the proxy, nothing direct; names reached the SOCKS5 proxy unresolved. A dead proxy port: requests failed with
   the toast, nothing direct. The connection test: a working proxy and a refused password.
 
-### 3.66 Customize Home (Ana sayfayı düzenle)
+### 3.69 Customize Home (Ana sayfayı düzenle)
 
 The Home's shelves in the user's order, hidden ones left out, and a "Sabitlenenler" shelf of pinned collections at the
 top; one layout per Spotify account. `app/HomeLayout` (the model and its store; `homecontrols_test`),
-`app/HomeCustomize` (the page's sections, the editor, pins, the support card 3.70), `app/HomePage` (the ids, which
+`app/HomeCustomize` (the page's sections, the editor, pins, the support card 3.73), `app/HomePage` (the ids, which
 fetches to skip).
 
 - **Ids**. Every movable part of Home is a *section* with a stable id: `pinned`, `support`, `new-releases`, `smart`,
@@ -4328,7 +4324,7 @@ fetches to skip).
   first.
 - **Dev**: `SHADETUBE_HOME_DEMO=edit` (5.4) opens the editor once Home has its content.
 
-### 3.67 Headphones, Bluetooth and calls
+### 3.70 Headphones, Bluetooth and calls
 
 Playback pauses when the output it plays on goes away, and calls can lower or pause it. `app/AudioFocus` (the rules
 and the COM watcher; `homecontrols_test` covers the rules), `app/AudioFocusUi` (the app side, the settings rows). A hook
@@ -4350,7 +4346,7 @@ of its own: the engine's device handling (`audio/WasapiOutput` reopens the strea
   own attenuation (`SetDuckingPreference`) so the two don't stack. A quit during a ducked call saves the full volume.
 - **Dev**: `SHADETUBE_AUDIOFOCUS_DEMO=unplug|call` (5.4) feeds fake events through the same path 4 s after start.
 
-### 3.68 Snoozed songs (30 gün ertele)
+### 3.71 Snoozed songs (30 gün ertele)
 
 A song the user is tired of for a while. `app/Snooze` (the store and matching; `homecontrols_test`), wired in
 `app/Radio.cpp` next to the kara liste (3.6), `app/AppContext.cpp` (the track menu), `app/Components`
@@ -4369,7 +4365,7 @@ A song the user is tired of for a while. `app/Snooze` (the store and matching; `
   rewritten on each change, a damaged file kept as `.bad`). Expiry needs nothing: an entry past its time stops matching
   and the housekeeping tick prunes it (lists repaint through `snooze::revision()`).
 
-### 3.69 Private session (Gizli oturum)
+### 3.72 Private session (Gizli oturum)
 
 While it is on, plays leave no trace. `app/PrivateSession` (the rules and the state; `homecontrols_test`),
 `app/PrivateSessionUi` (the title-bar chip, the menu item, the settings row).
@@ -4387,19 +4383,20 @@ While it is on, plays leave no trace. `app/PrivateSession` (the rules and the st
   survives a restart) or with the app (`"restart"`: never saved). The housekeeping tick ends a session whose time is up
   (toast). Ayarlar › Bağlantılar › Gizlilik picks which.
 
-### 3.70 Support card (Bir kahve ısmarla)
+### 3.73 Support card (Bir kahve ısmarla)
 
 A quiet way to support the developer: `https://buymeacoffee.com/berkayay`. `app/HomeCustomize` (`openSupportPage`,
 `addSupportCard`).
 
 - **Home**: a card with a thin outline (accent cup, *ShadeTube'a destek ol*, one line, *Bir kahve ısmarla*, a ×),
-  placed right after the first section with content; it is the `support` section, so the editor (3.66) moves or hides it.
+  placed right after the first section with content; it is the `support` section, so the editor (3.69) moves or hides it.
   × hides it for 60 days (`Settings.supportCardHiddenAt`) with a toast naming Ayarlar › Hakkında.
 - **Always reachable**: Ayarlar › Hakkında (*Destek ol*), the command palette (*ShadeTube'a destek ol*) and the tray
   menu.
 - The link opens in the default browser (`ShellExecuteW`); every open is logged (`support opening <url>`), and
   `SHADETUBE_NO_BROWSER=1` (5.4) only logs it (tests).
-### 3.66 Cast to device
+
+### 3.74 Cast to device
 
 Songs, episodes and stations play on a Chromecast / Google or Nest speaker / Android TV (CASTV2), a DLNA media renderer
 (smart TVs, AV receivers, network speakers) or a Sonos speaker (UPnP); not Spotify Connect. ShadeTube stays the
@@ -4499,7 +4496,8 @@ output while a device plays.
   Measured against them on 127.0.0.1 (Debug): connect 10-130 ms; an L16 item waits ~260 ms for the decoder before its
   load goes out; Cast's next item plays ~120 ms after FINISHED, UPnP moves on gaplessly (SetNext); a renderer that
   disappears is noticed in ~9 s (4 failed polls; refused connections on 127.0.0.1 take ~2 s each).
-### 3.66 Concerts and upcoming releases
+
+### 3.75 Concerts and upcoming releases
 
 Concert dates and announced (not yet released) albums of the artists the user plays and follows: a "Konserler" section
 and a "Yakında" card on artist pages, the "Yakınındaki konserler" and "Yakında" shelves on Home. `spotify/Concerts.cpp`
@@ -4563,7 +4561,7 @@ scan, the shelves, the artist page's parts, the settings rows); `artistinfo_test
 - **Dev**: an `artist-events.json` in the `SHADETUBE_SPOTIFY_DEMO` folder stands in for the cache (shown, never scanned
   or saved); with that folder's `artist.json` the artist page shows the overview's concerts / countdown (5.4).
 
-### 3.67 About the song ("Şarkı hakkında")
+### 3.76 About the song ("Şarkı hakkında")
 
 What a song is about and the songs it is connected to: Genius' description, the songs it samples / is sampled in,
 interpolates / is interpolated by, covers / is covered by, remixes / is remixed by, live versions; each related song
@@ -4598,7 +4596,8 @@ playable from the active catalog. `lyrics/SongFacts` (Genius' search + song page
   için seç" and a second activation opens Search for "<artist> <title>". Rows are focusable (Tab, Enter).
 - **Dev**: `SHADETUBE_OVERLAY_DEMO=songinfo@3000[=Artist - Title]` opens the dialog for the playing song, a sample one,
   or that song (5.4).
-### 3.66 Several queues
+
+### 3.77 Several queues
 
 Up to ten named play queues ("Çalışma", "Parti"), one of them active. `player/Queues` (the set and its JSON; standalone,
 `queues_test`), the queue model's part of `player/Player` (its "Several queues" section: switching, new, move, rename,
@@ -4634,7 +4633,7 @@ delete), `app/QueueSwitcher` (the picker's menu, the name dialogs, the palette e
   while playing / paused, empty queues, new, move, delete, shuffle order per queue, restore after a restart).
   `SHADETUBE_OVERLAY_DEMO` steps `queuemenu`, `queuenew`, `queuemove`, `queuedelete` (5.4).
 
-### 3.67 Radio builder ("Radyo oluştur")
+### 3.78 Radio builder ("Radyo oluştur")
 
 Saved stations made of several picks, played as an endless queue. `musicbrainz/LbRadio` (ListenBrainz LB Radio: the
 prompt, the answers' parsing, the requests), `app/StationMix` (the station model, `stations.json`, the batch mix;
@@ -4699,7 +4698,8 @@ page's section, the palette entries); `stations_test`.
 - **Checked live** (December 2026, a sandbox profile, signed out, YouTube Music catalog): a station of Massive Attack,
   Portishead and "trip hop" at 60 % discovery and 1990–2009: 191 new songs from the LB blocks in 4 s, a batch of 30
   (no familiar songs in an empty profile), 25 of 30 found in YouTube Music in 6 s, playing as "Gece yolculuğu radyosu".
-### 3.66 Content filters (İçerik filtreleri) and genres
+
+### 3.79 Content filters (İçerik filtreleri) and genres
 
 Three filters on top of the blocklist (3.6): AI-generated music, explicit songs, genres. `app/ContentFilter` (the AI
 list, matching, the user's corrections, the policy every surface asks; standalone, `contentfilter_test`),
@@ -4778,7 +4778,8 @@ background MusicBrainz lookups, the snapshot every reader uses, the settings row
   fetched by the app (11 160 artists), the settings card, AI / E badges and dimming in a track table and in search (a
   name correction marking The Velvet Sundown), the Library's genre chips, `tür:rock` in the history, and two live
   MusicBrainz lookups (Air resolved to the French duo by tag votes; The Velvet Sundown has no MusicBrainz genres).
-### 3.66 AutoMix
+
+### 3.80 AutoMix
 
 DJ-style, beat-matched transitions between songs (what Apple Music's AutoMix and Spotify's Mix do): the transition
 mode *AutoMix* in *Ayarlar › Ses › Şarkılar arası geçiş* (3.4). `audio/AutoMix` (analysis, plan, crossover, mixer,
@@ -4858,7 +4859,8 @@ mode *AutoMix* in *Ayarlar › Ses › Şarkılar arası geçiş* (3.4). `audio/
   badge lit during it; 128 → 174 BPM and 174 BPM → a pad fell back to the smart crossfade ("the tempos are too far
   apart", "no steady beat at its start"), each over 6 s. Analysis cost (Debug): 0.8-2.6 s per pair in the app, 4.3 s
   for 50 s in `automix_test` while other builds ran.
-### 3.66 Word-by-word lyrics and the lyrics sources
+
+### 3.81 Word-by-word lyrics and the lyrics sources
 
 Lyrics timed per word (per syllable where the source has them) from more online sources, asked in an order the user
 sets. `lyrics/WordSources` (the formats, the matching, the sources' order and their clients; standalone, core only),
@@ -4971,7 +4973,7 @@ sets. `lyrics/WordSources` (the formats, the matching, the sources' order and th
   word (Kuzu Kuzu, Gülpembe, Firuze; Firuze only in Turkey's catalog), KuGou 2 (Şımarık, Kuzu Kuzu), the chain 5.
   Before the catalogs were added Apple found 13 / 20; before KuGou's keyword became "artist - title" it found 4 / 20.
 
-### 3.66 Musical key ("Ton") and Akıllı sırala
+### 3.82 Musical key ("Ton") and Akıllı sırala
 
 The musical key of songs (a column, the rule lists, the tag editor, downloads' tags) and an order of a list that flows
 from song to song by key, tempo and energy, for own playlists, editable Spotify playlists, the queue and the rule
@@ -5066,12 +5068,11 @@ store or file.
   (Enter/Space); give `focusShape()` / `focusRect()` when the default (rect, radius 2) is wrong. Never paint focus
   yourself: the Window draws the ring. Text fields and lists that need every key stay non-activatable. Callbacks
   that may navigate (and so destroy the widget) are called through a local copy.
-- App files that tests compile directly (`Blacklist`, `ListenStats`, `HistoryImport`, `ScrobbleImport`, `LocalLibrary`, `RuleLists`, `BpmStore`, `HomeLayout`, `Snooze`,
-  `PrivateSession`, `AudioFocus`, `Scrobbler`, `DiscordRpc`,
-- App files that tests compile directly (`Blacklist`, `ContentFilter`, `Genres`, `ListenStats`, `HistoryImport`, `ScrobbleImport`, `LocalLibrary`, `RuleLists`, `BpmStore`, `Scrobbler`, `DiscordRpc`,
-  `SponsorBlock`, `Smtc`, `Updater`, `Installer`, `LibrarySort`, `RemoteHttp`, `RemoteAuth`, `RemoteApi`,
-  `RemoteState`, `RemoteServer`, the `Jam*` core, `HeaderCollapse`, `OfficialVideoCache`, `AutoEq`, `Podcasts`,
-  `PodcastChapters`) must stay standalone: no `App`, `AppContext` or UI headers.
+- App files that tests compile directly (`Blacklist`, `ContentFilter`, `Genres`, `ListenStats`, `HistoryImport`,
+  `ScrobbleImport`, `LocalLibrary`, `RuleLists`, `BpmStore`, `HomeLayout`, `Snooze`, `PrivateSession`, `AudioFocus`,
+  `Scrobbler`, `DiscordRpc`, `SponsorBlock`, `Smtc`, `Updater`, `Installer`, `LibrarySort`, `RemoteHttp`,
+  `RemoteAuth`, `RemoteApi`, `RemoteState`, `RemoteServer`, the `Jam*` core, `HeaderCollapse`, `OfficialVideoCache`,
+  `AutoEq`, `Podcasts`, `PodcastChapters`) must stay standalone: no `App`, `AppContext` or UI headers.
   `Installer`, `Updater` and `Autostart` are also the `st_install` library the setup links (3.57).
 
 ## 5. Testing
@@ -5118,13 +5119,12 @@ Console programs under `build\<Config>\tests\<module>\`; they print each check a
 | `podcasts_test` | XML reader, RSS / directory parsing, dates, durations, episode model, download names, `podcasts.json` store, Spotify show → directory matching and the kept links, chapters (JSON, ID3 CHAP / CTOC v2.3 / 2.4 incl. a real Buzzcast tag, MP4 `chpl`), transcripts (SRT, VTT, JSON, HTML, text; as lyrics, long cues split), feed extras and per-show speech settings | offline; `live` (Apple search / charts / lookup, a real feed, redirects, partial + resumed and full downloads, `findFeed` and its request spacing, Buzzcast's JSON chapters = its audio's ID3 chapters through range requests, a transcript) |
 | `network_test` | the local-network guard of untrusted URLs (3.17 Network, `core/Http`): `resolveUrl`, `publicUrl`, `getLimited` following redirects itself (every hop checked, the first too; https → http refused; at most 10 hops), Podcasts' feeds / enclosures / downloads (the 416 reopen too) refusing a redirect into the local network before any request reaches it; a local server plays both sides ("127.0.0.1" public, "localhost" local) | offline; `live` (a public name resolving to 127.0.0.1, a public redirect into the local network) |
 | `matching_test` | YoutubeExplode's TrackMatcher tests (`external/YoutubeExplode/tests/MusicTests.cpp`: ranking fixtures, `normalize` and Unicode titles in Turkish, German, French, Spanish, Vietnamese, Russian, Japanese, Korean), `MatchService::playOrder` / `keepsMatch` (3.4: which candidates a refused best video falls back to, which become the saved match), SoundCloud's pick on titles without their diacritics | offline; `[name filter]` |
-| `rules_test` | rule-based playlists (`app/RuleLists`, 3.64) and the BPM store (`app/BpmStore`, 3.65): definitions round-trip through JSON exactly, hostile / foreign / newer files (unknown fields and operators dropped and counted, limits clamped, the rule cap), de-duplication by id and by song identity across slices and the copy that plays, merged facts, every field and operator (Turkish İ / ı, several artists, unknown values, "never played", playlists, catalogs, BPM), all / any and groups, unfinished rows ignored, sources, every sort key with unknown values last, random orders per day and per song, limits by count and minutes, incremental updates (an identical slice, one slice replaced = one merge, play / liked / downloaded / BPM facts without a merge, revisions, `depsOf`), the BPM store (ids, video, song key, tag over analysis, stamps, forgetting, the file), timings with 5 000 and 50 000 songs | offline; one section by name (`json pool rules order incremental bpm timing`) |
-| `rules_test` | rule-based playlists (`app/RuleLists`, 3.64) and the BPM store (`app/BpmStore`, 3.65): the Tür field (3.66: contains / is / is not over a song's genres, unknown never matches, `refreshGenres` without a merge); definitions round-trip through JSON exactly, hostile / foreign / newer files (unknown fields and operators dropped and counted, limits clamped, the rule cap), de-duplication by id and by song identity across slices and the copy that plays, merged facts, every field and operator (Turkish İ / ı, several artists, unknown values, "never played", playlists, catalogs, BPM), all / any and groups, unfinished rows ignored, sources, every sort key with unknown values last, random orders per day and per song, limits by count and minutes, incremental updates (an identical slice, one slice replaced = one merge, play / liked / downloaded / BPM facts without a merge, revisions, `depsOf`), the BPM store (ids, video, song key, tag over analysis, stamps, forgetting, the file), timings with 5 000 and 50 000 songs | offline; one section by name (`json pool rules order incremental bpm genre timing`) |
-| `contentfilter_test` | İçerik filtreleri (`app/ContentFilter`, 3.66) and genres (`app/Genres`): the AI list's shapes (CSV with a header, quotes, commas in names, BOM, junk rows; links / URIs / ids per line; Spicetify's / loved.music's JSON), Spotify ids, matching (id only for Spotify credits, weak names for other catalogs, ambiguous / short names, name-only entries), corrections and their file (`.bad`), the policy for off / mark / hide and explicit with the blocklist, picking as Radio / smart shuffle do, search results and cards under "Gizle", the cache files and `fetchAiList` with canned answers (fallback source, 304, a truncated answer), genre keys / labels / tag values / aggregation / the artist-genre store | offline; `live` (fetches the real list once and matches known artists) |
+| `rules_test` | rule-based playlists (`app/RuleLists`, 3.64) and the BPM store (`app/BpmStore`, 3.65): the Tür field (3.79: contains / is / is not over a song's genres, unknown never matches, `refreshGenres` without a merge); definitions round-trip through JSON exactly, hostile / foreign / newer files (unknown fields and operators dropped and counted, limits clamped, the rule cap), de-duplication by id and by song identity across slices and the copy that plays, merged facts, every field and operator (Turkish İ / ı, several artists, unknown values, "never played", playlists, catalogs, BPM), all / any and groups, unfinished rows ignored, sources, every sort key with unknown values last, random orders per day and per song, limits by count and minutes, incremental updates (an identical slice, one slice replaced = one merge, play / liked / downloaded / BPM facts without a merge, revisions, `depsOf`), the BPM store (ids, video, song key, tag over analysis, stamps, forgetting, the file), timings with 5 000 and 50 000 songs | offline; one section by name (`json pool rules order incremental bpm genre timing`) |
+| `contentfilter_test` | İçerik filtreleri (`app/ContentFilter`, 3.79) and genres (`app/Genres`): the AI list's shapes (CSV with a header, quotes, commas in names, BOM, junk rows; links / URIs / ids per line; Spicetify's / loved.music's JSON), Spotify ids, matching (id only for Spotify credits, weak names for other catalogs, ambiguous / short names, name-only entries), corrections and their file (`.bad`), the policy for off / mark / hide and explicit with the blocklist, picking as Radio / smart shuffle do, search results and cards under "Gizle", the cache files and `fetchAiList` with canned answers (fallback source, 304, a truncated answer), genre keys / labels / tag values / aggregation / the artist-genre store | offline; `live` (fetches the real list once and matches known artists) |
 | `tempo_test` | the tempo estimator (`audio/Tempo`, 3.65) on synthetic audio at known tempos: click tracks 60-200 BPM and odd tempos, drum loops (rock, four-on-the-floor, ballads, 70-180 BPM), triplet swing, half-time / drum'n'bass / loud sixteenths traps (the tempo or its octave), noise / silence / a held tone (no tempo), a noise floor, 44.1 kHz, a 1 % drift, sub-integer precision, a generated WAV through `analyzeFile` (decoder, seek, downmix), timing; prints every signal's estimate and the accuracy | offline; `file <path…>` (real files: estimate, decode and analysis time) |
-| `key_test` | the key and energy estimator (`audio/Key`, 3.66) on synthetic audio: chord progressions in all 24 keys, relative major / minor pairs, drums / noise / detuned / other timbres, noise / drums / silence (no key), energy order of quiet / ballad / dance signals, a generated WAV through `tempo::analyzeFile`; key notation (`audio/KeyNotation`: names, Camelot, Open Key, parsing, compatibility); the flow order (`app/SmartOrder`: transition costs, the curve, determinism, unknowns last, the anchor, `movesFor` replayed over random permutations); timing; prints every signal's estimate and the accuracy | offline; one section by name (`notation keys relative robust nokey energy file order timing`); `file <path…>` (real files) |
-| `artistinfo_test` | concerts, upcoming releases and "Şarkı hakkında" (3.66, 3.67) on captured answers: Spotify's overview concerts + pre-release (and the older `preRelease` shape), `ArtistConcerts`, a concert's offers, Genius' search pick + song page (description cleaning, relation groups, translations out, caps), MusicBrainz recording / work relations (samples / remixes by direction, covers and originals), the Spotify url-rel, future release groups; `app/ArtistEvents` (ISO times with offsets, countdowns, city folding and parsing, the cache round trip, the nearby filter, "Yakında" merging and `dateAhead`, `upcomingOf`) and `app/SongInfo` (the Genius → MusicBrainz chain, merging, caching rules, JSON round trip, keys) | offline (fixtures); `live` (read-only: the logged-out Spotify token, ten artists' overviews with their concerts and announced releases, `ArtistConcerts`, one concert's offers, six songs on Genius and MusicBrainz, MusicBrainz' future release groups and a Spotify url-rel; prints the coverage) |
-| `automix_test` | AutoMix (3.66) on synthetic music: beat grids at 90-174 BPM after silent / spoken / pad intros and before beatless outros / fade-outs (tempo, beat phase in ms against the truth, downbeats, the steady span, phrase starts; no beat for a pad, speech, silence), plans (mix points on true downbeats, bars, tempo factor, half / double tempo, every refusal), the crossover and the mixer's gains (flat sum, continuity per sample, equal power, the bass swap, release, the tempo ramp), offline renders as the engine does them (heard beat alignment of the two songs' markers, with and without anchors, the bass swap, levels, no step at the start); `engine`: the real `AudioEngine` on generated WAVs at volume 0 read back through the waveform tap (an AutoMix: switch, positions, clock rate, heard alignment; mixes cut short by a speed change, a seek, an open; a crossfade into a song shorter than the fade and into one with no audio: the regressions of 3.4) | default = offline sections (`grids plans mixer render`); `engine` (needs an audio device); `--out <dir>` writes the renders as WAVs; `songs <dir>` writes the app's listen-test songs |
+| `key_test` | the key and energy estimator (`audio/Key`, 3.82) on synthetic audio: chord progressions in all 24 keys, relative major / minor pairs, drums / noise / detuned / other timbres, noise / drums / silence (no key), energy order of quiet / ballad / dance signals, a generated WAV through `tempo::analyzeFile`; key notation (`audio/KeyNotation`: names, Camelot, Open Key, parsing, compatibility); the flow order (`app/SmartOrder`: transition costs, the curve, determinism, unknowns last, the anchor, `movesFor` replayed over random permutations); timing; prints every signal's estimate and the accuracy | offline; one section by name (`notation keys relative robust nokey energy file order timing`); `file <path…>` (real files) |
+| `artistinfo_test` | concerts, upcoming releases and "Şarkı hakkında" (3.75, 3.76) on captured answers: Spotify's overview concerts + pre-release (and the older `preRelease` shape), `ArtistConcerts`, a concert's offers, Genius' search pick + song page (description cleaning, relation groups, translations out, caps), MusicBrainz recording / work relations (samples / remixes by direction, covers and originals), the Spotify url-rel, future release groups; `app/ArtistEvents` (ISO times with offsets, countdowns, city folding and parsing, the cache round trip, the nearby filter, "Yakında" merging and `dateAhead`, `upcomingOf`) and `app/SongInfo` (the Genius → MusicBrainz chain, merging, caching rules, JSON round trip, keys) | offline (fixtures); `live` (read-only: the logged-out Spotify token, ten artists' overviews with their concerts and announced releases, `ArtistConcerts`, one concert's offers, six songs on Genius and MusicBrainz, MusicBrainz' future release groups and a Spotify url-rel; prints the coverage) |
+| `automix_test` | AutoMix (3.80) on synthetic music: beat grids at 90-174 BPM after silent / spoken / pad intros and before beatless outros / fade-outs (tempo, beat phase in ms against the truth, downbeats, the steady span, phrase starts; no beat for a pad, speech, silence), plans (mix points on true downbeats, bars, tempo factor, half / double tempo, every refusal), the crossover and the mixer's gains (flat sum, continuity per sample, equal power, the bass swap, release, the tempo ramp), offline renders as the engine does them (heard beat alignment of the two songs' markers, with and without anchors, the bass swap, levels, no step at the start); `engine`: the real `AudioEngine` on generated WAVs at volume 0 read back through the waveform tap (an AutoMix: switch, positions, clock rate, heard alignment; mixes cut short by a speed change, a seek, an open; a crossfade into a song shorter than the fade and into one with no audio: the regressions of 3.4) | default = offline sections (`grids plans mixer render`); `engine` (needs an audio device); `--out <dir>` writes the renders as WAVs; `songs <dir>` writes the app's listen-test songs |
 | `smartlists_test` | smart lists on synthetic histories: each list's rules and minimums, streams only, podcast / radio ids out, session-based mixes, day seeds, year lists, fresh-song blending, trim, timing with 300 000 plays | offline |
 | `stats_test` | stream rule, recording, aggregation, persistence, local time (Windows' dynamic zones, DST), heatmap, year summary, Spotify history import (both formats, the ZIP, dedupe, the imported file), an account switch (`detach` / `attach`: stored plays to the old file, the play in progress carried over), timings with 300 000 imported plays | offline |
 | `userdata_test` | user files (`core/SafeFile`, 3.14): saves keep `.old`, power cuts simulated (a file cut short, zero-filled, only the `.tmp` of a save, a `.tmp` cut short), a damaged file set aside as `.corrupt` and never saved over, reported once, a locked file left alone, tickets (an older save never lands last; 16 threads racing), `keepOld = false`; `Settings` through it; download file names (`core/FileName`: an emoji across the limit, a space / dot at 80, device names, refused and control characters); `downloads.json` records (the user's queued songs kept, the sync's not, older files, shared files, a 0.12 name cut inside an emoji found again); the exit's wait (`ThreadPool::waitIdle`) with a slow fake download holding a service pointer: cancelled, waited for, then freed (no use after free, < 0.5 s), and a task that ignores the cancel timing the wait out | offline (per-process temp folder) |
@@ -5138,26 +5138,23 @@ Console programs under `build\<Config>\tests\<module>\`; they print each check a
 | `lyrics_test` | LRC / Spotify / ID3 lyrics parsers, sidecar + tag lookup, download lyrics frames, the provider chain and its cache, song timeline, offsets, the lyrics picker (LRCLIB search JSON, ranking, previews, picked files, stored choices, fetch() with each pick) | offline; `live [spotify track id…]` (read-only Spotify lyrics requests with the saved `sp_dc`); `search ["text" [seconds]]` (LRCLIB's search as the picker sends it, the first record fetched back by id) |
 | `lyrictools_test` | lyrics tools (3.58): the synchronizer's draft (text in, blank lines / gaps / pasted LRC, stamping and the cursor, later stamps dropped, back / skip / nudge / clear / undo, text edits keeping stamps, filled-in times, readiness), LRC written and read back, `Offsets::storeText` + fetch() with the file choice, SHA-256 vectors, LRCLIB's challenge (parsing, the target comparison, the smallest nonce of a captured challenge as LRCGET finds it, threads, cancel, try limit), the publish request against a fake transport (body, headers, a token solving the challenge, every answer), Genius' lyrics search on recorded answers (`fixtures/genius_lyric_*.json`: order, translations / weak matches / duplicates out, one- and two-line snippets with highlights, hostile JSON, the request), title folding, `sameSong`, `looksLikeLyrics` | offline; `live` (four Genius searches, read-only, and a real LRCLIB challenge solved; nothing is published) |
 | `romanize_test` | lyrics romanization (3.63): Korean Revised Romanization through every pronunciation rule implemented, kana → Hepburn (yōon, sokuon, n', long vowels, extended katakana, punctuation), Japanese through a fixture reader (spaced phrases, particles) and without one (kanji kept), Windows' analyzer on this PC (reported, not asserted), Russian / Ukrainian tables and case, script detection, lines left empty, the cache (read back, stale lyrics, Japanese without readings not kept) | offline (own temp profile) |
-| `lyricsview_test` | the lyrics views' drawing (3.62): `dimAlpha`, `smoothstep`, `LineMotion` (first line at once, changes ease from where they are, settling, reduce motion), `gfx::TextShape` on the real device (a row per visual line, an ellipsis line, emoji refused, `builtFor`, the idle release drops them, built again), its pixels against DirectWrite's outlines and bitmap glyphs at 100 / 125 / 175 % (ink, centroid, partial levels), the karaoke fill's soft edge; the word-by-word fill on a fixture song (3.66: word ranges and times, the front pixel-linear through a word, whole words with reduce motion, wrapped rows, the line sweep, singing / next step, duet sides and anchors, a background-vocal line's pixels) | offline; needs a D3D11 device |
-| `wordlyrics_test` | word-by-word lyrics (3.66): TTML (fixtures: words, syllables, background vocals, duet voices, inline / head translations, entities, clock forms, Line timing, damaged input), KRC (a download decrypted, word times, credits, `[offset:]`, instrumental, damaged), YRC, enhanced LRC end marks and `toLrc`, `core/Inflate`, `matchScore`, the sources' order setting, the chain through a fake transport (order, cache fields, failures not cached, a switched-off source, Apple's catalogs, KuGou's swapped names, NetEase, one walk for concurrent views, `Choice::Source` and its storage, the picker's search) | offline; `live [n [country]]` (every source asked for 20 popular songs, read-only, hit rates); `krc <download.json>` (decrypts a saved KuGou answer) |
+| `lyricsview_test` | the lyrics views' drawing (3.62): `dimAlpha`, `smoothstep`, `LineMotion` (first line at once, changes ease from where they are, settling, reduce motion), `gfx::TextShape` on the real device (a row per visual line, an ellipsis line, emoji refused, `builtFor`, the idle release drops them, built again), its pixels against DirectWrite's outlines and bitmap glyphs at 100 / 125 / 175 % (ink, centroid, partial levels), the karaoke fill's soft edge; the word-by-word fill on a fixture song (3.81: word ranges and times, the front pixel-linear through a word, whole words with reduce motion, wrapped rows, the line sweep, singing / next step, duet sides and anchors, a background-vocal line's pixels) | offline; needs a D3D11 device |
+| `wordlyrics_test` | word-by-word lyrics (3.81): TTML (fixtures: words, syllables, background vocals, duet voices, inline / head translations, entities, clock forms, Line timing, damaged input), KRC (a download decrypted, word times, credits, `[offset:]`, instrumental, damaged), YRC, enhanced LRC end marks and `toLrc`, `core/Inflate`, `matchScore`, the sources' order setting, the chain through a fake transport (order, cache fields, failures not cached, a switched-off source, Apple's catalogs, KuGou's swapped names, NetEase, one walk for concurrent views, `Choice::Source` and its storage, the picker's search) | offline; `live [n [country]]` (every source asked for 20 popular songs, read-only, hit rates); `krc <download.json>` (decrypts a saved KuGou answer) |
 | `credits_test` | song credits: role folding and groups, merging, the Spotify credits query and legacy JSON, MusicBrainz recording / work / label relationships, title cleaning and the recording ranking, `app/Credits` (JSON round trip and expiry, the provider chain, memory + disk cache, the summary) | offline (fixtures); `live ["Artist" "Title" [seconds]]` (MusicBrainz search + credits, read-only; Spotify too with `SHADETUBE_SPDC`, track `SHADETUBE_CREDITS_TRACK`) |
-| `proxy_test` | the app-wide proxy (3.66): SOCKS5 / CONNECT / request and response heads byte for byte, authorities, local names, the bridge against fake HTTP and SOCKS5 proxies (with and without auth: CONNECT, absolute http, https through WinHTTP, raw tunnels, remote names), wrong passwords, dead and wrong-kind proxies (a clear 502, never direct), *Yerel adresleri atla*, live changes ending old tunnels, the WebView2 arguments | offline; `wire` / `bridge` (one part) |
+| `proxy_test` | the app-wide proxy (3.68): SOCKS5 / CONNECT / request and response heads byte for byte, authorities, local names, the bridge against fake HTTP and SOCKS5 proxies (with and without auth: CONNECT, absolute http, https through WinHTTP, raw tunnels, remote names), wrong passwords, dead and wrong-kind proxies (a clear 502, never direct), *Yerel adresleri atla*, live changes ending old tunnels, the WebView2 arguments | offline; `wire` / `bridge` (one part) |
 | `updater_test` | versions, release JSON, asset choice (the zip, never the setup, in any order), ZIP reader, exe swap, installer + uninstall | default offline; `--e2e <base>` |
 | `setup_test` | the setup (3.57): payload pack / read / unpack with every algorithm (blocks, a file across blocks, an empty file, progress), damage (a flipped byte, the seal, truncation, garbage), forged but sealed headers (format, names, block count, a file's SHA-256: nothing left behind), cancel, the payload of this build's `ShadeTubeSetup.exe` (its exe byte for byte the build's, passing `verifyExe`); the command line; `actionFor` / `folderFor` / `writable`; in a `SHADETUBE_SETUP_SANDBOX`: a fresh install (files, uninstall key, both shortcuts, Run value + settings.json, a newer version's settings kept), a repair changing the options, an update while this build's app runs from the install folder (it quits gracefully first), a moved install, uninstall keeping / removing the data, `ShadeTube.exe --uninstall --quiet` on a setup install, `ShadeTubeSetup.exe /S` (`/D=` with spaces, `/DESKTOP`, `/UNINSTALL`, 87, 1618) | offline; `payload` / `args` / `engine` / `silent` runs one part; starts the build's app (`--preview`) in the sandbox |
-| `links_test` | pasted Spotify / YouTube / MusicBrainz links (YouTube playlists too), `shadetube://jam/` invites, video title -> song, Spotify base62 <-> gid, track metadata parser | offline; `live [spotify:track:…]` (read-only `Api::track` with the profile's saved `sp_dc`) |
+| `links_test` | pasted Spotify / YouTube / MusicBrainz links (YouTube playlists, Spotify shows and profiles too), `shadetube://jam/` invites, video title -> song, Spotify base62 <-> gid, track metadata parser | offline; `live [spotify:track:…]` (read-only `Api::track` with the profile's saved `sp_dc`) |
 | `jam_test` | listen together core: MQTT remaining length + every packet used (byte for byte) + stream decoder + malformed input, broker URLs, SHA-256 / base64url / AES-256-GCM (known answer, tampering, other topic / key), ECDH, envelopes + replay windows + will sequence numbers, invite links, state / request JSON (hostile input), the new-invite hand-off, clock estimator, reconciliation decisions (load / jump / replace / seek / play / pause / holds / fine corrections / lead learning), level 2 (episodes / stations on the wire, what a 0.10.0 parser keeps of them, hostile data, feature level / speed / away, the envelope still at version 1, episodes at the host's speed, stations followed live), the host's saved room (round trip, resume window) + DPAPI, blend invite links, the URL protocol in a test key | offline (own temp profile + test registry key); `live [wss://broker…]` (two clients per broker: retained sealed state to a late subscriber, a request back, clock pings, the last will, a goodbye flushed at stop, clearing the state) |
 | `blend_test` | Blend (`app/Blend`): song / artist keys, taste profiles (streams only, podcast / radio out, recency, the six-month window and its fallback, caps, weights, features), profile JSON (hostile input), the mix (shared first, then one per member in turn, whose taste, cap, three members, newest profile per member, the same mix in any order), the taste match, the store record, timing with 300 000 plays | offline; `live [wss://broker…]` (two members never online together exchange retained sealed profiles through a real broker and build the same mix; leaving); `retain put <file> [broker]` / `retain get <file>` (how long a broker keeps a retained record) |
-| `links_test` | pasted Spotify / YouTube / MusicBrainz links (YouTube playlists, Spotify shows and profiles too), `shadetube://jam/` invites, video title -> song, Spotify base62 <-> gid, track metadata parser | offline; `live [spotify:track:…]` (read-only `Api::track` with the profile's saved `sp_dc`) |
-| `jam_test` | listen together core: MQTT remaining length + every packet used (byte for byte) + stream decoder + malformed input, broker URLs, SHA-256 / base64url / AES-256-GCM (known answer, tampering, other topic / key), ECDH, envelopes + replay windows + will sequence numbers, invite links, state / request JSON (hostile input), the new-invite hand-off, clock estimator, reconciliation decisions (load / jump / replace / seek / play / pause / holds / fine corrections / lead learning), the URL protocol in a test key | offline (own temp profile + test registry key); `live [wss://broker…]` (two clients per broker: retained sealed state to a late subscriber, a request back, clock pings, the last will, a goodbye flushed at stop, clearing the state) |
 | `radio_test` | radio-browser.info parsing (fixtures), codec filter, station -> track mapping, genre labels, `radio.json` store | offline; `live` (discovery, lists, failover; never counts a click) |
 | `liveaudio_test` | live-stream parsers (MPEG / ADTS / ICY / Ogg / TS / playlists / HLS), the engine against `mock_icecast.py` (reconnects, stalls, format changes, HLS, Ogg Opus and Ogg Vorbis when ffmpeg is on PATH), the Player with live items | offline (Python on PATH); `--long`; `live [count]` (real stations, a few of every codec family incl. OGG / OPUS) |
 | `winshell_test` | jump-list commands, glyph icons, thumbnail buttons, taskbar progress states, the accent-tinted app icon (sizes, colors, the logo's color against `app.ico`, `WindowIcon` on a test window: sizes, no re-render, no leaked handles, class icon back), AUMID / Start menu identity under a test id | default; `--start-menu`; `--icons <dir> [RRGGBB…]` (writes the tinted icon as `.ico` files to look at) |
 | `smartshuffle_test` | track keys and exclusions, candidate filter, queue insertion points (spacing, window, idempotence), `interleave`, a real `Player` (insert / drop / clear recommendations, session flag) | offline; needs an audio device |
-| `queues_test` | several queues (3.66): `QueueSet` (add / rename / activate / remove, limits, numbers), its `session.json` part (round trip, damaged lists), a real `Player` on generated WAVs (switch while playing / paused, empty queues, new, move the upcoming songs, delete the active one, shuffle order and repeat per queue, restore after a restart, unshuffle by saved ranks) | offline; needs an audio device |
-| `stations_test` | radio builder (3.67): the LB Radio prompt, knob → mode → popularity, LB answers from fixtures (JSPF, the 401 body, tag / artist radio, recording metadata), the batch mix (share, era, blocklist, exclusions, duplicates, artist rules, determinism), `stations.json` (round trip, damage, limits), names and keys | offline; `live` (artist / tag radio, metadata, explore's 401 without a token) |
+| `queues_test` | several queues (3.77): `QueueSet` (add / rename / activate / remove, limits, numbers), its `session.json` part (round trip, damaged lists), a real `Player` on generated WAVs (switch while playing / paused, empty queues, new, move the upcoming songs, delete the active one, shuffle order and repeat per queue, restore after a restart, unshuffle by saved ranks) | offline; needs an audio device |
+| `stations_test` | radio builder (3.78): the LB Radio prompt, knob → mode → popularity, LB answers from fixtures (JSPF, the 401 body, tag / artist radio, recording metadata), the batch mix (share, era, blocklist, exclusions, duplicates, artist rules, determinism), `stations.json` (round trip, damage, limits), names and keys | offline; `live` (artist / tag radio, metadata, explore's 401 without a token) |
 | `shortcuts_test` | key combo text form, default bindings, conflicts / reset / normalize, reserved keys, palette fuzzy ranking, the zoom keys' fallbacks on US / Turkish Q / German layouts (layouts it loads are unloaded again) and the zoom steps, the Run value (in a test key) | offline |
 | `library_test` | Library views (`app/LibrarySort`): settings values, every sort key and its fallbacks, pinned items, stable ties, Turkish collation, folders (in place / first, nesting, expanded, broken chains), the filter (Turkish İ / ı, accents, short queries, creator matches), `library-recents.json` (and its newest entries, Home's hero), history recency, timing with 10 000 items | offline |
-| `library_test` | Library views (`app/LibrarySort`): settings values, every sort key and its fallbacks, pinned items, stable ties, Turkish collation, folders (in place / first, nesting, expanded, broken chains), the filter (Turkish İ / ı, accents, short queries, creator matches), `library-recents.json`, history recency, timing with 10 000 items | offline |
 | `browse_test` | Search and Artist page logic (`app/BrowseModel`, 3.44): recent searches (queries and items, equality by case / Turkish İ / spacing or kind + id, order, the cap, remove / clear, persistence, the v1 file, broken files, unknown kinds), the top result (exact / prefix / word matches, the top songs' artist, MusicBrainz homonyms, ranks, folding), the discography (groups, date and name orders, the newest release, release kinds, MBIDs) | offline (own temp folder) |
 | `preview_test` | song preview: the press-and-hold gesture (`ui/HoldGesture`: due time, slop, early release, swallowed release, Esc), `preview::startPoint` (short / unknown songs, 35 %, SponsorBlock segments, the end), `preview::Session` with a fake player and clock (modes, release before the audio, the limit, Esc, the key's toggle, the song that plays, collections + cache, failures, timeouts, rapid repeated holds, stale ids), a real `Player` on generated WAVs (the current track holds its position and state and resumes from it, paused stays paused, nothing playing stays so, stopped before its audio = never held, rapid previews, a command ends it first, its own end hands back, `keepMainRunning`, 1.5x speed, stations refused, queue untouched) | offline; needs an audio device |
 | `theme_test` | theme studio core (`gfx/ThemeSpec`, `app/ThemeStore`): strict color syntax, the tokens files as themes, every bundled preset (no warnings, strict parse, keys match the palette, write / read round trip, the full contrast table), key-color derivation and `setKey`, accent adaptation and ink / paper, import validation (every refusal kind, too large, keys-only files, base guessing, names), the theme folder (save / reload / numbered names / remove / import / export / broken files left out), slugs | offline (own temp folder; reads the source tree's `assets/`) |
@@ -5174,15 +5171,14 @@ Console programs under `build\<Config>\tests\<module>\`; they print each check a
 | `video_test` | video mode: picture stream choice on manifest fixtures (cap, H.264 first, VP9 / AV1 only with a decoder, fps, upscales, portrait, muxed fallback), the still-picture check, the sidx / edit-list index on made-up boxes, the A/V scheduler on a fake clock with a fake decoder (1× / 0.5× / 2× / 3× in sync to a frame, pause, seeks both ways, a decoder that can't keep up, the video ending first), a generated H.264 MP4 decoded in software and with DXVA + the video processor (every frame's colors, seeks, 2×, the idle release); the official video (3.42): the alignment on synthetic songs (an intro, another master, a 0.3 % speed difference, an insert, a cut, repeated choruses, a silent start, another song, two live takes, a reordered edit, too short), the time map, YouTube Music search fixtures and the ranking, the decision cache | offline; `official` (only the official video's checks); `live [<id>…]` (the picture streams and still-picture verdicts of songs as MatchService matches them, one stream played on the GPU against a real-time clock, a seek); `play <id>`; `fetch <id> <file>`; `file <path> [<start s>]`; `mfurl <path>` (MF's own source on a file); `officiallive <artist> <title> <upload id> [codec]` (the whole lookup on YouTube, with the waveform reference); `soundtrack <id> <file> [codec]` (12 kHz mono f32); `alignraw <a.raw> <b.raw>` (`VIDEO_TEST_WINDOWS=1` lists every window) |
 | `remote_test` | phone remote: HTTP parser (partial / pipelined input, limits, malformed requests), SSE framing, tokens / SHA-256 / base64url, User-Agent names, the DPAPI device store (pairing, good / bad / rotated / revoked tokens, persistence, device limit), the throttle, routes (assets, ETags, Host check, auth, 429, validation), theme.css, state / queue JSON, adapter ranking, a live server on 127.0.0.1 (WinHTTP + raw sockets: keep-alive, pipelining, 408 / 413 / 431, event stream, ticks, heartbeats, revocation, ports in use, stop) | offline; `http` / `sse` / `auth` / `router` / `state` / `lan` / `live` runs one part |
 | `audiocache_test` | song cache (`player/AudioCache`, 3.45): profiles / formats / offline fallbacks, what is not cacheable, the index across runs (match, loudness, tracks, SponsorBlock data); `.part` leftovers, orphans, gone / short files, damaged head / tail / sampled block / truncation dropped at lookup; LRU under a small limit, a lower limit, the quarter rule, off, a nearly full disk (free-space probe); `ProgressiveBuffer`'s completion hook against an in-process ranged HTTP server (exact bytes once, after a far seek, never when cancelled); the engine storing a streamed WAV and playing the file; a real `Player` with `SHADETUBE_OFFLINE` (cached songs with their match, a gapless preload from the cache, crossfade, a preview, another quality once resolving fails, a seek made while a song or a podcast episode resolves, a simulated device outage keeping the song and its cache file, a damaged file dropped) | offline (own temp profile); needs an audio device |
-| `cast_test` | cast to device (3.66; `app/Cast*`, `audio/MediaFeed`): the XML reader (entities, CDATA, BOM, malformed / too deep documents) and escaping; SSDP M-SEARCH bytes and answers (USN uuid, non-answers); the mDNS PTR query's bytes and answers with name compression (PTR / TXT / SRV / A) -> Cast devices (TV / speaker / group, the sender's address without an A record; compression loops, pointers past the end, truncation); device descriptions (a TV, a Sonos ZonePlayer with its embedded MediaRenderer and roomName, URLBase, relative control URLs, a NAS without AVTransport), URL resolution, SOAP envelopes with DIDL-Lite escaped twice, answers and UPnP faults, DIDL-Lite (musicTrack / audioBroadcast, res protocolInfo and duration), UPnP times, sink protocol lists and their MIME aliases, protocolInfo / DLNA flags; CASTV2 CastMessage bytes (a known PING), decoding (long / binary payloads, unknown fields, wire type errors), frames fed byte by byte / two at once / oversized / malformed; the media server on 127.0.0.1 (GET / HEAD / OPTIONS / POST, ranges `a-b`, `a-`, `-n`, past the end, 416, unknown units, keep-alive, the DLNA and CORS headers, wrong tokens, unpublish / retainOnly, stop); MediaFeed on a generated WAV (the original bytes, decoded WAV with its header and L16 big-endian, seeks forward / back / mid-frame, the end, cancel, a file that isn't audio); `UpnpRenderer` against an in-process mock renderer that fetches what it is given (connect: sink list and volume; load + play with metadata, SetNextAVTransportURI and the gapless advance, seek, pause without extrapolation, volume, the end, a stop at the device = paused and resumed where it was, a 714 refusal = a format failure, a device without SetNext, close = Stop and no loss, a mock that goes away = lost, a device that isn't there) | offline; `xml` / `ssdp` / `mdns` / `upnp` / `castv2frames` / `server` / `feed` / `upnpmock` runs one part; `discover [ms]` (live, read-only: the interfaces and what answers SSDP / mDNS on this network); `castv2 <ip:port>` drives `CastV2Renderer` against an external CASTV2 mock (TLS): connect, launch, load at a position with metadata, pause / seek / play, volume, the end, a LOAD_FAILED, close = receiver STOP |
-| `audiocache_test` | song cache (`player/AudioCache`, 3.45): profiles / formats / offline fallbacks, what is not cacheable, the index across runs (match, loudness, tracks, SponsorBlock data); `.part` leftovers, orphans, gone / short files, damaged head / tail / sampled block / truncation dropped at lookup; LRU under a small limit, a lower limit, the quarter rule, off, a nearly full disk (free-space probe); `ProgressiveBuffer`'s completion hook against an in-process ranged HTTP server (exact bytes once, after a far seek, never when cancelled); the engine storing a streamed WAV and playing the file; a real `Player` with `SHADETUBE_OFFLINE` (cached songs with their match, a gapless preload from the cache, crossfade, a preview, another quality once resolving fails, a damaged file dropped) | offline (own temp profile); needs an audio device |
+| `cast_test` | cast to device (3.74; `app/Cast*`, `audio/MediaFeed`): the XML reader (entities, CDATA, BOM, malformed / too deep documents) and escaping; SSDP M-SEARCH bytes and answers (USN uuid, non-answers); the mDNS PTR query's bytes and answers with name compression (PTR / TXT / SRV / A) -> Cast devices (TV / speaker / group, the sender's address without an A record; compression loops, pointers past the end, truncation); device descriptions (a TV, a Sonos ZonePlayer with its embedded MediaRenderer and roomName, URLBase, relative control URLs, a NAS without AVTransport), URL resolution, SOAP envelopes with DIDL-Lite escaped twice, answers and UPnP faults, DIDL-Lite (musicTrack / audioBroadcast, res protocolInfo and duration), UPnP times, sink protocol lists and their MIME aliases, protocolInfo / DLNA flags; CASTV2 CastMessage bytes (a known PING), decoding (long / binary payloads, unknown fields, wire type errors), frames fed byte by byte / two at once / oversized / malformed; the media server on 127.0.0.1 (GET / HEAD / OPTIONS / POST, ranges `a-b`, `a-`, `-n`, past the end, 416, unknown units, keep-alive, the DLNA and CORS headers, wrong tokens, unpublish / retainOnly, stop); MediaFeed on a generated WAV (the original bytes, decoded WAV with its header and L16 big-endian, seeks forward / back / mid-frame, the end, cancel, a file that isn't audio); `UpnpRenderer` against an in-process mock renderer that fetches what it is given (connect: sink list and volume; load + play with metadata, SetNextAVTransportURI and the gapless advance, seek, pause without extrapolation, volume, the end, a stop at the device = paused and resumed where it was, a 714 refusal = a format failure, a device without SetNext, close = Stop and no loss, a mock that goes away = lost, a device that isn't there) | offline; `xml` / `ssdp` / `mdns` / `upnp` / `castv2frames` / `server` / `feed` / `upnpmock` runs one part; `discover [ms]` (live, read-only: the interfaces and what answers SSDP / mDNS on this network); `castv2 <ip:port>` drives `CastV2Renderer` against an external CASTV2 mock (TLS): connect, launch, load at a position with metadata, pause / seek / play, volume, the end, a LOAD_FAILED, close = receiver STOP |
 | `lists_test` | list geometry (3.47): the track table's columns at every width 300-1600 DIP in both densities (fixed right end, order, no overlap, the title minimum, columns only ever dropping in the documented order, the queue action last), `Settings::trackColumns` parsing, selection runs, the queue's sections (runs, header rows, positions, hit tests on rows and headers, drop slots, 5 000 slots), the skeleton band | offline |
 | `memory_test` | memory housekeeping (3.2) on the real graphics device: `ImageCache` buckets (a 300 px request decodes at 384, never above the picture's own size), expiry (kept when painted in the last frames, on the current or the previous page scope or within the idle time; dropped otherwise, bytes given back, loaded again when painted), failed loads tried again with a fake clock (30 s doubling to 5 min; 404 and undecodable pictures 10 min doubling to 1 h; the connectivity hint makes the passing ones due at once), accent requests answered for an entry loaded without a vivid color and for one already known, `Icons::drawColored` above 96 px painting from the document with no bitmap per size, `Device::trimPool` (released bitmaps come back only through it; numbers printed), `MemoryStats::detailedReport`, `ListenStats::readFile` leaving no capacity slack | offline (own temp folder and profile) |
 | `micro_test` | micro-interactions (`ui/Micro`, 3.32): the gate (reduce motion, Windows' animation effects), `HoverFade` (fade in ~120 ms, the row left fades out from where it was, going back resumes, instant without micro, no frames once settled), the equalizer clock (1:1 while playing, slows to a stop within 240 ms and stays frozen without asking for frames, resumes, 100 ms gap cap, one advance per frame), bar levels (range, never flat, moving; a still pose without micro), `HeartPop` (pop ≤ 116 %, fill grows, burst, settled after 220 ms; unlike dip), the card lift | offline (busy-waits ~2 s for the real-time fades) |
 | `recognize_test` | song recognition (3.59): base64 / CRC-32, the signature of a synthetic signal with known peaks (bands, frequencies, times, levels, feeding patterns, silence), the binary format (header fields, the pass escape, padding, damaged bytes, the `synthetic.uri` fixture), recorded service answers and odd shapes, the request body, the session on test audio with a fake service (silence, the 4 / 7 / 11 s schedule, a match, an unsure answer confirmed / standing alone, 429, no network, `stop()` with a request out), catalog matching (folding, artist credits, prefixes), the `recognized.json` store | offline (own temp folder); `live <file> [start] [s]`, `yt "Artist - Title" [start] [s] [--wav out]`, `songs [--short] [--snr dB] "…"…` (requests 20 s apart, `RECOGNIZE_GAP`), `noise`, `dump <file\|query\|noise> <out.json>`, `capture <system\|mic> [s]` (a real session), `level <system\|mic> [s]` (the capture alone, nothing sent) |
 | `visualizer_test` | the visualizer's analysis (`audio/VisualAnalysis`, 3.61): band edges (contiguous, increasing, the interpolated ones only at the low end, at 44.1 / 48 / 96 kHz), a sine at each band's centre in that band or its neighbour, levels in dB, `sampleAt`, a 60 Hz → 12 kHz sweep moving the loudest band only up, beats on synthetic music (drums, bass, chords, arpeggio) at 90 / 120 / 140 BPM read at 60 / 144 / 240 frames/s, with 10 and 20 ms engine blocks and at 44.1 kHz (every kick once, 0-90 ms late, nothing else, the same beats at every rate), no beats in an intro without drums, a held chord, a sine or silence (white noise: at most one stray beat in 7 s), the beat pulse's decay, settling when paused (peaks hold, then fall; at rest within 1.5 s), the oscilloscope's trigger (a tone stands still) and gain, timing | offline; `wav <file> [s]` writes the synthetic song (48 kHz stereo) for the app |
 | `icons_test` | the icon set (3.43) through `gfx::Icons`: every file in every grid (viewBox = grid, path / rect / circle only, black only, the grid's stroke width, parsed by `ID2D1SvgDocument`, no `-thin` files), the grid order and legacy names, `-thin` aliases drawing the same masks, whole-pixel strokes at each grid's own size, the ink of a stroke from 9 to 36 px (≥ 1 px, then px / 16), `heart-filled` covering `heart`, the `downloaded` check cut out | offline; `--sheet <dir>` (contact sheets: all icons at 12-24 DIP × 80-175 % in dark / light / nord / pastel / sepia, each grid magnified, off / on pairs) |
-| `homecontrols_test` | Customize Home (`app/HomeLayout`, 3.66): `arrange` keeps the user's order and puts unseen ids after their natural predecessor, `move` with saved ids not on the page (they keep their neighbours), duplicates, the order cap, hide / show, pins (newest first, kinds, duplicates, Liked Songs without an id, the cap), `reset` keeps the pins, JSON round trip, wrong-typed fields, a damaged file (kept as `.bad`), the store (saves, `revision`, subscribers while their owner lives, another account's file); snoozed songs (`app/Snooze`, 3.68): by id and for another release (title + first artist, durations within 3 s, another catalog), `daysLeft`, expiry on an injected clock, a second snooze, unsnooze / remove, the file, the skip predicate; private session (`app/PrivateSession`, 3.69): every recorder, the six-hour end (`tick`), a restart in a timed session, "until the app quits", an untrusted saved end, listeners; headphones and calls (`app/AudioFocus` rules, 3.67): headphones → speakers pauses, the other moves play on, the device in use going away, a picked device, resume only when asked / in time / untouched, calls in every mode | offline |
+| `homecontrols_test` | Customize Home (`app/HomeLayout`, 3.69): `arrange` keeps the user's order and puts unseen ids after their natural predecessor, `move` with saved ids not on the page (they keep their neighbours), duplicates, the order cap, hide / show, pins (newest first, kinds, duplicates, Liked Songs without an id, the cap), `reset` keeps the pins, JSON round trip, wrong-typed fields, a damaged file (kept as `.bad`), the store (saves, `revision`, subscribers while their owner lives, another account's file); snoozed songs (`app/Snooze`, 3.71): by id and for another release (title + first artist, durations within 3 s, another catalog), `daysLeft`, expiry on an injected clock, a second snooze, unsnooze / remove, the file, the skip predicate; private session (`app/PrivateSession`, 3.72): every recorder, the six-hour end (`tick`), a restart in a timed session, "until the app quits", an untrusted saved end, listeners; headphones and calls (`app/AudioFocus` rules, 3.70): headphones → speakers pauses, the other moves play on, the device in use going away, a picked device, resume only when asked / in time / untouched, calls in every mode | offline |
 
 The update path end to end: `powershell -ExecutionPolicy Bypass -File tests\updater\run_e2e.ps1 -BuildDir build\Debug`
 serves the package from `dist\` (and broken variants) through `tests/updater/mock_server.py` and runs
@@ -5270,9 +5266,9 @@ change), `--installed` / `--updated` (notice after an install or update; the set
 | `SHADETUBE_MEM_DEMO` | `<action>@<ms>[=<arg>];…` or the path of a file of such steps (`;` or new lines, `#` comments), each run `<ms>` after startup (app/MemDemo.h): `route=<r>` (the `--route` forms), `back`, `forward`, `wheel=<n>` (n notches down, negative up), `np`, `npclose`, `next`, `tray`, `show`, `minimize`, `restore`, `mini`, `miniclose`, `trim` (App::trimMemory), `gputrim` (`Device::trimPool`), `gpuclear` (Direct2D's `ClearResources`), `d2dcache=<MB>`, `report[=<label>]` (a categorized report appended to `logs\memreport.txt`, 3.2), `frames=<label>` (only the frame times since the last report), `quit`. E.g. `route@4000=local:songs;wheel@5000=40;report@20000=songs;quit@21000` |
 | `SHADETUBE_MEMPROFILE=1` | in a `-DST_MEMPROFILE=ON` build only: tallies the live `operator new` bytes by call stack; `report` steps then list them by allocating function and stack (3.2). Absolute numbers of such a run are inflated (headers, the table, DbgHelp's symbols after the first report) |
 | `SHADETUBE_BACKDROP=force` | Mica (3.3) also with transparency effects off or high contrast on (Windows 11 22H2+, the setting still on): DWM then draws Mica's solid fallback color, which still shows the translucent rendering. With Mica on, `--screenshot` PNGs carry the translucent alpha |
-| `SHADETUBE_CAST_DEVICES` | `dlna:<description URL>;cast:<ip>[:port][=Name];…`: these devices instead of discovery (mock renderers: nothing on the network is searched or touched; 3.66). A DLNA entry is described at the search, a Cast entry is taken as given |
+| `SHADETUBE_CAST_DEVICES` | `dlna:<description URL>;cast:<ip>[:port][=Name];…`: these devices instead of discovery (mock renderers: nothing on the network is searched or touched; 3.74). A DLNA entry is described at the search, a Cast entry is taken as given |
 | `SHADETUBE_CAST_BIND` | the cast media server listens on (and announces) this IPv4 address instead of the one that routes to the device (`127.0.0.1` with local mocks: no Windows Firewall prompt) |
-| `SHADETUBE_CAST_DEMO` | `<step>@<ms>[=<arg>];…` run `<ms>` after startup (3.66): `picker` (opens the device picker), `scan`, `connect=<index or name>` (of the devices found), `local` (back to this PC), `play`, `pause`, `next`, `seek=<ms>`, `volume=<0..100>`, `status` (logs the player's state, position, volume and the link), `quit`. E.g. `scan@1500;connect@3000=0;seek@8000=20000;local@30000;quit@35000` with `SHADETUBE_CAST_DEVICES` and `SHADETUBE_PLAY_FILES` |
+| `SHADETUBE_CAST_DEMO` | `<step>@<ms>[=<arg>];…` run `<ms>` after startup (3.74): `picker` (opens the device picker), `scan`, `connect=<index or name>` (of the devices found), `local` (back to this PC), `play`, `pause`, `next`, `seek=<ms>`, `volume=<0..100>`, `status` (logs the player's state, position, volume and the link), `quit`. E.g. `scan@1500;connect@3000=0;seek@8000=20000;local@30000;quit@35000` with `SHADETUBE_CAST_DEVICES` and `SHADETUBE_PLAY_FILES` |
 | `SHADETUBE_CAST_SCAN_MS` | how long a device search listens (default 3000) |
 | `SHADETUBE_REMOTE_BIND` | the phone remote listens on this IPv4 address only (e.g. `127.0.0.1`: no Windows Firewall prompt while testing) and the QR code points at it |
 | `SHADETUBE_TAG_EDITOR` | `<n>` or `<first>,<n>`: opens the tag editor for n Yerel dosyalar songs (from index `first`) once the library has loaded (screenshots) |
@@ -5305,13 +5301,11 @@ change), `--installed` / `--updated` (notice after an install or update; the set
 | `SHADETUBE_VIDEO_DEMO` | `<action>@<ms>[=<arg>];…` run that long after startup: `on`, `off`, `toggle` (as the buttons), `window`, `close`, `fullscreen`, `ontop`, `nowplaying`, `npclose`, `seek=<s>`, `speed=<x>`, `pause`, `play`, `quality=<rows>`, `minimize` / `restore` (the main window), `devicelost` (the device recreated as after a loss), `idlerelease` (the idle graphics release), `nchit` (logs the video window's hit test at its center and its close button), `captiondblclick` (a caption double click), `log` (the sync line now), `menu=<x>,<y>` (video mode's menu at window DIPs), `picker` ("Yanlış video mu?"), `reject` ("Bu videoyu gösterme"), `official=<0\|1>` (the official video setting), `shot=<png>` (the video window), `mainshot=<png>` (the main window), `quit`. To try the official video with `--play`, pin the song's Art Track in the sandbox's `cache\matches.json` (`"preview:<Artist - Title>": {"v": "<id>", "m": true}`) |
 | `SHADETUBE_HOVER_AT` | `x,y[@ms]`: after `ms` (default 2000) the main window acts as if the pointer rested at window DIPs x,y, until the real pointer moves over it (hover looks for `--screenshot`, e.g. `1412,20` = the close button of a 1440 DIP window) |
 | `SHADETUBE_CLIENT_ANIM` | `0` / `1`: Windows' animation effects off / on for the micro-interactions (3.32), instead of `SPI_GETCLIENTAREAANIMATION` |
-| `SHADETUBE_HOME_DEMO` | `scroll:<DIPs>`, `shelf:<pages>[@<n>]` (comma separated): once Home has its content it scrolls down that far and glides the n-th scrollable shelf (0 = the first) by that many pages, as its arrows do (screenshots); `edit` opens *Ana sayfayı düzenle* (3.66) |
-| `SHADETUBE_NO_BROWSER` | `1`: links the app would open in the browser (the support page, 3.70) are only logged |
-| `SHADETUBE_AUDIOFOCUS_DEMO` | `unplug` (headphones in use, then the default moves to speakers) or `call` (a call starts, ends 6 s later): fake events 4 s after start through the same path as Windows' (3.67) |
-| `SHADETUBE_SPOTIFY_DEMO` | `<folder>`: friend activity and new releases without a session from `buddylist.json` / `whatsnew.json` there (app/Social.h); a `home.json` gives the logged-out Home Spotify's shelves (3.34); an `artist.json` (a raw `queryArtistOverview` answer) stands in for any `artist:spotify:artist:<id>` route while logged out (3.47); `search.json` (a searchV2 answer) + `search_users.json` answer every search (the Spotify kinds: playlists, podcasts, profiles), `profile.json` + `profile_playlists.json` any `profile:` route, `library_shows.json` the followed shows (Podcastler's Spotify section and `podcasts:spotify`); the files of `tests/spotify/fixtures` fit |
+| `SHADETUBE_HOME_DEMO` | `scroll:<DIPs>`, `shelf:<pages>[@<n>]` (comma separated): once Home has its content it scrolls down that far and glides the n-th scrollable shelf (0 = the first) by that many pages, as its arrows do (screenshots); `edit` opens *Ana sayfayı düzenle* (3.69) |
+| `SHADETUBE_NO_BROWSER` | `1`: links the app would open in the browser (the support page, 3.73) are only logged |
+| `SHADETUBE_AUDIOFOCUS_DEMO` | `unplug` (headphones in use, then the default moves to speakers) or `call` (a call starts, ends 6 s later): fake events 4 s after start through the same path as Windows' (3.70) |
+| `SHADETUBE_SPOTIFY_DEMO` | `<folder>`: friend activity and new releases without a session from `buddylist.json` / `whatsnew.json` there (app/Social.h); a `home.json` gives the logged-out Home Spotify's shelves (3.34); an `artist.json` (a raw `queryArtistOverview` answer) stands in for any `artist:spotify:artist:<id>` route while logged out (3.47); `search.json` (a searchV2 answer) + `search_users.json` answer every search (the Spotify kinds: playlists, podcasts, profiles), `profile.json` + `profile_playlists.json` any `profile:` route, `library_shows.json` the followed shows (Podcastler's Spotify section and `podcasts:spotify`); `artist-events.json` stands in for the concerts / announced releases cache (Home's "Yakınındaki konserler" / "Yakında", the artist pages; never scanned or saved, 3.75); the files of `tests/spotify/fixtures` fit |
 | `SHADETUBE_GPU_LOSS` | `<point>[:<n>][,…]` with `resize`, `create`, `present`: the n-th `ResizeBuffers` / swap-chain creation / `Present` (default the first) acts as if the GPU device were removed (`DXGI_ERROR_DEVICE_REMOVED`), once per entry; the log shows the simulated loss and the new device (3.3). E.g. `present:60,create:3` |
-| `SHADETUBE_HOME_DEMO` | `scroll:<DIPs>`, `shelf:<pages>[@<n>]` (comma separated): once Home has its content it scrolls down that far and glides the n-th scrollable shelf (0 = the first) by that many pages, as its arrows do (screenshots) |
-| `SHADETUBE_SPOTIFY_DEMO` | `<folder>`: friend activity and new releases without a session from `buddylist.json` / `whatsnew.json` there (app/Social.h); a `home.json` gives the logged-out Home Spotify's shelves (3.34); an `artist.json` (a raw `queryArtistOverview` answer) stands in for any `artist:spotify:artist:<id>` route while logged out (3.47); `search.json` (a searchV2 answer) + `search_users.json` answer every search (the Spotify kinds: playlists, podcasts, profiles), `profile.json` + `profile_playlists.json` any `profile:` route, `library_shows.json` the followed shows (Podcastler's Spotify section and `podcasts:spotify`); `artist-events.json` stands in for the concerts / announced releases cache (Home's "Yakınındaki konserler" / "Yakında", the artist pages; never scanned or saved, 3.66); the files of `tests/spotify/fixtures` fit |
 | `SHADETUBE_FOCUS_LOG` | `1`: every keyboard focus change is logged (`focus` lines: the widget's class, window rect and tooltip); with `SHADETUBE_OVERLAY_DEMO`'s `key=Tab` steps it checks a page's Tab order (3.47 Lists) |
 | `SHADETUBE_THEME_PRESET` | `<theme id>` (`nord`, `pastel`, `user:<file>`...): that theme for this run, whatever the mode; nothing is saved (3.35) |
 | `SHADETUBE_THEME_DEMO` | `<ms>:<step>,<step>…`: live theme changes the way the Ayarlar rows make them, the first after `<ms>`, then every 700 ms: a theme id, `mode:dark\|light\|system`, `corners:sharp\|default\|round`, `font:<family>` (`font:` = bundled), `accent:dynamic\|theme\|#RRGGBB` |
@@ -5381,17 +5375,16 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   wrong positions.
 - **Menu filter**: the field takes over Home / End and Left / Right while it has the focus (they edit the text); Up /
   Down move through the matches. A long menu that is not filterable has no field (type-ahead jumps by first letters).
-- **Customize Home** (3.66): checked on the logged-out Home (MusicBrainz, local library) in a sandbox; the logged-in
+- **Customize Home** (3.69): checked on the logged-out Home (MusicBrainz, local library) in a sandbox; the logged-in
   Spotify feed's ids (`Shelf::id` = the section URI) and YouTube Music's titles as ids were not seen live (no signed-in
   sandbox; YouTube Music's titles follow the UI language, so a language change shows its shelves as new ones). Hiding
   a shelf of the Spotify or YouTube Music feed saves no request (each feed is one).
-- **Headphones and calls** (3.67): tested through the rules (`homecontrols_test`) and `SHADETUBE_AUDIOFOCUS_DEMO`;
+- **Headphones and calls** (3.70): tested through the rules (`homecontrols_test`) and `SHADETUBE_AUDIOFOCUS_DEMO`;
   no real headphones were unplugged and no real call was made during development. Windows reports calls only while
   Sound › Communications is not "Do nothing"; an app whose calls don't open a communications stream is not seen.
-- **Private session** (3.69): plays are never reported to Spotify by ShadeTube in any case, so there is nothing to stop
+- **Private session** (3.72): plays are never reported to Spotify by ShadeTube in any case, so there is nothing to stop
   there; a song started on another Spotify device is that device's business.
-
-- **Cast to device** (3.66): built and tested against mock renderers only (a Python UPnP renderer and a Python CASTV2
+- **Cast to device** (3.74): built and tested against mock renderers only (a Python UPnP renderer and a Python CASTV2
   receiver over TLS on 127.0.0.1, driven by the app in a sandbox and by `cast_test`): no real Chromecast, Nest, Android
   TV, DLNA TV / receiver or Sonos was played to, so device quirks (Samsung / LG DLNA dialects, Sonos' own URI schemes,
   real Cast receivers' format checks, the TLS handshake with a real device certificate) are unverified; the one live
@@ -5404,7 +5397,7 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   over; an HTTPS station on an old DLNA renderer may not play; a device on another subnet or a guest Wi-Fi isn't found
   (multicast doesn't cross it); videos don't go to a TV (audio only); the phone remote names the device but has no
   picker of its own.
-- **Word-by-word lyrics** (3.66): Better Lyrics and Paxsenix are community proxies in front of Apple's lyrics and
+- **Word-by-word lyrics** (3.81): Better Lyrics and Paxsenix are community proxies in front of Apple's lyrics and
   KuGou / NetEase are their clients' private APIs: any of them can change or close without notice (the chain then
   moves on; failures are not cached, so a source that is down costs a request per new song). A song that the first
   sources don't have waits for each of them in turn (Apple 0.5-3 s, KuGou ~1 s), and a song with only line lyrics
@@ -5430,7 +5423,7 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   the end of a streamed file are not read (a downloaded file is read whole). Transcripts without times show
   unsynced. Silence trimming judges by level only: a quiet music bed under a pause keeps it, very quiet speech can
   be cut short.
-- **Content filters** (3.66): the AI list is a community list: it misses new AI artists and may name a real one by
+- **Content filters** (3.79): the AI list is a community list: it misses new AI artists and may name a real one by
   mistake ("Yapay zekâ değil" fixes that locally). It holds Spotify ids; on YouTube Music, MusicBrainz and local files
   an artist is matched by name only when the name is distinctive, and then only automatic picks leave it out (no badge,
   not hidden) unless the user marks it. YouTube's "altered or synthetic content" label is not in any InnerTube answer
@@ -5444,7 +5437,7 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   eighths, half-time grooves); free-tempo music, speech and ambient pieces get no tempo. Only audio already on this PC
   is analysed: a song streamed but not finished (not in the song cache) or never played has none. The analysis of a
   cached Opus stream is slow in Debug builds (seconds); Release was not measured.
-- **Proxy** (3.66): NTLM / Kerberos proxies (a corporate proxy that wants the Windows sign-in) work only through
+- **Proxy** (3.68): NTLM / Kerberos proxies (a corporate proxy that wants the Windows sign-in) work only through
   *Sistem*: the HTTP mode sends Basic credentials. UDP is not proxied (WebView2's WebRTC is limited to the proxy's TCP;
   nothing else in the app uses UDP to the internet). Loopback targets are always direct. The bridge serves only
   ShadeTube and its child processes. An open Spotify login window picks up a change when it is opened again. HTTPS to
@@ -5456,7 +5449,7 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   program holds open at startup is not saved for the rest of the session (changes to it are lost, the file is never
   overwritten). Only one previous copy (`.old`) is kept: when that one is unreadable too (a failing disk), the data
   starts empty (the damaged file is still kept as `.corrupt`).
-- **Concerts and upcoming releases** (3.66): everything comes from Spotify's web player endpoints with the logged-out
+- **Concerts and upcoming releases** (3.75): everything comes from Spotify's web player endpoints with the logged-out
   token, which Spotify can change or close at any time (the feature then shows nothing). Only the overview's first ten
   concerts per artist are kept (with their venues): a city whose dates are further down an artist's tour isn't seen
   ("Tümünü gör" opens Spotify's full list). The location filter works by city name only (Spotify names no country or
@@ -5468,16 +5461,16 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   artists). Verified with the logged-out token and fixtures only: the logged-in path (the
   session's Api, the account's concert location) ran in no live session (no logged-in Spotify sandbox was available),
   and a concert with several ticket sellers (the menu) was not seen live (the one asked had one seller).
-- **Şarkı hakkında** (3.67): Genius' JSON is the site's own, undocumented, and may change or start a bot check (then
+- **Şarkı hakkında** (3.76): Genius' JSON is the site's own, undocumented, and may change or start a bot check (then
   only MusicBrainz answers); its search is matched by title and artist, so a song Genius names differently is unknown.
   MusicBrainz' sample / cover / remix relationships are community data and thin outside well-known songs (none for the
   two lesser-known Turkish songs tried). A related song is played only when the active catalog has the same song;
   otherwise the row offers a search.
-- **Several queues** (3.66): an inactive queue is saved as 500 slots around its place (a longer queue loses the rest
+- **Several queues** (3.77): an inactive queue is saved as 500 slots around its place (a longer queue loses the rest
   at a restart, like the single queue before). An inactive queue of internet radio stations may fail to resolve its
   stream after a restart until a station is started again from the Radyo page. Switching queues while listening
   together as the host changes what the guests hear (they follow the host's active queue).
-- **Radio builder** (3.67): LB Radio's own prompt endpoint needs a connected ListenBrainz account (401 without a token,
+- **Radio builder** (3.78): LB Radio's own prompt endpoint needs a connected ListenBrainz account (401 without a token,
   since 2026); signed out of ListenBrainz the station is built from LB Radio's public blocks (artist and tag radio),
   which follow the same idea without troi's ranking. LB Radio knows the artists and tags ListenBrainz users listen to
   and tag: a little-known artist or a rare tag can give few or no songs ("Bu istasyon için şarkı bulunamadı"), and
@@ -5485,7 +5478,7 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   YouTube Music (≈ 6 s for 30 on YouTube Music); about one in six is not found there and plays as the MusicBrainz
   recording, found by name. The queue-low extension was exercised in code and tests, not through a long live session.
   Artist picks found by name may land on a namesake (the exact folded name wins, else MusicBrainz' first hit).
-- **AutoMix** (3.66): the tempo match is WSOLA (`audio/TimeStretch`): fine for drums and most music within 8 %, but
+- **AutoMix** (3.80): the tempo match is WSOLA (`audio/TimeStretch`): fine for drums and most music within 8 %, but
   held notes and voices can sound slightly grainy while the incoming song is stretched (the overlap and the ramp
   after it). The analysis assumes 4/4 and phrases of 8 bars; songs in 3/4, with tempo changes or a loose (live)
   beat get the smart crossfade or a mix point that is a bar off a phrase. A stream is analysed only once both songs
@@ -5496,8 +5489,7 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   length of the host's mix they hear the next song from its start while the host is already into it (the usual
   correction catches up); not tried with two real clients. Verified on synthetic music (offline renders, the real
   engine, the app in a sandbox with generated WAVs); no listening test with real songs was done during development.
-
-- **Musical key and Akıllı sırala** (3.66): accuracy is measured on synthetic audio only (94 % exact); real songs with
+- **Musical key and Akıllı sırala** (3.82): accuracy is measured on synthetic audio only (94 % exact); real songs with
   modulations, modal or atonal music can get the relative or a fifth, and the confidence is shown nowhere. A key tag
   without a tempo tag is stored only once the file is analysed (not with the analysis setting off). 0.12's analysed
   songs are analysed again for their key in the background. A Spotify reorder is several requests: a failure in the
