@@ -51,6 +51,8 @@ public:
     virtual void prepareBackdrop(Canvas&, Window&) {}
     virtual bool exiting() const { return false; }
     virtual bool coversWindow() const { return false; }
+    // The tab stop that gets the focus when the overlay opens; `first` is the first one (the Window's choice).
+    virtual Widget* initialFocus(Widget* first) { return first; }
 };
 
 class Window {

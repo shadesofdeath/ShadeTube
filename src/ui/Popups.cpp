@@ -3,6 +3,7 @@
 #include "core/I18n.h"
 #include "gfx/Theme.h"
 #include "ui/Layout.h"
+#include "ui/TextBox.h"
 #include "ui/Window.h"
 
 #include <algorithm>
@@ -30,6 +31,8 @@ constexpr float kSubGap = 2;                     // between a panel and its subm
 constexpr double kOpenMs = 150, kCloseMs = 100, kSubOpenMs = 140, kSubCloseMs = 90;
 constexpr double kHoverOpenMs = 200, kHoverCloseMs = 300;   // submenu hover timers
 constexpr double kTypeAheadMs = 800;
+constexpr float kFilterH = 32, kFilterGap = 6;   // the filter field on top of a long panel, and below it
+constexpr int kMinRows = 3;                      // a panel squeezed by a small window still shows this many rows
 
 // An item's tooltip: an invisible child over the item, so the Window's hover delay and placement apply. The pointer
 // still drives the menu's own highlight.
@@ -66,6 +69,21 @@ bool startsWith(const std::wstring& text, const std::wstring& prefix) {
                            text.data(), static_cast<int>(prefix.size()), prefix.data(), static_cast<int>(prefix.size()),
                            nullptr, nullptr, 0) == CSTR_EQUAL;
 }
+
+// Case and accent insensitive "contains" (the filter field).
+bool contains(const std::wstring& text, const std::wstring& part) {
+    if (part.empty()) return true;
+    return FindNLSStringEx(LOCALE_NAME_INVARIANT,
+                           FIND_FROMSTART | LINGUISTIC_IGNORECASE | LINGUISTIC_IGNOREDIACRITIC | NORM_IGNOREKANATYPE |
+                               NORM_IGNOREWIDTH,
+                           text.c_str(), static_cast<int>(text.size()), part.c_str(), static_cast<int>(part.size()),
+                           nullptr, nullptr, nullptr, 0) >= 0;
+}
+
+std::wstring trimmed(const std::wstring& s) {
+    const size_t a = s.find_first_not_of(L' '), b = s.find_last_not_of(L' ');
+    return a == std::wstring::npos ? std::wstring{} : s.substr(a, b - a + 1);
+}
 } // namespace
 
 struct Menu::Panel {
@@ -80,27 +98,37 @@ struct Menu::Panel {
     bool iconCol = false, trailCol = false;
     float hintW = 0;
     Anim open;                     // 0 -> 1 opening, -> 0 a submenu closing
-    Anim hlY, hlA;                 // highlight: position (glides between items) and opacity
+    Anim hlY, hlA;                 // highlight: position within the rows (glides between items) and opacity
     bool closing = false;
+    // Rows: the items listed (all, or the filter's matches without separators), each one's top within the rows, each
+    // item's row (-1: filtered out); their height, and the unfiltered one (the panel keeps its size while filtering).
+    std::vector<int> rows;
+    std::vector<float> rowY;
+    std::vector<int> rowOf;
+    float rowsH = 0, fullH = 0;
+    TextBox* filter = nullptr;     // a child of the menu (a long filterable panel)
+    SmoothScroll scroll;           // offset of the rows
+    float placedAt = -1;           // the scroll offset the tooltip zones were placed for
 };
 
-Menu* Menu::open(Window* window, Point anchor, std::vector<MenuItem> items) {
+Menu* Menu::open(Window* window, Point anchor, std::vector<MenuItem> items, bool filterable) {
     if (!window || items.empty()) return nullptr;
-    auto* menu = static_cast<Menu*>(window->pushOverlay(std::make_unique<Menu>(std::move(items), anchor), true));
+    auto* menu = static_cast<Menu*>(window->pushOverlay(std::make_unique<Menu>(std::move(items), anchor, filterable), true));
     // Opened from the keyboard (Enter on a focused button, menu key): highlight the first item so Enter works right
-    // away. A mouse-opened menu waits for the pointer, as before.
+    // away. A mouse-opened menu waits for the pointer, as before. A filter field takes the focus (the Window gives the
+    // overlay's first tab stop focus after its layout).
     if (window->focusVisible()) menu->moveHot(1, true);
     return menu;
 }
 
-Menu::Menu(std::vector<MenuItem> items, Point anchor) : anchor_(anchor) {
-    panels_.push_back(makePanel(std::move(items), nullptr, -1));
+Menu::Menu(std::vector<MenuItem> items, Point anchor, bool filterable) : anchor_(anchor) {
+    panels_.push_back(makePanel(std::move(items), nullptr, -1, filterable));
     panels_.back()->open.to(1, overlay::duration(kOpenMs), Ease::Decelerate);
 }
 
 Menu::~Menu() = default;
 
-std::unique_ptr<Menu::Panel> Menu::makePanel(std::vector<MenuItem> items, Panel* parent, int parentItem) {
+std::unique_ptr<Menu::Panel> Menu::makePanel(std::vector<MenuItem> items, Panel* parent, int parentItem, bool filterable) {
     auto p = std::make_unique<Panel>();
     // Separators only between groups: none first or last, never two in a row (menus built from optional groups).
     for (auto& it : items) {
@@ -120,40 +148,139 @@ std::unique_ptr<Menu::Panel> Menu::makePanel(std::vector<MenuItem> items, Panel*
     }
     for (auto& h : p->hints)
         if (!h.empty()) p->hintW = std::max(p->hintW, std::ceil(h.measure().w));
+    const auto entries = std::count_if(p->items.begin(), p->items.end(), [](const MenuItem& it) { return !it.separator; });
+    if (filterable && entries > kFilterAt) {
+        p->filter = add<TextBox>(TextBox::Look::Search, tr(L"Ara"));
+        p->filter->onChange = [this, raw = p.get()](const std::wstring&) { filterChanged(*raw); };
+    }
+    buildRows(*p);
+    p->fullH = p->rowsH;
     return p;
+}
+
+void Menu::buildRows(Panel& p) {
+    const std::wstring q = p.filter ? trimmed(p.filter->text()) : std::wstring{};
+    p.rows.clear();
+    p.rowY.clear();
+    p.rowOf.assign(p.items.size(), -1);
+    float y = 0;
+    for (int i = 0; i < static_cast<int>(p.items.size()); ++i) {
+        const auto& it = p.items[i];
+        if (!q.empty() && (it.separator || (!it.pinned && !contains(p.labels[i].text(), q)))) continue;
+        p.rowOf[i] = static_cast<int>(p.rows.size());
+        p.rows.push_back(i);
+        p.rowY.push_back(y);
+        y += it.separator ? kSepH : kItemH;
+    }
+    p.rowsH = y;
+}
+
+void Menu::filterChanged(Panel& p) {
+    buildRows(p);
+    const Rect v = viewRect(p);
+    p.scroll.setBounds(0, std::max(0.f, p.rowsH - v.h));
+    p.scroll.snap(0);
+    // The first match lit (Enter takes it): a real match before a pinned item such as "Yeni çalma listesi…". Nothing
+    // typed: nothing lit, as when the panel opened.
+    int first = -1, pinned = -1;
+    if (p.filter && !trimmed(p.filter->text()).empty())
+        for (int i : p.rows) {
+            if (!usable(p, i)) continue;
+            if (!p.items[i].pinned) {
+                first = i;
+                break;
+            }
+            if (pinned < 0) pinned = i;
+        }
+    if (first < 0) first = pinned;
+    p.hot = -2;   // setHot below always moves it
+    setHot(p, first);
+    if (first >= 0) p.hlY.snap(p.rowY[p.rowOf[first]]);
+    placeChildren(p);
+    invalidate();
+}
+
+Rect Menu::viewRect(const Panel& p) const {
+    const float top = kPadY + (p.filter ? kFilterH + kFilterGap : 0.f);
+    return {p.box.x, p.box.y + top, p.box.w, std::max(0.f, p.box.h - top - kPadY)};
+}
+
+void Menu::placeChildren(Panel& p) {
+    p.placedAt = p.scroll.value();
+    const Rect v = viewRect(p);
+    for (size_t i = 0; i < p.tips.size(); ++i) {
+        if (!p.tips[i]) continue;
+        const Rect r = itemRectOf(p, static_cast<int>(i));
+        // Only the part in view: a row scrolled under the padding or the filter shows no tooltip there.
+        const float top = std::max(r.y, v.y), bottom = std::min(r.bottom(), v.bottom());
+        p.tips[i]->setRect(r.empty() || bottom <= top ? Rect{} : Rect{r.x, top, r.w, bottom - top});
+    }
+    if (p.filter) p.filter->setRect({p.box.x + kInset, p.box.y + kPadY, p.box.w - kInset * 2, kFilterH});
+}
+
+void Menu::reveal(Panel& p, int i) {
+    if (i < 0 || i >= static_cast<int>(p.rowOf.size()) || p.rowOf[i] < 0) return;
+    const float top = p.rowY[p.rowOf[i]], bottom = top + (p.items[i].separator ? kSepH : kItemH);
+    const float viewH = viewRect(p).h, at = p.scroll.target();
+    if (top < at) p.scroll.glideTo(top);
+    else if (bottom > at + viewH) p.scroll.glideTo(bottom - viewH);
+    invalidate();
+}
+
+void Menu::dropFilter(Panel& p) {
+    if (!p.filter) return;
+    if (auto* w = window(); w && w->focusedWidget() == p.filter) w->setFocus(nullptr);
+    removeChild(p.filter);
+    p.filter = nullptr;
 }
 
 void Menu::layoutPanel(Panel& p) {
     const Rect r = rect();
     // The widest row: its label, plus the hint column only when the row has a hint (a long label without a hint uses
     // that room instead of being cut short by another row's "Ctrl+Shift+V").
-    float h = kPadY * 2, content = 0;
+    float content = 0;
     for (size_t i = 0; i < p.items.size(); ++i) {
-        const auto& it = p.items[i];
-        h += it.separator ? kSepH : kItemH;
-        if (it.separator) continue;
+        if (p.items[i].separator) continue;
         content = std::max(content, std::ceil(p.labels[i].measure().w) + (p.hints[i].empty() ? 0.f : kHintGap + p.hintW));
     }
     float w = kPadX + (p.iconCol ? kIcon + kIconGap : 0) + content + (p.trailCol ? kTrailGap + kTrail : 0) + kPadX;
     w = std::clamp(std::ceil(w), kMinW, std::max(kMinW, std::min(kMaxW, r.w - kEdge * 2)));
+    // Never taller than the window: the rest scrolls. The unfiltered height, so typing in the filter keeps the size.
+    const float chrome = kPadY * 2 + (p.filter ? kFilterH + kFilterGap : 0.f);
+    const float minH = chrome + std::min(p.fullH, kItemH * kMinRows);
+    float h = std::min(chrome + p.fullH, std::max(minH, r.h - kEdge * 2));
     float x, y;
     if (!p.parent) {
         p.leftward = anchor_.x + w > r.w - kEdge;
-        p.upward = anchor_.y + h > r.h - kEdge;
-        x = p.leftward ? anchor_.x - w : anchor_.x;
-        y = p.upward ? std::max(kEdge, anchor_.y - h) : anchor_.y;
-        x = std::max(kEdge, x);
+        x = std::max(kEdge, p.leftward ? anchor_.x - w : anchor_.x);
+        // Below the anchor, else above it; a list that fits neither way scrolls on the side with more room (at least
+        // minH of it), else it covers the anchor.
+        const float below = r.h - kEdge - anchor_.y, above = anchor_.y - kEdge;
+        if (h <= below) {
+            p.upward = false;
+            y = anchor_.y;
+        } else if (h <= above) {
+            p.upward = true;
+            y = anchor_.y - h;
+        } else if (std::max(below, above) >= minH) {
+            p.upward = above > below;
+            h = p.upward ? above : below;
+            y = p.upward ? anchor_.y - h : anchor_.y;
+        } else {
+            p.upward = false;
+            y = std::clamp(anchor_.y, kEdge, std::max(kEdge, r.h - kEdge - h));
+        }
     } else {
         // Beside its parent, first item level with the item that opened it; on the left when the right has no room.
         const Rect& pb = p.parent->box;
         const Rect item = itemRectOf(*p.parent, p.parentItem);
         p.leftward = pb.right() + kSubGap + w > r.w - kEdge && pb.x - kSubGap - w >= kEdge;
         x = p.leftward ? pb.x - kSubGap - w : std::min(pb.right() + kSubGap, r.w - kEdge - w);
-        y = std::clamp(item.y - kPadY, kEdge, std::max(kEdge, r.h - kEdge - h));
+        y = std::clamp(item.y - kPadY - (p.filter ? kFilterH + kFilterGap : 0.f), kEdge, std::max(kEdge, r.h - kEdge - h));
     }
     p.box = {std::round(x), std::round(y), w, h};
-    for (size_t i = 0; i < p.tips.size(); ++i)
-        if (p.tips[i]) p.tips[i]->setRect(itemRectOf(p, static_cast<int>(i)));
+    p.scroll.setBounds(0, std::max(0.f, p.rowsH - viewRect(p).h));
+    placeChildren(p);
 }
 
 void Menu::layout() {
@@ -161,13 +288,15 @@ void Menu::layout() {
 }
 
 Rect Menu::itemRectOf(const Panel& p, int i) const {
-    float y = p.box.y + kPadY;
-    for (int k = 0; k < i; ++k) y += p.items[k].separator ? kSepH : kItemH;
+    if (i < 0 || i >= static_cast<int>(p.rowOf.size()) || p.rowOf[i] < 0) return {};
+    const Rect v = viewRect(p);
+    const float y = v.y + p.rowY[p.rowOf[i]] - p.scroll.value();
     return {p.box.x + kInset, y, p.box.w - kInset * 2, p.items[i].separator ? kSepH : kItemH};
 }
 
 bool Menu::usable(const Panel& p, int i) const {
-    return i >= 0 && i < static_cast<int>(p.items.size()) && !p.items[i].separator && p.items[i].enabled;
+    return i >= 0 && i < static_cast<int>(p.items.size()) && !p.items[i].separator && p.items[i].enabled &&
+           p.rowOf[i] >= 0;
 }
 
 std::vector<Menu::Panel*> Menu::chain() const {
@@ -190,8 +319,8 @@ Menu::Panel* Menu::panelAt(Point pos) const {
 }
 
 int Menu::itemAt(const Panel& p, Point pos) const {
-    if (!p.box.contains(pos)) return -1;
-    for (int i = 0; i < static_cast<int>(p.items.size()); ++i)
+    if (!p.box.contains(pos) || !viewRect(p).contains(pos)) return -1;
+    for (int i : p.rows)
         if (usable(p, i) && itemRectOf(p, i).contains(pos)) return i;
     return -1;
 }
@@ -199,8 +328,8 @@ int Menu::itemAt(const Panel& p, Point pos) const {
 void Menu::setHot(Panel& p, int i) {
     if (i == p.hot) return;
     p.hot = i;
-    if (i >= 0) {
-        const float y = itemRectOf(p, i).y;
+    if (i >= 0 && p.rowOf[i] >= 0) {
+        const float y = p.rowY[p.rowOf[i]];   // within the rows: the highlight scrolls with them
         // Glides from where the highlight is (also mid-fade), appears in place when there was none.
         if (p.hlA.value() > 0.01f) p.hlY.to(y, overlay::duration(motion::fast), Ease::Standard);
         else p.hlY.snap(y);
@@ -214,12 +343,15 @@ void Menu::setHot(Panel& p, int i) {
 void Menu::moveHot(int dir, bool fromEdge) {
     Panel* p = active();
     if (!p) return;
-    const int n = static_cast<int>(p->items.size());
-    int i = (fromEdge || p->hot < 0) ? (dir > 0 ? -1 : n) : p->hot;
+    // Over the rows listed (a filter leaves some out), wrapping; the item reached scrolls into view.
+    const int n = static_cast<int>(p->rows.size());
+    const int hotRow = p->hot >= 0 && p->hot < static_cast<int>(p->rowOf.size()) ? p->rowOf[p->hot] : -1;
+    int r = (fromEdge || hotRow < 0) ? (dir > 0 ? -1 : n) : hotRow;
     for (int k = 0; k < n; ++k) {
-        i = (i + dir + n) % n;
-        if (usable(*p, i)) {
-            setHot(*p, i);
+        r = (r + dir + n) % n;
+        if (usable(*p, p->rows[r])) {
+            setHot(*p, p->rows[r]);
+            reveal(*p, p->rows[r]);
             break;
         }
     }
@@ -249,6 +381,7 @@ bool Menu::typeAhead(const KeyEvent& e) {
         const int i = (start + k + count) % count;
         if (usable(*p, i) && startsWith(p->labels[i].text(), prefix)) {
             setHot(*p, i);
+            reveal(*p, i);
             break;
         }
     }
@@ -270,10 +403,13 @@ void Menu::openSubmenu(Panel& p, int item, bool fromKeyboard) {
     setHot(p, item);
     auto items = p.items[item].submenu();
     if (items.empty()) return;
-    panels_.push_back(makePanel(std::move(items), &p, item));
+    panels_.push_back(makePanel(std::move(items), &p, item, p.items[item].filterable));
     Panel& sub = *panels_.back();
     layoutPanel(sub);
     sub.open.to(1, overlay::duration(kSubOpenMs), Ease::Decelerate);
+    if (sub.filter) {
+        if (auto* w = window()) w->setFocus(sub.filter);   // typing narrows the list at once
+    }
     if (fromKeyboard) moveHot(1, true);
     invalidate();
 }
@@ -293,6 +429,7 @@ void Menu::closeSubmenusAbove(Panel* p) {
             if (tip) removeChild(tip);
             tip = nullptr;
         }
+        dropFilter(*q);   // keys go back to the menu
     }
     if (pendingOpen_.panel && pendingOpen_.panel->closing) pendingOpen_ = {};
     if (pendingClose_.panel && pendingClose_.panel->closing) pendingClose_ = {};
@@ -312,11 +449,13 @@ void Menu::activate(Panel& p, int i) {
 
 Widget* Menu::hitTest(Point p) {   // full-window: click outside closes
     if (!visible()) return nullptr;
-    // An item's tooltip zone of the panel on top there (the menu covers the window from 0,0: its children share its
-    // coordinates).
-    if (const Panel* top = closing_ ? nullptr : panelAt(p))
+    // An item's tooltip zone or the filter field of the panel on top there (the menu covers the window from 0,0: its
+    // children share its coordinates).
+    if (const Panel* top = closing_ ? nullptr : panelAt(p)) {
+        if (top->filter && top->filter->rect().contains(p)) return top->filter;
         for (Widget* tip : top->tips)
             if (tip && tip->rect().contains(p)) return tip;
+    }
     return this;
 }
 
@@ -342,6 +481,7 @@ void Menu::onMouseUp(const MouseEvent& e) {
 
 void Menu::onMouseMove(const MouseEvent& e) {
     if (closing_) return;
+    pointer_ = e.pos;
     Panel* p = panelAt(e.pos);
     if (!p) {
         // Outside: the deepest panel loses its highlight, unless it is the parent item of an open submenu.
@@ -388,7 +528,19 @@ void Menu::onMouseMove(const MouseEvent& e) {
 void Menu::onMouseLeave() {
     if (closing_) return;
     pendingOpen_ = {};
+    pointer_ = {-1e6f, -1e6f};
     if (Panel* a = active(); a && a->hot >= 0) setHot(*a, -1);
+}
+
+bool Menu::onWheel(float dy, float, const MouseEvent& e) {
+    if (closing_ || dy == 0) return true;
+    pointer_ = fromWindow(e.windowPos);
+    if (Panel* p = panelAt(pointer_)) {
+        const float viewH = viewRect(*p).h;
+        if (p->rowsH > viewH) p->scroll.wheel(dy, kItemH * 3, viewH);
+        invalidate();
+    }
+    return true;   // the page below never scrolls while a menu is open
 }
 
 void Menu::runTimers() {
@@ -412,6 +564,9 @@ bool Menu::onKeyDown(const KeyEvent& e) {
     Panel* p = active();
     if (!p) return true;
     const bool sub = p->parent != nullptr;
+    // Typing in the filter field (it saw the key first: what reaches here is not an editing key). Characters and Space
+    // go on to it as WM_CHAR, so they must not count as handled here; the text field keeps the app's shortcuts away.
+    const bool typing = p->filter && p->filter->focused();
     switch (e.vk) {
     case VK_ESCAPE:
         if (sub) {
@@ -439,11 +594,14 @@ bool Menu::onKeyDown(const KeyEvent& e) {
             setHot(*parent, item);
         }
         return true;
-    case VK_RETURN:
     case VK_SPACE:
+        if (typing) return false;
+        [[fallthrough]];
+    case VK_RETURN:
         if (!e.repeat) activate(*p, p->hot);
         return true;
     default:
+        if (typing) return false;
         typeAhead(e);
         return true;   // swallow while open
     }
@@ -512,14 +670,25 @@ void Menu::paintPanel(Canvas& c, Panel& p) {
     }
     paintOverlaySurface(c, p.box, Elevation::Menu, &material_);
     const float rad = overlay::radius();
+    const Rect view = viewRect(p);
+    const float offset = p.scroll.value();
+    if (offset != p.placedAt) {
+        // Scrolled: the tooltip zones follow, and the highlight follows the pointer resting over the list.
+        placeChildren(p);
+        if (!p.closing && panelAt(pointer_) == &p && view.contains(pointer_)) setHot(p, itemAt(p, pointer_));
+    }
+    if (p.filter) p.filter->paint(c);
+    const bool scrolls = p.rowsH > view.h + 0.5f;
+    if (scrolls) c.pushClip(view);
     // The highlight, gliding between items.
     if (const float ha = p.hlA.value(); ha > 0.001f && p.hot >= 0) {
         const Rect r = itemRectOf(p, p.hot);
-        c.fillRounded({r.x, p.hlY.value(), r.w, kItemH}, rad, col.overlayHover.mulAlpha(ha));
+        c.fillRounded({r.x, view.y + p.hlY.value() - offset, r.w, kItemH}, rad, col.overlayHover.mulAlpha(ha));
     }
-    for (int i = 0; i < static_cast<int>(p.items.size()); ++i) {
+    for (int i : p.rows) {
         const auto& it = p.items[i];
         const Rect r = itemRectOf(p, i);
+        if (r.bottom() < view.y || r.y > view.bottom()) continue;   // scrolled out of view
         if (it.separator) {
             c.hline(r.x, r.right(), r.cy(), col.hairDefault);
             continue;
@@ -547,6 +716,17 @@ void Menu::paintPanel(Canvas& c, Panel& p) {
         if (!p.hints[i].empty()) right -= p.hintW + kHintGap;   // rows without a hint keep that room for the label
         c.text(p.labels[i], {lx, r.y, std::max(0.f, right - lx), r.h}, fg, gfx::VAlign::Center);
     }
+    if (p.rows.empty() && p.filter)   // the filter matches nothing
+        c.text(tr(L"Sonuç yok"), type::secondary, {view.x + kPadX, view.y, view.w - kPadX * 2, kItemH}, col.fgTertiary,
+               gfx::TextAlign::Leading, gfx::VAlign::Center);
+    if (scrolls) {
+        c.popClip();
+        // A slim thumb on the right edge: where in the list this is, and that there is more.
+        const float range = p.rowsH - view.h;
+        const float thumbH = std::max(24.f, view.h * view.h / p.rowsH);
+        const float thumbY = view.y + (view.h - thumbH) * std::clamp(offset / range, 0.f, 1.f);
+        c.fillRounded({p.box.right() - 5, thumbY, 3, thumbH}, 1.5f, col.fgTertiary.mulAlpha(0.45f));
+    }
     if (transformed) c.popTransform();
     if (group) c.popLayer();
 }
@@ -568,6 +748,23 @@ Rect Menu::itemRect(int level, int item) const {
     if (level < 0 || level >= static_cast<int>(open.size())) return {};
     const Panel& p = *open[level];
     return item >= 0 && item < static_cast<int>(p.items.size()) ? itemRectOf(p, item) : Rect{};
+}
+
+float Menu::scrollOffset(int level) const {
+    const auto open = chain();
+    return level >= 0 && level < static_cast<int>(open.size()) ? open[level]->scroll.value() : 0.f;
+}
+
+TextBox* Menu::filterBox(int level) const {
+    const auto open = chain();
+    return level >= 0 && level < static_cast<int>(open.size()) ? open[level]->filter : nullptr;
+}
+
+int Menu::listedItems(int level) const {
+    const auto open = chain();
+    if (level < 0 || level >= static_cast<int>(open.size())) return 0;
+    const auto& rows = open[level]->rows;
+    return static_cast<int>(std::count_if(rows.begin(), rows.end(), [&](int i) { return !open[level]->items[i].separator; }));
 }
 
 // ===================================================================================================
@@ -860,9 +1057,23 @@ bool Dialog::onMouseDown(const MouseEvent& e) {
 }
 
 Button* Dialog::defaultButton() const {
+    auto usable = [](const Button* b) { return b->visible() && b->enabled() && !b->destructive(); };
     for (auto it = buttons_.rbegin(); it != buttons_.rend(); ++it)
-        if ((*it)->kind() == ButtonKind::Primary && (*it)->visible() && (*it)->enabled()) return *it;
-    return buttons_.empty() ? nullptr : buttons_.back();   // e.g. a destructive confirm ("Sil", Secondary)
+        if ((*it)->kind() == ButtonKind::Primary && usable(*it)) return *it;
+    if (buttons_.empty()) return nullptr;
+    if (usable(buttons_.back())) return buttons_.back();   // a plain Secondary action
+    // A destructive confirm ("Sil", Secondary): Enter is the dismissal, whether or not the focus ring shows.
+    for (Button* b : buttons_)
+        if (b->kind() == ButtonKind::Ghost && usable(b)) return b;
+    return nullptr;
+}
+
+Widget* Dialog::initialFocus(Widget* first) {
+    const bool footer = std::find(buttons_.begin(), buttons_.end(), first) != buttons_.end() ||
+                        std::find(leading_.begin(), leading_.end(), first) != leading_.end();
+    if (!footer) return first;   // a field (or a control of the body) comes first
+    Button* b = defaultButton();
+    return b ? b : first;
 }
 
 bool Dialog::onKeyDown(const KeyEvent& e) {

@@ -148,6 +148,7 @@ void showFolderMenu(const std::wstring& path, const std::wstring& name, gfx::Poi
     {
         ui::MenuItem add{tr(L"Çalma listesine ekle…"), "playlist", L"", {}};
         add.submenu = [tracks] { return addToPlaylistItems(*tracks); };
+        add.filterable = true;
         items.push_back(std::move(add));
     }
     items.push_back(ui::MenuItem::sep());

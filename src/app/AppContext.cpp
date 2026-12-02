@@ -765,19 +765,18 @@ void confirmDeletePlaylist(const std::string& id, const std::wstring& name) {
 }
 
 // "Çalma listesine ekle": a new playlist, then the playlists the songs can go into (the track menu's submenu and the
-// menu of its own).
+// menu of its own). All of them: a long menu scrolls, and opened as filterable (MenuItem::filterable, Menu::open's
+// last argument) it gets a filter field; "Yeni çalma listesi…" stays while filtering.
 std::vector<ui::MenuItem> addToPlaylistItems(const std::vector<Track>& tracks) {
     std::vector<ui::MenuItem> items;
     items.push_back({tr(L"Yeni çalma listesi…"), "plus", L"", [tracks] { promptNewPlaylist({}, tracks); }});
+    items.back().pinned = true;
     if (auto* s = spotifySession()) {
         // The user's Spotify playlists they can add to (owned or collaborative), in library order.
         const auto uris = spotifyTrackUris(tracks);
         const auto editable = s->editablePlaylists();
-        // Menus don't scroll: keep it inside the window (the most recent playlists come first).
-        const float h = ctx().window ? ctx().window->clientRect().h : 800.f;
-        const size_t maxRows = static_cast<size_t>(std::max(3.f, std::floor((h - 16 - 12 - 34 - 13) / 34)));
         if (!editable.empty()) items.push_back(ui::MenuItem::sep());
-        for (size_t i = 0; i < editable.size() && i < maxRows; ++i) {
+        for (size_t i = 0; i < editable.size(); ++i) {
             const std::string id = editable[i].id;
             items.push_back({toWide(editable[i].name), "playlist", L"", [tracks, id] { addToPlaylistWithToast(id, tracks); }});
         }
@@ -792,7 +791,7 @@ std::vector<ui::MenuItem> addToPlaylistItems(const std::vector<Track>& tracks) {
 }
 
 void showAddToPlaylistMenu(const std::vector<Track>& tracks, gfx::Point windowPos) {
-    ui::Menu::open(ctx().window, windowPos, addToPlaylistItems(tracks));
+    ui::Menu::open(ctx().window, windowPos, addToPlaylistItems(tracks), true);
 }
 
 void addToPlaylistWithToast(const std::string& id, const std::vector<Track>& tracks) {
@@ -960,6 +959,7 @@ void showTrackMenu(const std::vector<Track>& picked, gfx::Point windowPos, const
     {
         ui::MenuItem add{tr(L"Çalma listesine ekle…"), "playlist", L"", {}};
         add.submenu = [tracks] { return addToPlaylistItems(tracks); };
+        add.filterable = true;
         items.push_back(std::move(add));
     }
     items.push_back(ui::MenuItem::sep());

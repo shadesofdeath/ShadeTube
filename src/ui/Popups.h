@@ -16,6 +16,8 @@
 
 namespace st::ui {
 
+class TextBox;
+
 struct MenuItem {
     std::wstring label;
     std::string icon;
@@ -29,6 +31,10 @@ struct MenuItem {
     // A submenu, built when it opens (hover, a click, Right / Enter / Space); `action` is not used then. The item
     // shows a chevron (a trailing "…" of its label is dropped: the chevron says the same).
     std::function<std::vector<MenuItem>()> submenu;
+    // The submenu gets a filter field on top when it is long (Menu::kFilterAt; the playlists of "Çalma listesine ekle").
+    bool filterable = false;
+    // Stays listed while the panel is filtered ("Yeni çalma listesi…").
+    bool pinned = false;
 
     static MenuItem sep() {
         MenuItem m;
@@ -52,12 +58,22 @@ struct MenuItem {
 // the submenu); Right opens a submenu, Left / Escape close it; Escape closes the menu. Typing letters jumps to the next
 // item starting with them (accent and case insensitive; the same letter again cycles). Opened from the keyboard, the
 // first item is highlighted.
+//
+// Height: a panel is never taller than the window (kEdge kept at both ends). The root opens below the anchor, else
+// above it, else on the side with more room; a longer list scrolls inside the panel (the wheel, smoothly; the keys
+// keep the highlighted item in view) with a slim thumb on the right edge. Nothing is ever cut off.
+//
+// Filter: a long panel (more than kFilterAt items) opened as filterable (open(..., true), MenuItem::filterable for a
+// submenu) has a search field on top that takes the keyboard focus: typing narrows the list (case and accent
+// insensitive, anywhere in the label; MenuItem::pinned items stay), Up / Down / Enter / Escape still work the menu, and
+// the first match is highlighted.
 class Menu : public Widget, public OverlayLayer {
 public:
+    static constexpr int kFilterAt = 10;
     // Opens a menu at `anchor` (window DIPs). Returns immediately; the menu closes itself.
-    static Menu* open(Window* window, Point anchor, std::vector<MenuItem> items);
+    static Menu* open(Window* window, Point anchor, std::vector<MenuItem> items, bool filterable = false);
 
-    Menu(std::vector<MenuItem> items, Point anchor);
+    Menu(std::vector<MenuItem> items, Point anchor, bool filterable = false);
     ~Menu() override;
     void layout() override;
     void paint(Canvas& c) override;
@@ -67,21 +83,32 @@ public:
     void onMouseMove(const MouseEvent& e) override;
     void onMouseLeave() override;
     bool onKeyDown(const KeyEvent& e) override;
-    bool onWheel(float, float, const MouseEvent&) override { return true; }
+    bool onWheel(float dy, float dx, const MouseEvent& e) override;   // the panel under the pointer; never the page
     void prepareBackdrop(Canvas& c, Window& w) override;
     bool exiting() const override;
 
     void close();
-    // Dev / tests: open panels (1 = no submenu), the highlighted item of one (-1 = none), geometry in window DIPs.
+    // Dev / tests: open panels (1 = no submenu), the highlighted item of one (-1 = none), geometry in window DIPs (an
+    // item scrolled out of view keeps its place outside the panel; filtered out: empty), the scroll offset, the filter
+    // field (nullptr = none) and the items it leaves listed.
     int depth() const;
     int highlighted(int level) const;
     Rect panelRect(int level) const;
     Rect itemRect(int level, int item) const;
+    float scrollOffset(int level) const;
+    TextBox* filterBox(int level) const;
+    int listedItems(int level) const;
 
 private:
     struct Panel;
-    std::unique_ptr<Panel> makePanel(std::vector<MenuItem> items, Panel* parent, int parentItem);
+    std::unique_ptr<Panel> makePanel(std::vector<MenuItem> items, Panel* parent, int parentItem, bool filterable);
     void layoutPanel(Panel& p);
+    void buildRows(Panel& p);             // the rows listed (all, or the filter's matches) and their offsets
+    void filterChanged(Panel& p);
+    Rect viewRect(const Panel& p) const;  // where the rows show (below the filter, inside the padding)
+    void placeChildren(Panel& p);         // tooltip zones and the filter field at the current scroll offset
+    void reveal(Panel& p, int i);         // scrolls item i into view
+    void dropFilter(Panel& p);
     std::vector<Panel*> chain() const;   // the open panels, root first (closing submenus left out)
     Panel* active() const;               // the deepest open panel: where the keys go
     Panel* panelAt(Point p) const;
@@ -111,6 +138,7 @@ private:
     } pendingOpen_, pendingClose_;
     std::wstring typed_;
     double typedAt_ = 0;
+    Point pointer_{-1e6f, -1e6f};   // the last pointer position (the highlight follows it while a panel scrolls)
 };
 
 enum class ToastKind { Info, Success, Warning, Error };
@@ -158,8 +186,10 @@ private:
 };
 
 // Modal dialog: scrim + centered panel. Content is a Column you fill; buttons go in the footer.
-// Keyboard: focus is trapped inside and starts on the first field, else the first button (Window); Tab cycles;
-// Escape cancels (closes); Enter presses the default button: the last Primary one, else the last button.
+// Keyboard: focus is trapped inside and starts on the first field, else the default button; Tab cycles; Escape cancels
+// (closes); Enter presses the default button: the last Primary one, else the last button, but never a destructive one
+// ("Sil", "Uygulamayı kaldır"): then Enter dismisses (the first Ghost button, "Vazgeç"). The same with and without the
+// focus ring. Destroying takes a click, or Tab to the button and Enter.
 // Motion: the scrim fades in while the panel fades and rises 8 DIP (240 ms, decelerate); closing fades both and lets
 // the panel drop a little (140 ms).
 class Dialog : public Widget, public OverlayLayer {
@@ -188,6 +218,9 @@ public:
     bool onWheel(float, float, const MouseEvent&) override { return true; }
     void prepareBackdrop(Canvas& c, Window& w) override;
     bool exiting() const override { return closing_ && exit_.running(); }
+    // No field before the footer: the default button has the focus, so Enter does the same with and without the
+    // focus ring (the dismissal of a destructive confirm).
+    Widget* initialFocus(Widget* first) override;
 
 private:
     Button* defaultButton() const;

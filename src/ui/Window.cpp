@@ -737,8 +737,12 @@ void Window::applyPendingOverlayFocus() {
     int unused = -1;
     collectStops(overlay, true, nullptr, stops, unused);
     if (stops.empty()) return;   // Menu: keys go to the overlay itself
-    setFocus(stops.front());     // Dialog: first field, else first button (ring only in keyboard modality)
-    if (focusVisible_) stops.front()->scrollIntoView();
+    // Dialog: first field, else its default button (ring only in keyboard modality).
+    Widget* first = stops.front();
+    if (auto* layer = dynamic_cast<OverlayLayer*>(overlay)) first = layer->initialFocus(first);
+    if (!first) first = stops.front();
+    setFocus(first);
+    if (focusVisible_) first->scrollIntoView();
 }
 
 void Window::applyFocusRestore() {
