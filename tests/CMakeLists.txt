@@ -39,6 +39,7 @@ set(_linux_tests
     queueundo
     recognize
     remote
+    scrobble
     smtc
     tags
     tempo
