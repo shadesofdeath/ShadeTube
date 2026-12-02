@@ -1515,6 +1515,7 @@ std::vector<Shelf> Api::parseHome(const json& data) {
     for (const auto& s : sections) {
         const json& sd = at(s, "data");
         Shelf shelf;
+        shelf.id = str(s, "uri");   // "spotify:section:...": the Home layout keeps its place by it (app/HomeLayout)
         shelf.title = labelText(at(sd, "title"));
         // The untitled "shorts" grid only repeats "Jump back in" / "Recently played" items.
         if (shelf.title.empty()) continue;
