@@ -54,5 +54,22 @@ inline constexpr int SW_HIDE = 0, SW_SHOWNORMAL = 1, SW_SHOWMINIMIZED = 2, SW_SH
                      SW_SHOW = 5, SW_MINIMIZE = 6, SW_SHOWMINNOACTIVE = 7, SW_SHOWNA = 8, SW_RESTORE = 9;
 inline constexpr int CW_USEDEFAULT = static_cast<int>(0x80000000u);
 
+// ---- UTF-16 surrogates (winnls.h). wchar_t holds a whole code point here: text never has them, the checks stay. ----
+#define IS_HIGH_SURROGATE(c) (static_cast<uint32_t>(c) >= 0xD800u && static_cast<uint32_t>(c) <= 0xDBFFu)
+#define IS_LOW_SURROGATE(c) (static_cast<uint32_t>(c) >= 0xDC00u && static_cast<uint32_t>(c) <= 0xDFFFu)
+
 #endif // ST_WIN32_UI_NAMES
+
+// The desktop's settings the widgets follow (Platform_gtk.cpp: GtkSettings / GSettings; defaults before GTK is up).
+namespace st::ui::sys {
+double caretBlinkMs();       // half a blink period in ms (GtkSettings gtk-cursor-blink-time / 2); 0 = no blinking
+double caretTimeoutMs();     // how long the caret blinks after the last input (gtk-cursor-blink-timeout)
+int wheelScrollLines();      // lines per wheel notch (3: GTK has no such setting)
+bool clientAnimations();     // gtk-enable-animations (GNOME: Accessibility > Reduce animation)
+bool highContrast();         // a high-contrast theme (org.gnome.desktop.a11y.interface high-contrast)
+bool transparencyEffects();  // translucent surfaces wanted (no setting on GNOME: on unless high contrast)
+// GetKeyState(vk) < 0 for the modifiers and mouse buttons (VK_CONTROL / SHIFT / MENU / LWIN, VK_LBUTTON / RBUTTON /
+// MBUTTON): their state at the window's latest input event (Window_gtk.cpp keeps it).
+bool keyDown(UINT vk);
+} // namespace st::ui::sys
 #endif

@@ -41,6 +41,9 @@ struct KeyEvent {
     UINT vk = 0;
     bool ctrl = false, shift = false, alt = false;
     bool repeat = false;
+#ifndef _WIN32
+    uint32_t ch = 0;   // the character the key types in the current layout (0: none); Windows asks ToUnicodeEx
+#endif
 };
 
 // Outline of the keyboard focus ring the Window draws around the focused widget (see Window.h "Focus").
@@ -157,6 +160,9 @@ public:
 
 private:
     friend class Window;
+#ifndef _WIN32
+    friend struct WindowGtkAccess;   // the GTK window's input handlers (Window_gtk.cpp)
+#endif
     Widget* parent_ = nullptr;
     Window* window_ = nullptr;          // set only on roots
     std::vector<std::unique_ptr<Widget>> children_;

@@ -1,6 +1,7 @@
 #include "ui/Popups.h"
 
 #include "core/I18n.h"
+#include "core/Utf.h"
 #include "gfx/Theme.h"
 #include "ui/Layout.h"
 #include "ui/TextBox.h"
@@ -64,20 +65,30 @@ std::wstring shownLabel(const MenuItem& it) {
 // invariant locale: Turkish collation keeps Ş / Ç / İ apart from S / C / I, which a keyboard without them can't type.
 bool startsWith(const std::wstring& text, const std::wstring& prefix) {
     if (prefix.empty() || text.size() < prefix.size()) return false;
+#ifndef _WIN32
+    // The same folding as the search fields (case, accents, Turkish letters): core's foldForSearch.
+    const std::wstring t = foldForSearch(text), p = foldForSearch(prefix);
+    return t.compare(0, p.size(), p) == 0;
+#else
     return CompareStringEx(LOCALE_NAME_INVARIANT, NORM_IGNORECASE | NORM_IGNORENONSPACE | NORM_IGNOREKANATYPE |
                                                      NORM_IGNOREWIDTH,
                            text.data(), static_cast<int>(prefix.size()), prefix.data(), static_cast<int>(prefix.size()),
                            nullptr, nullptr, 0) == CSTR_EQUAL;
+#endif
 }
 
 // Case and accent insensitive "contains" (the filter field).
 bool contains(const std::wstring& text, const std::wstring& part) {
     if (part.empty()) return true;
+#ifndef _WIN32
+    return foldForSearch(text).find(foldForSearch(part)) != std::wstring::npos;
+#else
     return FindNLSStringEx(LOCALE_NAME_INVARIANT,
                            FIND_FROMSTART | LINGUISTIC_IGNORECASE | LINGUISTIC_IGNOREDIACRITIC | NORM_IGNOREKANATYPE |
                                NORM_IGNOREWIDTH,
                            text.c_str(), static_cast<int>(text.size()), part.c_str(), static_cast<int>(part.size()),
                            nullptr, nullptr, nullptr, 0) >= 0;
+#endif
 }
 
 std::wstring trimmed(const std::wstring& s) {
@@ -400,11 +411,17 @@ void Menu::moveHot(int dir, bool fromEdge) {
 
 bool Menu::typeAhead(const KeyEvent& e) {
     if (e.ctrl || e.alt) return false;
+#ifdef _WIN32
     BYTE keys[256]{};
     if (!GetKeyboardState(keys)) return false;
     wchar_t buf[8]{};
     // Flag 4: leave the keyboard state alone (dead keys stay pending for the next real WM_CHAR).
     const int n = ToUnicodeEx(e.vk, MapVirtualKeyW(e.vk, MAPVK_VK_TO_VSC), keys, buf, 8, 4, GetKeyboardLayout(0));
+#else
+    // GTK: the character of the key press (its keyval in the current layout), carried by the event.
+    const wchar_t buf[1] = {static_cast<wchar_t>(e.ch)};
+    const int n = e.ch ? 1 : 0;
+#endif
     if (n != 1 || buf[0] <= L' ') return false;
     Panel* p = active();
     if (!p) return false;
@@ -710,7 +727,7 @@ void Menu::paintPanel(Canvas& c, Panel& p) {
     } else if (t < 0.999f) {
         // Slides out of its parent's side.
         const float dx = (1 - t) * 8 * (p.leftward ? 1.f : -1.f);
-        c.pushTransform(D2D1::Matrix3x2F::Translation(dx, 0));
+        c.pushTransform(gfx::Matrix::Translation(dx, 0));
         transformed = true;
     }
     paintOverlaySurface(c, p.box, Elevation::Menu, &material_);
@@ -821,6 +838,10 @@ constexpr double kToastLife = 4000, kToastIn = 240, kToastOut = 180, kToastResta
 constexpr float kToastW = 360, kToastMinH = 56, kToastGap = 8, kToastPadX = 16;
 constexpr size_t kMaxToasts = 3;
 } // namespace
+
+Toasts::~Toasts() {
+    std::erase_if(g_toastHosts, [this](const auto& entry) { return entry.second == this; });
+}
 
 Toasts* Toasts::hostOf(Window* w) {
     const auto it = g_toastHosts.find(w);
@@ -1158,7 +1179,7 @@ void Dialog::paint(Canvas& c) {
     const bool group = alpha < 0.999f, moved = dy > 0.01f || s < 0.9995f;
     if (group) c.pushOpacity(alpha);
     if (moved)
-        c.pushTransform(D2D1::Matrix3x2F::Scale(s, s, {panel_.cx(), panel_.cy()}) * D2D1::Matrix3x2F::Translation(0, dy));
+        c.pushTransform(gfx::Matrix::Scale(s, s, {panel_.cx(), panel_.cy()}) * gfx::Matrix::Translation(0, dy));
     paintOverlaySurface(c, panel_, Elevation::Dialog, &material_);
     paintChildren(c);
     if (moved) c.popTransform();

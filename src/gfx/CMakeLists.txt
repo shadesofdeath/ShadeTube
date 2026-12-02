@@ -7,7 +7,7 @@
     Icons.h
     ImageCache.cpp ImageCache.h
     ImageDecode.h
-    Text.h
+    Text.cpp Text.h
     TextShape.h
     Theme.cpp Theme.h
     ThemeSpec.cpp ThemeSpec.h
@@ -33,6 +33,7 @@ else()
         cairo pangocairo pangoft2 fontconfig harfbuzz librsvg-2.0 libpng libjpeg libwebp gdk-pixbuf-2.0 gio-2.0)
     target_sources(st_gfx PRIVATE
         Bitmap_cairo.cpp
+        Blur.cpp Blur.h
         Canvas_cairo.cpp
         Device_linux.cpp
         Icons_rsvg.cpp

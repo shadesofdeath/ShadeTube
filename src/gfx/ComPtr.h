@@ -12,6 +12,7 @@ using Microsoft::WRL::ComPtr;
 #else
 #include <atomic>
 #include <cstddef>
+#include <memory>
 #include <utility>
 
 namespace st::gfx {
@@ -34,7 +35,7 @@ public:
         return *this;
     }
     ComPtr& operator=(ComPtr&& o) noexcept {
-        if (this != &o) {
+        if (this != std::addressof(o)) {
             Reset();
             p_ = std::exchange(o.p_, nullptr);
         }

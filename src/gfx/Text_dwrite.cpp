@@ -277,59 +277,6 @@ ComPtr<TextLayout> makeLayout(std::wstring_view text, const TextStyle& style, fl
 }
 
 // ---------------------------------------------------------------------------------------------------
-
-void Text::setText(std::wstring text) {
-    if (text == text_) return;
-    text_ = std::move(text);
-    layout_.Reset();
-}
-void Text::setText(std::string_view utf8) { setText(toWide(utf8)); }
-void Text::setStyle(const TextStyle& style) {
-    if (style == style_) return;
-    style_ = style;
-    layout_.Reset();
-}
-void Text::setOptions(const TextOptions& opts) {
-    if (opts == opts_) return;
-    opts_ = opts;
-    layout_.Reset();
-}
-
-TextLayout* Text::layout(float maxWidth, float maxHeight) {
-    if (fontGen_ != g_fontGeneration) {   // the UI font changed: shape again
-        fontGen_ = g_fontGeneration;
-        layout_.Reset();
-    }
-    if (!layout_ || layoutW_ != maxWidth || layoutH_ != maxHeight) {
-        if (layout_ && layoutH_ == maxHeight && layoutW_ != maxWidth) {
-            // Width-only change: reuse the layout (much cheaper than re-shaping).
-            layout_->SetMaxWidth(std::max(1.f, maxWidth));
-        } else {
-            layout_ = makeLayout(text_, style_, maxWidth, opts_, maxHeight);
-        }
-        layoutW_ = maxWidth;
-        layoutH_ = maxHeight;
-    }
-    return layout_.Get();
-}
-
-Size Text::measure(float maxWidth, float maxHeight) {
-    auto* l = layout(maxWidth, maxHeight);
-    if (!l) return {};
-    DWRITE_TEXT_METRICS m{};
-    l->GetMetrics(&m);
-    return {m.widthIncludingTrailingWhitespace, m.height};
-}
-
-bool Text::isTrimmed(float maxWidth) {
-    auto* l = layout(maxWidth);
-    if (!l) return false;
-    DWRITE_TEXT_METRICS m{};
-    l->GetMetrics(&m);
-    return m.widthIncludingTrailingWhitespace > maxWidth + 0.5f;
-}
-
-// ---------------------------------------------------------------------------------------------------
 // Measuring (the platform-neutral names of DirectWrite's own calls)
 
 TextMetrics textMetrics(TextLayout* layout) {

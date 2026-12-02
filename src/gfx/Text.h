@@ -44,34 +44,76 @@ struct HitTestMetrics {
     uint32_t bidiLevel = 0;
     bool isText = false, isTrimmed = false;
 };
+// Pango breaks the lines; their vertical places are DirectWrite's uniform spacing (line i's top at i * lineHeight, its
+// baseline `baseline` below that) and their horizontal places the alignment in the layout box, both computed here so
+// drawing, measuring and hit testing agree. Trimming is DirectWrite's too (Text_pango.cpp): what it shows is laid out
+// as a text of its own (the "display text": lines that fit, "…" where it cuts), mapped back to the text's positions.
 class TextLayout : public RefCounted {
 public:
-    // Made by makeLayout() / makeFamilyLayout(); takes over `layout`'s reference.
-    TextLayout(PangoLayout* layout, std::wstring_view text, float maxWidth, float maxHeight, float lineHeight,
-               float yOffset, bool trims);
+    struct Params {
+        float maxWidth = 0, maxHeight = 0;    // maxHeight: lines below it are not shown (if trims)
+        float lineHeight = 0, baseline = 0;   // per line, DIPs
+        int maxLines = 0;                     // > 0: the lines shown at most (if trims)
+        int align = 0;                        // TextAlign
+        bool wrap = false, trims = false;
+    };
+    // Made by makeLayout() / makeFamilyLayout(); takes over `layout`'s reference. `text` = what it was made from.
+    TextLayout(PangoLayout* layout, std::wstring_view text, const Params& params);
     PangoLayout* pango() const { return layout_; }
-    float GetMaxWidth() const { return maxWidth_; }
-    float GetMaxHeight() const { return maxHeight_; }
+    float GetMaxWidth() const { return p_.maxWidth; }
+    float GetMaxHeight() const { return p_.maxHeight; }
     void SetMaxWidth(float w);
-    // Pango byte index of a text position (code point index), and back.
+    // Pango byte index (in the display text) of a text position (code point index), and back.
     int byteIndex(uint32_t pos) const;
     uint32_t position(int byteIndex) const;
+    // The display text's code point at a byte index, and back (Pango's log attributes are per code point).
+    int charIndex(int byteIndex) const;
+    int charByte(int charIndex) const;
     uint32_t length() const { return static_cast<uint32_t>(offsets_.size() - 1); }
-    // Where Pango's first line box starts below the layout box's top, so the baseline lands where DirectWrite puts it
-    // (80 % down the uniform line height): add it to y when drawing.
-    float yOffset() const { return yOffset_; }
-    float lineHeight() const { return lineHeight_; }
-    // The width the text would take untrimmed (DirectWrite reports that for a trimmed single line).
-    float naturalWidth() const;
+    const std::wstring& text() const { return text_; }
+    float lineHeight() const { return p_.lineHeight; }
+    float baseline() const { return p_.baseline; }
+    // [pos, pos + len) at another weight and color (emphasizeRange); laid out again.
+    void emphasize(uint32_t pos, uint32_t len, float weight, const Color& color);
+
+    struct Line {
+        void* line;              // PangoLayoutLine*
+        float x;                 // where the line's origin goes (alignment applied), DIPs from the box's left
+        float width;             // advance with trailing whitespace
+        float visible;           // advance without it
+        float pangoX;            // the line's left in Pango's layout coordinates (DIPs)
+        uint32_t start, end;     // text positions: [start, end) is the line's text, newline included
+        uint32_t newline, trailingSpace;
+        bool trimmed;            // cut short with "…"
+    };
+    const std::vector<Line>& lines() const;
+    void invalidate() { linesValid_ = false; }
 
 private:
+    struct Emphasis {
+        uint32_t pos, len;
+        float weight;
+        Color color;
+    };
     ~TextLayout() override;
     void applyWidth();
+    void setDisplay(const std::string& utf8, const std::vector<int>& offsets, bool modified);
+    void applyAttributes();
+    float advance(const char* utf8) const;   // a run's width in this layout's font
     PangoLayout* layout_;
-    std::vector<int> offsets_;   // byte offset of each code point (+ the end)
-    float maxWidth_, maxHeight_, lineHeight_, yOffset_;
-    mutable float naturalW_ = -1;
-    bool trims_;
+    void* base_ = nullptr;                   // PangoAttrList*: the style's (line height, tracking)
+    std::wstring text_;
+    std::string source_;                     // text_ in UTF-8
+    std::vector<int> sourceOffsets_;         // byte of each code point in source_ (+ the end)
+    std::vector<int> offsets_;               // display byte of each text position (+ the end)
+    std::vector<int> chars_;                 // display byte of each display code point (+ the end)
+    std::vector<bool> trimmed_;              // per display line
+    std::vector<Emphasis> emphasis_;
+    bool modified_ = false;                  // the display text is not source_
+    Params p_;
+    mutable float spaceW_ = -1, ellipsisW_ = -1;
+    mutable std::vector<Line> lines_;
+    mutable bool linesValid_ = false;
 };
 #endif
 

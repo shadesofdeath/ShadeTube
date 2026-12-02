@@ -167,7 +167,8 @@ private:
 #else
     void setSource(const Color& c);
     void applyMatrix();
-    void layoutPath(TextLayout* layout, float x, float y);
+    void drawLayout(TextLayout* layout, float x, float y);
+    void popLayerNow();
 
     cairo_t* cr_;
     Size size_;
@@ -181,6 +182,7 @@ private:
         Matrix at;                     // the transform the layer was pushed under (its fade points' space)
     };
     std::vector<Layer> layers_;
+    std::vector<uint8_t> saves_;       // cairo's save stack in push order: 0 an axis clip, 1 a layer
 #endif
     float scale_;
     struct ClipEntry {

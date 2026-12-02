@@ -1,6 +1,12 @@
 #include "ui/TextEdit.h"
 
-#include <windows.h>
+#include "ui/Platform.h"
+
+#ifndef _WIN32
+#include <glib.h>
+#include <pango/pango.h>
+#include <vector>
+#endif
 
 #include <algorithm>
 #include <cstdint>
@@ -11,14 +17,19 @@ namespace st::ui::textedit {
 namespace {
 
 // ---- Windows' ICU (icu.dll, Windows 10 1903+), loaded on first use ------------------------------------------------
+#ifdef _WIN32
+#define ST_ICU_CALL __cdecl
+#else
+#define ST_ICU_CALL
+#endif
 // Only the C API's grapheme iterator and the general category; declared here (the SDK's icu.h needs a newer target).
 using UBreakIterator = void;
-using IcuOpen = UBreakIterator*(__cdecl*)(int type, const char* locale, const wchar_t* text, int32_t length, int* status);
-using IcuSetText = void(__cdecl*)(UBreakIterator*, const wchar_t* text, int32_t length, int* status);
-using IcuMove = int32_t(__cdecl*)(UBreakIterator*, int32_t offset);
-using IcuIsBoundary = int8_t(__cdecl*)(UBreakIterator*, int32_t offset);
-using IcuClose = void(__cdecl*)(UBreakIterator*);
-using IcuCharType = int8_t(__cdecl*)(int32_t c);
+using IcuOpen = UBreakIterator*(ST_ICU_CALL*)(int type, const char* locale, const wchar_t* text, int32_t length, int* status);
+using IcuSetText = void(ST_ICU_CALL*)(UBreakIterator*, const wchar_t* text, int32_t length, int* status);
+using IcuMove = int32_t(ST_ICU_CALL*)(UBreakIterator*, int32_t offset);
+using IcuIsBoundary = int8_t(ST_ICU_CALL*)(UBreakIterator*, int32_t offset);
+using IcuClose = void(ST_ICU_CALL*)(UBreakIterator*);
+using IcuCharType = int8_t(ST_ICU_CALL*)(int32_t c);
 constexpr int kBreakCharacter = 0;   // UBRK_CHARACTER
 constexpr int32_t kDone = -1;        // UBRK_DONE
 
@@ -35,6 +46,9 @@ struct Icu {
 const Icu& icu() {
     static const Icu api = [] {
         Icu a;
+#ifndef _WIN32
+        return a;   // Linux: no ICU is loaded; Pango's segmentation answers instead (pangoStops below)
+#else
         HMODULE m = LoadLibraryExW(L"icu.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
         if (!m) return a;
         auto get = [m](const char* name) { return reinterpret_cast<void*>(GetProcAddress(m, name)); };
@@ -47,6 +61,7 @@ const Icu& icu() {
         a.charType = reinterpret_cast<IcuCharType>(get("u_charType"));
         a.ok = a.open && a.setText && a.following && a.preceding && a.isBoundary && a.close && a.charType;
         return a;
+#endif
     }();
     return api;
 }
@@ -74,6 +89,34 @@ UBreakIterator* iteratorFor(std::wstring_view s) {
     icu().setText(it.bi, s.data(), static_cast<int32_t>(s.size()), &status);
     return status > 0 ? nullptr : it.bi;
 }
+
+#ifndef _WIN32
+// ---- Linux: Pango's cursor positions (GLib's UAX #29 grapheme rules) in place of ICU's iterator -----------------------
+// wchar_t holds a code point here, so a string index is a code point index: Pango's attribute per character maps
+// straight onto it. stops[i] = a caret may stand before s[i] (stops[size] = the end).
+const std::vector<char>* pangoStops(std::wstring_view s) {
+    if (!g_useIcu || s.empty() || s.size() > 0x7FFFFFF) return nullptr;
+    thread_local std::wstring text;
+    thread_local std::vector<char> stops;
+    if (text == s && stops.size() == s.size() + 1) return &stops;
+    std::string utf8;
+    utf8.reserve(s.size() * 2);
+    for (wchar_t wc : s) {
+        uint32_t c = static_cast<uint32_t>(wc);
+        if (c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF)) c = 0xFFFD;   // one character either way
+        char b[6];
+        utf8.append(b, static_cast<size_t>(g_unichar_to_utf8(c, b)));
+    }
+    std::vector<PangoLogAttr> attrs(s.size() + 1);
+    pango_get_log_attrs(utf8.data(), static_cast<int>(utf8.size()), -1, pango_language_from_string("tr-tr"), attrs.data(),
+                        static_cast<int>(attrs.size()));
+    stops.assign(s.size() + 1, 0);
+    for (size_t i = 0; i <= s.size(); ++i) stops[i] = attrs[i].is_cursor_position ? 1 : 0;
+    stops[0] = stops[s.size()] = 1;
+    text.assign(s);
+    return &stops;
+}
+#endif
 
 // ---- Built-in rules (a subset of UAX #29) ---------------------------------------------------------------------------
 char32_t codePointAt(std::wstring_view s, size_t i, size_t* len) {
@@ -104,9 +147,13 @@ bool combiningMark(char32_t c) {
         inRange(c, 0x20D0, 0x20FF) || inRange(c, 0xFE20, 0xFE2F) || inRange(c, 0xFF9E, 0xFF9F))
         return true;
     if (c > 0xFFFF) return false;
+#ifdef _WIN32
     const wchar_t w = static_cast<wchar_t>(c);
     WORD type = 0;
     return GetStringTypeW(CT_CTYPE3, &w, 1, &type) && (type & (C3_NONSPACING | C3_VOWELMARK)) != 0;
+#else
+    return g_unichar_ismark(static_cast<gunichar>(c)) != FALSE;
+#endif
 }
 
 bool extend(char32_t c) { return emojiExtend(c) || c == 0x200C || combiningMark(c); }
@@ -183,10 +230,21 @@ size_t fallbackSnap(std::wstring_view s, size_t i) {
 } // namespace
 
 void useIcu(bool on) { g_useIcu = on; }
+#ifdef _WIN32
 bool icuAvailable() { return icu().ok; }
+#else
+bool icuAvailable() { return true; }   // Pango's segmentation (the "ICU" path of useIcu)
+#endif
 
 size_t nextStop(std::wstring_view s, size_t i) {
     if (i >= s.size()) return s.size();
+#ifndef _WIN32
+    if (const auto* stops = pangoStops(s)) {
+        size_t j = i + 1;
+        while (j < s.size() && !(*stops)[j]) ++j;
+        return j;
+    }
+#endif
     if (auto* bi = iteratorFor(s)) {
         const int32_t r = icu().following(bi, static_cast<int32_t>(i));
         return r == kDone ? s.size() : static_cast<size_t>(r);
@@ -198,6 +256,13 @@ size_t prevStop(std::wstring_view s, size_t i) {
     if (i == 0) return 0;
     i = std::min(i, s.size());
     if (const size_t start = snapStop(s, i); start < i) return start;   // inside a cluster: its start
+#ifndef _WIN32
+    if (const auto* stops = pangoStops(s)) {
+        size_t j = i - 1;
+        while (j > 0 && !(*stops)[j]) --j;
+        return j;
+    }
+#endif
     if (auto* bi = iteratorFor(s)) {
         const int32_t r = icu().preceding(bi, static_cast<int32_t>(i));
         return r == kDone ? 0 : static_cast<size_t>(r);
@@ -208,6 +273,12 @@ size_t prevStop(std::wstring_view s, size_t i) {
 size_t snapStop(std::wstring_view s, size_t i) {
     if (i >= s.size()) return s.size();
     if (i == 0) return 0;
+#ifndef _WIN32
+    if (const auto* stops = pangoStops(s)) {
+        while (i > 0 && !(*stops)[i]) --i;
+        return i;
+    }
+#endif
     if (auto* bi = iteratorFor(s)) {
         // ICU moves an offset between a surrogate pair's halves to the pair's start before it answers (isBoundary would
         // say yes for the start): never a stop.

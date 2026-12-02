@@ -71,8 +71,15 @@ public:
 
 private:
     bool needsCapture(Window& w, const Rect& area, Color surface, float scale);
+#ifndef _WIN32
+    void captureCairo(Canvas& c, Window& w, const Rect& area, Color surface);
+#endif
+#ifdef _WIN32
     gfx::ComPtr<ID2D1Bitmap1> bitmap_;
     gfx::ComPtr<ID2D1BitmapBrush1> brush_;
+#else
+    gfx::BitmapPtr bitmap_;       // the half-resolution material (a cairo image surface)
+#endif
     Rect area_{};                 // window DIPs the bitmap covers
     Color surface_{};
     float scale_ = 0;

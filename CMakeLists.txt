@@ -108,11 +108,11 @@ set(ST_LINUX_lyrics OFF)
 
 set(ST_LINUX_player OFF)
 
-set(ST_LINUX_gfx OFF)
+set(ST_LINUX_gfx ON)
 
 set(ST_LINUX_video OFF)
 
-set(ST_LINUX_ui OFF)
+set(ST_LINUX_ui ON)
 
 set(ST_LINUX_app OFF)
 
