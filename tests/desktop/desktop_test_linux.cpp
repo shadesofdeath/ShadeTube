@@ -384,6 +384,9 @@ void trayAndNotifications(std::unique_ptr<Tray>& tray, UiSide& ui, GApplication*
         bool added = false;
         onUi([&] { added = tray->added(); });
         check(added, "Tray::added()");
+        bool shown = false;
+        onUi([&] { shown = Tray::shownInDesktop(); });
+        check(shown, "Tray::shownInDesktop() (Ayarlar shows the tray options)");
 
         auto str = [&](const char* name) {
             GVariant* v = m.prop(pidName, kItemPath, kItemIface, name);
@@ -484,6 +487,8 @@ void trayAndNotifications(std::unique_ptr<Tray>& tray, UiSide& ui, GApplication*
         check(m.waitFor([&] { return ui.registeredChanges >= 2; }), "watcher gone -> onRegistered(false)");
         onUi([&] { added = tray->added(); });
         check(!added, "Tray::added() false");
+        onUi([&] { shown = Tray::shownInDesktop(); });
+        check(!shown, "Tray::shownInDesktop() false");
         check(m.own(kWatcher) && m.waitFor([&] { return !m.items.empty(); }), "a new watcher -> registered again");
         check(m.waitFor([&] { return ui.registeredChanges >= 3; }), "onRegistered(true) again");
     }

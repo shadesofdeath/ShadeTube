@@ -118,6 +118,13 @@ GtkWindow* loginWindow() {
 
 WebKitWebView* viewOf(GtkWindow* w) { return w ? WEBKIT_WEB_VIEW(gtk_window_get_child(w)) : nullptr; }
 
+// The fake start page is on screen: loaded (not just requested: is_loading turns on asynchronously) and titled.
+bool startPageShown(WebKitWebView* v) {
+    if (!v || webkit_web_view_is_loading(v)) return false;
+    const char* title = webkit_web_view_get_title(v);
+    return title && std::string(title) == "Fake login";
+}
+
 bool pumpUntil(const std::function<bool()>& cond, std::chrono::milliseconds limit) {
     st::Dispatcher::pump(limit, cond);
     return cond();
@@ -182,7 +189,7 @@ int main(int argc, char** argv) {
         GtkWindow* w = nullptr;
         check(pumpUntil([&] { return (w = loginWindow()) != nullptr; }, 5s), "window opened");
         WebKitWebView* view = viewOf(w);
-        check(pumpUntil([&] { return view && server.logins > 0 && !webkit_web_view_is_loading(view); }, 20s),
+        check(pumpUntil([&] { return server.logins > 0 && startPageShown(view); }, 20s),
               "start page loaded (" + server.url("/login") + ")");
         const char* title = view ? webkit_web_view_get_title(view) : nullptr;
         check(title && std::string(title) == "Fake login", std::string("page title: ") + (title ? title : "-"));
@@ -209,7 +216,7 @@ int main(int argc, char** argv) {
         st::app::LoginWindow::open(nullptr, (dir / "login-2").wstring(), [&](std::string c) { result = std::move(c); });
         GtkWindow* w = nullptr;
         check(pumpUntil([&] { return (w = loginWindow()) != nullptr; }, 5s), "window opened");
-        check(pumpUntil([&] { return !webkit_web_view_is_loading(viewOf(w)); }, 20s), "start page loaded");
+        check(pumpUntil([&] { return startPageShown(viewOf(w)); }, 20s), "start page loaded");
         gtk_window_close(w);
         check(pumpUntil([&] { return result.has_value(); }, 5s), "onDone called");
         check(result && result->empty(), "with an empty cookie (a fresh profile has none)");

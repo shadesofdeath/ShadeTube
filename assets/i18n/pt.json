@@ -3136,5 +3136,16 @@
   "Proxy sunucusu kullanıcı adı ve şifre istiyor.": "O servidor proxy pede nome de usuário e senha.",
   "Proxy sunucusu kullanıcı adını ya da şifreyi kabul etmedi.": "O servidor proxy não aceitou o nome de usuário ou a senha.",
   "Bu sunucu seçilen türde bir proxy gibi yanıt vermiyor: HTTP mi, SOCKS5 mi?": "Este servidor não responde como um proxy do tipo escolhido: é HTTP ou SOCKS5?",
-  "Proxy sunucusu bu bağlantıyı reddetti.": "O servidor proxy recusou esta conexão."
+  "Proxy sunucusu bu bağlantıyı reddetti.": "O servidor proxy recusou esta conexão.",
+  "Sürüm sayfası": "Página da versão",
+  "Linux'ta güncellemeyi paket yöneticin, Flathub ya da sürüm sayfasındaki yeni AppImage yapar.": "No Linux, quem atualiza é o seu gerenciador de pacotes, o Flathub ou um AppImage novo da página da versão.",
+  "Yeni sürümler GitHub'da yayımlanır; bulunduğunda haber verilir. {}": "As novas versões são publicadas no GitHub; quando sai uma, você é avisado. {}",
+  "C++ ile yazılmış yerel Linux uygulaması. Katalog: MusicBrainz, Cover Art Archive, ListenBrainz ve Wikimedia Commons (açık veri). Ses: YouTube (YoutubeExplode C++). Sözler: LRCLIB.": "App nativo para Linux escrito em C++. Catálogo: MusicBrainz, Cover Art Archive, ListenBrainz e Wikimedia Commons (dados abertos). Áudio: YouTube (YoutubeExplode C++). Letras: LRCLIB.",
+  "Oturum açınca ShadeTube kendiliğinden açılır.": "O ShadeTube abre sozinho quando você entra na sessão.",
+  "Şu an masaüstünün başlangıç uygulamaları ayarında kapalı; kapatıp açarsan yeniden etkinleşir.": "No momento está desativado nos aplicativos de inicialização do seu ambiente de trabalho; desative e ative de novo para reativar.",
+  "Oturum açınca başlat": "Iniciar ao entrar na sessão",
+  "Oturum açılırken pencere gösterilmez: ShadeTube sistem tepsisinde bekler, kaldığın sıra yüklü ama duraklatılmış olur.": "Ao iniciar com a sessão, nenhuma janela abre: o ShadeTube espera na bandeja do sistema com sua fila carregada, mas pausada.",
+  "Sistem tepsisi, mini oynatıcı, oturum açınca başlat": "Bandeja do sistema, miniplayer, iniciar ao entrar na sessão",
+  "Pencereyi kapattığında ShadeTube sistem tepsisinde çalmaya devam eder. Tamamen çıkmak için tepsi simgesinin menüsünden Çıkış'ı seç.": "Ao fechar a janela, o ShadeTube continua tocando na bandeja do sistema. Para sair de vez, escolha Sair no menu do ícone da bandeja.",
+  "ShadeTube penceresi görünmüyorken yeni bir şarkı başlayınca kapağı, adı ve sanatçısıyla bir masaüstü bildirimi çıkar; Sonraki ve Beğen düğmeleriyle. Mini oynatıcı ekrandayken ve medya tuşlarıyla geçişlerde çıkmaz.": "Quando uma música nova começa e nenhuma janela do ShadeTube está à vista, uma notificação da área de trabalho mostra a capa, o título e o artista, com os botões Próxima e Curtir. Não aparece com o miniplayer na tela nem ao trocar com as teclas de mídia."
 }

@@ -10,9 +10,16 @@
 
 #include <gio/gio.h>
 
+#include <atomic>
 #include <exception>
 
 namespace st::app {
+
+namespace {
+std::atomic<int> g_shown{0};   // trays a StatusNotifierWatcher (with a host) took
+}
+
+bool Tray::shownInDesktop() { return g_shown.load() > 0; }
 
 struct Tray::Impl {
     std::unique_ptr<sni::Item> item;
@@ -48,12 +55,16 @@ Tray::Tray(bool) : impl_(std::make_unique<Impl>()), accent_(0xDDFF47) {
             }
         });
     };
-    impl_->item->onRegistered = [this](bool on) { added_ = on; };
+    impl_->item->onRegistered = [this](bool on) {
+        if (on != added_) g_shown += on ? 1 : -1;
+        added_ = on;
+    };
     impl_->item->start();
 }
 
 Tray::~Tray() {
     impl_->item.reset();
+    if (added_) --g_shown;
     if (GApplication* app = g_application_get_default()) g_application_withdraw_notification(app, "toast");
 }
 

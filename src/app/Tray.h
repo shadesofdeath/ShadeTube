@@ -40,6 +40,13 @@ public:
     Tray& operator=(const Tray&) = delete;
 
     bool added() const { return added_; }
+    // The desktop shows tray icons at all (Ayarlar hides the tray options when not). Windows: the notification area is
+    // always there. Linux: a StatusNotifierWatcher with a host took a ShadeTube tray icon (stock GNOME has none).
+#ifdef _WIN32
+    static bool shownInDesktop() { return true; }
+#else
+    static bool shownInDesktop();
+#endif
     // Tooltip text (the shell caps it at 127 characters; longer text is cut with an ellipsis).
     void setTooltip(const std::wstring& tip);
     // Notification balloon (Windows 10/11 shows it as a toast from the app). `error` = error icon.

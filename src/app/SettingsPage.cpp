@@ -7,6 +7,9 @@
 #include "app/Scrobbler.h"
 #include "app/SettingsCards.h"
 #include "app/SettingsWidgets.h"
+#ifndef _WIN32
+#include "app/Tray.h"   // Tray::shownInDesktop (Windows: the notification area is always there)
+#endif
 #include "app/Social.h"
 #include "app/Source.h"
 #include "app/SystemOpen.h"
@@ -425,13 +428,27 @@ private:
             }
         }
 
+#ifdef _WIN32
         c = card("window", "mini-player", tr(L"Pencere ve sistem"),
                  tr(L"Sistem tepsisi, mini oynatıcı, Windows ile başlat"));
+#else
+        c = card("window", "mini-player", tr(L"Pencere ve sistem"),
+                 tr(L"Sistem tepsisi, mini oynatıcı, oturum açınca başlat"));
+#endif
         {
+#ifdef _WIN32
             toggle(c, tr(L"Kapatınca sistem tepsisine küçült"),
                    tr(L"Pencereyi kapattığında ShadeTube bildirim alanında çalmaya devam eder. Tamamen çıkmak için "
                       L"tepsi simgesine sağ tıklayıp Çıkış'ı seç."),
                    s.closeToTray, [](bool v) { Settings::get().closeToTray = v; });
+#else
+            // Only where the desktop shows tray icons (a StatusNotifierWatcher; stock GNOME has none).
+            if (Tray::shownInDesktop())
+                toggle(c, tr(L"Kapatınca sistem tepsisine küçült"),
+                       tr(L"Pencereyi kapattığında ShadeTube sistem tepsisinde çalmaya devam eder. Tamamen çıkmak için "
+                          L"tepsi simgesinin menüsünden Çıkış'ı seç."),
+                       s.closeToTray, [](bool v) { Settings::get().closeToTray = v; });
+#endif
             auto* row = c->add<SettingRow>(
                 tr(L"Mini oynatıcı"), tr(L"Her zaman üstte duran küçük pencere; ana pencere gizlenir. Büyüt ile tam "
                                          L"pencereye dönersin, konumu hatırlanır."));
