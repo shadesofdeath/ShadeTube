@@ -16,6 +16,7 @@ endif()
 set(_linux_tests
     accounts
     altsource
+    audiocache
     coreport
     credits
     desktop
@@ -26,6 +27,8 @@ set(_linux_tests
     matching
     musicbrainz
     proxy
+    queues
+    queueundo
     remote
     smtc
     uiport
