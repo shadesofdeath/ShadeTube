@@ -48,6 +48,8 @@ struct HttpError : std::runtime_error {
 // link-local, shared (CGNAT), multicast, unspecified or reserved. IP literals are read the way the system resolver reads
 // them (IPv6 with or without brackets). With `resolve` a name counts by every address it resolves to (blocks: worker
 // threads only); a name that does not resolve here is not local (the request itself then fails, or a proxy reaches it).
+// With an HTTP / SOCKS5 proxy set (core/Proxy) nothing is resolved here (the proxy resolves names): the LAN's own names
+// (proxy::isLocalName: no dot, .local, .lan...) count as local instead.
 // Used so that such URLs cannot make the app send requests into the user's own network.
 bool isLocalHost(std::string_view host, bool resolve = true);
 bool isLocalUrl(std::string_view url, bool resolve = true);   // an http(s) URL whose host isLocalHost()
