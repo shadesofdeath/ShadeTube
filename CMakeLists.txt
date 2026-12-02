@@ -100,7 +100,7 @@ set(ST_LINUX_youtube ON)
 
 set(ST_LINUX_ytmusic ON)
 
-set(ST_LINUX_audio OFF)
+set(ST_LINUX_audio ON)
 
 set(ST_LINUX_recognize OFF)
 

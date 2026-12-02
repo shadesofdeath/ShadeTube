@@ -1,5 +1,7 @@
 #include "audio/ReplayGain.h"
 
+#include "audio/FileIo.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
@@ -46,8 +48,8 @@ private:
 class FileReader final : public Reader {
 public:
     explicit FileReader(const std::filesystem::path& path) {
-        f_ = _wfopen(path.c_str(), L"rb");
-        if (f_ && _fseeki64(f_, 0, SEEK_END) == 0) size_ = static_cast<uint64_t>(std::max<int64_t>(0, _ftelli64(f_)));
+        f_ = plat::openFile(path, "rb");
+        if (f_ && plat::seekFile(f_, 0, SEEK_END) == 0) size_ = static_cast<uint64_t>(std::max<int64_t>(0, plat::tellFile(f_)));
     }
     ~FileReader() override {
         if (f_) fclose(f_);
@@ -56,7 +58,7 @@ public:
     uint64_t size() const override { return size_; }
     bool read(uint64_t offset, void* dst, size_t n) override {
         if (!f_ || offset > size_ || n > size_ - offset) return false;
-        if (_fseeki64(f_, static_cast<int64_t>(offset), SEEK_SET) != 0) return false;
+        if (plat::seekFile(f_, static_cast<int64_t>(offset), SEEK_SET) != 0) return false;
         return fread(dst, 1, n, f_) == n;
     }
 

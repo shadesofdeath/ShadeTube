@@ -4,11 +4,9 @@
 #include "audio/LiveDecoder.h"
 #include "audio/LiveStream.h"
 #include "audio/ProgressiveBuffer.h"
+#include "audio/Platform.h"
 #include "audio/ReplayGain.h"
 #include "core/Log.h"
-
-#include <windows.h>
-#include <mferror.h>
 
 #include <algorithm>
 #include <cmath>
@@ -19,10 +17,14 @@ namespace st::audio {
 
 namespace {
 std::wstring toWideUa(const std::string& s) {   // a User-Agent: ASCII in practice, UTF-8 by contract
+#ifdef _WIN32
     const int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
     std::wstring w(static_cast<size_t>(std::max(0, n)), L'\0');
     if (n > 0) MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), w.data(), n);
     return w;
+#else
+    return std::wstring(s.begin(), s.end());   // the Linux buffer sends it back as bytes (ProgressiveBuffer_linux)
+#endif
 }
 } // namespace
 
@@ -97,7 +99,7 @@ std::string Track::errorMessage() const {
     return errorMessage_;
 }
 
-void Track::wake() { SetEvent(static_cast<HANDLE>(wakeEvent_)); }
+void Track::wake() { plat::setEvent(wakeEvent_); }
 
 void Track::setError(ErrorKind kind, std::string message) {
     ST_LOG_WARN("audio", "track {} failed: {}", source_.tag, message);
@@ -193,8 +195,10 @@ void Track::seek(int64_t ms) {
 // ---- decode thread ----------------------------------------------------------------------------
 
 void Track::run() {
-    SetThreadDescription(GetCurrentThread(), L"st-audio-decode");
+    plat::setThreadName("st-audio-decode");
+#ifdef _WIN32
     const HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+#endif
     try {
         if (live_) {
             liveLoop();
@@ -205,7 +209,9 @@ void Track::run() {
     } catch (const std::exception& e) {
         setError(ErrorKind::Other, std::string("decoder: ") + e.what());
     }
+#ifdef _WIN32
     if (SUCCEEDED(co)) CoUninitialize();
+#endif
     decodeDone_.store(true, std::memory_order_release);
     wake();
 }

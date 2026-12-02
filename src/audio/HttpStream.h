@@ -3,6 +3,7 @@
 // HLS playlists / segments. WinHTTP runs in asynchronous mode so every wait can be abandoned through the cancel
 // event; redirects are followed (https -> http too, which radio CDNs do). A server that answers with a Shoutcast v1
 // "ICY 200 OK" status line (not HTTP, rejected by WinHTTP) is read through a plain socket instead (http:// only).
+// Linux: libcurl (HttpStream_linux.cpp), which takes "ICY 200 OK" as a status line itself.
 //
 // Threading: one owner thread calls everything; the cancel event may be set from any thread and makes the pending
 // and every later call fail quickly. Requests are sequential; the connection to the last host is kept (keep-alive
@@ -19,7 +20,7 @@ namespace st::audio {
 
 class HttpStream {
 public:
-    explicit HttpStream(void* cancelEvent);   // HANDLE, manual-reset; set = abort
+    explicit HttpStream(void* cancelEvent);   // event (audio/Platform), manual-reset; set = abort
     ~HttpStream();
     HttpStream(const HttpStream&) = delete;
     HttpStream& operator=(const HttpStream&) = delete;
