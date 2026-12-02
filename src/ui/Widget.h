@@ -16,7 +16,7 @@
 #include <string>
 #include <vector>
 
-#include <windows.h>
+#include "ui/Platform.h"
 
 namespace st::ui {
 

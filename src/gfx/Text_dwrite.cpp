@@ -187,8 +187,8 @@ const std::vector<std::wstring>& Fonts::installedFamilies() {
     return g_installed;
 }
 
-ComPtr<IDWriteTextLayout4> makeFamilyLayout(std::wstring_view text, const std::wstring& family, float size, float weight,
-                                            float maxWidth) {
+ComPtr<TextLayout> makeFamilyLayout(std::wstring_view text, const std::wstring& family, float size, float weight,
+                                    float maxWidth) {
     auto* factory = Device::get().dwrite();
     const bool ours = familyExists(g_collection.Get(), family.c_str());
     DWRITE_FONT_AXIS_VALUE axes[] = {{DWRITE_FONT_AXIS_TAG_WEIGHT, weight}};
@@ -251,8 +251,8 @@ IDWriteTextFormat3* Fonts::format(const TextStyle& style, const TextOptions& opt
     return raw;
 }
 
-ComPtr<IDWriteTextLayout4> makeLayout(std::wstring_view text, const TextStyle& style, float maxWidth,
-                                      const TextOptions& opts, float maxHeight) {
+ComPtr<TextLayout> makeLayout(std::wstring_view text, const TextStyle& style, float maxWidth,
+                              const TextOptions& opts, float maxHeight) {
     auto* fmt = Fonts::format(style, opts);
     const float lineH = style.size * style.lineHeight;
     float h = maxHeight;
@@ -295,7 +295,7 @@ void Text::setOptions(const TextOptions& opts) {
     layout_.Reset();
 }
 
-IDWriteTextLayout4* Text::layout(float maxWidth, float maxHeight) {
+TextLayout* Text::layout(float maxWidth, float maxHeight) {
     if (fontGen_ != g_fontGeneration) {   // the UI font changed: shape again
         fontGen_ = g_fontGeneration;
         layout_.Reset();
@@ -327,6 +327,73 @@ bool Text::isTrimmed(float maxWidth) {
     DWRITE_TEXT_METRICS m{};
     l->GetMetrics(&m);
     return m.widthIncludingTrailingWhitespace > maxWidth + 0.5f;
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Measuring (the platform-neutral names of DirectWrite's own calls)
+
+TextMetrics textMetrics(TextLayout* layout) {
+    DWRITE_TEXT_METRICS m{};
+    if (layout) layout->GetMetrics(&m);
+    return m;
+}
+
+std::vector<LineMetrics> lineMetrics(TextLayout* layout) {
+    std::vector<LineMetrics> lines;
+    if (!layout) return lines;
+    UINT32 count = 0;
+    layout->GetLineMetrics(static_cast<DWRITE_LINE_METRICS*>(nullptr), 0, &count);
+    if (count == 0) return lines;
+    lines.resize(count);
+    if (FAILED(layout->GetLineMetrics(lines.data(), count, &count))) count = 0;
+    lines.resize(count);
+    return lines;
+}
+
+HitTestMetrics hitTestPosition(TextLayout* layout, uint32_t pos, bool trailing, float* x, float* y) {
+    DWRITE_HIT_TEST_METRICS m{};
+    float px = 0, py = 0;
+    if (layout) layout->HitTestTextPosition(pos, trailing ? TRUE : FALSE, &px, &py, &m);
+    if (x) *x = px;
+    if (y) *y = py;
+    return m;
+}
+
+HitTestMetrics hitTestPoint(TextLayout* layout, float x, float y, bool* trailing, bool* inside) {
+    DWRITE_HIT_TEST_METRICS m{};
+    BOOL t = FALSE, in = FALSE;
+    if (layout) layout->HitTestPoint(x, y, &t, &in, &m);
+    if (trailing) *trailing = t != FALSE;
+    if (inside) *inside = in != FALSE;
+    return m;
+}
+
+std::vector<HitTestMetrics> hitTestRange(TextLayout* layout, uint32_t pos, uint32_t len, float originX, float originY) {
+    std::vector<HitTestMetrics> boxes;
+    if (!layout) return boxes;
+    UINT32 n = 0;
+    layout->HitTestTextRange(pos, len, originX, originY, nullptr, 0, &n);
+    if (n == 0) return boxes;
+    boxes.resize(n);
+    if (FAILED(layout->HitTestTextRange(pos, len, originX, originY, boxes.data(), n, &n))) n = 0;
+    boxes.resize(n);
+    return boxes;
+}
+
+void emphasizeRange(TextLayout* layout, uint32_t pos, uint32_t len, float weight, const Color& color) {
+    if (!layout || len == 0) return;
+    ComPtr<ID2D1SolidColorBrush> brush;
+    if (auto* dc = Device::get().resourceContext()) dc->CreateSolidColorBrush(color.d2d(), &brush);
+    // The weight axis and the optical size the format set for this size (a range's axis values replace the format's).
+    FLOAT size = 14;
+    layout->GetFontSize(pos, &size);
+    const DWRITE_FONT_AXIS_VALUE axes[] = {{DWRITE_FONT_AXIS_TAG_WEIGHT, weight},
+                                           {DWRITE_FONT_AXIS_TAG_OPTICAL_SIZE, std::clamp(size, 12.f, 96.f)}};
+    const DWRITE_TEXT_RANGE range{pos, len};
+    layout->SetFontAxisValues(axes, 2, range);
+    layout->SetFontWeight(static_cast<DWRITE_FONT_WEIGHT>(std::clamp(static_cast<int>(weight / 100 + 0.5f) * 100, 100, 900)),
+                          range);   // a static UI font picks its bold face
+    if (brush) layout->SetDrawingEffect(brush.Get(), range);
 }
 
 } // namespace st::gfx
