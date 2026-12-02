@@ -77,7 +77,7 @@ ShadeTube/
 │   import_design.py             regenerates assets/ from the design package
 ├─ src/
 │   core/        st_core         ThreadPool, Dispatcher, Async (Lifetime, Result), Http, Settings, Paths, Log,
-│                                Resources, Utf, I18n, CrashHandler
+│                                Resources, Utf, I18n, CrashHandler, SafeFile (user files, 3.14), FileName
 │   catalog/     st_catalog      source-independent models (Track, Album, Artist, Playlist, Page<T>, ...), Credits
 │   musicbrainz/ st_musicbrainz  MusicBrainz, Cover Art Archive, ListenBrainz, Wikidata client (rate limit, disk cache)
 │   spotify/     st_spotify      Totp, Auth, SpotifyApi (Pathfinder + spclient), HashRegistry, Session, Accounts
@@ -144,7 +144,7 @@ ShadeTube/
                                  miniplayer, musicbrainz, newreleases, nowplaying, pagetx, playback, podcasts, popups,
                                  preview, radio, recognize, remote, review, rules, scrobble, scroll, services, setup,
                                  shortcuts, smartlists, smartshuffle, smtc, songnotify, sponsorblock, spotify, stats, sync,
-                                 tags, tempo, theme, updater, video, visualizer, winshell, ytmusic, ytstreams
+                                 tags, tempo, theme, updater, userdata, video, visualizer, winshell, ytmusic, ytstreams
 ```
 
 The original design package (`ShadeTube-Design/`: specs, tokens, screens) is **not part of the repository**.
@@ -176,6 +176,17 @@ gets `src/<module>/CMakeLists.txt`, links only what it uses and is added to this
 - Anything that touches widgets or Direct2D runs on the UI thread; other threads use `st::Dispatcher::post`.
 - Every async continuation is guarded by a `st::Lifetime` owned by the receiver. Pages call `life_.renew()` when
   their content changes, so stale requests are dropped before they reach the network.
+- **Exit** (`App::~App`, then `main`). A `Lifetime` only drops work that has not started: a running worker task keeps
+  the raw service pointers it captured (`MatchService`, `AudioCache`, the Spotify `Session` / `Api`). So the persist
+  hooks save and **cancel the long jobs** (the active download, a sync listing, a rule-list source fetch, playlist
+  imports / exports and link lookups, the BPM analysis, official-video lookups; their pauses between pages end at
+  once), then App **waits for the pool** (`ThreadPool::waitIdle`, at most 4 s) before it destroys those services. A
+  task still running after that keeps them alive: App leaks them on purpose (`App::servicesKept()`) instead of freeing
+  them under a worker, and `main` gives the pool 1.5 s more, then ends the process (`TerminateProcess`, after the log
+  is flushed; everything is saved by then). The **single-instance mutex is released last**. A launch while an instance
+  is exiting (its main window carries the `kExitingProp` property from the first line of `~App`) waits up to 20 s for
+  that mutex and then starts, instead of activating a window that is going away or starting a second instance that
+  writes the same files.
 
 ### 3.2 Memory policy
 
@@ -439,6 +450,24 @@ Passthrough downloads are never trimmed. Downloaded tracks play offline from dis
 (and lyrics on) the lyrics are fetched before the transcode (3.15) and written into the MP3's tag (USLT text, SYLT
 lines in ms, UTF-16), and synced ones also as `<file>.lrc` next to it (passthrough `.m4a` too). Their times are not
 shifted by the cuts: lyrics are timed to the song, which is what the trimmed file holds.
+
+**Files and records** (`app/DownloadRecords`: the `downloads.json` format and the file rules, standalone and tested).
+- **Names**: `st::sanitizeFileName` (`core/FileName`, shared with podcast episodes) makes each of Artist / Album /
+  Title: at most 80 UTF-16 units, cut **before** trailing spaces and dots are trimmed (Windows drops them from a created
+  folder, so a path that kept them names a folder that does not exist) and never inside a surrogate pair; characters
+  Windows refuses become `_`, line breaks a space; device names (`CON`, `nul.mp3`, `COM1`, `COM¹`, `LPT9`, `CONIN$`...)
+  get a `_` in front. Records store absolute paths, so files named by older versions keep resolving. 0.12 cut long
+  names inside an emoji: the name on the disk ends in half a surrogate pair, which the UTF-8 record holds as U+FFFD,
+  so the record named no file. At load such a record is matched to its file component by component
+  (`dlrec::findLossyPath`) and the file (with its `.lrc`) is moved to the name the sanitizer gives now.
+- **One file, two records**: the same song from two catalogs (a Spotify and a MusicBrainz id) names the same file.
+  The second download takes the first one's file instead of downloading over it, and "İndirileni sil" deletes the file
+  only when no other record uses it (`dlrec::fileShared`); the other record keeps playing.
+- **Queue**: the user's own queued (or half-done) downloads are kept in `downloads.json` as `"queued"` and queued again
+  at the next start; sync downloads in the queue are not kept (the sync queues them again).
+- **Saving**: `downloads.json` is serialized on the UI thread and written on a worker through `core/SafeFile` (3.14),
+  right away at exit. The exit cancels the active download before the services it uses are freed (3.1); it stays
+  queued.
 
 **Download sync** ("Çevrimdışı kullanılabilir"; `app/SyncRules` = rules + pure planning, standalone and tested;
 `app/DownloadSync` = engine + UI). Liked Songs (Spotify's while logged in, else the local ones), playlists (Spotify or
@@ -717,6 +746,26 @@ song notification's cover `now-playing-{0,1}.png`, 3.49), `cache\` (images, `mat
 `ytmusic`, `local-covers`, `dropped-covers`, `podcasts`, `stats-artwork.json`, `officialvideos.json`, `audio` = the
 song cache, 3.45), `logs\shadetube.log` and `crashes\`. Downloads go to `Music\ShadeTube` by default (podcast
 episodes to its `Podcasts` folder).
+
+**Saving, power cuts and damaged files** (`core/SafeFile`). Every file above that holds the user's data is written the
+same way: a `<name>.tmp` next to it, flushed to the disk (`FlushFileBuffers`, the close checked), the current file
+renamed to `<name>.old`, then the `.tmp` renamed in (`MoveFileEx` `REPLACE_EXISTING | WRITE_THROUGH`, retried briefly
+when a scanner holds the file); a failed step leaves the current file in place. Saves taken on the UI thread and
+written on a worker carry a ticket (`safefile::ticket()`), so an older save never lands after a newer one (the exit's,
+an account switch's). `library.json`, saved after every song start, is copied on the UI thread and serialized and written
+on a worker (10 000 liked songs in a Debug build: the copy 33 ms; serializing 876 ms and the flushed write 8 ms, which
+0.12 did on the UI thread); `downloads.json` is serialized on the UI thread and written on a worker.
+Reading (`safefile::read` / `readJson`): a file that does not parse (cut short, zero-filled, not JSON, the wrong
+shape) is moved aside as `<name>.corrupt` (`.corrupt-2`, ...) and **never saved over**; `<name>.old` loads instead. A
+missing file falls back to a complete `.tmp` (a power cut between the two renames), then `.old`. A copy loaded from
+`.tmp` / `.old` is written back as the file at once (the `.old` stays). A file that cannot be
+opened at all (another program holds it) is left alone for the session: saves to it are refused. The user is told
+once, in one toast at the next housekeeping tick (`App::reportDamagedFiles`): "Bozuk bir kayıt dosyası bulundu (…);
+son sağlam kopyası yüklendi." or, with no earlier copy, "Bir kayıt dosyası okunamadı (…). Bozuk dosya silinmedi,
+yanında saklandı.". Credentials and room keys (`spotify.dat`, `scrobble.dat`, `remote.dat`, `jam-*.dat`), lyrics
+files and caches are written without an `.old` copy. `listening*.json` keep their own reader (a broken file is kept as
+`.bak`, 3.8) and write through the same writer; `blacklist.json` still keeps a readable file with damaged entries as
+`.bad` before saving what could be read.
 
 ### 3.15 Drag and drop
 
@@ -3989,6 +4038,7 @@ Console programs under `build\<Config>\tests\<module>\`; they print each check a
 | `tempo_test` | the tempo estimator (`audio/Tempo`, 3.65) on synthetic audio at known tempos: click tracks 60-200 BPM and odd tempos, drum loops (rock, four-on-the-floor, ballads, 70-180 BPM), triplet swing, half-time / drum'n'bass / loud sixteenths traps (the tempo or its octave), noise / silence / a held tone (no tempo), a noise floor, 44.1 kHz, a 1 % drift, sub-integer precision, a generated WAV through `analyzeFile` (decoder, seek, downmix), timing; prints every signal's estimate and the accuracy | offline; `file <path…>` (real files: estimate, decode and analysis time) |
 | `smartlists_test` | smart lists on synthetic histories: each list's rules and minimums, streams only, podcast / radio ids out, session-based mixes, day seeds, year lists, fresh-song blending, trim, timing with 300 000 plays | offline |
 | `stats_test` | stream rule, recording, aggregation, persistence, local time (Windows' dynamic zones, DST), heatmap, year summary, Spotify history import (both formats, the ZIP, dedupe, the imported file), an account switch (`detach` / `attach`: stored plays to the old file, the play in progress carried over), timings with 300 000 imported plays | offline |
+| `userdata_test` | user files (`core/SafeFile`, 3.14): saves keep `.old`, power cuts simulated (a file cut short, zero-filled, only the `.tmp` of a save, a `.tmp` cut short), a damaged file set aside as `.corrupt` and never saved over, reported once, a locked file left alone, tickets (an older save never lands last; 16 threads racing), `keepOld = false`; `Settings` through it; download file names (`core/FileName`: an emoji across the limit, a space / dot at 80, device names, refused and control characters); `downloads.json` records (the user's queued songs kept, the sync's not, older files, shared files, a 0.12 name cut inside an emoji found again); the exit's wait (`ThreadPool::waitIdle`) with a slow fake download holding a service pointer: cancelled, waited for, then freed (no use after free, < 0.5 s), and a task that ignores the cancel timing the wait out | offline (per-process temp folder) |
 | `sync_test` | download sync: `sync.json` store, downloadable filter, plan (retries, blocked, storage cap), drops, progress, scheduling / backoff, excluded songs (store, filter, include again, old files), Spotify rules bound to their account (listable only with it, the `"acct"` round trip, old files) | offline |
 | `accounts_test` | several Spotify accounts (3.48): a 0.10 single-account profile migrated in place (cookie, `webview2\`, per-account files moved, shared files left, idempotent), a MusicBrainz-only profile's first login adopting its files (later ones not), leftover login folders, sign out keeping the data, a damaged `accounts.json` rebuilt from the folders, ids that would leave `accounts\`; the `Session` with a fake connect: add a second account (the first stays signed in), leave / enter hooks around the data folder change, quick switch, re-login of a known user, a closed login window, a failed switch, sign out handing over, the next start | offline (per-process temp profile) |
 | `songnotify_test` | song-change notification (3.49): every rule and their order (in view, Windows' media overlay window, a guest's sync burst, busy, paused, repeat), XML escaping, the cover's file URI, the toast with / without cover and "Beğen", hostile tags, every variant parsed by WinRT's `XmlDocument` | offline |
@@ -4222,6 +4272,12 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   eighths, half-time grooves); free-tempo music, speech and ambient pieces get no tempo. Only audio already on this PC
   is analysed: a song streamed but not finished (not in the song cache) or never played has none. The analysis of a
   cached Opus stream is slow in Debug builds (seconds); Release was not measured.
+- **Exit and user files** (3.1, 3.14): a worker task that ignores cancellation (a request without a token, a scan of a
+  stalled network drive) holds the exit for up to 4 + 1.5 s, then the process is ended with the services it uses
+  left allocated; nothing is lost (everything is saved before), but that task's own result is. A user file another
+  program holds open at startup is not saved for the rest of the session (changes to it are lost, the file is never
+  overwritten). Only one previous copy (`.old`) is kept: when that one is unreadable too (a failing disk), the data
+  starts empty (the damaged file is still kept as `.corrupt`).
 
 - **Spotify internal API.** Pathfinder GraphQL and spclient are the web player's private endpoints and can change
   without notice. Rotated hashes heal themselves (3.5), but a changed request shape (HTTP 400 naming a variable)
