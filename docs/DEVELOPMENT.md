@@ -909,7 +909,9 @@ files and caches are written without an `.old` copy. `listening*.json` keep thei
   parser; other formats: `System.Music.Lyrics`). Then LRCLIB, then — for a `spotify:track:` while logged in — Spotify's
   lyrics service (`spclient /color-lyrics/v2/track/<id>`, `Api::trackLyrics`) when LRCLIB has nothing or only unsynced
   lyrics. An unsynced local text beats an unsynced online one. Spotify answering 429 / 403 pauses that provider for
-  10 / 30 minutes. The user's own pick ("Yanlış sözler mi?", `Query::choice`) comes before all of this (3.46).
+  10 / 30 minutes. The user's own pick ("Yanlış sözler mi?", `Query::choice`) comes before all of this (3.46). The
+  online part is a list of sources in the user's order, word-by-word ones among them (Better Lyrics, Apple Music,
+  KuGou, NetEase; 3.66).
 - **Cache** (`cache\lyrics\<id>.json`): the online answer plus the providers already asked (`tried`); a definitive
   "none" is kept 7 days, a transient failure is never cached, and a provider that wasn't asked yet (the user logged in
   later) still is. Enhanced-LRC word times are kept (`words`).
@@ -2685,7 +2687,8 @@ Two features around Now Playing: who made the song, and a way out when the autom
   "+12 sn fark", in the warning color beyond 5 s), a SENKRONİZE / DÜZ METİN / ENSTRÜMANTAL tag (ŞU AN for the record
   in use) and a two-line preview; rows are Tab stops (Enter picks). Below: "Spotify'ın sözleri" (a Spotify track
   while logged in), "Dosyadan yükle…" (closes the dialog, then a posted `IFileOpenDialog` for .lrc / .txt and the copy
-  on a worker) and "Söz yok"; in the footer "Otomatik seçime dön" while a pick is stored.
+  on a worker) and "Söz yok"; in the footer "Otomatik seçime dön" while a pick is stored. The word-level sources
+  switched on are searched beside LRCLIB and listed above it (3.66).
 - **Entry points**: Now Playing's lyrics header ("Yanlış sözler mi?" after the label, which gives way on a short row;
   "Sözleri ara" under "no lyrics"), the full-screen lyrics' search button (a picker over the view). A stored pick adds
   "SENİN SEÇİMİN" to both headers; None shows "Bu şarkıda sözleri kapattın.".
@@ -4685,6 +4688,118 @@ mode *AutoMix* in *Ayarlar › Ses › Şarkılar arası geçiş* (3.4). `audio/
   badge lit during it; 128 → 174 BPM and 174 BPM → a pad fell back to the smart crossfade ("the tempos are too far
   apart", "no steady beat at its start"), each over 6 s. Analysis cost (Debug): 0.8-2.6 s per pair in the app, 4.3 s
   for 50 s in `automix_test` while other builds ran.
+### 3.66 Word-by-word lyrics and the lyrics sources
+
+Lyrics timed per word (per syllable where the source has them) from more online sources, asked in an order the user
+sets. `lyrics/WordSources` (the formats, the matching, the sources' order and their clients; standalone, core only),
+`lyrics/Lyrics` (the chain and its cache), `core/Inflate` (zlib), `app/LyricsRender` (the fill), `app/LyricsSourceSettings`
+(the settings rows), `app/LyricsPicker`. Tests: `wordlyrics_test`, `lyricsview_test` (`words`), `lyrics_test`.
+
+- **Sources** (all keyless; checked live on 2026-12-02; the ids are `Settings::lyricsSources`'):
+  - `betterlyrics` - Apple Music's TTML from Better Lyrics' public cache: `GET https://api.betterlyrics.org/getLyrics
+    ?s=<title>&a=<artist>&al=<album>&d=<seconds>` → `{"ttml": "<tt …>"}`; on a network error or 5xx the same request to
+    its mirror `lyrics-api.boidu.dev`. A song nobody played with the Better Lyrics extension answers 401 (a key is
+    needed, none are issued): "none". The TTML's `<body dur>` more than 5 s off the track's length = another version:
+    "none". Mostly under 1 s; popular songs.
+  - `apple` - Apple Music's TTML through the Paxsenix proxy: the song's Apple id from Apple's public iTunes Search
+    (`itunes.apple.com/search?term=<title artist>&entity=song&limit=10[&country=<cc>]`, best match by `matchScore`),
+    then `lyrics.paxsenix.org/apple-music/lyrics?id=<id>` → `ttmlContent`. Catalogs differ (many Turkish songs are only
+    in Turkey's): the catalog the song's letters point to (kana jp, Hangul kr, Han tw, Cyrillic ru, ğ ı ş İ tr), then
+    the US one, then the app language's (`Query::storefront`: tr de es fr br ru ua id jp kr), each only when the one
+    before had no match. An Apple id is the same song in every catalog. 0.4-3 s; reaches songs Better Lyrics hasn't
+    cached; Paxsenix answers 503 when busy (a failure: asked again next time).
+  - `lrclib`, `spotify` - as before (3.16); LRCLIB records with enhanced-LRC stamps fill word by word too.
+  - `kugou` - `lyrics.kugou.com/search?ver=1&man=yes&client=pc&keyword=<artist - title>&duration=<ms>&hash=` →
+    candidates {id, accesskey, song, singer, duration} (song and singer sometimes swapped: both readings are matched;
+    "title - artist" as the keyword finds nothing for many songs); the best two by score →
+    `lyrics.kugou.com/download?ver=1&client=pc&id=&accesskey=&fmt=krc&charset=utf8` → base64 KRC: `krc1` + the bytes
+    XORed with a fixed 16-byte key + zlib, inflated by `core/Inflate` (the updater's ZIP reader uses it too now). KRC
+    lines are `[start,dur]<offset,dur,0>word…` (word times from the line's start); `[offset:]` applies; credit lines
+    ("作词：…", "Lyrics by: …") and a "title - artist" line at the top are dropped; "纯音乐" = instrumental. 0.5-2 s.
+  - `netease` (off by default) - `music.163.com/api/cloudsearch/pc?s=<title artist>&type=1&limit=10` (Referer
+    `https://music.163.com/`; `code` must be 200) → `music.163.com/api/song/lyric/v1?id=<id>&lv=-1&kv=-1&tv=-1&rv=-1&yv=-1
+    &ytv=-1&yrv=-1`: its YRC (`[start,dur](start,dur,0)word…`, absolute times; JSON credit lines dropped) when there is
+    one, else its line LRC (credits dropped), `pureMusic` = instrumental. Mostly line-level outside Chinese pop, ~1.4 s.
+  - Not used: Musixmatch's richsync (needs a user token taken out of its desktop app, against its terms), QQ Music's
+    QRC (its client's DES keys), the "lyricsplus" worker (gone).
+  - Every request: `User-Agent: ShadeTube/0.13`, nothing about the user; at least 1 s between Better Lyrics requests,
+    2 s Paxsenix, 0.5 s iTunes, 0.5 s KuGou, 1 s NetEase (per source, process-wide).
+- **Order** (`Settings::lyricsSources`, "" = the default `betterlyrics,apple,lrclib,spotify,kugou,-netease`; "-" = off):
+  `parseSourceOrder` drops unknown and repeated ids and puts a source the setting doesn't name (a new one, an older
+  settings file) at its default place with its default state. `lyricsQueryFor` passes the ones switched on as
+  `Query::order`. **The chain** (`fetch`): the user's pick (3.46), the file's own lyrics (3.16), then the sources in
+  that order, each answer ranked (word by word or instrumental 3, synced lines 2, plain text 1): the first rank-3 answer
+  ends the walk; after synced lines only the word-level sources further down are asked (LRCLIB's lines, then KuGou's
+  words for Şımarık); a better rank replaces the answer, a tie keeps the earlier source. The cached answer joins as the
+  first one, so a cache entry with lines and every source already tried answers without a request. Spotify is asked
+  where it stands in the order (its provider is the app's, 3.16).
+- **Matching** (`matchScore`, -1 = reject): titles folded like Search's lyrics finder (`foldTitle`: case, accents,
+  Turkish ı / İ, punctuation, a bracketed or dashed "(2023 Remaster)", "feat. …" removed): the same title 50, one running
+  on by whole words 35, most words shared 25, else reject; a version word on one side only (live, remix, acoustic,
+  instrumental, karaoke, cover, sped up, slowed, demo…) rejects. Artist: any credited artist against any of the
+  candidate's (split at , & / feat. x and "and"; "The" ignored) 30, else reject - except a candidate whose artist is
+  missing or in another script (米津玄師 / Kenshi Yonezu), allowed with the very title and a length within 2 s (10).
+  Length within 1 / 2 / 3 s 20 / 15 / 10, further = another recording: reject; unknown 5. The best score wins, the
+  closer length breaks ties; KuGou tries its best two.
+- **Formats** (`parseTtml`, `decryptKrc` + `parseKrc`, `parseYrc`, `parseLrc`): a word keeps the space after it in
+  its text (`Word::text`) and gets an end (`Word::endMs`) when the source has one; lines get `endMs`. TTML: `itunes:timing`
+  Word (spans with begin / end, the text between spans kept as spaces), Line (no words, the line's end kept) or None
+  (unsynced); both clock forms (`1:02.5`, `62.5s`, `00:01:02.500`); entities; `ttm:role="x-bg"` spans = **background
+  vocals** (`Line::bgText` / `Line::bg`, parentheses dropped, their own word times; a `p` of only them becomes the line);
+  `x-translation` / `x-roman` spans skipped; agents (`ttm:agent`): people alternate `Voice::One` / `Two` in order of
+  appearance, a group is `Both` (**duets**); the head's translations (`iTunesMetadata/translations`) become
+  `Lyrics::translations[<lang>]` by `itunes:key` (the Çeviri chip shows them like Spotify's, 3.16). Enhanced LRC: a
+  stamp after the last word (`…word<00:13.80>`) is its end, and one before a pause ends the word before it.
+- **Cache** (`cache\lyrics\<id>.json`, still v2; older builds read the lines and words and ignore the rest): per line
+  `words` ([time, text, end]), `wend`, `voice` (1 = second voice, 2 = both), `bg` ({t, w}) and `ends`; `tried` names
+  every source asked. A cached answer from a source the user has since switched off is dropped and the walk starts
+  over; a source that failed (network, 5xx, 503) is not recorded, so it is asked next time. The views ask for a new
+  track at the same time (Now Playing, the full-screen view, the mini player): a per-track lock (64 hashed slots) makes
+  one walk and the others read its cache entry.
+- **Drawing** (3.62's machinery): `wordRanges` turns a line's words into text ranges (the space after a word is not
+  sung) with start / end times (its end, else the next word's start, else ~110 ms a letter, 400 ms at least, within
+  the line); `fillRows` puts the fill's front per visual row, **pixel-linear through the word being sung** (hit-test
+  widths), steady between words; *Hareketi azalt* fills whole words and the views repaint only at the next word's
+  start. While a word-timed line is sung the views repaint every frame (~16 ms), otherwise as before. Now Playing: the
+  fill in the accent over the line's color, the header says "ŞARKI SÖZLERİ · KELİME KELİME"; the full-screen view:
+  its gradient fill per word; the wide mini player: both of its lines. Duets: the second voice's lines go to the
+  right (full screen: first voice left, both centered; Now Playing: both voices left), each line scaling from its own
+  side (`voiceAlign`, `anchorX`). Background vocals: a smaller, dimmer line under the main one (Now Playing 20 / 600,
+  17 in the narrow layout; full screen 0.6 of the line's size) with its own word fill. Lyrics without word times look
+  as before (the line sweep). **Romanized lines and translations under a line have no word fill** (their words don't
+  line up with the original's times); the original line above them fills word by word. The mini player shows neither
+  background vocals nor duet sides (two lines, room for one voice).
+- **Settings** › **Şarkı sözleri** (a new card, `settings:lyrics`; the lyrics switch and the translation language moved
+  there from Oynatma): "Söz kaynakları", a row per source in its order - the position, the name, a KELİME KELİME /
+  SATIR SATIR tag, a line about it, ▲ / ▼ buttons and a switch; Alt+Up / Alt+Down move the source of the row in focus,
+  and the focus moves with it; "Varsayılana dön". Applies from the next song (the next `fetch`).
+- **Picker** ("Yanlış sözler mi?", 3.46): the word-level sources switched on are searched beside LRCLIB, in parallel
+  (`searchWordSource`: up to two results each; the track's own title / artist / length while the field holds what it
+  was opened with, else the words typed; Better Lyrics only by the track), and listed above LRCLIB's results as they
+  arrive; a row names its source and tags KELİME KELİME lyrics. Picking one caches it as `<id>~<source>`
+  (`rememberSourcePick`) and stores `Choice::Kind::Source` (`{"k": "source", "s": "<id>"}` in `lyrics-offsets.json`;
+  an unknown source id is ignored); `fetch` then serves that cache entry, else asks that source again.
+- **Downloads**: the `.lrc` next to a download and the MP3's lyrics frame (3.16) are written as enhanced LRC when the
+  lyrics have word times (`[00:12.00]<00:12.10>Hello <00:12.60>world<00:13.80>`, the last stamp the last word's end).
+- **Live check** (`wordlyrics_test live`, 2026-12-02, as for an app in Turkish; lengths from Apple's catalog, LRCLIB's
+  where Apple has none): 20 songs - Blinding Lights, Bohemian Rhapsody, Shape of You, bad guy, Someone Like You;
+  Şımarık, Kuzu Kuzu, Gülpembe, Geceler, Firuze, Bir Derdim Var; Despacito, Bailando; Dynamite, Gangnam Style; Lemon,
+  夜に駆ける; 99 Luftballons; Alors on danse; 晴天.
+
+  | source | word by word | lines or plain text | none | failed | time a song |
+  | --- | --- | --- | --- | --- | --- |
+  | Better Lyrics | 13 | 0 | 7 | 0 | 0.1-2.5 s |
+  | Apple Music (Paxsenix) | 15 | 2 | 3 | 0 | 0.5-2.6 s |
+  | LRCLIB | 0 | 20 | 0 | 0 | 0.2-2.6 s |
+  | KuGou | 16 | 0 | 4 | 0 | 0.6-1.6 s |
+  | NetEase | 4 | 14 | 2 | 0 | 0.6-2.0 s |
+  | the chain, default order | 19 | 1 | 0 | 0 | 0.4-2.2 s |
+
+  With the default order 19 of the 20 get word-by-word lyrics: 13 from Better Lyrics, 3 from Apple (Gülpembe, Lemon,
+  99 Luftballons), 3 from KuGou (Şımarık, Bailando, 晴天, each after LRCLIB's lines). Only Bir Derdim Var has none
+  anywhere (Apple and NetEase have its plain text, LRCLIB its lines). Turkish songs (6): Better Lyrics 3, Apple 3 word by
+  word (Kuzu Kuzu, Gülpembe, Firuze; Firuze only in Turkey's catalog), KuGou 2 (Şımarık, Kuzu Kuzu), the chain 5.
+  Before the catalogs were added Apple found 13 / 20; before KuGou's keyword became "artist - title" it found 4 / 20.
 
 ## 4. Coding conventions
 
@@ -4775,7 +4890,8 @@ Console programs under `build\<Config>\tests\<module>\`; they print each check a
 | `lyrics_test` | LRC / Spotify / ID3 lyrics parsers, sidecar + tag lookup, download lyrics frames, the provider chain and its cache, song timeline, offsets, the lyrics picker (LRCLIB search JSON, ranking, previews, picked files, stored choices, fetch() with each pick) | offline; `live [spotify track id…]` (read-only Spotify lyrics requests with the saved `sp_dc`); `search ["text" [seconds]]` (LRCLIB's search as the picker sends it, the first record fetched back by id) |
 | `lyrictools_test` | lyrics tools (3.58): the synchronizer's draft (text in, blank lines / gaps / pasted LRC, stamping and the cursor, later stamps dropped, back / skip / nudge / clear / undo, text edits keeping stamps, filled-in times, readiness), LRC written and read back, `Offsets::storeText` + fetch() with the file choice, SHA-256 vectors, LRCLIB's challenge (parsing, the target comparison, the smallest nonce of a captured challenge as LRCGET finds it, threads, cancel, try limit), the publish request against a fake transport (body, headers, a token solving the challenge, every answer), Genius' lyrics search on recorded answers (`fixtures/genius_lyric_*.json`: order, translations / weak matches / duplicates out, one- and two-line snippets with highlights, hostile JSON, the request), title folding, `sameSong`, `looksLikeLyrics` | offline; `live` (four Genius searches, read-only, and a real LRCLIB challenge solved; nothing is published) |
 | `romanize_test` | lyrics romanization (3.63): Korean Revised Romanization through every pronunciation rule implemented, kana → Hepburn (yōon, sokuon, n', long vowels, extended katakana, punctuation), Japanese through a fixture reader (spaced phrases, particles) and without one (kanji kept), Windows' analyzer on this PC (reported, not asserted), Russian / Ukrainian tables and case, script detection, lines left empty, the cache (read back, stale lyrics, Japanese without readings not kept) | offline (own temp profile) |
-| `lyricsview_test` | the lyrics views' drawing (3.62): `dimAlpha`, `smoothstep`, `LineMotion` (first line at once, changes ease from where they are, settling, reduce motion), `gfx::TextShape` on the real device (a row per visual line, an ellipsis line, emoji refused, `builtFor`, the idle release drops them, built again), its pixels against DirectWrite's outlines and bitmap glyphs at 100 / 125 / 175 % (ink, centroid, partial levels), the karaoke fill's soft edge | offline; needs a D3D11 device |
+| `lyricsview_test` | the lyrics views' drawing (3.62): `dimAlpha`, `smoothstep`, `LineMotion` (first line at once, changes ease from where they are, settling, reduce motion), `gfx::TextShape` on the real device (a row per visual line, an ellipsis line, emoji refused, `builtFor`, the idle release drops them, built again), its pixels against DirectWrite's outlines and bitmap glyphs at 100 / 125 / 175 % (ink, centroid, partial levels), the karaoke fill's soft edge; the word-by-word fill on a fixture song (3.66: word ranges and times, the front pixel-linear through a word, whole words with reduce motion, wrapped rows, the line sweep, singing / next step, duet sides and anchors, a background-vocal line's pixels) | offline; needs a D3D11 device |
+| `wordlyrics_test` | word-by-word lyrics (3.66): TTML (fixtures: words, syllables, background vocals, duet voices, inline / head translations, entities, clock forms, Line timing, damaged input), KRC (a download decrypted, word times, credits, `[offset:]`, instrumental, damaged), YRC, enhanced LRC end marks and `toLrc`, `core/Inflate`, `matchScore`, the sources' order setting, the chain through a fake transport (order, cache fields, failures not cached, a switched-off source, Apple's catalogs, KuGou's swapped names, NetEase, one walk for concurrent views, `Choice::Source` and its storage, the picker's search) | offline; `live [n [country]]` (every source asked for 20 popular songs, read-only, hit rates); `krc <download.json>` (decrypts a saved KuGou answer) |
 | `credits_test` | song credits: role folding and groups, merging, the Spotify credits query and legacy JSON, MusicBrainz recording / work / label relationships, title cleaning and the recording ranking, `app/Credits` (JSON round trip and expiry, the provider chain, memory + disk cache, the summary) | offline (fixtures); `live ["Artist" "Title" [seconds]]` (MusicBrainz search + credits, read-only; Spotify too with `SHADETUBE_SPDC`, track `SHADETUBE_CREDITS_TRACK`) |
 | `updater_test` | versions, release JSON, asset choice (the zip, never the setup, in any order), ZIP reader, exe swap, installer + uninstall | default offline; `--e2e <base>` |
 | `setup_test` | the setup (3.57): payload pack / read / unpack with every algorithm (blocks, a file across blocks, an empty file, progress), damage (a flipped byte, the seal, truncation, garbage), forged but sealed headers (format, names, block count, a file's SHA-256: nothing left behind), cancel, the payload of this build's `ShadeTubeSetup.exe` (its exe byte for byte the build's, passing `verifyExe`); the command line; `actionFor` / `folderFor` / `writable`; in a `SHADETUBE_SETUP_SANDBOX`: a fresh install (files, uninstall key, both shortcuts, Run value + settings.json, a newer version's settings kept), a repair changing the options, an update while this build's app runs from the install folder (it quits gracefully first), a moved install, uninstall keeping / removing the data, `ShadeTube.exe --uninstall --quiet` on a setup install, `ShadeTubeSetup.exe /S` (`/D=` with spaces, `/DESKTOP`, `/UNINSTALL`, 87, 1618) | offline; `payload` / `args` / `engine` / `silent` runs one part; starts the build's app (`--preview`) in the sandbox |
@@ -4852,7 +4968,7 @@ log) opens the page.
 | `--play "Artist - Title"` | play a synthetic track through the real match + stream pipeline |
 | `--download "Artist - Title"` | queue a real download |
 | `--open-link <url>` | open a pasted link (Spotify / YouTube / MusicBrainz / `shadetube://jam/` invite) once a saved Spotify session has connected; with an instance running (not `--preview`) the link is handed to it |
-| `--route <r>` | start page: `search`, `search:<query>`, `library`, `library:albums` / `artists` / `history`, `library:folder:<id>`, `liked`, `downloads`, `stats`, `local`, `local:<view>` (`songs`, `albums`, `artists`, `folders`, `folder:<path>`), `settings`, `settings:<card>` (that card opened and scrolled into view: `spotify`, `connections`, `playback`, `audio`, `appearance`, `window`, `keyboard`, `downloads`, `local`, `storage`, `remote`, `jam`, `blocklist`, `about`), `nowplaying`, `lyrics` (full-screen lyrics over Now Playing), `connect`, `playlist:<id>`, `album:<id>`, `artist:<id>`, `profile:<spotify:user:…>`, `podcasts`, `podcasts:<route id>` (`podcasts:spotify`, `podcasts:spotify:show:<id>`...), `smart:<list id>` (`smart:mix:1`, `smart:month`, `smart:year:2025`...), `jam` (the "Birlikte dinle" panel), `queue` (the queue panel) |
+| `--route <r>` | start page: `search`, `search:<query>`, `library`, `library:albums` / `artists` / `history`, `library:folder:<id>`, `liked`, `downloads`, `stats`, `local`, `local:<view>` (`songs`, `albums`, `artists`, `folders`, `folder:<path>`), `settings`, `settings:<card>` (that card opened and scrolled into view: `spotify`, `connections`, `playback`, `lyrics`, `audio`, `appearance`, `window`, `keyboard`, `downloads`, `local`, `storage`, `remote`, `jam`, `blocklist`, `about`), `nowplaying`, `lyrics` (full-screen lyrics over Now Playing), `connect`, `playlist:<id>`, `album:<id>`, `artist:<id>`, `profile:<spotify:user:…>`, `podcasts`, `podcasts:<route id>` (`podcasts:spotify`, `podcasts:spotify:show:<id>`...), `smart:<list id>` (`smart:mix:1`, `smart:month`, `smart:year:2025`...), `jam` (the "Birlikte dinle" panel), `queue` (the queue panel) |
 | `--play-episode "<feed URL>[#n][@sec]"` | play podcast episode n (0 = newest) of a feed through the real pipeline, seeking to `sec` once it plays |
 | `--mini` | open the mini player at startup (with `--screenshot` the mini player is captured; `SHADETUBE_MINI_MODE` / `SHADETUBE_MINI_DEMO` pick its mode and drive it, 5.4) |
 | `--theme dark\|light\|system` | theme for this run only (not saved) |
@@ -5042,6 +5158,16 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   over; an HTTPS station on an old DLNA renderer may not play; a device on another subnet or a guest Wi-Fi isn't found
   (multicast doesn't cross it); videos don't go to a TV (audio only); the phone remote names the device but has no
   picker of its own.
+- **Word-by-word lyrics** (3.66): Better Lyrics and Paxsenix are community proxies in front of Apple's lyrics and
+  KuGou / NetEase are their clients' private APIs: any of them can change or close without notice (the chain then
+  moves on; failures are not cached, so a source that is down costs a request per new song). A song that the first
+  sources don't have waits for each of them in turn (Apple 0.5-3 s, KuGou ~1 s), and a song with only line lyrics
+  shows them after the word-level sources below LRCLIB were asked too (~1-2 s more) - once per song, then it is
+  cached. Apple's catalog is guessed from the song's letters and the app's language: a song only in
+  another country's catalog is not found there. Matching trusts title + artist + length: a live or alternate recording
+  within 3 s whose title carries no version word can pass. Translations from KuGou's KRC (`[language:]`) and NetEase's
+  `tlyric` are not used. Downloads write enhanced LRC when word times exist; a player that doesn't know the `<mm:ss.xx>`
+  stamps shows them as text.
 - **Rule-based playlists** (3.64): a release year is known only for local files and saved albums' tracks (catalog
   tracks carry none), so "year" rules over Spotify / YouTube Music likes and playlists match nothing but "unknown".
   Spotify collections are read from the collection cache, fetched in the background while a list needs them: a new

@@ -8,7 +8,8 @@
 //   local     : sidecar .lrc (UTF-8, UTF-16 LE, ANSI), embedded tags, sidecar vs tag priority
 //   timeline  : a music video's non-music parts taken out of / put back into the lyrics' clock
 //   chain     : the order of the providers and what the cache remembers (offline: cache entries are planted, the
-//               fallback provider is a stub; LRCLIB is never reached)
+//               fallback provider is a stub; LRCLIB is never reached - every request would go to a transport that
+//               refuses and counts it). The word-level sources' order is checked in wordlyrics_test.
 //   offsets   : per-track offsets persisted, clamped, removed at 0
 //   picker    : "Yanlış sözler mi?": LRCLIB search JSON, the picker's order, previews, picked .lrc / .txt files, the
 //               stored choices (persisted, files deleted when unused, unsafe names refused) and fetch() with each pick
@@ -22,6 +23,7 @@
 #include "audio/Downloader.h"
 #include "core/Utf.h"
 #include "lyrics/Lyrics.h"
+#include "lyrics/WordSources.h"
 #include "spotify/Auth.h"
 #include "spotify/Session.h"
 #include "spotify/SpotifyApi.h"
@@ -342,6 +344,7 @@ static lyrics::Query query(const std::string& key, int* calls, K kind, bool sync
     q.cacheKey = key;
     q.title = "Title";
     q.artist = "Artist";
+    q.order = std::vector<std::string>{lyrics::kSourceLrclib, lyrics::kSourceSpotify};   // as before the word sources
     q.fallbackName = lyrics::kSourceSpotify;
     q.fallback = [calls, kind, syncedResult](const YoutubeExplode::CancellationToken&) {
         ++*calls;
@@ -711,6 +714,14 @@ int main(int argc, char** argv) {
     fs::remove_all(g_dir, ec);
     fs::create_directories(g_dir, ec);
     SetEnvironmentVariableW(L"SHADETUBE_DATA_DIR", g_dir.c_str());   // before anything asks paths::appData()
+    // Offline: a request of the lyrics sources would be refused here (and counted).
+    static int requests = 0;
+    lyrics::setTransport([](const std::string&, const YoutubeExplode::Http::Headers&, const YoutubeExplode::CancellationToken&) {
+        ++requests;
+        YoutubeExplode::Http::HttpResponse r;
+        r.statusCode = 503;
+        return r;
+    });
 
     testLrc();
     testSpotify();
@@ -720,6 +731,8 @@ int main(int argc, char** argv) {
     testChain();
     testOffsets();
     testPicker();
+    CHECK(requests == 0);   // nothing went out
+    lyrics::setTransport({});
     if (argc > 1 && std::string(argv[1]) == "search") {   // LRCLIB's free-text search for the picker (read-only)
         const std::string text = argc > 2 ? argv[2] : "queen bohemian rhapsody";
         auto hits = lyrics::search(text);

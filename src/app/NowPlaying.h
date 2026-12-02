@@ -85,6 +85,7 @@ private:
     void rebuildSubLines();              // romanized / translated lines under the lyrics, for their states
     float subHeight(int i, float width); // both, with their gaps above; 0 = nothing under line i
     float lineHeight(int i, float width);
+    double lyricsFrameMs();              // how soon the lyrics want their next frame while playing
     int lineAt(gfx::Point p) const;
     void paintLyrics(Canvas& c, const Rect& r);
     void paintLive(Canvas& c, const Rect& r);      // internet radio: heard titles instead of lyrics
@@ -187,6 +188,12 @@ private:
     LyricsTranslation translation_;      // "Çeviri"
     LyricsRomanization romanization_;    // "Romanizasyon"
     lyricsview::SubLines trans_, roman_; // each line's translation / romanization while shown
+    // Word-by-word lyrics: each line's words for the fill (empty = timed per line), its background vocals (drawn
+    // smaller under it) and their words, its side in a duet.
+    std::vector<std::vector<lyricsview::TimedRange>> words_, bgWords_;
+    std::vector<gfx::TextAlign> aligns_;
+    lyricsview::SubLines bg_;
+    std::vector<float> fill_;            // the fill's scratch
     // The sung line in the bigger, bolder style, and the one easing out of it: each line cross-fades between its two
     // styles while it grows or shrinks (lyricsview::LineMotion's emphasis).
     struct Big {

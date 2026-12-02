@@ -77,6 +77,7 @@ void Settings::load() {
     read(j, "lyricsTranslate", lyricsTranslate);
     read(j, "lyricsTranslateTo", lyricsTranslateTo);
     read(j, "lyricsRomanize", lyricsRomanize);
+    read(j, "lyricsSources", lyricsSources);
     read(j, "scrobbleEnabled", scrobbleEnabled);
     read(j, "discordEnabled", discordEnabled);
     read(j, "discordAppId", discordAppId);
@@ -217,6 +218,7 @@ void Settings::save() const {
         {"lyricsTranslate", lyricsTranslate},
         {"lyricsTranslateTo", lyricsTranslateTo},
         {"lyricsRomanize", lyricsRomanize},
+        {"lyricsSources", lyricsSources},
         {"scrobbleEnabled", scrobbleEnabled},
         {"discordEnabled", discordEnabled},
         {"discordAppId", discordAppId},

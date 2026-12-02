@@ -229,6 +229,7 @@ inline ui::Toggle* settingsToggle(ui::Column* c, const std::wstring& title, cons
 void buildEndlessPlaybackRows(ui::Column* c, const std::function<void()>& rebuild);   // OYNATMA   (app/PlaybackSettings.cpp)
 void buildSmartShuffleRows(ui::Column* c, const std::function<void()>& rebuild);      // OYNATMA   (app/SmartShuffle.cpp)
 void buildAltSourceRows(ui::Column* c, const std::function<void()>& rebuild);         // OYNATMA   (app/AltSourceSettings.cpp)
+void buildLyricsSourceRows(ui::Column* c, const std::function<void()>& rebuild);      // OYNATMA   (app/LyricsSourceSettings.cpp)
 void buildBlacklistSection(ui::Column* c, const std::function<void()>& rebuild);      // KARA LİSTE (app/PlaybackSettings.cpp)
 void buildContentFilterRows(ui::Column* c, const std::function<void()>& rebuild);     // İÇERİK FİLTRELERİ (app/ContentFilterUi.cpp)
 void buildLocalFilesSection(ui::Column* c, const std::function<void()>& rebuild);     // YEREL MÜZİK (app/LocalFilesPage.cpp)

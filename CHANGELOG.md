@@ -157,6 +157,13 @@ All notable changes to ShadeTube, newest first.
   out under the song after it.
 - A crossfade into a song that turned out to have no audio no longer cut the playing song short and opened the empty
   one again: the playing song now finishes and the empty one is passed over.
+- **Word-by-word lyrics**: lyrics now fill in word by word - syllable by syllable where the source has them - smoothly
+  through each word as it is sung, in Now Playing, the full-screen lyrics and the mini player. They come from more
+  sources: Apple Music's lyrics (through Better Lyrics and Paxsenix, Turkish songs included), KuGou and, if you turn it
+  on, NetEase, next to LRCLIB and Spotify. Duets put the second singer on the other side, and background vocals show
+  as a smaller line under the main one. A new Settings › Lyrics card lists the sources: switch each on or off and put
+  them in the order you want (buttons or Alt+Up / Alt+Down). "Wrong lyrics?" lists their results too, downloads save
+  word timing in their .lrc, and songs are matched by title, artist and length so another version's lyrics stay out.
 
 ## 0.12.0 — 2026-11-27
 

@@ -749,6 +749,7 @@ private:
         lyrCurSmall_.setText(std::wstring());
         lyrNext_.setText(std::wstring());
         lyrOld_.setText(std::wstring());
+        lyrWords_.clear();
         if (!t || radio::isStationId(t->id) || catalog::isPodcastId(t->id)) {
             lyrState_ = Lyr::None;
             return;
@@ -781,10 +782,15 @@ private:
         return s.empty() ? std::wstring(L"♪") : toWide(s);
     }
 
-    // Time until the next line starts (for the repaint after it), on the song's clock.
+    // Time until the next line starts (for the repaint after it), on the song's clock; a line sung word by word fills
+    // at ~60 fps (Hareketi azalt: at its next word).
     double untilNextLyricMs(int64_t) const {
         if (lyrState_ != Lyr::Synced || lyrTrack_.empty()) return 1e300;
         const int clock = lyricsClockMs(lyrTrack_) + 150;
+        if (lyricsview::singing(lyrWords_, clock)) {
+            if (!ui::motion::reduced()) return 16;
+            if (const int w = lyricsview::nextWordStart(lyrWords_, clock); w >= 0) return std::max(16.0, static_cast<double>(w - clock));
+        }
         const int next = lyrShown_ + 1;
         if (next < 0 || next >= static_cast<int>(lyr_.lines.size())) return 1e300;
         return std::max(16.0, static_cast<double>(lyr_.lines[static_cast<size_t>(next)].timeMs - clock));
@@ -803,6 +809,12 @@ private:
                     lyrCur_.setText(lyricText(active));
                     lyrCurSmall_.setText(lyrCur_.text());
                     lyrNext_.setText(lyricText(active + 1));
+                    lyrWords_.clear();
+                    if (active >= 0 && active < static_cast<int>(lyr_.lines.size())) {
+                        const auto& line = lyr_.lines[static_cast<size_t>(active)];
+                        const int next = active + 1 < static_cast<int>(lyr_.lines.size()) ? lyr_.lines[static_cast<size_t>(active) + 1].timeMs : -1;
+                        lyrWords_ = lyricsview::wordRanges(line.words, lyricsview::lineEnd(line, next));
+                    }
                     if (first || ui::motion::reduced()) {
                         lyrSlide_.snap(1);
                     } else {
@@ -828,16 +840,26 @@ private:
             if (!lyrCur_.empty()) {
                 const float cy = ui::lerp(g.lyric2.cy(), g.lyric1.cy(), k);
                 const Color colr = Color::lerp(col.fgTertiary, col.fgPrimary, k);
+                // Word-by-word lyrics: the line brightens word by word, smoothly through the word being sung (Hareketi
+                // azalt: a whole word at once).
+                const int clock = lyricsClockMs(lyrTrack_) + 150;
+                auto line = [&](gfx::Text& t, gfx::TextShape& shape, const lyricsview::Place& place, const Color& cl, float zoom) {
+                    if (lyrWords_.empty()) {
+                        lyricsview::draw(c, t, shape, w1, place, cl, zoom);
+                        return;
+                    }
+                    lyricsview::fillRows(t.layout(w1), static_cast<uint32_t>(t.text().size()), lyrWords_, clock, ui::motion::reduced(), lyrFill_);
+                    lyricsview::drawFill(c, t, shape, w1, place, lyrFill_, cl, cl.mulAlpha(0.42f), t.style().size * 0.5f);
+                };
                 if (k >= 0.999f) {
-                    lyricsview::draw(c, lyrCur_, lyrCurShape_, w1, at(lyrCur_, cy, 1), colr);
+                    line(lyrCur_, lyrCurShape_, at(lyrCur_, cy, 1), colr, 1.f);
                 } else {
                     const float ratio = lyrCur_.style().size / lyrCurSmall_.style().size;
                     const float s = ui::lerp(1.f, ratio, k);   // the visible size, relative to the small style
                     const float x = lyricsview::smoothstep(0.3f, 0.7f, k);
                     const float a1 = colr.a * x, a0 = a1 < 0.999f ? colr.a * (1 - x) / (1 - a1) : 0.f;
-                    if (a0 > 0.002f)
-                        lyricsview::draw(c, lyrCurSmall_, lyrCurSmallShape_, w1, at(lyrCurSmall_, cy, s), colr.withAlpha(a0), ratio);
-                    lyricsview::draw(c, lyrCur_, lyrCurShape_, w1, at(lyrCur_, cy, s / ratio), colr.withAlpha(a1));
+                    if (a0 > 0.002f) line(lyrCurSmall_, lyrCurSmallShape_, at(lyrCurSmall_, cy, s), colr.withAlpha(a0), ratio);
+                    line(lyrCur_, lyrCurShape_, at(lyrCur_, cy, s / ratio), colr.withAlpha(a1), 1.f);
                 }
             }
             if (!lyrNext_.empty())
@@ -939,6 +961,8 @@ private:
     // grows out of while it slides up.
     gfx::Text lyrCurSmall_;
     gfx::TextShape lyrCurShape_, lyrOldShape_, lyrNextShape_, lyrCurSmallShape_;
+    std::vector<lyricsview::TimedRange> lyrWords_;   // the sung line's words (empty = timed per line)
+    std::vector<float> lyrFill_;
     ui::Anim appear_;
     ui::Anim morph_{1.f};    // mode switch: 0 = the old mode .. 1 = the new one
     ui::Anim reveal_;        // hover / keyboard: the controls shown on hover

@@ -221,6 +221,7 @@ std::vector<Item> staticItems() {
         {"remote", tr(L"Telefondan kumanda")},
         {"jam", tr(L"Birlikte dinle ayarları")},
         {"playback", tr(L"Oynatma ayarları")},
+        {"lyrics", tr(L"Şarkı sözü kaynakları")},
         {"audio", tr(L"Ses ayarları")},
         {"blocklist", tr(L"Kara liste")},
         {"filters", tr(L"İçerik filtreleri")},

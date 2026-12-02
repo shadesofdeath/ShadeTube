@@ -1,5 +1,7 @@
 #include "lyrics/Lyrics.h"
 
+#include "lyrics/WordSources.h"
+
 #include "core/Http.h"
 #include "core/Log.h"
 #include "core/SafeFile.h"
@@ -17,6 +19,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <mutex>
 #include <string_view>
 
 namespace st::lyrics {
@@ -71,13 +74,15 @@ int parseTimestamp(std::string_view t) {
     return (minutes * 60 + seconds) * 1000 + frac;
 }
 
-// The text of a timed line and its enhanced-LRC words: "<mm:ss.xx>word <mm:ss.xx>word". A piece before the first
-// word timestamp starts at the line's own time. Without word timestamps `words` stays empty. The words concatenate to
-// the returned text (outer whitespace trimmed).
+// The text of a timed line and its enhanced-LRC words: "<mm:ss.xx>word <mm:ss.xx>word<mm:ss.xx>". A piece before the
+// first word timestamp starts at the line's own time; a timestamp with no text after it (the closing one, or one
+// before a pause) is where the word before it ends. Without word timestamps `words` stays empty. The words
+// concatenate to the returned text (outer whitespace trimmed).
 std::string parseWords(std::string_view s, int lineMs, std::vector<Word>& words) {
     struct Piece {
         int timeMs;
         std::string text;
+        int endMs = -1;
     };
     std::vector<Piece> pieces{{lineMs, {}}};
     bool timed = false;
@@ -96,6 +101,21 @@ std::string parseWords(std::string_view s, int lineMs, std::vector<Word>& words)
         }
         pieces.back().text.push_back(s[i]);
     }
+    // End marks: an empty (or blank) piece after a word ends that word; its spaces join the word.
+    if (timed) {
+        for (size_t i = 1; i < pieces.size(); ++i) {
+            if (!trim(pieces[i].text).empty()) continue;
+            size_t j = i;
+            while (j > 0 && trim(pieces[j - 1].text).empty()) --j;
+            if (j == 0) continue;
+            Piece& prev = pieces[j - 1];
+            if (prev.endMs < 0 && pieces[i].timeMs >= prev.timeMs) prev.endMs = pieces[i].timeMs;
+            if (i + 1 < pieces.size()) {
+                prev.text += pieces[i].text;
+                pieces[i].text.clear();
+            }
+        }
+    }
     // Outer whitespace belongs to no word; pieces left empty (a closing "<mm:ss.xx>" end mark) are dropped.
     size_t first = 0;
     while (first < pieces.size() && trim(pieces[first].text).empty()) ++first;
@@ -112,7 +132,7 @@ std::string parseWords(std::string_view s, int lineMs, std::vector<Word>& words)
     for (const auto& p : pieces) text += p.text;
     words.clear();
     if (timed && pieces.size() > 1)
-        for (auto& p : pieces) words.push_back({p.timeMs, std::move(p.text)});
+        for (auto& p : pieces) words.push_back({p.timeMs, std::move(p.text), p.endMs});
     return text;
 }
 
@@ -150,8 +170,11 @@ std::string formatTimestamp(int ms) {
 
 // ---- Disk cache ------------------------------------------------------------------------------
 // {"v":2, "found":bool, "at":unix, "synced", "instrumental", "lines":[[ms,text]...], "words":{"<line>":[[ms,text]...]},
-//  "src":"lrclib"|"spotify", "tried":["lrclib","spotify"], "lang":"tr", "tr":{"en":[text per line]}}. Entries without
-//  "tried" were written by LRCLIB alone; "lang" / "tr" only when the source gave them.
+//  "src":"lrclib"|"spotify"|"apple"..., "tried":["lrclib","spotify"...], "lang":"tr", "tr":{"en":[text per line]}}.
+//  Entries without "tried" were written by LRCLIB alone; "lang" / "tr" only when the source gave them. Word-level
+//  sources add, only when they have them: "ends":[line end ms...], "wend":{"<line>":[word end ms...]},
+//  "voice":{"<line>":1 (the other voice) | 2 (both)}, "bg":{"<line>":{"t":text, "w":[[ms,text,end]...]}} - beside the
+//  old keys, so an older version still reads the lines and words.
 
 struct CacheEntry {
     bool found = false;
@@ -204,15 +227,39 @@ std::optional<CacheEntry> readCache(const fs::path& p) {
             l.lines.push_back({x[0].get<int>(), x[1].get<std::string>(), {}});
         }
     }
-    if (auto it = j.find("words"); it != j.end() && it->is_object()) {
-        for (const auto& [idx, list] : it->items()) {
+    // The per-line maps: {"<line index>": value}.
+    auto perLine = [&](const char* key, auto fn) {
+        const auto it = j.find(key);
+        if (it == j.end() || !it->is_object()) return;
+        for (const auto& [idx, v] : it->items()) {
             const size_t i = static_cast<size_t>(std::strtoul(idx.c_str(), nullptr, 10));
-            if (i >= l.lines.size() || !list.is_array()) continue;
-            for (const auto& w : list)
-                if (w.is_array() && w.size() == 2 && w[0].is_number_integer() && w[1].is_string())
-                    l.lines[i].words.push_back({w[0].get<int>(), w[1].get<std::string>()});
+            if (i < l.lines.size()) fn(l.lines[i], v);
         }
-    }
+    };
+    auto readWords = [](const json& list, std::vector<Word>& out) {
+        if (!list.is_array()) return;
+        for (const auto& w : list)
+            if (w.is_array() && (w.size() == 2 || w.size() == 3) && w[0].is_number_integer() && w[1].is_string())
+                out.push_back({w[0].get<int>(), w[1].get<std::string>(),
+                               w.size() == 3 && w[2].is_number_integer() ? w[2].get<int>() : -1});
+    };
+    perLine("words", [&](Line& line, const json& list) { readWords(list, line.words); });
+    perLine("wend", [](Line& line, const json& list) {
+        if (!list.is_array()) return;
+        for (size_t k = 0; k < list.size() && k < line.words.size(); ++k)
+            if (list[k].is_number_integer()) line.words[k].endMs = list[k].get<int>();
+    });
+    perLine("voice", [](Line& line, const json& v) {
+        if (v.is_number_integer()) line.voice = v.get<int>() == 1 ? Voice::Two : v.get<int>() == 2 ? Voice::Both : Voice::One;
+    });
+    perLine("bg", [&](Line& line, const json& v) {
+        if (!v.is_object()) return;
+        line.bgText = v.value("t", std::string());
+        if (const auto w = v.find("w"); w != v.end()) readWords(*w, line.bg);
+    });
+    if (auto it = j.find("ends"); it != j.end() && it->is_array())
+        for (size_t i = 0; i < it->size() && i < l.lines.size(); ++i)
+            if ((*it)[i].is_number_integer()) l.lines[i].endMs = (*it)[i].get<int>();
     l.language = j.value("lang", std::string());
     if (auto it = j.find("tr"); it != j.end() && it->is_object()) {
         for (const auto& [lang, list] : it->items()) {
@@ -234,18 +281,38 @@ void writeCache(const fs::path& p, const CacheEntry& e) {
         j["instrumental"] = l.instrumental;
         j["src"] = l.source.empty() ? std::string(kSourceLrclib) : l.source;
         if (l.lrclibId > 0) j["lid"] = l.lrclibId;
-        json lines = json::array();
-        json words = json::object();
+        json lines = json::array(), ends = json::array();
+        json words = json::object(), wend = json::object(), voice = json::object(), bg = json::object();
+        bool anyEnd = false;
         for (size_t i = 0; i < l.lines.size(); ++i) {
             const auto& x = l.lines[i];
+            const std::string key = std::to_string(i);
             lines.push_back(json::array({x.timeMs, x.text}));
+            ends.push_back(x.endMs);
+            anyEnd = anyEnd || x.endMs >= 0;
+            if (x.voice != Voice::One) voice[key] = x.voice == Voice::Two ? 1 : 2;
+            if (!x.bgText.empty()) {
+                json w = json::array();
+                for (const auto& b : x.bg) w.push_back(json::array({b.timeMs, b.text, b.endMs}));
+                bg[key] = {{"t", x.bgText}, {"w", std::move(w)}};
+            }
             if (x.words.empty()) continue;
-            json list = json::array();
-            for (const auto& w : x.words) list.push_back(json::array({w.timeMs, w.text}));
-            words[std::to_string(i)] = std::move(list);
+            json list = json::array(), endList = json::array();
+            bool wordEnds = false;
+            for (const auto& w : x.words) {
+                list.push_back(json::array({w.timeMs, w.text}));
+                endList.push_back(w.endMs);
+                wordEnds = wordEnds || w.endMs >= 0;
+            }
+            words[key] = std::move(list);
+            if (wordEnds) wend[key] = std::move(endList);
         }
         j["lines"] = std::move(lines);
         if (!words.empty()) j["words"] = std::move(words);
+        if (!wend.empty()) j["wend"] = std::move(wend);
+        if (anyEnd) j["ends"] = std::move(ends);
+        if (!voice.empty()) j["voice"] = std::move(voice);
+        if (!bg.empty()) j["bg"] = std::move(bg);
         if (!l.language.empty()) j["lang"] = l.language;
         if (!l.translations.empty()) j["tr"] = l.translations;
     }
@@ -338,7 +405,7 @@ std::optional<Lyrics> pickFromSearch(const json& results, int durationSec) {
 }
 
 http::HttpResponse lrclibGet(const std::string& url, const YoutubeExplode::CancellationToken& ct) {
-    return http::get(url, {{"User-Agent", kUserAgent}, {"Accept", "application/json"}}, ct);
+    return sourceGet(url, {{"User-Agent", kUserAgent}, {"Accept", "application/json"}}, ct);
 }
 
 ProviderResult lrclib(const Query& q, const YoutubeExplode::CancellationToken& ct) {
@@ -380,39 +447,72 @@ ProviderResult lrclib(const Query& q, const YoutubeExplode::CancellationToken& c
     }
 }
 
-bool better(const Lyrics& candidate, const std::optional<Lyrics>& current) {
-    if (!current) return true;
-    return candidate.synced && !current->synced && !current->instrumental;
+// One source of the chain: LRCLIB, the app's own provider (Spotify) or a word-level one (lyrics/WordSources).
+// Failed when it can't be asked now (the app's provider not plugged in: asked once it is).
+ProviderResult askSource(const std::string& id, const Query& q, const YoutubeExplode::CancellationToken& ct) {
+    if (id == kSourceLrclib) return lrclib(q, ct);
+    if (id == q.fallbackName) return q.fallback ? q.fallback(ct) : ProviderResult{};
+    if (isWordSource(id)) return askWordSource(id, q, ct);
+    return {};
 }
 
-// The online chain for one track: the cached answer, LRCLIB when it wasn't asked yet, then the fallback provider when
-// that is still missing or unsynced. What was asked is remembered with the result.
+bool skipSource(const std::string& id, const Query& q) {
+    if (id == kSourceLrclib || isWordSource(id)) return false;
+    return id != q.fallbackName || !q.fallback;   // Spotify without a session
+}
+
+// One walk of a track's sources at a time: the views that show lyrics ask for the same track together, and the second
+// one then finds the first one's answer in the cache instead of asking every source again.
+std::mutex& trackLock(const std::string& key) {
+    static std::mutex locks[64];
+    return locks[std::hash<std::string>{}(key) % 64];
+}
+
+// How good an answer is: word by word (or instrumental) 3, synced lines 2, plain text 1.
+int answerRank(const Lyrics& l) {
+    if (l.instrumental || l.wordSynced()) return 3;
+    return l.synced ? 2 : 1;
+}
+
+// The online chain for one track: the sources in the user's order, each asked once (what was asked is remembered with
+// the result). The first word-by-word (or instrumental) answer wins. Synced lines are kept while the word-level sources
+// after them are asked (the line-only ones after them could not do better), plain text while any are; an answer is
+// replaced only by a better one, so among equals the user's order decides.
 std::optional<Lyrics> fetchOnline(const Query& q, const YoutubeExplode::CancellationToken& ct) {
+    const std::vector<std::string> order = q.order ? *q.order : defaultOrder();
+    std::lock_guard lock(trackLock(q.cacheKey));
     const fs::path cache = cachePath(q.cacheKey);
     CacheEntry entry = readCache(cache).value_or(CacheEntry{});
-    std::optional<Lyrics> best;
-    if (entry.found) best = entry.lyrics;
-    bool changed = false;
+    // The cached lyrics come from a source the user switched off: start over with the ones left. (The source of
+    // cached lyrics counts as asked, also in entries written before "tried" named it.)
+    if (entry.found && std::find(order.begin(), order.end(), entry.lyrics.source) == order.end()) entry = {};
+    if (entry.found && !entry.triedBy(entry.lyrics.source)) entry.tried.push_back(entry.lyrics.source);
 
-    if (!entry.triedBy(kSourceLrclib)) {
-        auto r = lrclib(q, ct);
+    std::optional<Lyrics> best;
+    int bestRank = 0;
+    const auto offer = [&](Lyrics l) {
+        if (const int r = answerRank(l); r > bestRank) {
+            best = std::move(l);
+            bestRank = r;
+        }
+    };
+    // The cached answer is the best of the sources it names as asked; only a source not asked yet that could beat it
+    // is asked (one switched on or added since).
+    if (entry.found) offer(entry.lyrics);
+    bool changed = false;
+    for (const auto& id : order) {
+        if (bestRank >= 3) break;
+        if (bestRank == 2 && !isWordSource(id)) continue;
+        if (entry.triedBy(id)) continue;
+        if (skipSource(id, q)) continue;
+        auto r = askSource(id, q, ct);
         if (r.kind != ProviderResult::Kind::Failed) {
-            entry.tried.push_back(kSourceLrclib);
+            entry.tried.push_back(id);
             changed = true;
         }
-        if (r.kind == ProviderResult::Kind::Found && better(r.lyrics, best)) best = std::move(r.lyrics);
-    }
-    const bool wantMore = !best || (!best->synced && !best->instrumental);
-    if (wantMore && q.fallback && !q.fallbackName.empty() && !entry.triedBy(q.fallbackName)) {
-        auto r = q.fallback(ct);
-        if (r.kind != ProviderResult::Kind::Failed) {
-            entry.tried.push_back(q.fallbackName);
-            changed = true;
-        }
-        if (r.kind == ProviderResult::Kind::Found && !r.lyrics.lines.empty() && better(r.lyrics, best)) {
-            if (r.lyrics.source.empty()) r.lyrics.source = q.fallbackName;
-            best = std::move(r.lyrics);
-        }
+        if (r.kind != ProviderResult::Kind::Found || (r.lyrics.lines.empty() && !r.lyrics.instrumental)) continue;
+        if (r.lyrics.source.empty()) r.lyrics.source = id;
+        offer(std::move(r.lyrics));
     }
     if (changed) {
         entry.found = best.has_value();
@@ -470,6 +570,24 @@ std::optional<Lyrics> chosenFallback(const Query& q, const YoutubeExplode::Cance
     writeCache(cache, CacheEntry{false, {}, {q.fallbackName}});
     none = true;
     return std::nullopt;
+}
+
+fs::path sourcePickPath(const std::string& cacheKey, const std::string& source) {
+    return cacheKey.empty() || source.empty() ? fs::path() : cachePath(cacheKey + "~" + source);
+}
+
+// A word-level source's lyrics as the pick: as they were picked (rememberSourcePick), else that source asked again.
+// nullopt = not to be had now: the chain answers.
+std::optional<Lyrics> chosenSource(const Query& q, const YoutubeExplode::CancellationToken& ct) {
+    const std::string& id = q.choice.source;
+    if (!isWordSource(id)) return std::nullopt;
+    const fs::path cache = sourcePickPath(q.cacheKey, id);
+    if (auto e = readCache(cache); e && e->found) return e->lyrics;
+    auto r = askWordSource(id, q, ct);
+    if (r.kind != ProviderResult::Kind::Found || (r.lyrics.lines.empty() && !r.lyrics.instrumental)) return std::nullopt;
+    r.lyrics.source = id;
+    writeCache(cache, CacheEntry{true, r.lyrics, {id}});
+    return std::move(r.lyrics);
 }
 
 } // namespace
@@ -566,6 +684,8 @@ std::string toLrc(const Lyrics& l, const std::string& title, const std::string& 
             out += line.text;
         } else {
             for (const auto& w : line.words) out += "<" + formatTimestamp(w.timeMs) + ">" + w.text;
+            // The closing mark: when the last word is sung to the end (players that read word times stop there).
+            if (const int end = line.words.back().endMs; end > line.words.back().timeMs) out += "<" + formatTimestamp(end) + ">";
         }
         out += "\n";
     }
@@ -671,6 +791,14 @@ int64_t mediaTime(int64_t songMs, const Ranges& extra) {
 
 std::string userAgent() { return kUserAgent; }
 
+bool Lyrics::wordSynced() const {
+    return synced && std::any_of(lines.begin(), lines.end(), [](const Line& l) { return !l.words.empty(); });
+}
+
+bool Lyrics::duet() const {
+    return std::any_of(lines.begin(), lines.end(), [](const Line& l) { return l.voice == Voice::Two; });
+}
+
 std::optional<Lyrics> fetch(const Query& q, const YoutubeExplode::CancellationToken& ct) {
     // The user's pick wins; one that can't be had right now leaves it to the chain below.
     switch (q.choice.kind) {
@@ -688,6 +816,9 @@ std::optional<Lyrics> fetch(const Query& q, const YoutubeExplode::CancellationTo
         if (none) return std::nullopt;
         break;
     }
+    case Choice::Kind::Source:
+        if (auto l = chosenSource(q, ct)) return l;
+        break;
     case Choice::Kind::Auto: break;
     }
     std::optional<Lyrics> local;
@@ -764,6 +895,12 @@ void rememberRecord(const SearchHit& hit) {
     writeCache(recordCachePath(hit.id), CacheEntry{true, std::move(l), {kSourceLrclib}});
 }
 
+void rememberSourcePick(const std::string& cacheKey, const SearchHit& hit) {
+    const std::string& id = hit.lyrics.source;
+    if (!isWordSource(id)) return;
+    writeCache(sourcePickPath(cacheKey, id), CacheEntry{true, hit.lyrics, {id}});
+}
+
 std::string previewText(const Lyrics& l, size_t lines) {
     std::string out;
     size_t n = 0;
@@ -837,6 +974,10 @@ void Offsets::loadLocked() {
                     continue;
             } else if (k == "none") {
                 e.choice.kind = Choice::Kind::None;
+            } else if (k == "source") {
+                e.choice.kind = Choice::Kind::Source;
+                e.choice.source = v.value("s", std::string());
+                if (!isWordSource(e.choice.source)) continue;
             } else {
                 continue;
             }
@@ -862,6 +1003,10 @@ void Offsets::saveLocked() {
             v["f"] = e.choice.file;
             break;
         case Choice::Kind::None: v["k"] = "none"; break;
+        case Choice::Kind::Source:
+            v["k"] = "source";
+            v["s"] = e.choice.source;
+            break;
         case Choice::Kind::Auto: continue;
         }
         choices[id] = std::move(v);
