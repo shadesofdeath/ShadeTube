@@ -7,7 +7,13 @@
 //   open       app/SystemOpen_linux: a URI to its scheme handler, a file to its default app (a test handler set in a
 //              private XDG config), "show in folder" through org.freedesktop.FileManager1, ms-settings: dropped;
 //   autostart  app/Autostart_linux: off in a sandbox profile, the XDG autostart entry written / read / parsed, the
-//              desktop's own "disabled" switch seen and cleared, removed.
+//              desktop's own "disabled" switch seen and cleared, removed;
+//   portal     the same opening through the OpenURI portal (the path in a Flatpak, and wherever xdg-desktop-portal
+//              runs): a child process on a private bus (GTestDBus) with a mock org.freedesktop.portal.Desktop gets
+//              OpenURI / OpenFile / OpenDirectory with the right URI / file.
+// GTK goes through the portal whenever one is on the bus, which would hand the "open" checks' links and files to the
+// user's real apps: the run sets GDK_DEBUG=no-portals, and where a portal is on the session bus anyway (owned or
+// activatable) the GIO-path "open" and "show in folder" checks are skipped (the portal part covers them).
 // The mocks own org.kde.StatusNotifierWatcher, org.freedesktop.Notifications and org.freedesktop.FileManager1 for the
 // run; where a real one already holds a name, that part is skipped (reported). Every file it writes is in a temp dir
 // (XDG_CONFIG_HOME / XDG_DATA_HOME / SHADETUBE_DATA_DIR point there). Needs a session bus and a display.
@@ -19,9 +25,11 @@
 #include "core/Log.h"
 #include "core/ThreadPool.h"
 
+#include <gio/gunixfdlist.h>
 #include <gtk/gtk.h>
 
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include <atomic>
@@ -47,6 +55,7 @@ namespace {
 
 std::atomic<int> g_failures{0};
 std::atomic<int> g_skipped{0};
+bool g_portal = false;   // an xdg-desktop-portal on the session bus (owned or activatable)
 
 void check(bool ok, const std::string& what) {
     std::printf("  %s %s\n", ok ? "ok  " : "FAIL", what.c_str());
@@ -528,7 +537,10 @@ void trayAndNotifications(std::unique_ptr<Tray>& tray, UiSide& ui, GApplication*
     }
 
     std::printf("show in folder (org.freedesktop.FileManager1):\n");
-    if (!m.own(kFileManager)) {
+    if (g_portal) {
+        std::printf("  skip xdg-desktop-portal runs here (GTK would ask it; the portal part covers this)\n");
+        ++g_skipped;
+    } else if (!m.own(kFileManager)) {
         std::printf("  skip a file manager owns the name\n");
         ++g_skipped;
     } else {
@@ -554,6 +566,11 @@ void trayAndNotifications(std::unique_ptr<Tray>& tray, UiSide& ui, GApplication*
 
 void systemOpen(const fs::path& dir) {
     std::printf("open (GtkUriLauncher / GtkFileLauncher):\n");
+    if (g_portal) {
+        std::printf("  skip xdg-desktop-portal runs here (GTK would hand the links to the real apps; the portal part covers this)\n");
+        ++g_skipped;
+        return;
+    }
     const fs::path log = dir / "opened.txt";
     auto lines = [&] {
         std::vector<std::string> out;
@@ -639,10 +656,262 @@ void writeHandler(const fs::path& dir) {
         << "text/plain=shadetube-test-handler.desktop\n";
 }
 
+
+// ---- the portal part (a child process: its own private bus, GDK_DEBUG=portals) -------------------------------------
+constexpr const char* kPortalXml = R"XML(<node>
+  <interface name="org.freedesktop.portal.OpenURI">
+    <method name="OpenURI">
+      <arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="a{sv}" direction="in"/><arg type="o" direction="out"/>
+    </method>
+    <method name="OpenFile">
+      <arg type="s" direction="in"/><arg type="h" direction="in"/><arg type="a{sv}" direction="in"/><arg type="o" direction="out"/>
+    </method>
+    <method name="OpenDirectory">
+      <arg type="s" direction="in"/><arg type="h" direction="in"/><arg type="a{sv}" direction="in"/><arg type="o" direction="out"/>
+    </method>
+    <property name="version" type="u" access="read"/>
+  </interface>
+</node>)XML";
+
+struct PortalCall {
+    std::string method, arg;   // the URI, or the path of the passed file descriptor
+};
+
+struct PortalMock {
+    std::string address;
+    std::mutex m;
+    std::vector<PortalCall> calls;
+    std::atomic<int> owned{0};   // 1 ours, -1 refused
+    std::atomic<bool> stop{false};
+    std::thread thread;
+
+    void start() {
+        thread = std::thread([this] { run(); });
+    }
+    ~PortalMock() {
+        stop = true;
+        if (thread.joinable()) thread.join();
+    }
+    std::vector<PortalCall> snapshot() {
+        std::lock_guard lock(m);
+        return calls;
+    }
+
+    void run() {
+        GMainContext* ctx = g_main_context_new();
+        g_main_context_push_thread_default(ctx);
+        GError* err = nullptr;
+        GDBusConnection* c = g_dbus_connection_new_for_address_sync(
+            address.c_str(),
+            static_cast<GDBusConnectionFlags>(G_DBUS_CONNECTION_FLAGS_AUTHENTICATION_CLIENT | G_DBUS_CONNECTION_FLAGS_MESSAGE_BUS_CONNECTION),
+            nullptr, nullptr, &err);
+        GDBusNodeInfo* node = g_dbus_node_info_new_for_xml(kPortalXml, nullptr);
+        guint obj = 0, own = 0;
+        if (c) {
+            static const GDBusInterfaceVTable vt = {&PortalMock::onCall, &PortalMock::onGet, nullptr, {nullptr}};
+            obj = g_dbus_connection_register_object(c, "/org/freedesktop/portal/desktop", node->interfaces[0], &vt, this, nullptr, nullptr);
+            own = g_bus_own_name_on_connection(
+                c, "org.freedesktop.portal.Desktop", G_BUS_NAME_OWNER_FLAGS_DO_NOT_QUEUE,
+                [](GDBusConnection*, const gchar*, gpointer p) { static_cast<PortalMock*>(p)->owned = 1; },
+                [](GDBusConnection*, const gchar*, gpointer p) { static_cast<PortalMock*>(p)->owned = -1; }, this, nullptr);
+        } else {
+            std::printf("  portal mock: %s\n", err ? err->message : "?");
+            owned = -1;
+        }
+        if (err) g_error_free(err);
+        while (!stop) {
+            while (g_main_context_iteration(ctx, FALSE)) {
+            }
+            std::this_thread::sleep_for(3ms);
+        }
+        if (own) g_bus_unown_name(own);
+        if (c) {
+            if (obj) g_dbus_connection_unregister_object(c, obj);
+            g_dbus_connection_close_sync(c, nullptr, nullptr);
+            g_object_unref(c);
+        }
+        g_dbus_node_info_unref(node);
+        while (g_main_context_iteration(ctx, FALSE)) {
+        }
+        g_main_context_pop_thread_default(ctx);
+        g_main_context_unref(ctx);
+    }
+
+    static void onCall(GDBusConnection* c, const gchar* sender, const gchar*, const gchar*, const gchar* method, GVariant* params,
+                       GDBusMethodInvocation* inv, gpointer p) {
+        auto* self = static_cast<PortalMock*>(p);
+        const std::string_view n = method;
+        PortalCall call{method, {}};
+        const gchar* parent = nullptr;
+        GVariant* options = nullptr;
+        if (n == "OpenURI") {
+            const gchar* uri = nullptr;
+            g_variant_get(params, "(&s&s@a{sv})", &parent, &uri, &options);
+            call.arg = uri;
+        } else {
+            gint32 index = -1;
+            g_variant_get(params, "(&sh@a{sv})", &parent, &index, &options);
+            GUnixFDList* fds = g_dbus_message_get_unix_fd_list(g_dbus_method_invocation_get_message(inv));
+            const int fd = fds ? g_unix_fd_list_get(fds, index, nullptr) : -1;
+            if (fd >= 0) {
+                char target[4096];
+                const ssize_t len = readlink(("/proc/self/fd/" + std::to_string(fd)).c_str(), target, sizeof target - 1);
+                if (len > 0) call.arg.assign(target, static_cast<size_t>(len));
+                close(fd);
+            }
+        }
+        // The request object the caller watches: /org/freedesktop/portal/desktop/request/<sender>/<handle_token>.
+        const gchar* token = nullptr;
+        std::string handle = "/org/freedesktop/portal/desktop/request/";
+        for (const char* s = sender + (sender[0] == ':' ? 1 : 0); *s; ++s) handle += *s == '.' ? '_' : *s;
+        handle += "/";
+        handle += options && g_variant_lookup(options, "handle_token", "&s", &token) ? token : "mock";
+        if (options) g_variant_unref(options);
+        {
+            std::lock_guard lock(self->m);
+            self->calls.push_back(call);
+        }
+        g_dbus_method_invocation_return_value(inv, g_variant_new("(o)", handle.c_str()));
+        GVariantBuilder results;
+        g_variant_builder_init(&results, G_VARIANT_TYPE("a{sv}"));
+        g_dbus_connection_emit_signal(c, sender, handle.c_str(), "org.freedesktop.portal.Request", "Response",
+                                      g_variant_new("(ua{sv})", 0u, &results), nullptr);
+    }
+    static GVariant* onGet(GDBusConnection*, const gchar*, const gchar*, const gchar*, const gchar* name, GError** error, gpointer) {
+        if (std::string_view(name) == "version") return g_variant_new_uint32(4);
+        g_set_error(error, G_DBUS_ERROR, G_DBUS_ERROR_UNKNOWN_PROPERTY, "unknown property %s", name);
+        return nullptr;
+    }
+};
+
+// desktop_test --portal: exit 0 ok, 3 a check failed, 77 skipped.
+int portalChild() {
+    std::setvbuf(stdout, nullptr, _IOLBF, 0);
+    std::printf("open through the OpenURI portal (a private bus, GDK_DEBUG=portals):\n");
+    gchar* daemon = g_find_program_in_path("dbus-daemon");
+    if (!daemon) {
+        std::printf("  skip no dbus-daemon for a private bus\n");
+        return 77;
+    }
+    g_free(daemon);
+    // g_test_dbus_up() also clears the display variables (and may move XDG_RUNTIME_DIR, where WAYLAND_DISPLAY lives):
+    // only the bus should change.
+    std::vector<std::pair<const char*, std::string>> keep;
+    for (const char* v : {"DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR"})
+        if (const char* s = std::getenv(v)) keep.emplace_back(v, s);
+    GTestDBus* bus = g_test_dbus_new(G_TEST_DBUS_NONE);
+    g_test_dbus_up(bus);   // DBUS_SESSION_BUS_ADDRESS = the private bus from here on
+    for (const auto& [v, s] : keep) setenv(v, s.c_str(), 1);
+    setenv("GDK_DEBUG", "portals", 1);
+    if (!gtk_init_check()) {
+        std::printf("  skip no display\n");
+        return 77;
+    }
+    st::log::init();
+    st::Dispatcher::init();
+    auto portalOwner = std::make_unique<PortalMock>();
+    PortalMock& portal = *portalOwner;
+    portal.address = g_test_dbus_get_bus_address(bus);
+    portal.start();
+    st::Dispatcher::pump(5s, [&] { return portal.owned != 0; });
+    check(portal.owned == 1, "the mock portal owns org.freedesktop.portal.Desktop on the private bus");
+    if (portal.owned == 1) {
+        const fs::path dir = std::getenv("SHADETUBE_DATA_DIR");
+        const std::string handledBefore = fs::exists(dir / "opened.txt") ? readFile(dir / "opened.txt") : std::string();
+        auto waitCalls = [&](size_t n) {
+            st::Dispatcher::pump(10s, [&] { return portal.snapshot().size() >= n; });
+            return portal.snapshot();
+        };
+        const std::string link = "x-shadetube-test://portal?q=%C3%A7";
+        st::app::sysopen::url(link);
+        auto calls = waitCalls(1);
+        check(!calls.empty() && calls[0].method == "OpenURI" && calls[0].arg == link,
+              "a link -> OpenURI(" + (calls.empty() ? std::string("-") : calls[0].method + " " + calls[0].arg) + ")");
+        st::app::sysopen::url(std::wstring(L"ms-settings:sound"));
+        const fs::path file = dir / "ş portal.txt";
+        std::ofstream(file) << "portal";
+        st::app::sysopen::path(file.wstring());
+        calls = waitCalls(2);
+        check(calls.size() >= 2 && calls[1].method == "OpenFile" && calls[1].arg == file.string(),
+              "a file -> OpenFile(its descriptor: " + (calls.size() < 2 ? std::string("-") : calls[1].method + " " + calls[1].arg) + ")");
+        check(calls.size() == 2, "ms-settings: dropped (never reaches the portal)");
+        st::app::sysopen::reveal(file.wstring());
+        calls = waitCalls(3);
+        check(calls.size() >= 3 && calls[2].method == "OpenDirectory" && calls[2].arg == file.string(),
+              "show in folder -> OpenDirectory(" + (calls.size() < 3 ? std::string("-") : calls[2].method + " " + calls[2].arg) + ")");
+        st::app::sysopen::path(std::wstring(L"x-shadetube-test://via-path"));
+        calls = waitCalls(4);
+        check(calls.size() >= 4 && calls[3].method == "OpenURI" && calls[3].arg == "x-shadetube-test://via-path",
+              "a URL given to path() -> OpenURI");
+        st::Dispatcher::pump(300ms, [] { return false; });
+        check((fs::exists(dir / "opened.txt") ? readFile(dir / "opened.txt") : std::string()) == handledBefore,
+              "nothing went around the portal (the test handler never ran)");
+    }
+    portalOwner.reset();
+    st::Dispatcher::shutdown();
+    st::log::shutdown();
+    g_test_dbus_stop(bus);   // not _down: GTK keeps its session connection to the end
+    std::fflush(stdout);
+    _exit(g_failures ? 3 : 0);   // no exit-time teardown of GTK on a bus that is gone
+}
+
+void portalPart() {
+    std::fflush(stdout);
+    const pid_t pid = fork();
+    if (pid == 0) {
+        execl("/proc/self/exe", "desktop_test", "--portal", static_cast<char*>(nullptr));
+        _exit(127);
+    }
+    int status = 0;
+    if (pid < 0 || waitpid(pid, &status, 0) != pid || !WIFEXITED(status)) {
+        check(false, "the portal part ran to its end (child process; signal " +
+                         std::to_string(pid > 0 && WIFSIGNALED(status) ? WTERMSIG(status) : 0) + ")");
+        return;
+    }
+    const int code = WEXITSTATUS(status);
+    if (code == 77) ++g_skipped;
+    else check(code == 0, "the portal part passed");
+}
+
+// Whether xdg-desktop-portal is on the session bus (running or activatable): GTK would then open things through it.
+bool portalOnBus() {
+    GDBusConnection* c = g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, nullptr);
+    if (!c) return false;
+    bool found = false;
+    for (const char* method : {"NameHasOwner", "ListActivatableNames"}) {
+        const bool has = std::string_view(method) == "NameHasOwner";
+        GVariant* r = g_dbus_connection_call_sync(c, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", method,
+                                                  has ? g_variant_new("(s)", "org.freedesktop.portal.Desktop") : nullptr,
+                                                  G_VARIANT_TYPE(has ? "(b)" : "(as)"), G_DBUS_CALL_FLAGS_NONE, 3000, nullptr, nullptr);
+        if (!r) continue;
+        if (has) {
+            gboolean b = FALSE;
+            g_variant_get(r, "(b)", &b);
+            found = found || b;
+        } else {
+            GVariant* names = g_variant_get_child_value(r, 0);
+            gsize n = 0;
+            const gchar** list = g_variant_get_strv(names, &n);
+            for (gsize i = 0; i < n; ++i) found = found || std::string_view(list[i]) == "org.freedesktop.portal.Desktop";
+            g_free(list);
+            g_variant_unref(names);
+        }
+        g_variant_unref(r);
+    }
+    g_object_unref(c);
+    return found;
+}
+
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    if (argc > 1 && std::string_view(argv[1]) == "--portal") return portalChild();
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
+    {   // GTK must not take the links and files of the "open" checks to the portal (the user's real apps): GIO's
+        // handlers from the private XDG folders below. The portal path has its own part (a private bus).
+        const char* dbg = std::getenv("GDK_DEBUG");
+        setenv("GDK_DEBUG", dbg && *dbg ? (std::string(dbg) + ",no-portals").c_str() : "no-portals", 1);
+    }
     // Everything this run writes stays in a temp dir: set before GLib reads the XDG variables.
     const fs::path dir = fs::temp_directory_path() / ("shadetube-desktop-test-" + std::to_string(getpid()));
     fs::create_directories(dir);
@@ -650,6 +919,7 @@ int main() {
     setenv("XDG_CONFIG_HOME", (dir / "config").c_str(), 1);
     setenv("XDG_DATA_HOME", (dir / "share").c_str(), 1);
     writeHandler(dir);
+    g_portal = portalOnBus();
     if (!gtk_init_check()) {
         std::printf("no display\n");
         return 1;
@@ -674,6 +944,7 @@ int main() {
     g_application_set_default(G_APPLICATION(app));
 
     systemOpen(dir);
+    portalPart();
     autostartPart(dir);
 
     {
