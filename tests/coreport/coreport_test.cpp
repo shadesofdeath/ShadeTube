@@ -112,6 +112,22 @@ static void utf() {
     CHECK(toUpperTr(L"istanbul") == L"ISTANBUL");
     CHECK(foldForSearch(L"Sürüş ŞARKI ıI") == L"surus sarki ii");
     CHECK(foldForSearch(L"Beyoncé") == L"beyonce");
+
+    CHECK(isAlnum(L'ş') && isAlnum(L'5') && isAlnum(L'Ж') && !isAlnum(L'-') && !isAlnum(L' '));
+    CHECK(toLowerSimple(L"ŞEN Müzik IŞIK") == L"şen müzik işik");
+    CHECK(equalsIgnoreCase(L"Çay Saati", L"çAY sAATİ") == false);   // İ is not I in the simple mappings
+    CHECK(equalsIgnoreCase(L"Çay Saati", L"çAY sAATI"));
+    CHECK(!equalsIgnoreCase(L"Straße", L"STRASSE"));
+    CHECK(compareText(L"Mix 2", L"Mix 10", true) < 0);
+    CHECK(compareText(L"Mix 2", L"Mix 10") > 0);
+    CHECK(compareText(L"abc", L"ABD") < 0);
+    CHECK(compareText(L"Abba", L"abba") == 0);
+    CHECK(sortKey(L"Mix 2") < sortKey(L"Mix 10"));
+    CHECK(sortKey(L"alpha") < sortKey(L"Beta"));
+    CHECK(fromCodePage("\x80 caf\xE9", 1252) == "€ café");
+    CHECK(fromCodePage("\xFE\xF0\xFD", 1254) == "şğı");
+    CHECK(fromCodePage("caf\xE9", 28591) == "café");
+    i18n::init("tr");
 }
 
 static void resources() {

@@ -68,4 +68,44 @@ std::wstring foldForSearch(std::wstring_view s) {
     return out;
 }
 
+bool isAlnum(wchar_t c) { return IsCharAlphaNumericW(c) != FALSE; }
+
+std::wstring toLowerSimple(std::wstring_view s) {
+    std::wstring out(s);
+    if (!out.empty()) CharLowerBuffW(out.data(), static_cast<DWORD>(out.size()));
+    return out;
+}
+
+bool equalsIgnoreCase(std::wstring_view a, std::wstring_view b) {
+    return CompareStringOrdinal(a.data(), static_cast<int>(a.size()), b.data(), static_cast<int>(b.size()), TRUE) == CSTR_EQUAL;
+}
+
+int compareText(std::wstring_view a, std::wstring_view b, bool digitsAsNumbers) {
+    const DWORD flags = LINGUISTIC_IGNORECASE | (digitsAsNumbers ? SORT_DIGITSASNUMBERS : 0);
+    return CompareStringEx(LOCALE_NAME_USER_DEFAULT, flags, a.data(), static_cast<int>(a.size()), b.data(),
+                           static_cast<int>(b.size()), nullptr, nullptr, 0) -
+           CSTR_EQUAL;
+}
+
+std::string sortKey(std::wstring_view s) {
+    if (s.empty()) return {};
+    const DWORD flags = LCMAP_SORTKEY | LINGUISTIC_IGNORECASE | SORT_DIGITSASNUMBERS;
+    const int n = LCMapStringEx(LOCALE_NAME_USER_DEFAULT, flags, s.data(), static_cast<int>(s.size()), nullptr, 0, nullptr, nullptr, 0);
+    if (n <= 0) return toUtf8(foldForSearch(s));
+    std::string key(static_cast<size_t>(n), '\0');   // LCMAP_SORTKEY writes bytes; the count is in bytes
+    if (LCMapStringEx(LOCALE_NAME_USER_DEFAULT, flags, s.data(), static_cast<int>(s.size()), reinterpret_cast<LPWSTR>(key.data()), n,
+                      nullptr, nullptr, 0) <= 0)
+        return toUtf8(foldForSearch(s));
+    while (!key.empty() && key.back() == '\0') key.pop_back();
+    return key;
+}
+
+std::string fromCodePage(std::string_view bytes, unsigned codePage) {
+    if (bytes.empty()) return {};
+    const int n = MultiByteToWideChar(codePage, 0, bytes.data(), static_cast<int>(bytes.size()), nullptr, 0);
+    std::wstring w(static_cast<size_t>(n > 0 ? n : 0), L'\0');
+    if (n > 0) MultiByteToWideChar(codePage, 0, bytes.data(), static_cast<int>(bytes.size()), w.data(), n);
+    return toUtf8(w);
+}
+
 } // namespace st
