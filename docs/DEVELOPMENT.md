@@ -5170,8 +5170,10 @@ split per platform (`Foo.cpp` shared, `Foo_win.cpp` / `Foo_linux.cpp`). Windows 
   first packet. `codecs_test` checks AAC and ALAC in M4A, MP3, FLAC and WAV made with FFmpeg's encoders: exact length,
   frame 0 first, seeks landing on the sample.
 - **Network**: `ProgressiveBuffer_linux` and `HttpStream_linux` on libcurl (multi interface, `curl_multi_poll` woken by
-  the cancel event), with core's proxy settings (`proxy::applyToCurl`) and "ICY 200 OK" answers accepted
-  (`CURLOPT_HTTP200ALIASES`).
+  the cancel event). Their handles are set up by core's `http::prepareCurl` (the process-wide connection pool, DNS
+  cache and TLS sessions, dropped on a network change; the proxy setting) and report each finished transfer to
+  `proxy::reportCurl` (the proxy status in Ayarlar); a proxy change reconnects a running download or stream.
+  "ICY 200 OK" answers are accepted (`CURLOPT_HTTP200ALIASES`).
 - **Live radio** (3.18): `LiveDecoder_linux` decodes MP3 / MP2 / AAC with FFmpeg (Opus / Vorbis built in), HLS AES-128
   segments with libavutil's AES, and legacy ICY titles are decoded from Windows-1252 / Windows-1254 like on Windows.
 - **Downloads** (3.7): the MP3 encoder is FFmpeg's `mp3` muxer with libmp3lame; its Xing / LAME header carries the

@@ -3,7 +3,8 @@
 // Each request is one easy handle in a multi handle of its own, driven on the calling thread (the download thread, or
 // the tail request's thread): curl_multi_poll waits on the sockets AND the attention event (main loop) / the cancel
 // event (tail request), so a cancel or a restart wakes it at once, as WinHTTP's asynchronous mode does on Windows. The
-// main and the tail request share connections, DNS and TLS sessions through a share handle. The bytes go straight into
+// main and the tail request share connections, DNS and TLS sessions with every other transfer of the app through core's
+// pool (http::prepareCurl; dropped on a network change). The bytes go straight into
 // the unpublished part of the buffer from the write callback and are published per callback.
 #include "audio/ProgressiveBuffer.h"
 
@@ -84,15 +85,10 @@ struct ProgressiveBuffer::HttpState {
     bool secure = false;
     bool googlevideo = false;
     uint64_t proxyGeneration = 0;   // the app-wide proxy setting the requests are made with (core/Proxy)
-    CURLSH* share = nullptr;
-    std::mutex locks[CURL_LOCK_DATA_LAST];
 
     HttpState() = default;
     HttpState(const HttpState&) = delete;
     HttpState& operator=(const HttpState&) = delete;
-    ~HttpState() {
-        if (share) curl_share_cleanup(share);
-    }
     bool stale() const { return proxyGeneration != proxy::generation(); }
 };
 
@@ -117,21 +113,6 @@ std::shared_ptr<ProgressiveBuffer::HttpState> ProgressiveBuffer::connect() {
         http->userAgent = kUserAgent;
     }
     http->proxyGeneration = proxy::generation();
-    http->share = curl_share_init();
-    if (!http->share) {
-        fail("curl_share_init failed", false);
-        return nullptr;
-    }
-    curl_share_setopt(http->share, CURLSHOPT_LOCKFUNC, +[](CURL*, curl_lock_data data, curl_lock_access, void* user) {
-        static_cast<HttpState*>(user)->locks[data].lock();
-    });
-    curl_share_setopt(http->share, CURLSHOPT_UNLOCKFUNC, +[](CURL*, curl_lock_data data, void* user) {
-        static_cast<HttpState*>(user)->locks[data].unlock();
-    });
-    curl_share_setopt(http->share, CURLSHOPT_USERDATA, http.get());
-    curl_share_setopt(http->share, CURLSHOPT_SHARE, CURL_LOCK_DATA_DNS);
-    curl_share_setopt(http->share, CURLSHOPT_SHARE, CURL_LOCK_DATA_SSL_SESSION);
-    curl_share_setopt(http->share, CURLSHOPT_SHARE, CURL_LOCK_DATA_CONNECT);
     return http;
 }
 
@@ -268,12 +249,10 @@ ProgressiveBuffer::Fetch ProgressiveBuffer::fetch(HttpState& http, int64_t start
     }
     ctx.easy = easy;
     char errorBuffer[CURL_ERROR_SIZE] = {};
+    curl::prepare(easy, url);   // the shared pool: the main and the tail request (and the next song) reuse connections
     curl::setCommon(easy, http.userAgent, 10, 15, true, http.secure);
-    curl_easy_setopt(easy, CURLOPT_URL, url.c_str());
-    curl_easy_setopt(easy, CURLOPT_SHARE, http.share);
     curl_easy_setopt(easy, CURLOPT_ERRORBUFFER, errorBuffer);
     curl_easy_setopt(easy, CURLOPT_BUFFERSIZE, 64L * 1024);
-    curl::applyProxy(easy, url);
     curl_slist* headers = nullptr;
     if (!useParam) {
         const int64_t last = probe ? start + kChunk - 1 : end - 1;
@@ -401,6 +380,7 @@ ProgressiveBuffer::Fetch ProgressiveBuffer::fetch(HttpState& http, int64_t start
             if (m->msg == CURLMSG_DONE) {
                 code = m->data.result;
                 finished = true;
+                curl::report(m->easy_handle, code);
             }
         }
         if (finished || ctx.stopped) break;
