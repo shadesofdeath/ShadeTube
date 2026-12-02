@@ -8,6 +8,7 @@
 #include "app/DownloadSync.h"
 #include "app/Preview.h"
 #include "app/Router.h"
+#include "app/SystemOpen.h"
 #include "core/Dispatcher.h"
 #include "core/I18n.h"
 #include "core/Log.h"
@@ -652,7 +653,7 @@ void addPinnedShelf(ui::Column* c, const std::function<std::optional<Item>(const
 void openSupportPage() {
     ST_LOG_INFO("support", "opening {}", toUtf8(kSupportUrl));
     if (wchar_t buf[8]; GetEnvironmentVariableW(L"SHADETUBE_NO_BROWSER", buf, 8) > 0) return;   // dev: logged only
-    ShellExecuteW(nullptr, L"open", kSupportUrl, nullptr, nullptr, SW_SHOWNORMAL);
+    sysopen::url(std::wstring_view(kSupportUrl));
 }
 
 bool supportCardDue(int64_t hiddenAt, int64_t nowUnix) {

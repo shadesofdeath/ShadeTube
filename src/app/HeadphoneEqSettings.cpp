@@ -4,6 +4,7 @@
 #include "app/AutoEq.h"
 #include "app/PageWidgets.h"
 #include "app/SettingsWidgets.h"
+#include "app/SystemOpen.h"
 #include "audio/AudioEngine.h"
 #include "audio/ParametricEq.h"
 #include "core/Async.h"
@@ -94,7 +95,7 @@ Device currentDevice(const DeviceList& list) {
 
 void openPage(const std::string& url) {
     if (url.rfind("https://", 0) != 0) return;
-    ShellExecuteW(nullptr, L"open", toWide(url).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    sysopen::url(url);
 }
 
 // ---- the AutoEq search dialog --------------------------------------------------------------------------------------

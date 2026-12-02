@@ -3,8 +3,15 @@
 #include "app/CastNet.h"
 #include "app/CastProtocol.h"
 
+#ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
+using SockLen = int;
+constexpr int kSendFlags = 0;
+#else
+#include "app/SocketCompat_linux.h"
+constexpr int kSendFlags = MSG_NOSIGNAL;   // a device that hung up must not raise SIGPIPE
+#endif
 
 #include <algorithm>
 #include <cctype>
@@ -31,7 +38,7 @@ std::string trim(const std::string& s) {
 
 bool sendAll(SOCKET s, const char* data, size_t size) {
     while (size > 0) {
-        const int n = ::send(s, data, static_cast<int>(std::min<size_t>(size, 1 << 20)), 0);
+        const int n = static_cast<int>(::send(s, data, static_cast<int>(std::min<size_t>(size, 1 << 20)), kSendFlags));
         if (n <= 0) return false;
         data += n;
         size -= static_cast<size_t>(n);
@@ -65,7 +72,7 @@ bool parseRange(const std::string& header, int64_t total, int64_t& first, int64_
 
 std::string peerOf(SOCKET s) {
     sockaddr_in a{};
-    int len = sizeof a;
+    SockLen len = sizeof a;
     if (getpeername(s, reinterpret_cast<sockaddr*>(&a), &len) != 0) return {};
     char buf[INET_ADDRSTRLEN] = {};
     inet_ntop(AF_INET, &a.sin_addr, buf, sizeof buf);
@@ -89,13 +96,17 @@ struct MediaServer::Conn {
 };
 
 MediaServer::MediaServer() {
+#ifdef _WIN32
     WSADATA wsa{};
     wsa_ = WSAStartup(MAKEWORD(2, 2), &wsa) == 0;
+#endif
 }
 
 MediaServer::~MediaServer() {
     stop();
+#ifdef _WIN32
     if (wsa_) WSACleanup();
+#endif
 }
 
 bool MediaServer::start(const std::string& bindIp, uint16_t port, const std::string& advertiseIp, std::string* error) {
@@ -104,10 +115,15 @@ bool MediaServer::start(const std::string& bindIp, uint16_t port, const std::str
         if (error) *error = std::move(why);
         return false;
     };
+#ifdef _WIN32
     SOCKET s = WSASocketW(AF_INET, SOCK_STREAM, IPPROTO_TCP, nullptr, 0, WSA_FLAG_OVERLAPPED | WSA_FLAG_NO_HANDLE_INHERIT);
     if (s == INVALID_SOCKET) return fail("socket() failed");
     BOOL excl = TRUE;
     setsockopt(s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, reinterpret_cast<const char*>(&excl), sizeof excl);
+#else
+    SOCKET s = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, IPPROTO_TCP);   // exclusive by default (no SO_REUSEADDR)
+    if (s == INVALID_SOCKET) return fail("socket() failed");
+#endif
     sockaddr_in a{};
     a.sin_family = AF_INET;
     a.sin_port = htons(port);
@@ -121,7 +137,7 @@ bool MediaServer::start(const std::string& bindIp, uint16_t port, const std::str
         return fail("cannot listen on " + bindIp + ": " + std::to_string(e));
     }
     sockaddr_in got{};
-    int len = sizeof got;
+    SockLen len = sizeof got;
     getsockname(s, reinterpret_cast<sockaddr*>(&got), &len);
     port_ = ntohs(got.sin_port);
     host_ = advertiseIp.empty() ? bindIp : advertiseIp;
@@ -137,6 +153,10 @@ void MediaServer::stop() {
         if (acceptThread_.joinable()) acceptThread_.join();
         return;
     }
+#ifndef _WIN32
+    // Linux: closing a socket doesn't end an accept() blocked on it in another thread; shutting it down does.
+    if (listener_ != ~uintptr_t(0)) shutdown(static_cast<SOCKET>(listener_), SHUT_RDWR);
+#endif
     if (listener_ != ~uintptr_t(0)) closesocket(static_cast<SOCKET>(listener_));
     if (acceptThread_.joinable()) acceptThread_.join();
     listener_ = ~uintptr_t(0);
@@ -212,8 +232,12 @@ void MediaServer::acceptLoop() {
     const SOCKET ls = static_cast<SOCKET>(listener_);
     while (running_) {
         sockaddr_in peer{};
-        int len = sizeof peer;
+        SockLen len = sizeof peer;
+#ifdef _WIN32
         SOCKET s = accept(ls, reinterpret_cast<sockaddr*>(&peer), &len);
+#else
+        SOCKET s = accept4(ls, reinterpret_cast<sockaddr*>(&peer), &len, SOCK_CLOEXEC);
+#endif
         if (s == INVALID_SOCKET) {
             if (!running_) break;
             Sleep(20);
@@ -231,13 +255,17 @@ void MediaServer::acceptLoop() {
         }
         if (static_cast<int>(conns_.size()) >= kMaxConnections || !running_) {
             static const char busy[] = "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-            ::send(s, busy, sizeof busy - 1, 0);
+            ::send(s, busy, sizeof busy - 1, kSendFlags);
             closesocket(s);
             continue;
         }
+#ifdef _WIN32
         DWORD rcv = 60'000, snd = 300'000;   // idle keep-alive / a paused device that stopped reading
         setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&rcv), sizeof rcv);
         setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&snd), sizeof snd);
+#else
+        setTimeouts(s, 60'000, 300'000);   // idle keep-alive / a paused device that stopped reading
+#endif
         BOOL noDelay = TRUE;
         setsockopt(s, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&noDelay), sizeof noDelay);
         auto c = std::make_shared<Conn>();

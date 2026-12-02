@@ -43,7 +43,7 @@ std::string normalizeVersion(std::string_view tag);
 // VERSIONINFO string values of an exe (first translation, then en-US). Empty when missing.
 std::string fileProductVersion(const std::filesystem::path& exe);
 std::string fileProductName(const std::filesystem::path& exe);
-std::filesystem::path currentExe();   // the running exe (GetModuleFileNameW)
+std::filesystem::path currentExe();   // the running exe (GetModuleFileNameW; Linux: /proc/self/exe)
 // ProductVersion of the running exe ("0.3.0"). SHADETUBE_VERSION_OVERRIDE replaces it: tests only, to pretend an
 // older build against a mock release.
 const std::string& currentVersion();

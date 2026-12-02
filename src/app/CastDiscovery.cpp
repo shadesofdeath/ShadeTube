@@ -2,8 +2,13 @@
 
 #include "app/CastNet.h"
 
+#ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
+using SockLen = int;
+#else
+#include "app/SocketCompat_linux.h"
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -30,7 +35,11 @@ struct Sock {
 };
 
 SOCKET udpOn(const std::string& ip) {
+#ifdef _WIN32
     SOCKET s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+#else
+    SOCKET s = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, IPPROTO_UDP);
+#endif
     if (s == INVALID_SOCKET) return s;
     sockaddr_in a{};
     a.sin_family = AF_INET;
@@ -42,7 +51,11 @@ SOCKET udpOn(const std::string& ip) {
     in_addr iface{};
     inet_pton(AF_INET, ip.c_str(), &iface);
     setsockopt(s, IPPROTO_IP, IP_MULTICAST_IF, reinterpret_cast<const char*>(&iface), sizeof iface);
+#ifdef _WIN32
     DWORD ttl = 2;
+#else
+    int ttl = 2;
+#endif
     setsockopt(s, IPPROTO_IP, IP_MULTICAST_TTL, reinterpret_cast<const char*>(&ttl), sizeof ttl);
     u_long nb = 1;
     ioctlsocket(s, FIONBIO, &nb);
@@ -140,8 +153,8 @@ std::vector<Device> discover(const ScanOptions& o, const std::function<void(cons
                 if (!(fds[i].revents & POLLRDNORM)) continue;
                 for (;;) {
                     sockaddr_in from{};
-                    int fromLen = sizeof from;
-                    const int got = recvfrom(socks[i]->s, buf, sizeof buf, 0, reinterpret_cast<sockaddr*>(&from), &fromLen);
+                    SockLen fromLen = sizeof from;
+                    const int got = static_cast<int>(recvfrom(socks[i]->s, buf, sizeof buf, 0, reinterpret_cast<sockaddr*>(&from), &fromLen));
                     if (got <= 0) break;
                     char fromIp[INET_ADDRSTRLEN] = {};
                     inet_ntop(AF_INET, &from.sin_addr, fromIp, sizeof fromIp);

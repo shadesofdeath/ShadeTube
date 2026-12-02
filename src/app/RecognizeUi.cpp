@@ -8,6 +8,7 @@
 #include "app/Radio.h"
 #include "app/Recognition.h"
 #include "app/Source.h"
+#include "app/SystemOpen.h"
 #include "core/Dispatcher.h"
 #include "core/I18n.h"
 #include "core/Log.h"
@@ -610,7 +611,7 @@ private:
                 line = tr(L"Windows Ayarları › Gizlilik ve güvenlik › Mikrofon'da masaüstü uygulamalarının mikrofona erişimini aç.");
                 action = tr(L"Ayarları aç");
                 actionIcon = "external-link";
-                act = [] { ShellExecuteW(nullptr, L"open", L"ms-settings:privacy-microphone", nullptr, nullptr, SW_SHOWNORMAL); };
+                act = [] { sysopen::url(std::wstring_view(L"ms-settings:privacy-microphone")); };
                 break;
             case Failure::Network:
                 title = tr(L"Tanıma hizmetine ulaşılamadı");

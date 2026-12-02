@@ -17,6 +17,7 @@
 #include "gfx/Theme.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <set>
 #include <unordered_map>
 
@@ -156,6 +157,7 @@ bool builtin(std::string_view id) {
 }
 
 // ---- Global hotkeys ----
+#ifdef _WIN32
 constexpr int kHotkeyBase = 0x200;   // + index in shortcuts::actions() (App's own media-key fallback uses 1..4)
 HWND g_hotkeyWnd = nullptr;
 std::set<int> g_registered;
@@ -165,6 +167,7 @@ void unregisterAll() {
     for (int id : g_registered) UnregisterHotKey(g_hotkeyWnd, id);
     g_registered.clear();
 }
+#endif
 
 } // namespace
 
@@ -202,6 +205,7 @@ std::wstring shortcutHint(std::string_view id) {
     return shortcuts::display(shortcuts::binding(Settings::get().shortcuts, id, false));
 }
 
+#ifdef _WIN32
 void initGlobalHotkeys(HWND hwnd) {
     g_hotkeyWnd = hwnd;
     applyGlobalHotkeys();
@@ -251,13 +255,25 @@ void shutdownGlobalHotkeys() {
     unregisterAll();
     g_hotkeyWnd = nullptr;
 }
+#else
+void initGlobalHotkeys(void*) {}
+void applyGlobalHotkeys() {}
+bool globalHotkeyFailed(std::string_view) { return false; }
+void shutdownGlobalHotkeys() {}
+#endif
 
 std::filesystem::path autostartExe() {
     std::error_code ec;
     if (auto installed = installer::installedExe(); installed && std::filesystem::exists(*installed, ec)) return *installed;
+#ifdef _WIN32
     wchar_t exe[MAX_PATH];
     const DWORD n = GetModuleFileNameW(nullptr, exe, MAX_PATH);
     return n > 0 && n < MAX_PATH ? std::filesystem::path(exe) : std::filesystem::path();
+#else
+    // An AppImage starts from its own file (the mounted copy goes away with the process), anything else from its exe.
+    if (const char* appImage = std::getenv("APPIMAGE"); appImage && *appImage) return std::filesystem::path(appImage);
+    return std::filesystem::read_symlink("/proc/self/exe", ec);
+#endif
 }
 
 void initSystemFeatures() {

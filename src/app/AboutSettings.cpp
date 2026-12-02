@@ -1,7 +1,8 @@
 // Ayarlar › HAKKINDA: version, update check (GitHub releases) and the installed copy's uninstall. The work itself lives
 // in app/Updater (check / download / verify / swap) and app/Installer (uninstall key / relaunch); this file owns the
 // UI-thread state, the startup check and the rows. Installing is the setup's job (src/setup, ShadeTubeSetup.exe): a
-// portable copy offers no install here.
+// portable copy offers no install here. Linux: the check and the version only; a package manager, Flathub or a new
+// AppImage updates the app, so a found release links to its page instead of "İndir ve kur" (no install rows either).
 #include "app/HomeCustomize.h"
 #include "app/Installer.h"
 #include "app/SettingsWidgets.h"
@@ -26,6 +27,16 @@ using ui::ButtonKind;
 namespace {
 
 enum class Phase { Idle, Checking, UpToDate, NoReleases, Failed, Available, Downloading };
+
+// The release's package this copy can install in place (Linux: none, see the top).
+const updater::Asset* installable(const updater::Release& r) {
+#ifdef _WIN32
+    return updater::pickAsset(r);
+#else
+    (void)r;
+    return nullptr;
+#endif
+}
 
 // One per app run (UI thread).
 struct UpdateState {
@@ -206,7 +217,15 @@ void startUpdate();
 // Windows package offers nothing to install: quiet at startup, a plain note when the user asked.
 void announce(bool manual) {
     const std::wstring version = toWide(state().release.version);
-    if (!updater::pickAsset(state().release)) {
+#ifndef _WIN32
+    // Linux: the release page (its notes and packages); updating is the package manager's / Flathub's job.
+    if (auto* w = ctx().window; w && w->isShown() && !state().release.htmlUrl.empty())
+        ui::Toasts::show(w, i18n::format(tr(L"ShadeTube {} yayımlandı"), {version}), ui::ToastKind::Info, tr(L"Sürüm sayfası"),
+                         [url = toWide(state().release.htmlUrl)] { openPath(url); });
+    else if (manual) toast(i18n::format(tr(L"ShadeTube {} yayımlandı"), {version}));
+    return;
+#endif
+    if (!installable(state().release)) {
         if (manual) toast(i18n::format(tr(L"ShadeTube {} yayımlandı; Windows paketi henüz yok"), {version}));
         return;
     }
@@ -271,7 +290,7 @@ void startUpdate() {
     auto& s = state();
     if (s.phase != Phase::Available) return;
     const updater::Release release = s.release;
-    const updater::Asset* asset = updater::pickAsset(release);
+    const updater::Asset* asset = installable(release);
     if (!asset) {   // e.g. a stale toast action
         toast(i18n::format(tr(L"ShadeTube {} yayımlandı; Windows paketi henüz yok"), {toWide(release.version)}));
         return;
@@ -398,13 +417,17 @@ void buildUpdateRow(ui::Column* c) {
         st.lastUpdateCheck > 0 ? i18n::format(tr(L"Son denetim: {}."), {relativeTime(st.lastUpdateCheck)}) : tr(L"Henüz denetlenmedi.");
     switch (s.phase) {
     case Phase::Available: {
-        const updater::Asset* asset = updater::pickAsset(s.release);
+        const updater::Asset* asset = installable(s.release);
         std::wstring desc;
         if (asset && asset->size > 0) desc += megabytes(asset->size);
         if (const std::wstring date = releaseDate(s.release.publishedAt); !date.empty()) desc += (desc.empty() ? L"" : L" · ") + date;
         if (!desc.empty()) desc += L". ";
+#ifdef _WIN32
         desc += asset ? tr(L"İndirilen dosya doğrulanır; ShadeTube kapanıp yeni sürümle açılır, çalma sırası korunur.")
                       : tr(L"Bu sürümde Windows paketi yok.");
+#else
+        desc += tr(L"Linux'ta güncellemeyi paket yöneticin, Flathub ya da sürüm sayfasındaki yeni AppImage yapar.");
+#endif
         auto* row = c->add<AboutRow>(i18n::format(tr(L"Yeni sürüm {} hazır"), {version}), desc);
         if (!s.release.htmlUrl.empty())
             row->button(ButtonKind::Ghost, tr(L"Notlar"), "external-link", [url = toWide(s.release.htmlUrl)] { openPath(url); });
@@ -438,7 +461,11 @@ void buildUpdateRow(ui::Column* c) {
     case Phase::NoReleases: desc = i18n::format(tr(L"GitHub'da henüz yayımlanmış bir sürüm yok. {}"), {last}); break;
     case Phase::Failed: desc = i18n::format(tr(L"Denetlenemedi: {}"), {s.error}); break;
     default:
+#ifdef _WIN32
         desc = i18n::format(tr(L"Yeni sürümler GitHub'da yayımlanır; bulunduğunda indirilip doğrulanır ve tek tıkla kurulur. {}"), {last});
+#else
+        desc = i18n::format(tr(L"Yeni sürümler GitHub'da yayımlanır; bulunduğunda haber verilir. {}"), {last});
+#endif
         if (!st.skippedVersion.empty()) desc += L" " + i18n::format(tr(L"{} sürümü atlandı."), {toWide(st.skippedVersion)});
         break;
     }
@@ -508,9 +535,15 @@ void initUpdater() {
 void buildAboutSection(ui::Column* c, const std::function<void()>& rebuild) {
     pageRebuild() = rebuild;
     const std::string version = updater::currentVersion();
+#ifdef _WIN32
     c->add<SettingRow>(L"ShadeTube " + toWide(version),
                        tr(L"Direct2D + DirectWrite ile yazılmış yerel Windows uygulaması. Katalog: MusicBrainz, Cover Art Archive, "
                           L"ListenBrainz ve Wikimedia Commons (açık veri). Ses: YouTube (YoutubeExplode C++). Sözler: LRCLIB."));
+#else
+    c->add<SettingRow>(L"ShadeTube " + toWide(version),
+                       tr(L"C++ ile yazılmış yerel Linux uygulaması. Katalog: MusicBrainz, Cover Art Archive, ListenBrainz ve "
+                          L"Wikimedia Commons (açık veri). Ses: YouTube (YoutubeExplode C++). Sözler: LRCLIB."));
+#endif
     // Destek ol: the developer's Buy Me a Coffee page (the Home card's permanent twin; app/HomeCustomize).
     c->add<AboutRow>(tr(L"ShadeTube'a destek ol"),
                      tr(L"ShadeTube reklamsız, ücretsiz ve tek bir geliştiricinin emeği. Gelişmeye devam etmesi için bir kahve "

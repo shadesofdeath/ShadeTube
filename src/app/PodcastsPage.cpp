@@ -15,6 +15,7 @@
 #include "app/Podcasts.h"
 #include "app/PodcastsSpotify.h"
 #include "app/Source.h"
+#include "app/SystemOpen.h"
 #include "app/Updater.h"
 #include "player/Player.h"
 #include "core/I18n.h"
@@ -1330,7 +1331,7 @@ private:
             if (!spotifyUri_.empty()) {   // opened as a Spotify show: this feed is the directory's match for it
                 items.push_back(ui::MenuItem::sep());
                 items.push_back({tr(L"Spotify'da aç"), "external-link", L"", [url = spotifyshows::webUrl(spotifyUri_)] {
-                                     ShellExecuteW(nullptr, L"open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+                                     sysopen::url(url);
                                  }});
                 items.push_back({tr(L"Yanlış podcast mi?"), "swap-match", L"", [this] {
                                      spotifyshows::reject(spotifyUri_);
@@ -1489,7 +1490,7 @@ private:
             c->add<ui::Label>(tr(L"Dizinin önerdiği eşleşmeyi yanlış olarak işaretledin."), type::caption, ui::Tone::Tertiary);
         auto* row = c->add<ui::Box>();
         auto* open = row->add<Button>(ButtonKind::Secondary, tr(L"Spotify'da aç"), "external-link");
-        open->onClick = [url = spotifyshows::webUrl(spotifyUri_)] { ShellExecuteW(nullptr, L"open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL); };
+        open->onClick = [url = spotifyshows::webUrl(spotifyUri_)] { sysopen::url(url); };
         if (!name.empty()) {
             auto* search = row->add<Button>(ButtonKind::Ghost, tr(L"Apple Podcasts'ta ara"), "search");
             search->onClick = [q = info->name] { ctx().router->navigate({RouteKind::Podcasts, "search:" + q}); };
@@ -1643,7 +1644,7 @@ public:
                          }});
         if (podcast::isHttpUrl(show.link)) {
             const std::wstring url = toWide(show.link);
-            items.push_back({tr(L"Web sitesini aç"), "external-link", L"", [url] { ShellExecuteW(nullptr, L"open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL); }});
+            items.push_back({tr(L"Web sitesini aç"), "external-link", L"", [url] { sysopen::url(url); }});
         }
         items.push_back({tr(L"RSS adresini kopyala"), "link", L"", [url = show.feedUrl] {
                              copyText(toWide(url));

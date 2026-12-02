@@ -11,6 +11,7 @@
 #include "app/Pages.h"
 #include "app/PlaylistTransfer.h"
 #include "app/SettingsWidgets.h"
+#include "app/SystemOpen.h"
 #include "app/TagEditor.h"
 #include "core/I18n.h"
 #include "core/Settings.h"
@@ -156,8 +157,7 @@ void showFolderMenu(const std::wstring& path, const std::wstring& name, gfx::Poi
     items.push_back({tr(L"Dışa aktar…"), "share", L"", [tracks, name] { transfer::exportTracks(toUtf8(name), *tracks); }});
     if (!path.empty())
         items.push_back({tr(L"Klasörü aç"), "folder", L"", [path] {
-                             const std::wstring arg = L"\"" + path + L"\"";
-                             ShellExecuteW(nullptr, L"open", L"explorer.exe", arg.c_str(), nullptr, SW_SHOWNORMAL);
+                             sysopen::folder(path);
                          }});
     ui::Menu::open(ctx().window, at, std::move(items));
 }

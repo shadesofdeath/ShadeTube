@@ -19,13 +19,18 @@ set(_linux_tests
     audiocache
     coreport
     credits
+    desktop
+    jam
     links
+    login
     lyrics
     matching
     musicbrainz
     proxy
     queues
     queueundo
+    remote
+    smtc
     uiport
     ytmusic
 )

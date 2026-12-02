@@ -7,4 +7,10 @@ add_executable(remote_test remote_test.cpp
     ${CMAKE_SOURCE_DIR}/src/app/RemoteApi.cpp
     ${CMAKE_SOURCE_DIR}/src/app/RemoteState.cpp
     ${CMAKE_SOURCE_DIR}/src/app/RemoteServer.cpp)
-target_link_libraries(remote_test PRIVATE st_catalog st_core bcrypt crypt32 ws2_32 iphlpapi winhttp)
+if(WIN32)
+    target_link_libraries(remote_test PRIVATE st_catalog st_core bcrypt crypt32 ws2_32 iphlpapi winhttp)
+else()
+    # OpenSSL (tokens, hashes); DPAPI's job is core/Secret's. The test's HTTP client is a plain socket.
+    find_package(OpenSSL 3 REQUIRED COMPONENTS Crypto)
+    target_link_libraries(remote_test PRIVATE st_catalog st_core OpenSSL::Crypto)
+endif()

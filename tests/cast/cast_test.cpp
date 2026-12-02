@@ -39,10 +39,17 @@
 #include "player/RemoteOutput.h"
 #include "youtube/MatchService.h"
 
+#ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
 #include <objbase.h>
+using SockLen = int;
+#else
+#include "app/SocketCompat_linux.h"
+
+#include <csignal>
+#endif
 
 #include <atomic>
 #include <chrono>
@@ -910,7 +917,7 @@ public:
         a.sin_family = AF_INET;
         inet_pton(AF_INET, "127.0.0.1", &a.sin_addr);
         if (bind(ls_, reinterpret_cast<sockaddr*>(&a), sizeof a) != 0 || listen(ls_, 8) != 0) return false;
-        int len = sizeof a;
+        SockLen len = sizeof a;
         getsockname(ls_, reinterpret_cast<sockaddr*>(&a), &len);
         port_ = ntohs(a.sin_port);
         last_ = std::chrono::steady_clock::now();
@@ -919,6 +926,9 @@ public:
     }
     void stop() {
         if (ls_ == INVALID_SOCKET) return;
+#ifndef _WIN32
+        shutdown(ls_, SHUT_RDWR);   // Linux: ends the accept() blocked in loop()
+#endif
         closesocket(ls_);
         ls_ = INVALID_SOCKET;
         if (th_.joinable()) th_.join();
@@ -1440,15 +1450,19 @@ struct FakeRemote : st::player::RemoteOutput {
 
 // Waits up to `ms` for `cond`, running the UI thread's messages (the player's posted events and its prefetch timer).
 static bool pumpUntil(const std::function<bool()>& cond, int ms) {
-    const DWORD start = GetTickCount();
+    const auto start = std::chrono::steady_clock::now();
     while (!cond()) {
-        if (GetTickCount() - start > static_cast<DWORD>(ms)) return false;
+        if (std::chrono::steady_clock::now() - start > std::chrono::milliseconds(ms)) return false;
+#ifdef _WIN32
         MsgWaitForMultipleObjects(0, nullptr, FALSE, 20, QS_ALLINPUT);
         MSG m;
         while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
             TranslateMessage(&m);
             DispatchMessageW(&m);
         }
+#else
+        st::Dispatcher::pump(std::chrono::milliseconds(20));   // GLib's default context: posted events and timers
+#endif
     }
     return true;
 }
@@ -1568,15 +1582,24 @@ static void testPlayer() {
 }
 
 int main(int argc, char** argv) {
+#ifdef _WIN32
     SetConsoleOutputCP(CP_UTF8);
     wchar_t tmp[MAX_PATH];
     GetTempPathW(MAX_PATH, tmp);
     g_dir = fs::path(tmp) / (L"shadetube_cast_test_" + std::to_wstring(GetCurrentProcessId()));   // runs may overlap
+#else
+    std::signal(SIGPIPE, SIG_IGN);   // the mocks hang up on purpose
+    g_dir = fs::temp_directory_path() / ("shadetube_cast_test_" + std::to_string(getpid()));
+#endif
     std::error_code ec;
     fs::remove_all(g_dir, ec);
     fs::create_directories(g_dir, ec);
+#ifdef _WIN32
     SetEnvironmentVariableW(L"SHADETUBE_DATA_DIR", g_dir.c_str());   // logs never reach the real profile
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+#else
+    setenv("SHADETUBE_DATA_DIR", g_dir.c_str(), 1);
+#endif
 
     const std::string only = argc > 1 ? argv[1] : "";
     if (only == "discover") {   // live, read-only: what answers on this network (nothing is connected to or played)
@@ -1610,7 +1633,9 @@ int main(int argc, char** argv) {
         if (only.empty() || only == "player") testPlayer();
     }
 
+#ifdef _WIN32
     CoUninitialize();
+#endif
     fs::remove_all(g_dir, ec);
     if (g_failures) {
         std::printf("\n%d check(s) FAILED\n", g_failures);

@@ -8,5 +8,12 @@ add_executable(cast_test cast_test.cpp
     ${CMAKE_SOURCE_DIR}/src/app/CastMedia.cpp
     ${CMAKE_SOURCE_DIR}/src/app/CastDiscovery.cpp
     ${CMAKE_SOURCE_DIR}/src/app/CastRenderer.cpp)
-target_link_libraries(cast_test PRIVATE st_player st_catalog st_audio st_core ws2_32 iphlpapi bcrypt secur32 crypt32 winhttp mfplat mfreadwrite
-    mfuuid ole32)
+if(WIN32)
+    target_link_libraries(cast_test PRIVATE st_player st_catalog st_audio st_core ws2_32 iphlpapi bcrypt secur32 crypt32 winhttp mfplat mfreadwrite
+        mfuuid ole32)
+else()
+    # The sockets are POSIX (app/SocketCompat_linux.h), CASTV2's TLS is OpenSSL (app/NetStream_linux).
+    find_package(OpenSSL 3 REQUIRED COMPONENTS SSL Crypto)
+    target_sources(cast_test PRIVATE ${CMAKE_SOURCE_DIR}/src/app/NetStream_linux.cpp)
+    target_link_libraries(cast_test PRIVATE st_player st_catalog st_audio st_core OpenSSL::SSL OpenSSL::Crypto)
+endif()

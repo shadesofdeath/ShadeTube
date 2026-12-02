@@ -128,8 +128,9 @@ Smtc::~Smtc() {
 
 bool Smtc::ready() const { return impl_ && impl_->controls; }
 
-bool Smtc::init(HWND hwnd) {
+bool Smtc::init(void* window) {
     if (ready()) return true;
+    const HWND hwnd = static_cast<HWND>(window);
     if (!hwnd || !IsWindow(hwnd)) {
         ST_LOG_WARN(kTag, "init: no window");
         return false;
@@ -337,6 +338,11 @@ void Smtc::setNavigation(bool canPrevious, bool canNext) {
         impl_->canNext = canNext ? 1 : 0;
     }
 }
+
+// MPRIS-only controls (Smtc_linux.cpp): Windows' media flyout has no volume / shuffle / repeat of the app's.
+void Smtc::setVolume(double) {}
+void Smtc::setShuffle(bool) {}
+void Smtc::setLoop(Loop) {}
 
 void Smtc::clear() {
     if (!ready()) return;
