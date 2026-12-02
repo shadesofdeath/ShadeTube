@@ -8,7 +8,8 @@ All notable changes to ShadeTube, newest first.
   Spotify, YouTube Music and MusicBrainz catalogs, matching songs to YouTube, lyrics with translation and
   romanization, the song cache and the proxy. On Linux, saved sign-ins go to the system keyring (GNOME Keyring,
   KWallet) and the app uses the usual Linux folders for its data, settings, cache and logs. Japanese lyrics are
-  romanized there without kanji readings.
+  romanized there without kanji readings. Local files (the library, tags and covers), podcasts, internet radio,
+  playlist import and export, themes and the listening stats are ported as well.
 - **Linux port: playback**: on Linux, ShadeTube plays through PulseAudio or PipeWire (or ALSA) with everything the
   Windows player does — gapless playback, crossfade and AutoMix, the equalizer, headphone correction, loudness
   normalization, playback speed, the podcast speech tools, song previews, live radio and the song cache. Local MP3,
