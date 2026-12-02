@@ -244,9 +244,9 @@ else()
         main.cpp LoginWindow.cpp NetworkWatch.cpp Smtc.cpp SongNotifier.cpp SystemOpen.cpp Tray.cpp WinShell.cpp
         ShadeTube.manifest ${CMAKE_CURRENT_BINARY_DIR}/resources.rc)
     # Video mode needs st_video (ST_LINUX_video: the FFmpeg decoder). Without it, ui's VideoMode_linux_stub.cpp
-    # answers "off / not offered" (videomode::) instead of VideoMode.cpp / VideoWindow.cpp.
+    # answers "off / not offered" (videomode::) instead of VideoMode.cpp / VideoWindow.cpp / OfficialVideo*.cpp.
     if(NOT TARGET st_video)
-        list(REMOVE_ITEM _st_app_sources VideoMode.cpp VideoWindow.cpp)
+        list(REMOVE_ITEM _st_app_sources VideoMode.cpp VideoWindow.cpp OfficialVideo.cpp OfficialVideoCache.cpp)
     endif()
     set_target_properties(ShadeTube PROPERTIES SOURCES "${_st_app_sources}")
     target_sources(ShadeTube PRIVATE
