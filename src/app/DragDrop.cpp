@@ -13,9 +13,11 @@
 #include "ui/Popups.h"
 #include "ui/Window.h"
 
+#ifdef _WIN32
 #include <ole2.h>
 #include <shellapi.h>
 #include <wrl/implements.h>
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -53,7 +55,11 @@ Lifetime g_life;   // continuations of dropped-file reads
 int g_reads = 0;   // dropped-file reads in flight
 
 bool primaryButtonDown() {
+#ifdef _WIN32
     return (GetAsyncKeyState(GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON) & 0x8000) != 0;
+#else
+    return ui::sys::keyDown(VK_LBUTTON);   // as of the latest input event (GTK's implicit grab sees the release)
+#endif
 }
 
 void cancelDrag();
@@ -260,6 +266,7 @@ void playDropped(std::vector<std::wstring> files, int queueIndex) {
         });
 }
 
+#ifdef _WIN32
 // ---- Explorer (OLE) drop target ------------------------------------------------------------------------------------
 
 std::vector<std::wstring> filesOf(IDataObject* data) {
@@ -335,6 +342,51 @@ private:
     HWND hwnd_;
     bool valid_ = false;
 };
+#else
+// ---- Files from the file manager (GTK drop target, ui::Window::onFilesDragOver / onFilesDropped) ---------------------
+// The same drag as Explorer's: the ghost and the targets' highlight while hovering (once GTK has the paths), the drop
+// where it lands. GTK may report the leave before or after the drop: a drop without a running drag starts and ends one
+// at once.
+
+// Not behind a dialog, and not on the Spotify connect screen.
+bool dropUsable() {
+    auto* w = ctx().window;
+    if (!w || w->hasModal() || !ctx().player) return false;
+    const auto* shell = dynamic_cast<const Shell*>(w->root());
+    return shell && !shell->connectMode();
+}
+
+bool anyDroppable(const std::vector<std::wstring>& files) {
+    return std::any_of(files.begin(), files.end(),
+                       [](const std::wstring& f) { return dropped::droppable(f) || transfer::isPlaylistFile(f); });
+}
+
+void filesOver(const std::vector<std::wstring>& files, gfx::Point p, bool inside) {
+    if (!inside) {
+        if (g_drag.explorer) cancelDrag();
+        return;
+    }
+    if (g_drag.active) {
+        if (g_drag.explorer) updateDrag(p);
+        return;
+    }
+    if (!files.empty() && dropUsable() && anyDroppable(files)) {
+        DragPayload payload;
+        payload.files = files;
+        startDrag(std::move(payload), p, true);
+    }
+}
+
+void filesDropped(const std::vector<std::wstring>& files, gfx::Point p) {
+    if (!(g_drag.active && g_drag.explorer)) {
+        if (!dropUsable() || !anyDroppable(files)) return;
+        DragPayload payload;
+        payload.files = files;
+        startDrag(std::move(payload), p, true);
+    }
+    dragdrop::finish(p);
+}
+#endif
 
 } // namespace
 
@@ -546,6 +598,10 @@ void initDragDrop() {
 
     auto* w = ctx().window;
     if (!w) return;
+#ifndef _WIN32
+    w->onFilesDragOver = filesOver;
+    w->onFilesDropped = filesDropped;
+#else
     const HWND hwnd = w->hwnd();
     // OLE drag and drop needs OleInitialize on this (STA) thread; main.cpp only initialized COM.
     if (FAILED(OleInitialize(nullptr))) {
@@ -563,6 +619,7 @@ void initDragDrop() {
         if (msg == WM_DESTROY) RevokeDragDrop(hwnd);
         if (previous) previous(msg, wp, lp);
     };
+#endif
 }
 
 } // namespace st::app

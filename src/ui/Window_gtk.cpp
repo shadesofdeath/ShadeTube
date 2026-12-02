@@ -408,9 +408,11 @@ struct WindowGtkAccess {
         auto& w = *static_cast<Window*>(data);
         auto& g = *w.gtk_;
         noteModifiers(gtk_event_controller_get_current_event_state(GTK_EVENT_CONTROLLER(c)));
+        const bool entered = !g.pointerInside;
         g.pointerInside = true;
         g.px = x;
         g.py = y;
+        if (entered && w.onPointerInside) w.onPointerInside(true);
         try {
             pointerMoved(w, keysFor(g_mods));
         } catch (const std::exception& e) {
@@ -446,6 +448,7 @@ struct WindowGtkAccess {
         auto& g = *w.gtk_;
         g.pointerInside = false;
         if (!w.capture_ && !w.simulatedHover_) w.updateHover(nullptr);
+        if (w.onPointerInside) w.onPointerInside(false);
     }
 
     static gboolean legacyEvent(GtkEventControllerLegacy*, GdkEvent* ev, gpointer data) {
@@ -506,7 +509,8 @@ struct WindowGtkAccess {
             if (hit && hit->isDragRegion) {
                 if (button == GDK_BUTTON_PRIMARY) {
                     if (dbl) {
-                        if (w.options_.resizable) w.toggleMaximize();
+                        if (w.onDragRegionDoubleClick) w.onDragRegionDoubleClick();
+                        else if (w.options_.resizable) w.toggleMaximize();
                     } else {
                         gdk_toplevel_begin_move(GDK_TOPLEVEL(g.surface), gdk_event_get_device(ev), static_cast<int>(button),
                                                 sx, sy, gdk_event_get_time(ev));
@@ -514,7 +518,8 @@ struct WindowGtkAccess {
                     return TRUE;
                 }
                 if (button == GDK_BUTTON_SECONDARY) {
-                    gdk_toplevel_show_window_menu(GDK_TOPLEVEL(g.surface), ev);
+                    if (w.onDragRegionMenu) w.onDragRegionMenu(p);
+                    else gdk_toplevel_show_window_menu(GDK_TOPLEVEL(g.surface), ev);
                     return TRUE;
                 }
             }
@@ -814,37 +819,49 @@ struct WindowGtkAccess {
 
     // ---- files dropped from a file manager
 
-    static GdkDragAction dropMotion(GtkDropTarget*, double x, double y, gpointer data) {
-        auto& w = *static_cast<Window*>(data);
-        if (!w.onFilesDropped) return static_cast<GdkDragAction>(0);
-        if (w.onFilesDragOver) w.onFilesDragOver({static_cast<float>(x / w.zoom_), static_cast<float>(y / w.zoom_)}, true);
-        w.invalidate();
-        return GDK_ACTION_COPY;
-    }
-
-    static void dropLeave(GtkDropTarget*, gpointer data) {
-        auto& w = *static_cast<Window*>(data);
-        if (w.onFilesDragOver) w.onFilesDragOver({}, false);
-        w.invalidate();
-    }
-
-    static gboolean drop(GtkDropTarget*, const GValue* value, double x, double y, gpointer data) {
-        auto& w = *static_cast<Window*>(data);
-        if (!w.onFilesDropped || !G_VALUE_HOLDS(value, GDK_TYPE_FILE_LIST)) return FALSE;
+    static std::vector<std::wstring> dropPaths(const GValue* value) {
         std::vector<std::wstring> paths;
+        if (!value || !G_VALUE_HOLDS(value, GDK_TYPE_FILE_LIST)) return paths;
         for (GSList* l = static_cast<GSList*>(g_value_get_boxed(value)); l; l = l->next) {
             if (char* path = g_file_get_path(G_FILE(l->data))) {
                 paths.push_back(toWide(path));
                 g_free(path);
             }
         }
-        if (w.onFilesDragOver) w.onFilesDragOver({}, false);
-        if (paths.empty()) return FALSE;
+        return paths;
+    }
+
+    static GdkDragAction dropMotion(GtkDropTarget* target, double x, double y, gpointer data) {
+        auto& w = *static_cast<Window*>(data);
+        if (!w.onFilesDropped) return static_cast<GdkDragAction>(0);
+        // The files are preloaded (gtk_drop_target_set_preload): empty until they have arrived.
+        if (w.onFilesDragOver)
+            w.onFilesDragOver(dropPaths(gtk_drop_target_get_value(target)),
+                              {static_cast<float>(x / w.zoom_), static_cast<float>(y / w.zoom_)}, true);
+        w.invalidate();
+        return GDK_ACTION_COPY;
+    }
+
+    static void dropLeave(GtkDropTarget*, gpointer data) {
+        auto& w = *static_cast<Window*>(data);
+        if (w.onFilesDragOver) w.onFilesDragOver({}, {}, false);
+        w.invalidate();
+    }
+
+    static gboolean drop(GtkDropTarget*, const GValue* value, double x, double y, gpointer data) {
+        auto& w = *static_cast<Window*>(data);
+        if (!w.onFilesDropped || !G_VALUE_HOLDS(value, GDK_TYPE_FILE_LIST)) return FALSE;
+        const std::vector<std::wstring> paths = dropPaths(value);
+        if (paths.empty()) {
+            if (w.onFilesDragOver) w.onFilesDragOver({}, {}, false);
+            return FALSE;
+        }
         try {
             w.onFilesDropped(paths, {static_cast<float>(x / w.zoom_), static_cast<float>(y / w.zoom_)});
         } catch (const std::exception& e) {
             ST_LOG_ERROR("ui", "drop handler failed: {}", e.what());
         }
+        if (w.onFilesDragOver) w.onFilesDragOver({}, {}, false);   // the highlight goes, whatever the handler did
         w.invalidate();
         return TRUE;
     }
@@ -958,6 +975,7 @@ Window::Window(const WindowOptions& options) : gtk_(std::make_unique<Gtk>()), op
             minH = std::min(minH, std::max(options.minHeight, monH));
         }
         if (options.resizable) gtk_widget_set_size_request(g.area, minW, minH);
+        else gtk_widget_set_size_request(g.area, w, h);   // no resizing: the window is its content's size
     }
     gtk_drawing_area_set_draw_func(GTK_DRAWING_AREA(g.area), &A::draw, this, nullptr);
     g_signal_connect(g.area, "resize", G_CALLBACK(A::resize), this);
@@ -976,6 +994,7 @@ Window::Window(const WindowOptions& options) : gtk_(std::make_unique<Gtk>()), op
     g_signal_connect(keys, "key-released", G_CALLBACK(A::keyReleased), this);
     gtk_widget_add_controller(g.window, keys);
     auto* dropTarget = gtk_drop_target_new(GDK_TYPE_FILE_LIST, GDK_ACTION_COPY);
+    gtk_drop_target_set_preload(dropTarget, TRUE);   // the paths while hovering (what the drop would do)
     g_signal_connect(dropTarget, "motion", G_CALLBACK(A::dropMotion), this);
     g_signal_connect(dropTarget, "enter", G_CALLBACK(A::dropMotion), this);
     g_signal_connect(dropTarget, "leave", G_CALLBACK(A::dropLeave), this);
@@ -1378,6 +1397,15 @@ void Window::setZoom(float zoom) {
                                     static_cast<int>(options_.minHeight * zoom_));
     resized();
     invalidate();
+}
+
+void Window::resizeClient(float widthDip, float heightDip) {
+    auto& g = *gtk_;
+    if (!g.window) return;
+    const int lw = std::max(1, static_cast<int>(std::lround(widthDip * zoom_)));
+    const int lh = std::max(1, static_cast<int>(std::lround(heightDip * zoom_)));
+    if (!options_.resizable && g.area) gtk_widget_set_size_request(g.area, lw, lh);
+    gtk_window_set_default_size(GTK_WINDOW(g.window), lw, lh);
 }
 
 void Window::resized() {

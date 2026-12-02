@@ -46,8 +46,10 @@ double nowMs() { return ui::frame::realNow(); }
 
 // Windows' own touch press-and-hold turns a held finger into a right-click (the menu) on release, and holds back the
 // press until then: off for the main window while holds preview (tpcshrd.h's property and flag).
+#ifdef _WIN32
 constexpr wchar_t kTabletProperty[] = L"MicrosoftTabletPenServiceProperty";
 constexpr DWORD_PTR kDisablePressAndHold = 0x00000001;
+#endif
 
 // The first song of a list, or its most played when the catalog says (ListenBrainz counts); `ranked`: already in
 // popularity order (an artist's top songs).
@@ -325,8 +327,13 @@ void Controller::sync() {
 void Controller::tick() {
     // A hold whose release never reached the window (it went up over another window without the capture): let go.
     if (session.held() && !demo) {
+#ifdef _WIN32
         const int vk = GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON;
         buttonUpTicks = GetAsyncKeyState(vk) < 0 ? 0 : buttonUpTicks + 1;
+#else
+        // The primary button as of the latest input event (GTK delivers the release through the implicit grab).
+        buttonUpTicks = ui::sys::keyDown(VK_LBUTTON) ? 0 : buttonUpTicks + 1;
+#endif
         if (buttonUpTicks >= 6) {
             ST_LOG_WARN("preview", "the held button is up: releasing");
             if (window && window->holdTaken()) window->cancelHold();
@@ -368,6 +375,10 @@ std::wstring keyLabel() {
 
 void applyTouchHold(ui::Window* w) {
     if (!w) return;
+#ifndef _WIN32
+    // GTK gives a held finger to the app as a held pointer; no press-and-hold to turn off.
+    return;
+#endif
     if (currentMode() == Mode::Hold)
         SetPropW(w->hwnd(), kTabletProperty, reinterpret_cast<HANDLE>(kDisablePressAndHold));
     else
@@ -393,6 +404,11 @@ void runDemoStep(const DemoStep& s) {
     auto* w = ctx().window;
     if (!w) return;
     ST_LOG_INFO("preview", "demo: {} at {:.0f},{:.0f}", s.action, s.pos.x, s.pos.y);
+#ifndef _WIN32
+    // Linux: the pointer steps are window messages on Windows; only "key" runs here.
+    if (s.action == "key") commands::run("preview");
+    else ST_LOG_WARN("preview", "demo: {} is Windows-only", s.action);
+#else
     const float k = w->scale();
     auto lp = [&](gfx::Point p) { return MAKELPARAM(static_cast<int>(p.x * k), static_cast<int>(p.y * k)); };
     if (s.action == "hold" || s.action == "click") {
@@ -413,6 +429,7 @@ void runDemoStep(const DemoStep& s) {
     } else if (s.action == "esc") {
         SendMessageW(w->hwnd(), WM_KEYDOWN, VK_ESCAPE, 0);   // the window (a hold) or App's Esc (preview::handleEscape)
     }
+#endif
 }
 
 void scheduleDemo() {

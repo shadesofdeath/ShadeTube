@@ -25,10 +25,15 @@
 #include "ui/Controls.h"
 #include "ui/Window.h"
 
+#ifdef _WIN32
 #include <dwmapi.h>
 #include <windowsx.h>
+#else
+#include "ui/NativeMenu.h"
+#endif
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -49,7 +54,9 @@ namespace type = gfx::type;
 
 namespace {
 
+#ifdef _WIN32
 constexpr UINT_PTR kMorphTimer = 0x4D31, kDemoTimer = 0x4D32;
+#endif
 constexpr double kMorphMs = ui::motion::slow;   // the window's size change and the content's cross-fade
 // Compact toast (spec "Toast": bg.elevated, hairline.strong, status icon 16, text B 13, 2 px accent progress line;
 // motion-spec: in 240 ms decelerate, hold 4000, out 180 ms).
@@ -61,6 +68,7 @@ constexpr float kWinBtn = 24, kWinBtnStrip = 22, kWinGap = 2;
 
 int px(float dip, float scale) { return static_cast<int>(std::lround(dip * scale)); }
 
+#ifdef _WIN32
 COLORREF toColorRef(const Color& c) {
     auto ch = [](float v) { return static_cast<int>(std::clamp(v, 0.f, 1.f) * 255.f + 0.5f); };
     return RGB(ch(c.r), ch(c.g), ch(c.b));
@@ -73,6 +81,7 @@ void applyBorder(HWND hwnd) {
     const COLORREF border = toColorRef(Color::lerp(col.bgRaised, col.hairStrong.withAlpha(1.f), col.hairStrong.a));
     DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, &border, sizeof border);
 }
+#endif
 
 const char* modeIcon(Mode m) {
     switch (m) {
@@ -104,6 +113,7 @@ const char* modeAction(Mode m) {
 // Where the window opens: the mode's remembered top-left, else the last one of any mode (miniX / miniY, also what older
 // versions saved), else the bottom-right corner of the main window's monitor. ui::Window then keeps it in the work
 // area of the monitor it lands on (a monitor that is gone: the nearest one).
+#ifdef _WIN32
 POINT initialPosition(HWND anchor, Mode mode, float squareSide, float zoom) {
     const auto& st = Settings::get();
     if (auto it = st.miniPlaces.find(mini::modeId(mode)); it != st.miniPlaces.end())
@@ -117,6 +127,21 @@ POINT initialPosition(HWND anchor, Mode mode, float squareSide, float zoom) {
     const RECT r = mini::defaultPlace(mi.rcWork, px(size.w, s), px(size.h, s), px(mini::kSnapMargin, s));
     return {r.left, r.top};
 }
+#else
+// A GTK accelerator for a shortcut, shown in the native menu: letters, digits and F-keys (others: none).
+std::string gtkAccel(const shortcuts::Combo& c) {
+    std::string key;
+    if (c.vk >= 'A' && c.vk <= 'Z') key = static_cast<char>(c.vk - 'A' + 'a');
+    else if (c.vk >= '0' && c.vk <= '9') key = static_cast<char>(c.vk);
+    else if (c.vk >= VK_F1 && c.vk <= VK_F24) key = "F" + std::to_string(c.vk - VK_F1 + 1);
+    if (key.empty()) return {};
+    std::string out;
+    if (c.ctrl) out += "<Control>";
+    if (c.alt) out += "<Alt>";
+    if (c.shift) out += "<Shift>";
+    return out + key;
+}
+#endif
 
 // Resize grips of the square mode: its corners (14 DIP) and edges (5 DIP). A drag reports the pointer's movement in
 // screen pixels since the press (the window moves under the pointer while its top / left edge is dragged).
@@ -145,14 +170,13 @@ public:
     bool onMouseDown(const ui::MouseEvent& e) override {
         if (e.button != ui::MouseButton::Left || !zone_) return false;
         drag_ = zone_;
-        GetCursorPos(&start_);
+        start_ = pointerPx(e);
         if (onBegin) onBegin(drag_);
         return true;
     }
-    void onMouseMove(const ui::MouseEvent&) override {
+    void onMouseMove(const ui::MouseEvent& e) override {
         if (!drag_) return;
-        POINT p{};
-        GetCursorPos(&p);
+        const POINT p = pointerPx(e);
         if (onDrag) onDrag({p.x - start_.x, p.y - start_.y});
     }
     void onMouseUp(const ui::MouseEvent&) override {
@@ -163,11 +187,33 @@ public:
     void paint(Canvas&) override {}
 
 private:
+    // Windows: the pointer in screen pixels. Linux: in window pixels (the desktop keeps the window's top-left corner
+    // while it resizes, so they stay put under the drag).
+    POINT pointerPx(const ui::MouseEvent& e) const {
+#ifdef _WIN32
+        (void)e;
+        POINT p{};
+        GetCursorPos(&p);
+        return p;
+#else
+        const float s = window() ? window()->scale() : 1.f;
+        return {std::lround(e.windowPos.x * s), std::lround(e.windowPos.y * s)};
+#endif
+    }
     int zoneAt(gfx::Point p) const {
         constexpr float corner = 14, edge = 5;
         const Rect r = rect();
         const bool l = p.x < r.x + corner, rt = p.x >= r.right() - corner;
         const bool t = p.y < r.y + corner, b = p.y >= r.bottom() - corner;
+#ifndef _WIN32
+        // Linux: the window grows from its fixed top-left corner: the right and bottom edges only.
+        (void)l;
+        (void)t;
+        if (b && rt) return WMSZ_BOTTOMRIGHT;
+        if (p.x >= r.right() - edge) return WMSZ_RIGHT;
+        if (p.y >= r.bottom() - edge) return WMSZ_BOTTOM;
+        return 0;
+#endif
         if (t && l) return WMSZ_TOPLEFT;
         if (t && rt) return WMSZ_TOPRIGHT;
         if (b && l) return WMSZ_BOTTOMLEFT;
@@ -191,12 +237,14 @@ public:
     MiniWindow(const ui::WindowOptions& o, MiniPlayer& owner) : ui::Window(o), owner_(&owner) {}
     void detach() { owner_ = nullptr; }
 
+#ifdef _WIN32
 protected:
     LRESULT handleMessage(UINT msg, WPARAM wp, LPARAM lp) override {
         LRESULT result = 0;
         if (owner_ && owner_->filterMessage(msg, wp, lp, result)) return result;
         return ui::Window::handleMessage(msg, wp, lp);
     }
+#endif
 
 private:
     MiniPlayer* owner_;
@@ -398,9 +446,13 @@ public:
     bool onMouseDown(const ui::MouseEvent& e) override {
         // A right click that a control didn't take (the surface itself is the drag region: WM_NCRBUTTONUP).
         if (e.button == ui::MouseButton::Right) {
+#ifdef _WIN32
             POINT pt{};
             GetCursorPos(&pt);
             owner_.openMenu(pt);
+#else
+            owner_.openMenu({std::lround(e.windowPos.x), std::lround(e.windowPos.y)});   // Linux: window DIPs
+#endif
         }
         return false;
     }
@@ -999,6 +1051,7 @@ private:
 // ---------------------------------------------------------------------------------------------------
 // MiniPlayer
 
+#ifdef _WIN32
 MiniPlayer::MiniPlayer(HWND anchor) {
     auto& s = Settings::get();
     mode_ = mini::parseMode(s.miniMode).value_or(Mode::Wide);
@@ -1461,6 +1514,255 @@ bool MiniPlayer::filterMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) 
     return false;
 }
 
+#else
+// Linux (GTK): the desktop places the window (Wayland lets no app position itself; GTK 4 has no move on X11 either):
+// no remembered position, snapping or anchored corner. A mode switch resizes the window (its content cross-fades), the
+// square grows from its right / bottom edges, the remembered place keeps the size. GTK 4 has no "always on top": the
+// menu leaves it out (the setting is kept). The menu is a native popover (it may extend past the small window); a
+// double click on the surface goes back to the main window. Window pixels stand in for screen pixels (top-left 0, 0).
+
+MiniPlayer::MiniPlayer(ui::Window* anchor) {
+    (void)anchor;
+    auto& s = Settings::get();
+    mode_ = mini::parseMode(s.miniMode).value_or(Mode::Wide);
+    if (wchar_t v[16] = {}; GetEnvironmentVariableW(L"SHADETUBE_MINI_MODE", v, 16) > 0)   // dev: this run's mode
+        if (const auto m = mini::parseMode(toUtf8(v))) mode_ = *m;
+    if (auto it = s.miniPlaces.find(mini::modeId(Mode::Square)); it != s.miniPlaces.end())
+        if (const auto place = mini::parsePlace(it->second)) squareSide_ = mini::clampSquare(place->w);
+    onTop_ = s.miniOnTop;
+    const float zoom = static_cast<float>(display::zoom()) / 100.f;
+    const auto size = mini::sizeFor(mode_, squareSide_);
+    ui::WindowOptions wo;
+    wo.title = L"ShadeTube Mini";
+    wo.width = static_cast<int>(std::lround(size.w * zoom));   // logical pixels: DIPs at the zoom
+    wo.height = static_cast<int>(std::lround(size.h * zoom));
+    wo.minWidth = 100;
+    wo.minHeight = 40;
+    wo.resizable = false;   // exactly the mode's size; the square resizes through its own grips
+    wo.toolWindow = true;
+    wo.zoom = zoom;
+    window_ = std::make_unique<MiniWindow>(wo, *this);
+
+    auto view = std::make_unique<MiniView>(*this);
+    view_ = view.get();
+    window_->setRoot(std::move(view));
+    view_->setMode(mode_, false);
+    window_->onCloseRequested = [this] {
+        if (auto f = onClose) f();
+    };
+    window_->onKey = [this](const ui::KeyEvent& e) {
+        if ((e.vk == VK_F10 && e.shift && !e.ctrl && !e.alt) || (e.vk == VK_APPS && !e.ctrl && !e.alt)) {
+            openMenu(menuPointForKeyboard());
+            return true;
+        }
+        return commands::dispatchKey(e, commands::Scope::Mini, false);
+    };
+    window_->onDragRegionDoubleClick = [this] {
+        Dispatcher::post([this, ref = life_.ref()] {
+            if (auto f = onExpand; !ref.expired() && f) f();
+        });
+    };
+    window_->onDragRegionMenu = [this](gfx::Point p) { openMenu({std::lround(p.x), std::lround(p.y)}); };
+    window_->onPointerInside = [this](bool inside) { setPointerInside(inside); };
+    createdAt_ = ui::frame::realNow();
+    scheduleDemo();
+    ST_LOG_INFO("mini", "mini player window created: {} {}x{} DIP", mini::modeId(mode_), size.w, size.h);
+}
+
+MiniPlayer::~MiniPlayer() {
+    if (window_) window_->detach();
+    window_.reset();
+    ST_LOG_INFO("mini", "mini player window destroyed");
+}
+
+ui::Window* MiniPlayer::window() const { return window_.get(); }
+
+float MiniPlayer::scale() const { return window_ ? window_->scale() : 1.f; }
+
+RECT MiniPlayer::windowRect() const {
+    if (!window_) return {};
+    const float s = scale();
+    const Rect c = window_->clientRect();
+    return {0, 0, std::lround(c.w * s), std::lround(c.h * s)};
+}
+
+// The desktop keeps the window on screen: only the square's largest side (kSquareMax) limits it.
+RECT MiniPlayer::workAreaOf(const RECT&) const { return {0, 0, 32767, 32767}; }
+
+POINT MiniPlayer::sizePx(Mode m) const {
+    const auto size = mini::sizeFor(m, squareSide_);
+    const float s = scale();
+    return {px(size.w, s), px(size.h, s)};
+}
+
+POINT MiniPlayer::menuPointForKeyboard() const {   // window DIPs on Linux
+    const Rect c = window_ ? window_->clientRect() : Rect{};
+    return {std::lround(c.w / 2), std::lround(c.h / 2)};
+}
+
+void MiniPlayer::show() {
+    applyZoom();
+    window_->show(SW_SHOW);   // presents it (a minimized one comes back)
+    view_->invalidate();
+}
+
+void MiniPlayer::hide() {
+    savePosition();
+    window_->show(SW_HIDE);
+}
+
+void MiniPlayer::sync() {
+    if (view_) view_->sync();
+}
+
+void MiniPlayer::applyTheme() {
+    if (window_) applyWindowTheme(window_.get());
+}
+
+bool MiniPlayer::showToast(const std::wstring& message, bool error) {
+    if (!window_ || !view_ || !window_->isShown()) return false;
+    view_->showToast(message, error);
+    return true;
+}
+
+void MiniPlayer::savePosition() {
+    if (!window_ || !window_->isShown() || window_->isMinimized()) return;
+    const Rect c = window_->clientRect();
+    auto& st = Settings::get();
+    auto& slot = st.miniPlaces[mini::modeId(mode_)];
+    mini::Place place = mini::parsePlace(slot).value_or(mini::Place{});
+    place.w = c.w;
+    place.h = c.h;
+    if (const auto entry = mini::formatPlace(place); slot != entry) {
+        slot = entry;
+        st.markDirty();
+    }
+}
+
+void MiniPlayer::setMode(Mode m) {
+    if (m == mode_ || !window_) return;
+    finishResizeIfAny();
+    savePosition();   // the old mode's size
+    const Mode old = mode_;
+    mode_ = m;
+    auto& st = Settings::get();
+    st.miniMode = mini::modeId(m);
+    st.markDirty();
+    view_->setMode(m, window_->isShown() && !ui::motion::reduced());
+    const auto size = mini::sizeFor(m, squareSide_);
+    ST_LOG_INFO("mini", "mode {} -> {}: {}x{} DIP", mini::modeId(old), mini::modeId(m), size.w, size.h);
+    window_->resizeClient(size.w, size.h);
+}
+
+void MiniPlayer::setOnTop(bool on) {
+    onTop_ = on;   // kept for Windows' sake of the same profile; GTK 4 cannot keep a window above others
+    auto& st = Settings::get();
+    if (st.miniOnTop != on) {
+        st.miniOnTop = on;
+        st.markDirty();
+    }
+}
+
+void MiniPlayer::moveTo(const RECT& target, double) {
+    if (!window_) return;
+    const float s = scale();
+    window_->resizeClient((target.right - target.left) / s, (target.bottom - target.top) / s);
+    savePosition();
+}
+
+void MiniPlayer::stepMorph() {}
+void MiniPlayer::finishMorph() {}
+void MiniPlayer::refit() {}
+
+void MiniPlayer::applyZoom() {
+    const float zoom = static_cast<float>(display::zoom()) / 100.f;
+    if (std::fabs(zoom - window_->zoom()) < 0.001f) return;
+    window_->setZoom(zoom);   // keeps the logical size: give it the mode's DIP size at the new zoom
+    const auto size = mini::sizeFor(mode_, squareSide_);
+    window_->resizeClient(size.w, size.h);
+}
+
+void MiniPlayer::setPointerInside(bool inside) {
+    if (demoHover_) inside = true;
+    if (inside == pointerInside_) return;
+    pointerInside_ = inside;
+    if (view_) view_->setPointerInside(inside);
+}
+
+void MiniPlayer::checkPointerSoon() {}   // GTK reports the pointer's enter / leave itself
+
+void MiniPlayer::beginResize(int edge) {
+    resizeEdge_ = edge;
+    resizeStart_ = windowRect();
+}
+
+void MiniPlayer::resizeBy(POINT delta) {
+    if (!resizeEdge_ || mode_ != Mode::Square) return;
+    const float s = scale();
+    const int lo = px(mini::kSquareMin, s), hi = px(mini::kSquareMax, s);
+    const RECT r = mini::resizeSquare(resizeStart_, resizeEdge_, delta, lo, hi);
+    const float side = static_cast<float>(r.right - r.left) / s;
+    if (std::fabs(side - squareSide_) < 0.5f) return;
+    squareSide_ = side;
+    window_->resizeClient(side, side);
+}
+
+void MiniPlayer::endResize() {
+    if (!resizeEdge_) return;
+    resizeEdge_ = 0;
+    ST_LOG_INFO("mini", "square resized to {} DIP", static_cast<int>(std::lround(squareSide_)));
+    savePosition();
+}
+
+void MiniPlayer::finishResizeIfAny() {
+    if (resizeEdge_) endResize();
+}
+
+void MiniPlayer::openMenu(POINT at) {
+    if (menuOpen_ || ui::frame::realNow() - menuClosedAt_ < 300) return;
+    Dispatcher::post([this, ref = life_.ref(), at] {
+        if (!ref.expired() && window_) runMenu(at);
+    });
+}
+
+void MiniPlayer::runMenu(POINT at) {
+    if (menuOpen_) return;
+    menuOpen_ = true;
+    view_->invalidate();
+    enum : int { kStrip = 1, kSquare, kWide, kExpand };
+    std::vector<ui::nativemenu::Item> items;
+    // The user's own keys next to each entry (Ayarlar › KLAVYE).
+    auto add = [&](int id, const std::wstring& label, const char* action, bool radio, bool checked) {
+        ui::nativemenu::Item item;
+        item.id = id;
+        item.label = label;
+        item.radio = radio;
+        item.checked = checked;
+        item.accel = gtkAccel(shortcuts::binding(Settings::get().shortcuts, action, false));
+        items.push_back(std::move(item));
+    };
+    for (Mode m : mini::kModes) add(kStrip + static_cast<int>(m), modeName(m), modeAction(m), true, m == mode_);
+    items.push_back({});   // a separator
+    add(kExpand, tr(L"Ana pencereye dön"), "mini-player", false, false);
+    ui::nativemenu::popup(window_.get(), {static_cast<float>(at.x), static_cast<float>(at.y)}, items,
+                          [this, ref = life_.ref()](int cmd) {
+                              if (ref.expired() || !window_) return;
+                              menuOpen_ = false;
+                              menuClosedAt_ = ui::frame::realNow();
+                              view_->invalidate();
+                              switch (cmd) {
+                              case kStrip:
+                              case kSquare:
+                              case kWide: setMode(static_cast<Mode>(cmd - kStrip)); break;
+                              case kExpand:
+                                  if (auto f = onExpand) f();   // destroys this mini player (App::closeMini)
+                                  break;
+                              default: break;
+                              }
+                          });
+}
+#endif
+
 // Dev (docs/DEVELOPMENT.md 5.4): SHADETUBE_MINI_DEMO="<action>@<ms>[=<arg>];…", run <ms> after the mini player opened:
 // mode=<strip|square|wide>, hover[=x,y] (the pointer inside: the controls show; with x,y also the hover look of what
 // is there), leave, focus (Tab: keyboard focus on the first control), wheel=<notches>, size=<DIP> (the square's side),
@@ -1484,7 +1786,14 @@ void MiniPlayer::scheduleDemo() {
         demo_.push_back(std::move(d));
     }
     std::sort(demo_.begin(), demo_.end(), [](const DemoStep& a, const DemoStep& b) { return a.at < b.at; });
+#ifdef _WIN32
     if (!demo_.empty()) SetTimer(hwnd(), kDemoTimer, 50, nullptr);
+#else
+    if (!demo_.empty())
+        Dispatcher::postDelayed(std::chrono::milliseconds(50), [this, ref = life_.ref()] {
+            if (!ref.expired()) runDemoStep();
+        });
+#endif
 }
 
 void MiniPlayer::runDemoStep() {
@@ -1530,7 +1839,14 @@ void MiniPlayer::runDemoStep() {
             showToast(toWide(d.arg), false);
         }
     }
+#ifdef _WIN32
     if (demo_.empty() && window_) KillTimer(hwnd(), kDemoTimer);
+#else
+    if (!demo_.empty() && window_)
+        Dispatcher::postDelayed(std::chrono::milliseconds(50), [this, ref = life_.ref()] {
+            if (!ref.expired()) runDemoStep();
+        });
+#endif
 }
 
 } // namespace st::app
