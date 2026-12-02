@@ -2,7 +2,7 @@
 // Word-by-word (syllable) synced lyrics, and the order of the online lyrics sources (Ayarlar › Şarkı sözleri).
 //
 // Sources, all keyless (measured 2026-12-02 with 20 popular songs in English, Turkish, Spanish, Korean, Japanese,
-// German, French and Chinese; docs/DEVELOPMENT.md 3.66 "Word-by-word lyrics and the lyrics sources"):
+// German, French and Chinese; docs/DEVELOPMENT.md 3.81 "Word-by-word lyrics and the lyrics sources"):
 //   betterlyrics  Apple Music's TTML from BetterLyrics' public cache: GET api.betterlyrics.org/getLyrics?s=&a=&al=&d=
 //                 -> {"ttml": "<tt ...>"}. Songs someone played with the Better Lyrics extension are cached and free
 //                 to read; an uncached one answers 401 (a key is needed, none are issued) and counts as "none".

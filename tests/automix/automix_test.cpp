@@ -1,4 +1,4 @@
-// Developer test for AutoMix (audio/AutoMix, docs/DEVELOPMENT.md 3.66), on synthetic music:
+// Developer test for AutoMix (audio/AutoMix, docs/DEVELOPMENT.md 3.80), on synthetic music:
 //   grids      beat grids of synthetic songs (kicks, a click marker on every beat, offbeat hats, a bass note per bar, a
 //              crash every 8 bars, a pad) at 90-174 BPM and odd phases: tempo, beat phase (ms against the truth), the
 //              downbeat, bars, the steady span past a silent / spoken / beatless intro and before a fade-out; a pad
@@ -1379,7 +1379,7 @@ int main(int argc, char** argv) {
     }
     if (!g_out.empty()) fs::create_directories(g_out);
     // `songs <dir>`: writes the listen-test songs (16-bit 44.1 kHz stereo WAVs) for the app (SHADETUBE_PLAY_FILES with
-    // the transition set to AutoMix; DEVELOPMENT.md 3.66): 124 -> 128 BPM mixes, 128 -> 174 BPM doesn't (tempos too far
+    // the transition set to AutoMix; DEVELOPMENT.md 3.80): 124 -> 128 BPM mixes, 128 -> 174 BPM doesn't (tempos too far
     // apart), 174 BPM -> a pad doesn't (no beat).
     if (sections.size() == 2 && sections[0] == "songs") {
         const fs::path dir = sections[1];
