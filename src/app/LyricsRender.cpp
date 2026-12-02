@@ -1,5 +1,6 @@
 #include "app/LyricsRender.h"
 
+#include "core/Utf.h"
 #include "gfx/Device.h"
 
 #include <algorithm>
@@ -195,15 +196,147 @@ void drawFill(Canvas& c, gfx::Text& text, gfx::TextShape& shape, float width, co
     }
 }
 
+// ---- The karaoke fill ------------------------------------------------------------------------------------------------
+
+namespace {
+
+std::vector<DWRITE_HIT_TEST_METRICS> rangeBoxes(IDWriteTextLayout* layout, UINT32 pos, UINT32 len) {
+    std::vector<DWRITE_HIT_TEST_METRICS> m;
+    if (!layout || len == 0) return m;
+    UINT32 n = 0;
+    layout->HitTestTextRange(pos, len, 0, 0, nullptr, 0, &n);
+    if (n == 0) return m;
+    m.resize(n);
+    if (FAILED(layout->HitTestTextRange(pos, len, 0, 0, m.data(), n, &n))) n = 0;
+    m.resize(n);
+    return m;
+}
+
+float widthOf(const std::vector<DWRITE_HIT_TEST_METRICS>& boxes) {
+    float w = 0;
+    for (const auto& b : boxes) w += b.width;
+    return w;
+}
+
+// `sweep` DIPs of the text's boxes (one per visual row, in reading order) -> each row's fill x.
+bool rowsFromSweep(IDWriteTextLayout* layout, const std::vector<DWRITE_HIT_TEST_METRICS>& boxes, float sweep,
+                   std::vector<float>& fill) {
+    fill.clear();
+    UINT32 rows = 0;
+    layout->GetLineMetrics(static_cast<DWRITE_LINE_METRICS*>(nullptr), 0, &rows);
+    std::vector<DWRITE_LINE_METRICS> metrics(rows);
+    if (rows == 0 || FAILED(layout->GetLineMetrics(metrics.data(), rows, &rows))) return false;
+    fill.assign(rows, -1e9f);
+    float acc = 0;
+    for (const auto& b : boxes) {
+        float top = 0;
+        size_t row = 0;
+        for (; row + 1 < rows && top + metrics[row].height * 0.5f < b.top; ++row) top += metrics[row].height;
+        const float cover = std::clamp(sweep - acc, 0.f, b.width);
+        if (cover >= b.width - 0.01f) fill[row] = std::max(fill[row], 1e9f);
+        else if (cover > 0) fill[row] = std::max(fill[row], b.left + cover);
+        acc += b.width;
+    }
+    return true;
+}
+
+} // namespace
+
+std::vector<TimedRange> wordRanges(const std::vector<lyrics::Word>& words, int lineEnd) {
+    std::vector<TimedRange> out;
+    out.reserve(words.size());
+    uint32_t at = 0;
+    for (size_t k = 0; k < words.size(); ++k) {
+        const std::wstring w = toWide(words[k].text);
+        uint32_t len = static_cast<uint32_t>(w.size());
+        while (len > 0 && (w[len - 1] == L' ' || w[len - 1] == L'\t')) --len;   // the space after it is not sung
+        TimedRange r{at, len, words[k].timeMs, words[k].endMs};
+        if (r.t1 <= r.t0) {
+            const int next = k + 1 < words.size() ? words[k + 1].timeMs : -1;
+            r.t1 = next > r.t0 ? next : std::min(std::max(lineEnd, r.t0 + 1), r.t0 + std::max(400, static_cast<int>(len) * 110));
+        }
+        out.push_back(r);
+        at += static_cast<uint32_t>(w.size());
+    }
+    return out;
+}
+
+int lineEnd(const lyrics::Line& line, int next) {
+    if (line.endMs > line.timeMs) return line.endMs;
+    if (next > line.timeMs) return next;
+    return line.timeMs + 8000;
+}
+
+bool fillRows(IDWriteTextLayout* layout, uint32_t len, std::span<const TimedRange> words, int posMs, bool steps,
+              std::vector<float>& fill) {
+    fill.clear();
+    if (!layout || len == 0) return false;
+    const auto boxes = rangeBoxes(layout, 0, len);
+    if (boxes.empty()) return false;
+    float sweep = 0;
+    for (const auto& w : words) {
+        if (posMs < w.t0 || w.start >= len) break;
+        const UINT32 wl = std::min(w.len, len - w.start);
+        const float before = widthOf(rangeBoxes(layout, 0, w.start));
+        const float own = widthOf(rangeBoxes(layout, w.start, wl));
+        float frac = 1.f;
+        if (!steps && w.t1 > w.t0) frac = std::clamp(static_cast<float>(posMs - w.t0) / static_cast<float>(w.t1 - w.t0), 0.f, 1.f);
+        sweep = before + frac * own;
+    }
+    return rowsFromSweep(layout, boxes, sweep, fill);
+}
+
+bool sweepRows(IDWriteTextLayout* layout, uint32_t len, float frac, std::vector<float>& fill) {
+    fill.clear();
+    if (!layout || len == 0) return false;
+    const auto boxes = rangeBoxes(layout, 0, len);
+    if (boxes.empty()) return false;
+    return rowsFromSweep(layout, boxes, widthOf(boxes) * std::clamp(frac, 0.f, 1.f), fill);
+}
+
+int nextWordStart(std::span<const TimedRange> words, int posMs) {
+    for (const auto& w : words)
+        if (w.t0 > posMs) return w.t0;
+    return -1;
+}
+
+bool singing(std::span<const TimedRange> words, int posMs) {
+    return !words.empty() && posMs >= words.front().t0 - 50 && posMs <= words.back().t1 + 50;
+}
+
+gfx::TextAlign voiceAlign(lyrics::Voice v, bool duet, gfx::TextAlign normal, gfx::TextAlign both) {
+    if (!duet) return normal;
+    switch (v) {
+    case lyrics::Voice::One: return gfx::TextAlign::Leading;
+    case lyrics::Voice::Two: return gfx::TextAlign::Trailing;
+    case lyrics::Voice::Both: return both;
+    }
+    return normal;
+}
+
+float anchorX(gfx::TextAlign a, float width) {
+    switch (a) {
+    case gfx::TextAlign::Center: return width * 0.5f;
+    case gfx::TextAlign::Trailing: return width;
+    default: return 0;
+    }
+}
+
 // ---- SubLines ----------------------------------------------------------------------------------------------------------
 
 void SubLines::set(const std::vector<std::wstring>& lines, const gfx::TextStyle& style, gfx::TextAlign align) {
+    set(lines, style, std::vector<gfx::TextAlign>(lines.size(), align));
+}
+
+void SubLines::set(const std::vector<std::wstring>& lines, const gfx::TextStyle& style, const std::vector<gfx::TextAlign>& align) {
     clear();
     gfx::TextOptions wrap;
     wrap.wrap = true;
-    wrap.align = align;
     text_.reserve(lines.size());
-    for (const auto& l : lines) text_.emplace_back(l, style, wrap);
+    for (size_t i = 0; i < lines.size(); ++i) {
+        wrap.align = i < align.size() ? align[i] : gfx::TextAlign::Leading;
+        text_.emplace_back(lines[i], style, wrap);
+    }
     shape_.resize(lines.size());
     h_.assign(lines.size(), -1.f);
 }
@@ -236,6 +369,15 @@ float SubLines::height(size_t i, float width) {
 void SubLines::draw(Canvas& c, size_t i, float width, const Place& at, const Color& color) {
     if (has(i)) lyricsview::draw(c, text_[i], shape_[i], width, at, color);
 }
+
+void SubLines::drawFill(Canvas& c, size_t i, float width, const Place& at, std::span<const float> fill, const Color& sung,
+                        const Color& rest, float feather) {
+    if (has(i)) lyricsview::drawFill(c, text_[i], shape_[i], width, at, fill, sung, rest, feather);
+}
+
+IDWriteTextLayout* SubLines::layout(size_t i, float width) { return has(i) ? text_[i].layout(width) : nullptr; }
+
+uint32_t SubLines::length(size_t i) const { return has(i) ? static_cast<uint32_t>(text_[i].text().size()) : 0; }
 
 void SubLines::release(size_t i) {
     if (i >= text_.size()) return;

@@ -9,19 +9,27 @@
 //   pixels  : a line drawn as shape and as DirectWrite text into offscreen bitmaps covers the same place (centroid within
 //             half a pixel, ink within a few percent), at rest and at a fractional position; the shape's baseline lands
 //             on the pixel grid; a gradient brush gives a soft edge (many partial levels) where a clip gave a hard one
+//   words   : the word-by-word fill on a fixture song (tests/lyrics/fixtures/words/duet.ttml): each word's text range and
+//             times (its end, else the next word, else a length by its letters), the fill's front pixel-linear through
+//             the word being sung and steady at a word's end, Hareketi azalt's whole words, a wrapped line filled row
+//             by row, the sweep of a line without word times, when a line is being sung and when the fill next
+//             changes, duet sides and the scale anchor, a background-vocal line's pixels (sung part lit, the rest dim)
 //
 // Offline (no window); needs a Direct3D 11 device (WARP is fine).
 #include "app/LyricsRender.h"
+#include "core/Utf.h"
 #include "gfx/Canvas.h"
 #include "gfx/Device.h"
 #include "gfx/Text.h"
 #include "gfx/TextShape.h"
+#include "lyrics/WordSources.h"
 #include "ui/Anim.h"
 
 #include <windows.h>
 
 #include <cmath>
 #include <cstdio>
+#include <fstream>
 #include <set>
 #include <string>
 #include <vector>
@@ -288,6 +296,120 @@ static void testPixels() {
     CHECK(ramp >= 8);
 }
 
+// ---- Word by word -----------------------------------------------------------------------------------------------------
+
+// Layout x where `count` UTF-16 units of the layout's text end (one row).
+static float xAfter(IDWriteTextLayout* layout, UINT32 count) {
+    if (count == 0) return 0;
+    DWRITE_HIT_TEST_METRICS m{};
+    UINT32 n = 0;
+    layout->HitTestTextRange(0, count, 0, 0, &m, 1, &n);
+    return m.left + m.width;
+}
+
+static void testWords() {
+    std::printf("words\n");
+    std::ifstream f(LYRICSVIEW_FIXTURE, std::ios::binary);
+    const std::string xml((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    const auto song = lyrics::parseTtml(xml);
+    CHECK(song && song->lines.size() == 5);
+    if (!song || song->lines.size() != 5) return;
+    const auto& line = song->lines[0];   // "Morning light on the road", 10.0 - 12.4 s
+
+    // The words' ranges: the space after a word is not sung; ends as the source gives them.
+    const auto words = lv::wordRanges(line.words, lv::lineEnd(line, song->lines[1].timeMs));
+    CHECK(words.size() == 5);
+    if (words.size() != 5) return;
+    CHECK(words[0].start == 0 && words[0].len == 7 && words[0].t0 == 10000 && words[0].t1 == 10400);
+    CHECK(words[1].start == 8 && words[1].len == 5);
+    CHECK(words[4].start == 21 && words[4].len == 4 && words[4].t1 == 12400);
+    CHECK(lv::lineEnd(line, 13000) == 12400);
+    // Without ends: until the next word, the last one by its letters (bounded by the line's end).
+    const std::vector<lyrics::Word> bare = {{1000, "Hi "}, {1500, "there"}};
+    const auto b = lv::wordRanges(bare, 5000);
+    CHECK(b.size() == 2 && b[0].t1 == 1500 && b[1].t1 == 1500 + 550);
+    CHECK(lv::wordRanges(bare, 1700)[1].t1 == 1700);
+    CHECK(lv::lineEnd(lyrics::Line{1000, "x"}, 4000) == 4000 && lv::lineEnd(lyrics::Line{1000, "x"}, -1) == 9000);
+
+    // The fill on one row: nothing before the line, pixel-linear through "Morning", steady between words, all after.
+    gfx::Text text(toWide(line.text), gfx::TextStyle{44, 800, 1.15f, -0.03f});
+    IDWriteTextLayout* layout = text.layout(2000);
+    const auto len = static_cast<uint32_t>(text.text().size());
+    std::vector<float> fill;
+    CHECK(lv::fillRows(layout, len, words, 9000, false, fill) && fill.size() == 1 && fill[0] < -1e8f);
+    const float morning = xAfter(layout, 7);
+    lv::fillRows(layout, len, words, 10200, false, fill);
+    CHECK(fill.size() == 1 && std::abs(fill[0] - morning * 0.5f) < 1.f);
+    lv::fillRows(layout, len, words, 10100, false, fill);
+    CHECK(std::abs(fill[0] - morning * 0.25f) < 1.f);
+    lv::fillRows(layout, len, words, 10200, true, fill);   // Hareketi azalt: the whole word
+    CHECK(std::abs(fill[0] - morning) < 1.f);
+    lv::fillRows(layout, len, words, 10399, false, fill);
+    const float endOfMorning = fill[0];
+    lv::fillRows(layout, len, words, 10400, false, fill);   // "light" starts where "Morning " ends (the space with it)
+    CHECK(fill[0] >= endOfMorning && std::abs(fill[0] - xAfter(layout, 8)) < 1.f);
+    float prev = -2e9f;
+    bool monotonic = true;
+    for (int t = 10000; t <= 12400; t += 25) {
+        lv::fillRows(layout, len, words, t, false, fill);
+        if (fill[0] < prev - 0.01f) {
+            std::printf("  fill went back at %d ms: %.2f after %.2f\n", t, fill[0], prev);
+            monotonic = false;
+        }
+        prev = fill[0];
+    }
+    CHECK(monotonic);
+    lv::fillRows(layout, len, words, 12400, false, fill);
+    CHECK(fill[0] > 1e8f);
+    // A sweep of the whole text (a line without word times): half of it at 0.5.
+    CHECK(lv::sweepRows(layout, len, 0.5f, fill) && std::abs(fill[0] - xAfter(layout, len) * 0.5f) < 1.f);
+
+    // Wrapped: the rows fill in reading order.
+    gfx::TextOptions wrap;
+    wrap.wrap = true;
+    gfx::Text narrow(toWide(line.text), gfx::TextStyle{44, 800, 1.15f, -0.03f}, wrap);
+    IDWriteTextLayout* nl = narrow.layout(260);
+    lv::fillRows(nl, len, words, 10200, false, fill);
+    CHECK(fill.size() >= 2 && fill[0] > 0 && fill[0] < 1e8f && fill[1] < -1e8f);
+    lv::fillRows(nl, len, words, 12300, false, fill);
+    CHECK(fill.size() >= 2 && fill[0] > 1e8f && fill.back() > 0 && fill.back() < 1e8f);
+
+    // Sung, and when the fill next steps.
+    CHECK(!lv::singing(words, 9000) && lv::singing(words, 9960) && lv::singing(words, 11000) && !lv::singing(words, 12500));
+    CHECK(lv::nextWordStart(words, 10100) == 10400 && lv::nextWordStart(words, 11500) == -1);
+
+    // Duet sides; the scale anchor on the line's own side.
+    using A = gfx::TextAlign;
+    CHECK(song->duet());
+    CHECK(lv::voiceAlign(song->lines[2].voice, true, A::Center, A::Center) == A::Trailing);
+    CHECK(lv::voiceAlign(song->lines[0].voice, true, A::Center, A::Center) == A::Leading);
+    CHECK(lv::voiceAlign(song->lines[3].voice, true, A::Leading, A::Center) == A::Center);
+    CHECK(lv::voiceAlign(lyrics::Voice::Two, false, A::Center, A::Center) == A::Center);
+    CHECK(lv::anchorX(A::Leading, 600) == 0 && lv::anchorX(A::Center, 600) == 300 && lv::anchorX(A::Trailing, 600) == 600);
+
+    // A background-vocal line ("again", 14.8 - 15.8 s) half sung: its left part lit, the rest dim.
+    const auto& bgLine = song->lines[1];
+    lv::SubLines bg;
+    bg.set({toWide(bgLine.bgText)}, gfx::TextStyle{26, 700, 1.18f, -0.02f}, A::Leading);
+    const auto bgWords = lv::wordRanges(bgLine.bg, bgLine.endMs);
+    CHECK(bgWords.size() == 2 && bgWords[1].start == 1 && bgWords[1].t1 == 15800);
+    lv::fillRows(bg.layout(0, 400), bg.length(0), bgWords, 15299, true, fill);   // "a" sung, "gain" not yet
+    Target t = makeTarget(200, 50, 1.f);
+    const auto px = render(t, [&](gfx::Canvas& c) {
+        bg.drawFill(c, 0, 400, {{10, 10}}, fill, gfx::Color{1, 1, 1, 1}, gfx::Color{1, 1, 1, 0.3f}, 0.5f);
+    });
+    const float aEnd = 10 + xAfter(bg.layout(0, 400), 1);
+    float lit = 0, dim = 0;
+    for (UINT y = 0; y < t.h; ++y)
+        for (UINT x = 0; x < t.w; ++x) {
+            const float v = px[y * t.w + x];
+            if (x + 2 < aEnd) lit = std::max(lit, v);
+            else if (x > aEnd + 3) dim = std::max(dim, v);
+        }
+    std::printf("  background vocals: sung %.2f, coming %.2f\n", lit, dim);
+    CHECK(lit > 0.95f && dim > 0.15f && dim < 0.4f);
+}
+
 int main() {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     wchar_t tmp[MAX_PATH];
@@ -300,6 +422,7 @@ int main() {
     testMotion();
     testShape();
     testPixels();
+    testWords();
 
     gfx::Device::get().shutdown();
     if (g_failures) {
