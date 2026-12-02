@@ -5,3 +5,5 @@
 *.png binary
 *.ico binary
 *.ttf binary
+*.sh text eol=lf
+packaging/linux/* text eol=lf
