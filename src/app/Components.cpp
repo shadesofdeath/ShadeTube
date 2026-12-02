@@ -1659,7 +1659,7 @@ bool TrackTable::onKeyDown(const ui::KeyEvent& e) {
         return true;
     }
     case 'A':
-        if (e.ctrl) {
+        if (e.ctrl && !e.alt) {   // not AltGr+A
             for (int i : view_) selected_.insert(i);
             invalidate();
             return true;
