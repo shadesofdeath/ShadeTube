@@ -2,6 +2,7 @@
 
 #include "core/Http.h"
 #include "core/Log.h"
+#include "core/Proxy.h"
 #include "core/Utf.h"
 
 #include <YoutubeExplode/Exceptions.hpp>
@@ -108,14 +109,10 @@ private:
     HINTERNET h_;
 };
 
+// The session for the app-wide proxy setting now (core/Proxy).
 HINTERNET session() {
-    static const HINTERNET s = [] {
-        HINTERNET h = WinHttpOpen(kUserAgent, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-        if (!h)   // WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY needs Windows 8.1+
-            h = WinHttpOpen(kUserAgent, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-        return h;
-    }();
-    return s;
+    static proxy::SessionSet sessions(kUserAgent);
+    return static_cast<HINTERNET>(sessions.get());
 }
 
 std::wstring queryHeader(HINTERNET req, DWORD info) {
@@ -140,7 +137,8 @@ Response perform(const Request& rq, const CT& ct) {
         const DWORD e = GetLastError();
         return Unreachable(e == ERROR_WINHTTP_TIMEOUT ? std::format("timed out ({})", stage) : std::format("{} failed (WinHTTP {})", stage, e));
     };
-    if (!session()) throw Unreachable("WinHTTP unavailable");
+    const HINTERNET ses = session();
+    if (!ses) throw Unreachable("WinHTTP unavailable");
 
     const std::wstring wide = toWide(rq.url);
     URL_COMPONENTS parts{};
@@ -153,7 +151,7 @@ Response perform(const Request& rq, const CT& ct) {
     if (parts.lpszExtraInfo) path.append(parts.lpszExtraInfo, parts.dwExtraInfoLength);
     if (path.empty()) path = L"/";
 
-    Handle con(WinHttpConnect(session(), host.c_str(), parts.nPort, 0));
+    Handle con(WinHttpConnect(ses, host.c_str(), parts.nPort, 0));
     if (!con) throw failed("connect");
     Handle req(WinHttpOpenRequest(con, rq.method, path.c_str(), nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
                                   parts.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0));

@@ -3,6 +3,7 @@
 
 #include "core/Http.h"
 #include "core/Log.h"
+#include "core/Proxy.h"
 #include "core/Utf.h"
 
 #include <windows.h>
@@ -1474,7 +1475,7 @@ struct Client::Impl {
         Clock::time_point at;
     };
     std::unordered_map<std::string, Entry> cache;
-    HINTERNET session = nullptr;
+    HINTERNET sessions[3] = {};     // one per kind of the app-wide proxy setting (core/Proxy)
     std::mutex politeMu;            // findFeed's request slots
     Clock::time_point nextPolite{};
 
@@ -1500,17 +1501,15 @@ struct Client::Impl {
     }
 
     ~Impl() {
-        if (session) WinHttpCloseHandle(session);
+        for (HINTERNET s : sessions)
+            if (s) WinHttpCloseHandle(s);
     }
     HINTERNET mediaSession() {
+        const auto kind = proxy::sessionKind();
         std::lock_guard lock(mu);
-        if (!session) {
-            const std::wstring ua = toWide(userAgent);
-            session = WinHttpOpen(ua.c_str(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-            if (!session)
-                session = WinHttpOpen(ua.c_str(), WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-        }
-        return session;
+        HINTERNET& s = sessions[static_cast<int>(kind)];
+        if (!s) s = static_cast<HINTERNET>(proxy::openSession(toWide(userAgent).c_str(), 0, kind));
+        return s;
     }
 };
 
@@ -1716,6 +1715,7 @@ int64_t Client::download(const std::string& url, const fs::path& target, bool al
     };
     if (media.length > 0 && have == media.length) return finish(have);
 
+    const uint64_t proxyGeneration = proxy::generation();
     const HINTERNET session = impl_->mediaSession();
     Response r = openGet(session, media.url, have > 0 ? std::format(L"Range: bytes={}-\r\n", have) : std::wstring());
     if (r.status == 416 && have > 0) {   // the server doesn't know that range any more: start over
@@ -1737,6 +1737,8 @@ int64_t Client::download(const std::string& url, const fs::path& target, bool al
     try {
         for (;;) {
             if (cancel.load()) throw PodcastError("canceled");
+            // Not another byte the old way once the proxy setting changed (the .part file resumes on a retry).
+            if (proxy::generation() != proxyGeneration) throw PodcastError("the proxy setting changed");
             DWORD available = 0;
             if (!WinHttpQueryDataAvailable(r.req, &available)) throw winHttpError("read");
             if (available == 0) break;

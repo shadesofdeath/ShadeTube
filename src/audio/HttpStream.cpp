@@ -2,6 +2,7 @@
 
 #include "audio/LiveParsers.h"
 #include "core/Http.h"
+#include "core/Proxy.h"
 #include "core/Utf.h"
 
 #include <winsock2.h>
@@ -140,6 +141,7 @@ struct HttpStream::Impl {
 
     HANDLE cancel;
     HINTERNET session = nullptr;
+    uint64_t proxyGeneration = 0;   // the proxy setting the session (and an open stream) was made with
     HINTERNET connection = nullptr;
     std::wstring connHost;
     INTERNET_PORT connPort = 0;
@@ -259,12 +261,16 @@ struct HttpStream::Impl {
             error = std::format("refused: {} is in the local network", toUtf8(u.host));
             return false;
         }
+        // The app-wide proxy (core/Proxy) is fixed per session: a changed setting gets a new one.
+        if (session && proxyGeneration != proxy::generation()) {
+            if (connection) WinHttpCloseHandle(connection);
+            connection = nullptr;
+            WinHttpCloseHandle(session);
+            session = nullptr;
+        }
         if (!session) {
-            session = WinHttpOpen(kUserAgent, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS,
-                                  WINHTTP_FLAG_ASYNC);
-            if (!session)
-                session = WinHttpOpen(kUserAgent, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS,
-                                      WINHTTP_FLAG_ASYNC);
+            proxyGeneration = proxy::generation();
+            session = static_cast<HINTERNET>(proxy::openSession(kUserAgent, WINHTTP_FLAG_ASYNC));
             if (!session) {
                 error = winHttpError("WinHttpOpen", GetLastError());
                 return false;
@@ -391,35 +397,15 @@ struct HttpStream::Impl {
         }
         const std::string host = toUtf8(u.host);
         const std::string port = std::to_string(u.port);
-        addrinfo hints{};
-        hints.ai_family = AF_UNSPEC;
-        hints.ai_socktype = SOCK_STREAM;
-        hints.ai_protocol = IPPROTO_TCP;
-        addrinfo* result = nullptr;
-        if (getaddrinfo(host.c_str(), port.c_str(), &hints, &result) != 0 || !result) {
-            error = "host not found";
+        // Directly, or through the app-wide proxy (a CONNECT / SOCKS5 tunnel): never around it.
+        proxyGeneration = proxy::generation();
+        sock = static_cast<SOCKET>(proxy::openConnection(host, u.port, static_cast<int>(kTimeoutMs), cancel, error));
+        if (sock == INVALID_SOCKET) {
+            if (cancelled()) error = "cancelled";
             return false;
         }
-        bool connected = false;
-        for (addrinfo* ai = result; ai && !connected && !cancelled(); ai = ai->ai_next) {
-            sock = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
-            if (sock == INVALID_SOCKET) continue;
-            sockEvent = WSACreateEvent();
-            WSAEventSelect(sock, sockEvent, FD_CONNECT | FD_READ | FD_CLOSE);   // also makes the socket non-blocking
-            if (connect(sock, ai->ai_addr, static_cast<int>(ai->ai_addrlen)) == 0 || WSAGetLastError() == WSAEWOULDBLOCK) {
-                if (waitSocket() == 0) {
-                    WSANETWORKEVENTS events{};
-                    WSAEnumNetworkEvents(sock, sockEvent, &events);
-                    connected = (events.lNetworkEvents & FD_CONNECT) && events.iErrorCode[FD_CONNECT_BIT] == 0;
-                }
-            }
-            if (!connected) closeRequest();
-        }
-        freeaddrinfo(result);
-        if (!connected) {
-            error = cancelled() ? "cancelled" : "cannot connect";
-            return false;
-        }
+        sockEvent = WSACreateEvent();
+        WSAEventSelect(sock, sockEvent, FD_READ | FD_CLOSE);   // also makes the socket non-blocking
         std::string hostHeader = host;
         if (u.port != 80) hostHeader += ":" + port;
         const std::string head = std::format("GET {} HTTP/1.0\r\nHost: {}\r\nUser-Agent: {}\r\nAccept: */*\r\n{}Connection: close\r\n\r\n",
@@ -504,6 +490,13 @@ std::string HttpStream::header(const char* name) const {
 
 int64_t HttpStream::read(void* dst, size_t size, std::string& error) {
     Impl& d = *impl_;
+    // The proxy setting changed under an open stream: it ends here (the caller reconnects the new way) instead of
+    // going on the old one (directly, say, after a proxy was set).
+    if ((d.raw || d.request) && d.proxyGeneration != proxy::generation()) {
+        error = "the proxy setting changed";
+        d.closeRequest();
+        return -1;
+    }
     if (d.raw) return d.rawRecv(dst, size, error);
     if (!d.request) {
         error = "not open";

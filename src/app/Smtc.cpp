@@ -2,12 +2,16 @@
 
 #include "core/Async.h"
 #include "core/Dispatcher.h"
+#include "core/Http.h"
 #include "core/Log.h"
+#include "core/Proxy.h"
 
 // Classic COM must be visible before C++/WinRT so winrt::guid_of / com_ptr work with the interop interface
 // (WIN32_LEAN_AND_MEAN keeps <windows.h> from pulling in <unknwn.h>).
 #include <unknwn.h>
 #include <SystemMediaTransportControlsInterop.h>
+#include <shcore.h>
+#include <shlwapi.h>
 
 #include <winrt/base.h>
 #include <winrt/Windows.Foundation.h>
@@ -21,6 +25,9 @@
 #include <format>
 #include <string>
 #include <utility>
+
+#pragma comment(lib, "shcore.lib")    // CreateRandomAccessStreamOverStream
+#pragma comment(lib, "shlwapi.lib")   // SHCreateMemStream
 
 namespace st::app {
 
@@ -49,6 +56,17 @@ std::string coverUrl(const catalog::Track& t) {
 
 std::string describe(const winrt::hresult_error& e) {
     return std::format("0x{:08X} {}", static_cast<uint32_t>(e.code().value), winrt::to_string(e.message()));
+}
+
+// A thumbnail from bytes already here (no waiting: UI thread).
+wss::RandomAccessStreamReference thumbnailFrom(const std::string& bytes) {
+    winrt::com_ptr<IStream> mem;
+    mem.attach(SHCreateMemStream(reinterpret_cast<const BYTE*>(bytes.data()), static_cast<UINT>(bytes.size())));
+    if (!mem) winrt::throw_hresult(E_OUTOFMEMORY);
+    wss::IRandomAccessStream stream{nullptr};
+    winrt::check_hresult(CreateRandomAccessStreamOverStream(mem.get(), BSOS_DEFAULT, winrt::guid_of<wss::IRandomAccessStream>(),
+                                                            winrt::put_abi(stream)));
+    return wss::RandomAccessStreamReference::CreateFromStream(stream);
 }
 
 } // namespace
@@ -246,7 +264,9 @@ void Smtc::setTrack(const catalog::Track& t) {
         if (!t.artists.empty() && !t.artists.front().name.empty())
             mp.AlbumArtist(winrt::to_hstring(t.artists.front().name));
         if (t.trackNumber > 0) mp.TrackNumber(static_cast<uint32_t>(t.trackNumber));
-        if (!cover.empty()) {
+        // Windows fetches a URI thumbnail itself, the system's way: fine for the Sistem proxy setting, a request
+        // around the app's own proxy (or around Kapalı) otherwise. Then the app fetches it (below).
+        if (!cover.empty() && proxy::mode() == proxy::Mode::System) {
             // A bad URL only costs the thumbnail, never the metadata.
             impl_->call("thumbnail", [&] {
                 du.Thumbnail(wss::RandomAccessStreamReference::CreateFromUri(wf::Uri(winrt::to_hstring(cover))));
@@ -254,8 +274,29 @@ void Smtc::setTrack(const catalog::Track& t) {
         }
         du.Update();
     });
-    impl_->trackKey = ok ? std::move(key) : std::string{};
+    impl_->trackKey = ok ? key : std::string{};
     impl_->position = impl_->duration = -1;   // the next timeline update always goes through
+    if (ok && !cover.empty() && proxy::mode() != proxy::Mode::System) {
+        async(
+            Priority::Low, impl_->life.ref(),
+            [cover] {
+                http::Limits limits;
+                limits.maxBytes = 4 * 1024 * 1024;
+                limits.timeout = std::chrono::seconds(20);
+                limits.accept = [](std::string_view type) { return type.starts_with("image/"); };
+                auto r = http::getLimited(cover, limits);
+                if (r.statusCode < 200 || r.statusCode >= 300 || r.body.empty()) throw std::runtime_error(std::format("HTTP {}", r.statusCode));
+                return std::move(r.body);
+            },
+            [this, key](Result<std::string> bytes) {
+                if (!bytes || !ready() || impl_->trackKey != key) return;   // failed, or another track by now
+                impl_->call("thumbnail", [&] {
+                    auto du = impl_->controls.DisplayUpdater();
+                    du.Thumbnail(thumbnailFrom(*bytes));
+                    du.Update();
+                });
+            });
+    }
 }
 
 void Smtc::setPlaying(bool playing) {

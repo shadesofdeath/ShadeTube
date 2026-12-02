@@ -2,6 +2,7 @@
 #include "app/JamMqtt.h"
 
 #include "core/Log.h"
+#include "core/Proxy.h"
 
 #include <windows.h>
 #include <winhttp.h>
@@ -419,6 +420,7 @@ namespace {
 // from another thread, which makes that call return.
 struct Conn {
     HINTERNET session = nullptr, connect = nullptr;
+    uint64_t proxyGeneration = 0;              // the app-wide proxy setting it was made with (core/Proxy)
     std::atomic<HINTERNET> ws{nullptr};
     std::atomic<HINTERNET> pending{nullptr};   // the upgrade request while it is being made (abort() closes it)
 
@@ -448,9 +450,9 @@ std::string winError(DWORD e) {
 
 // Opens a WebSocket to the broker (blocking, bounded by the WinHTTP timeouts). `err` says why it failed.
 std::shared_ptr<Conn> openSocket(const BrokerUrl& b, const std::shared_ptr<Conn>& conn, std::string& err) {
-    conn->session = WinHttpOpen(L"ShadeTube", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-    if (!conn->session)
-        conn->session = WinHttpOpen(L"ShadeTube", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    // The app-wide proxy: through the bridge (a CONNECT tunnel, so SOCKS5 too) or the way the setting says.
+    conn->proxyGeneration = proxy::generation();
+    conn->session = static_cast<HINTERNET>(proxy::openSession(L"ShadeTube"));
     if (!conn->session) {
         err = "WinHttpOpen: " + winError(GetLastError());
         return nullptr;
@@ -798,6 +800,10 @@ struct Client::Impl : std::enable_shared_from_this<Impl> {
                 } else if (steadyMs() - lastRx > keepAlive + 15'000) {
                     quit = true;
                     why = "keep-alive timeout";
+                } else if (c->proxyGeneration != proxy::generation()) {
+                    // A new proxy setting: leave (cleanly) and reconnect the new way at once.
+                    quit = true;
+                    why = "the proxy setting changed";
                 }
             }
             for (const auto& pkt : send)
@@ -827,8 +833,8 @@ struct Client::Impl : std::enable_shared_from_this<Impl> {
                         for (const auto& pkt : rest) sendRaw(c, pkt);
                     }
                     sendRaw(c, encodeDisconnect());
-                } else if (why.empty()) {
-                    sendRaw(c, encodeDisconnect());   // restart / broker change: leave cleanly
+                } else if (why.empty() || c->proxyGeneration != proxy::generation()) {
+                    sendRaw(c, encodeDisconnect());   // restart / broker change / proxy change: leave cleanly
                 }
                 return why;
             }

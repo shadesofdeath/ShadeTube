@@ -4,12 +4,14 @@
 #include "core/I18n.h"
 #include "core/Log.h"
 #include "core/Paths.h"
+#include "core/Proxy.h"
 #include "core/Utf.h"
 
 #include <windows.h>
 #include <wrl.h>
 // <wrl.h> must precede <WebView2.h>
 #include <WebView2.h>
+#include <WebView2EnvironmentOptions.h>
 
 #include <string>
 
@@ -83,11 +85,21 @@ private:
     void createWebView() {
         // The login's own profile folder (one per account, app/Accounts): a second account signs in with an empty
         // cookie jar, so the accounts already saved are neither signed out nor captured again.
+        // The app-wide proxy (core/Proxy): the browser goes through the same bridge as the rest of the app (its user
+        // name / password stay with the bridge, so WebView2 never asks), or direct for Kapalı; Sistem: Windows' own.
+        // Read when the browser starts: a login window already open keeps its way until it is closed.
+        ComPtr<CoreWebView2EnvironmentOptions> options;
+        if (const std::wstring args = proxy::browserArguments(); !args.empty()) {
+            options = Microsoft::WRL::Make<CoreWebView2EnvironmentOptions>();
+            if (options) options->put_AdditionalBrowserArguments(args.c_str());
+        }
         const HRESULT hr = CreateCoreWebView2EnvironmentWithOptions(
-            nullptr, userDataDir_.c_str(), nullptr,
+            nullptr, userDataDir_.c_str(), options.Get(),
             Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
                 [this](HRESULT r, ICoreWebView2Environment* env) -> HRESULT {
                     if (FAILED(r) || !env) {
+                        // ERROR_INVALID_STATE: a browser of this profile still runs with other arguments (an older
+                        // proxy setting); it ends with its last window.
                         ST_LOG_ERROR("spotify", "WebView2 environment failed: 0x{:08x}", static_cast<unsigned>(r));
                         finish({});
                         return S_OK;
