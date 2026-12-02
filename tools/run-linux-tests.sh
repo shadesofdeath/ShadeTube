@@ -10,9 +10,10 @@ BUILD="${1:?usage: run-linux-tests.sh <build dir> [test folder...]}"; shift
 if [ $# -gt 0 ]; then
     TESTS=("$@")
 else
-    # (tr: a Windows checkout has CRLF line ends)
-    mapfile -t TESTS < <(tr -d '\r' < "$ROOT/tests/CMakeLists.txt" |
-        awk '/^set\(_linux_tests/{on=1; next} on && /\)/{on=0} on {sub(/#.*/, ""); for (i = 1; i <= NF; i++) print $i}')
+    # The names inside set(_linux_tests ...), on one line or several (tr: a Windows checkout has CRLF line ends).
+    mapfile -t TESTS < <(tr -d '\r' < "$ROOT/tests/CMakeLists.txt" | awk '
+        /^[ \t]*set\(_linux_tests/ { on = 1; sub(/.*set\(_linux_tests/, "") }
+        on { sub(/#.*/, ""); end = sub(/\).*/, ""); for (i = 1; i <= NF; i++) print $i; if (end) on = 0 }')
 fi
 # Arguments that select a program's offline mode (docs/DEVELOPMENT.md 5.2); the others are offline by default.
 declare -A ARGS=([spotify]=offline [musicbrainz]=--offline)
