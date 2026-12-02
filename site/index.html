@@ -398,7 +398,7 @@
       <details open><summary data-i18n="q1.q">Do I need Spotify Premium?</summary><p data-i18n="q1.a">No. A free Spotify account is enough, and you do not need an account at all: without one you browse the YouTube Music catalog.</p></details>
       <details><summary data-i18n="q2.q">Where does the music come from?</summary><p data-i18n="q2.a">The audio plays from YouTube. Spotify, YouTube Music or MusicBrainz only provide the catalog: your library, the song lists and the covers. Each song is matched to its YouTube recording automatically, and you can pick another one if the match is wrong.</p></details>
       <details><summary data-i18n="q3.q">Does ShadeTube collect anything about me?</summary><p data-i18n="q3.a">No. There is no telemetry and no server of ours. Your listening history, statistics and settings stay in a folder on your computer, and your Spotify session is stored encrypted.</p></details>
-      <details><summary data-i18n="q4.q">Which Windows versions are supported?</summary><p data-i18n="q4.a">Windows 10 (version 1809 or newer) and Windows 11, 64-bit. There is no macOS or Linux version.</p></details>
+      <details><summary data-i18n="q4.q">Which systems are supported?</summary><p data-i18n="q4.a">Windows 10 (version 1809 or newer) and Windows 11, 64-bit. Linux (x86_64) is in beta: a release that includes it has a .deb for Ubuntu 24.04 or newer, a Flatpak and an AppImage on the releases page. There is no macOS version.</p></details>
       <details><summary data-i18n="q5.q">How do I update?</summary><p data-i18n="q5.a">ShadeTube checks for new versions itself and installs them from inside the app with one click. With Scoop you can update from the command line too.</p></details>
       <details><summary data-i18n="q6.q">Can I listen offline?</summary><p data-i18n="q6.a">Yes. Downloaded songs, podcast episodes and your local files play without a connection, and songs you played recently start from the cache.</p></details>
     </div>
@@ -430,6 +430,17 @@
         <button class="copy" data-i18n="i.copy">Copy</button>
       </div>
       <p class="note" data-i18n="i.winget">winget: available once the package is accepted into the community repository.</p>
+      <div class="cmd">
+        <span class="cmd-l">Linux</span>
+        <code>sudo apt install ./shadetube_*_amd64.deb</code>
+        <button class="copy" data-i18n="i.copy">Copy</button>
+      </div>
+      <div class="cmd">
+        <span class="cmd-l">Flatpak</span>
+        <code>flatpak install --user ./ShadeTube-*-x86_64.flatpak</code>
+        <button class="copy" data-i18n="i.copy">Copy</button>
+      </div>
+      <p class="note"><a href="https://github.com/shadesofdeath/ShadeTube/releases" rel="noopener" data-i18n="i.linuxnote">Linux (x86_64, beta): from a release that includes Linux, download the .deb (Ubuntu 24.04 or newer) or the Flatpak and install it with the command above, or make the AppImage executable and run it. To update, install the newer package the same way.</a></p>
     </div>
   </div>
 </section>
