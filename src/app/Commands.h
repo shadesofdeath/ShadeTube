@@ -5,7 +5,9 @@
 #include "app/Shortcuts.h"
 #include "ui/Widget.h"
 
-#include <windows.h>
+#ifdef _WIN32
+#include <windows.h>   // HWND / WPARAM of the global hotkeys (Linux: UINT and VK_* come through app/Shortcuts.h)
+#endif
 
 #include <filesystem>
 #include <functional>
