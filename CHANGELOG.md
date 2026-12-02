@@ -9,6 +9,13 @@ All notable changes to ShadeTube, newest first.
   romanization, the song cache and the proxy. On Linux, saved sign-ins go to the system keyring (GNOME Keyring,
   KWallet) and the app uses the usual Linux folders for its data, settings, cache and logs. Japanese lyrics are
   romanized there without kanji readings.
+- **Linux port, the desktop side**: the parts that connect ShadeTube to a Linux desktop are ready and tested. The
+  playing song shows in the desktop's media controls (GNOME's media card and lock screen, KDE, the media keys,
+  playerctl), which can also pause, skip, seek, change the volume, shuffle and repeat. Song notifications have "Next"
+  and "Like"; the tray icon appears on desktops that show tray icons (KDE, Cinnamon, XFCE; GNOME with the AppIndicator
+  extension); ShadeTube can start at sign-in. Spotify sign-in opens in its own window, links open in the running
+  ShadeTube, and Discord shows what you listen to. Casting, the phone remote and Listen Together work as on Windows.
+  Updates come from your package manager, Flathub or a new AppImage; ShadeTube tells you when a new version is out.
 
 ## 0.13.0 — 2026-12-03
 
