@@ -307,7 +307,8 @@ std::string commonsFileFromRels(const json& artistLookup) {
 std::string wikidataImageFile(const json& entityData) {
     const json& entities = get(entityData, "entities");
     if (!entities.is_object() || entities.empty()) return {};
-    const json& claims = arr(get(entities.begin().value(), "claims"), "P18");
+    const auto first = entities.begin();   // not a temporary in the call: GCC's -Wdangling-reference
+    const json& claims = arr(get(first.value(), "claims"), "P18");
     std::string normal;
     for (const auto& c : claims) {
         const std::string rank = str(c, "rank");

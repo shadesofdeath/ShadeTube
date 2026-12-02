@@ -8,6 +8,8 @@
 //  - then leading spaces and trailing spaces / dots go (Windows drops them from a created folder, so a path that kept
 //    them names a folder that does not exist);
 //  - device names (CON, NUL.mp3, COM1, LPT¹, CONIN$...) get a "_" in front; an empty result is "_".
+// Linux (FileName.cpp): only "/" and NUL are refused there; control characters, spaces, a leading "." and a 200-byte
+// UTF-8 cap are handled instead (see the Linux sanitizeFileName).
 #include <string>
 #include <string_view>
 

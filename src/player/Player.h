@@ -405,7 +405,7 @@ private:
     std::string lastError_;
     std::shared_ptr<YoutubeExplode::CancellationTokenSource> resolveCts_;
     std::shared_ptr<YoutubeExplode::CancellationTokenSource> prefetchCts_;
-    UINT_PTR timer_ = 0;
+    uintptr_t timer_ = 0;                // Windows: the prefetch check's SetTimer id
     bool live_ = false;                 // current item plays through liveStreamFor (internet radio)
     bool direct_ = false;               // current item plays through directStreamFor (podcast episode)
     std::wstring liveTitle_;            // ICY StreamTitle of the current live item
@@ -435,7 +435,9 @@ private:
     void installQueue(QueueState q, bool autoplay);
     bool playingOrLoading() const;   // a switch keeps playing
     QueueSet queues_;
-    bool filtered(Command c, const CommandArgs& a = {}) {
+    // Not a `= {}` default argument: GCC refuses that for a nested struct with member initializers.
+    bool filtered(Command c) { return filtered(c, CommandArgs{}); }
+    bool filtered(Command c, const CommandArgs& a) {
         if (previewState_ != PreviewState::Idle && unfiltered_ == 0 && endsPreview(c)) stopPreview();
         if (!commandFilter || unfiltered_ > 0) return false;
         const auto filter = commandFilter;   // the filter may end the session (and clear itself)

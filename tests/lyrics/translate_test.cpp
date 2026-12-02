@@ -14,7 +14,7 @@
 //   translate_test live : also asks the real Google endpoint (Turkish -> English) to confirm the response shape.
 #include "lyrics/Translate.h"
 
-#include <windows.h>
+#include "../TestEnv.h"
 
 #include <cstdio>
 #include <filesystem>
@@ -257,7 +257,7 @@ static void testCache() {
     // A corrupt entry is ignored.
     {
         const fs::path p = g_dir / L"cache" / L"lyrics-translations" / L"local_8.en.json";
-        FILE* fp = _wfopen(p.c_str(), L"wb");
+        FILE* fp = testenv::openFile(p, "wb");
         if (fp) {
             std::fputs("{\"v\":1,\"fp\":", fp);
             std::fclose(fp);
@@ -306,14 +306,12 @@ static void testLive() {
 }
 
 int main(int argc, char** argv) {
-    SetConsoleOutputCP(CP_UTF8);
-    wchar_t tmp[MAX_PATH];
-    GetTempPathW(MAX_PATH, tmp);
-    g_dir = fs::path(tmp) / (L"shadetube_translate_test_" + std::to_wstring(GetCurrentProcessId()));
+    testenv::utf8Console();
+    g_dir = testenv::tempDir() / (L"shadetube_translate_test_" + std::to_wstring(testenv::pid()));
     std::error_code ec;
     fs::remove_all(g_dir, ec);
     fs::create_directories(g_dir, ec);
-    SetEnvironmentVariableW(L"SHADETUBE_DATA_DIR", g_dir.c_str());   // before anything asks paths::appData()
+    testenv::setEnv("SHADETUBE_DATA_DIR", g_dir);   // before anything asks paths::appData()
 
     testGoogle();
     testChunks();

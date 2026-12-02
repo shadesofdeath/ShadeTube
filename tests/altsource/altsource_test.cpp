@@ -14,8 +14,7 @@
 // invidious_video_error.json are real responses (api.piped.private.coffee / invidious.f5.si, 2026-09-28, trimmed).
 // piped_streams.json and invidious_video.json follow the backends' serializers field by field (Piped-Backend
 // PipedStream.java, Invidious jsonify/api_v1/video_json.cr): no public instance served streams that day.
-#include <winsock2.h>
-#include <ws2tcpip.h>
+#include "../TestSocket.h"
 
 #include "core/Http.h"
 #include "core/Log.h"
@@ -27,7 +26,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include <windows.h>
+#include "../TestEnv.h"
 
 #include <algorithm>
 #include <atomic>
@@ -200,7 +199,7 @@ void testBasics() {
 
     std::printf("[instance health: order, backoff, persistence]\n");
     {
-        const fs::path dir = fs::temp_directory_path() / ("altsource-health-" + std::to_string(GetCurrentProcessId()));
+        const fs::path dir = fs::temp_directory_path() / ("altsource-health-" + std::to_string(st::testenv::pid()));
         fs::create_directories(dir);
         const fs::path file = dir / "health.json";
         const auto& inv = alt::AltSource::builtinInstances(alt::Kind::Invidious);
@@ -394,7 +393,7 @@ public:
         inet_pton(AF_INET, "127.0.0.1", &a.sin_addr);
         if (listen_ == INVALID_SOCKET || bind(listen_, reinterpret_cast<sockaddr*>(&a), sizeof a) != 0 || listen(listen_, 64) != 0)
             return false;
-        int len = sizeof a;
+        socklen_type len = sizeof a;
         getsockname(listen_, reinterpret_cast<sockaddr*>(&a), &len);
         port_ = ntohs(a.sin_port);
         acceptThread_ = std::thread([this, s = listen_] { acceptLoop(s); });
@@ -459,8 +458,7 @@ private:
     }
 
     void serve(SOCKET c) {
-        const DWORD timeout = 20000;
-        setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&timeout), sizeof timeout);
+        setRecvTimeout(c, 20000);
         std::string req;
         char buf[4096];
         while (req.find("\r\n\r\n") == std::string::npos) {
@@ -715,7 +713,7 @@ private:
         if (ranged) {
             const auto dash = range.find('-');
             first = std::stoll(range.substr(6, dash - 6));
-            if (dash + 1 < range.size()) last = std::min(last, std::stoll(range.substr(dash + 1)));
+            if (dash + 1 < range.size()) last = std::min<int64_t>(last, std::stoll(range.substr(dash + 1)));
         }
         if (first >= m.length || first > last)
             return {416, "text/plain", "", {{"Content-Range", "bytes */" + std::to_string(m.length)}}};
@@ -1046,12 +1044,10 @@ void printReports() {
 } // namespace
 
 int main(int argc, char** argv) {
-    SetConsoleOutputCP(CP_UTF8);
+    st::testenv::utf8Console();
     const std::string mode = argc > 1 ? argv[1] : "";
-    wchar_t exe[MAX_PATH];
-    GetModuleFileNameW(nullptr, exe, MAX_PATH);
-    if (!GetEnvironmentVariableW(L"SHADETUBE_DATA_DIR", nullptr, 0))
-        SetEnvironmentVariableW(L"SHADETUBE_DATA_DIR", (fs::path(exe).parent_path() / L"altsource-profile").c_str());
+    if (!st::testenv::hasEnv("SHADETUBE_DATA_DIR"))
+        st::testenv::setEnv("SHADETUBE_DATA_DIR", st::testenv::exePath().parent_path() / L"altsource-profile");
     st::log::init();
 
     if (mode == "serve") {

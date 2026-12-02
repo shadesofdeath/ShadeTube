@@ -3,7 +3,15 @@
 #include "core/Log.h"
 #include "core/Utf.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <cerrno>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <sys/statvfs.h>
+#include <unistd.h>
+#endif
 
 #include <nlohmann/json.hpp>
 
@@ -26,7 +34,7 @@ constexpr int kBlocks = 16;                // ... spread over the file
 constexpr int64_t kMinStream = 16 * 1024;  // smaller "streams" are not songs
 constexpr size_t kMaxTrackIds = 8;
 constexpr size_t kMaxPendingSponsor = 16;
-constexpr DWORD kWriteChunk = 1 << 20;
+constexpr uint32_t kWriteChunk = 1 << 20;
 constexpr wchar_t kIndexFile[] = L"index.json";
 
 int64_t nowMs() {
@@ -60,6 +68,7 @@ struct Fnv {
     }
 };
 
+#ifdef _WIN32
 // The playback buffer is a mapped temporary file: a page that can't be read back (a full disk) must fail the copy,
 // not the process. No C++ objects in here (SEH).
 bool guardedCopy(void* dst, const void* src, size_t n) {
@@ -113,6 +122,111 @@ bool writeAll(const fs::path& path, const uint8_t* data, int64_t length, std::st
     }
     return true;
 }
+
+unsigned long lastError() { return GetLastError(); }
+
+// Replaces `to` (index.json, a finished song).
+bool replaceFile(const fs::path& from, const fs::path& to) { return MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING); }
+
+// Deleted, or not there at all.
+bool removeFile(const std::wstring& path) { return DeleteFileW(path.c_str()) || GetLastError() == ERROR_FILE_NOT_FOUND; }
+
+File openForRead(const std::wstring& path) {
+    return File(CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                            FILE_ATTRIBUTE_NORMAL, nullptr));
+}
+
+bool sizeOf(const File& f, int64_t& size) {
+    LARGE_INTEGER v{};
+    if (!GetFileSizeEx(f.h, &v)) return false;
+    size = v.QuadPart;
+    return true;
+}
+
+int64_t freeBytes(const fs::path& dir) {
+    ULARGE_INTEGER avail{};
+    if (!GetDiskFreeSpaceExW(dir.c_str(), &avail, nullptr, nullptr)) return -1;
+    return static_cast<int64_t>(std::min<ULONGLONG>(avail.QuadPart, INT64_MAX));
+}
+#else
+// Linux: the playback buffer is the engine's memory; a SIGBUS from a mapped file is not caught here.
+bool guardedCopy(void* dst, const void* src, size_t n) {
+    std::memcpy(dst, src, n);
+    return true;
+}
+
+struct File {
+    int h = -1;
+    explicit File(int v) : h(v) {}
+    File(const File&) = delete;
+    File& operator=(const File&) = delete;
+    ~File() {
+        if (h >= 0) ::close(h);
+    }
+    bool ok() const { return h >= 0; }
+};
+
+bool readAt(int h, int64_t offset, void* dst, size_t size) {
+    auto* out = static_cast<char*>(dst);
+    while (size > 0) {
+        const ssize_t got = ::pread(h, out, size, static_cast<off_t>(offset));
+        if (got < 0 && errno == EINTR) continue;
+        if (got <= 0) return false;
+        out += got;
+        offset += got;
+        size -= static_cast<size_t>(got);
+    }
+    return true;
+}
+
+// Writes the whole stream and flushes it to the disk (the rename that follows must never publish a torn file).
+bool writeAll(const fs::path& path, const uint8_t* data, int64_t length, std::string& error) {
+    File f(::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600));
+    if (!f.ok()) {
+        error = std::format("create failed ({})", errno);
+        return false;
+    }
+    for (int64_t pos = 0; pos < length;) {
+        const size_t want = static_cast<size_t>(std::min<int64_t>(kWriteChunk, length - pos));
+        const ssize_t wrote = ::write(f.h, data + pos, want);
+        if (wrote < 0 && errno == EINTR) continue;
+        if (wrote <= 0) {
+            error = std::format("write failed ({})", errno);
+            return false;
+        }
+        pos += wrote;
+    }
+    if (::fsync(f.h) != 0) {
+        error = std::format("flush failed ({})", errno);
+        return false;
+    }
+    return true;
+}
+
+unsigned long lastError() { return static_cast<unsigned long>(errno); }
+
+bool replaceFile(const fs::path& from, const fs::path& to) { return ::rename(from.c_str(), to.c_str()) == 0; }
+
+bool removeFile(const std::wstring& path) {
+    const fs::path p(path);
+    return ::unlink(p.c_str()) == 0 || errno == ENOENT;
+}
+
+File openForRead(const std::wstring& path) { return File(::open(fs::path(path).c_str(), O_RDONLY | O_CLOEXEC)); }
+
+bool sizeOf(const File& f, int64_t& size) {
+    struct stat st {};
+    if (::fstat(f.h, &st) != 0) return false;
+    size = static_cast<int64_t>(st.st_size);
+    return true;
+}
+
+int64_t freeBytes(const fs::path& dir) {
+    struct statvfs v {};
+    if (::statvfs(dir.c_str(), &v) != 0) return -1;
+    return static_cast<int64_t>(std::min<unsigned long long>(static_cast<unsigned long long>(v.f_bavail) * v.f_frsize, INT64_MAX));
+}
+#endif
 
 json toJson(const CachedSong& s) {
     json j{{"k", s.key},          {"v", s.videoId},      {"i", s.itag},       {"f", s.file},   {"n", s.length},
@@ -233,9 +347,7 @@ int64_t AudioCache::freeSpace() const {
         probe = freeProbe_;
     }
     if (probe) return probe();
-    ULARGE_INTEGER avail{};
-    if (!GetDiskFreeSpaceExW(dir_.c_str(), &avail, nullptr, nullptr)) return -1;
-    return static_cast<int64_t>(std::min<ULONGLONG>(avail.QuadPart, INT64_MAX));
+    return freeBytes(dir_);
 }
 
 int64_t AudioCache::nextUseLocked() {
@@ -275,10 +387,9 @@ bool AudioCache::makeRoomLocked(int64_t need, const std::string& keep, int64_t f
 }
 
 void AudioCache::deleteFiles(const std::vector<std::wstring>& files) {
-    // A file the engine still plays is mapped with FILE_SHARE_DELETE: it goes once the track closes.
+    // A file the engine still plays is mapped with FILE_SHARE_DELETE: it goes once the track closes (Linux: always).
     for (const auto& f : files)
-        if (!DeleteFileW(f.c_str()) && GetLastError() != ERROR_FILE_NOT_FOUND)
-            ST_LOG_WARN("songcache", "could not delete {} ({})", toUtf8(f), GetLastError());
+        if (!removeFile(f)) ST_LOG_WARN("songcache", "could not delete {} ({})", toUtf8(f), lastError());
 }
 
 // ---- index -------------------------------------------------------------------------------------------------
@@ -362,8 +473,8 @@ void AudioCache::flush() {
             return;
         }
     }
-    if (!MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) {
-        ST_LOG_WARN("songcache", "index.json not written ({})", GetLastError());
+    if (!replaceFile(tmp, path)) {
+        ST_LOG_WARN("songcache", "index.json not written ({})", lastError());
         dirty_.store(true);
     }
 }
@@ -374,12 +485,11 @@ std::optional<AudioCache::Hit> AudioCache::verify(const CachedSong& song, const 
     const std::wstring path = pathOf(song);
     std::string problem;
     {
-        File f(CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
-                           FILE_ATTRIBUTE_NORMAL, nullptr));
-        LARGE_INTEGER size{};
-        if (!f.ok()) problem = std::format("cannot open ({})", GetLastError());
-        else if (!GetFileSizeEx(f.h, &size) || size.QuadPart != song.length)
-            problem = std::format("length {} instead of {}", size.QuadPart, song.length);
+        File f = openForRead(path);
+        int64_t size = 0;
+        if (!f.ok()) problem = std::format("cannot open ({})", lastError());
+        else if (!sizeOf(f, size) || size != song.length)
+            problem = std::format("length {} instead of {}", size, song.length);
         else {
             const auto hash = sampledHash(song.length, [&](int64_t off, void* dst, size_t n) { return readAt(f.h, off, dst, n); });
             if (!hash) problem = "read error";
@@ -524,9 +634,9 @@ bool AudioCache::store(CachedSong song, const uint8_t* data, int64_t length) {
     const fs::path part = dir_ / toWide(song.key + ".part");
     const fs::path target = dir_ / toWide(song.file);
     std::string error;
-    if (!writeAll(part, data, length, error) || !MoveFileExW(part.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING)) {
-        if (error.empty()) error = std::format("rename failed ({})", GetLastError());
-        DeleteFileW(part.c_str());
+    if (!writeAll(part, data, length, error) || !replaceFile(part, target)) {
+        if (error.empty()) error = std::format("rename failed ({})", lastError());
+        removeFile(part.wstring());
         ST_LOG_WARN("songcache", "{} not stored: {}", song.key, error);
         return false;
     }

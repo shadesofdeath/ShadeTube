@@ -2,6 +2,14 @@
 
 All notable changes to ShadeTube, newest first.
 
+## 0.14.0 — unreleased
+
+- **Linux port, first steps**: the parts of ShadeTube under the window now build and pass their tests on Linux: the
+  Spotify, YouTube Music and MusicBrainz catalogs, matching songs to YouTube, lyrics with translation and
+  romanization, the song cache and the proxy. On Linux, saved sign-ins go to the system keyring (GNOME Keyring,
+  KWallet) and the app uses the usual Linux folders for its data, settings, cache and logs. Japanese lyrics are
+  romanized there without kanji readings.
+
 ## 0.13.0 — 2026-12-03
 
 - **Cast to a device**: play your music on a Chromecast, a Google / Nest speaker or an Android TV, a DLNA smart TV, AV

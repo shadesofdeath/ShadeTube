@@ -12,4 +12,8 @@ add_library(st_lyrics STATIC
 # shell32 / propsys / ole32: System.Music.Lyrics of non-MP3 local files (Windows property system).
 # elscore: offline language detection of lyrics (Extended Linguistic Services), for the translation.
 # windowsapp: C++/WinRT, Windows.Globalization.JapanesePhoneticAnalyzer (kanji readings for the romanization).
-target_link_libraries(st_lyrics PUBLIC st_core PRIVATE shell32 propsys ole32 elscore windowsapp)
+# Linux has none of the three (gated: sidecar .lrc / ID3 lyrics, a script-based language guess, kana-only Japanese).
+target_link_libraries(st_lyrics PUBLIC st_core)
+if(WIN32)
+    target_link_libraries(st_lyrics PRIVATE shell32 propsys ole32 elscore windowsapp)
+endif()

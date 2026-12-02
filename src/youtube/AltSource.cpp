@@ -9,17 +9,25 @@
 
 #include <nlohmann/json.hpp>
 
+#ifdef _WIN32
 #include <windows.h>
 #include <winhttp.h>
+#else
+#include <curl/curl.h>
+#endif
 
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
+#include <cwchar>
 #include <format>
 #include <fstream>
 #include <functional>
+#include <memory>
 
+#ifdef _WIN32
 #pragma comment(lib, "winhttp.lib")
+#endif
 
 namespace st::youtube::alt {
 
@@ -95,6 +103,7 @@ struct Response {
     bool ok() const { return status >= 200 && status < 300; }
 };
 
+#ifdef _WIN32
 class Handle {
 public:
     explicit Handle(HINTERNET h) : h_(h) {}
@@ -199,6 +208,123 @@ Response perform(const Request& rq, const CT& ct) {
     }
     return resp;   // closing the handles aborts whatever the server still wanted to send
 }
+
+#else // Linux: libcurl (core/Http's share and proxy), the same deadline, caps and redirect choice.
+
+struct Transfer {
+    const Request* rq;
+    Response* resp;
+    const CT* ct;
+    bool tooLarge = false;
+    bool atCap = false;   // stopped on purpose at the cap (probe / error body): not a failure
+    bool headDone = false;
+};
+
+size_t onHeader(char* data, size_t size, size_t count, void* user) {
+    auto* t = static_cast<Transfer*>(user);
+    const size_t n = size * count;
+    std::string_view line(data, n);
+    while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) line.remove_suffix(1);
+    if (line.starts_with("HTTP/")) {   // a new response (a followed redirect's): start over
+        const size_t sp = line.find(' ');
+        t->resp->status = sp == std::string_view::npos ? 0 : std::atoi(std::string(line.substr(sp + 1, 3)).c_str());
+        t->resp->contentRange.clear();
+        t->resp->contentLength = -1;
+        t->headDone = false;
+        return n;
+    }
+    if (line.empty()) {
+        t->headDone = true;
+        return n;
+    }
+    const size_t colon = line.find(':');
+    if (colon == std::string_view::npos) return n;
+    std::string name(line.substr(0, colon));
+    for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    std::string_view value = line.substr(colon + 1);
+    while (!value.empty() && (value.front() == ' ' || value.front() == '\t')) value.remove_prefix(1);
+    if (name == "content-range") t->resp->contentRange = toWide(value);
+    else if (name == "content-length") t->resp->contentLength = std::atoll(std::string(value).c_str());
+    return n;
+}
+
+size_t onBody(char* data, size_t size, size_t count, void* user) {
+    auto* t = static_cast<Transfer*>(user);
+    const size_t n = size * count;
+    if (t->ct->isCancellationRequested()) return 0;
+    Response& resp = *t->resp;
+    const size_t cap = resp.ok() ? t->rq->maxBody : kMaxErrorBody;
+    const bool stopAtCap = t->rq->truncate || !resp.ok();
+    if (!stopAtCap) {
+        if ((resp.contentLength > static_cast<int64_t>(cap)) || resp.body.size() + n > cap) {
+            t->tooLarge = true;
+            return 0;
+        }
+        resp.body.append(data, n);
+        return n;
+    }
+    const size_t take = std::min(n, cap - std::min(cap, resp.body.size()));
+    resp.body.append(data, take);
+    if (resp.body.size() >= cap) {
+        t->atCap = true;
+        return 0;   // closing the transfer drops whatever the server still wanted to send
+    }
+    return n;
+}
+
+int onProgress(void* user, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
+    return static_cast<Transfer*>(user)->ct->isCancellationRequested() ? 1 : 0;
+}
+
+Response perform(const Request& rq, const CT& ct) {
+    ct.throwIfCancellationRequested();
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(rq.deadline - Clock::now()).count();
+    if (ms <= 0) throw Unreachable("timed out (connect)");
+    std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> curl(curl_easy_init(), &curl_easy_cleanup);
+    if (!curl) throw Unreachable("libcurl unavailable");
+    CURL* h = curl.get();
+    http::prepareCurl(h, rq.url);
+    const std::string method = toUtf8(rq.method);
+    if (method == "HEAD") curl_easy_setopt(h, CURLOPT_NOBODY, 1L);
+    else if (method != "GET") curl_easy_setopt(h, CURLOPT_CUSTOMREQUEST, method.c_str());
+    std::unique_ptr<curl_slist, decltype(&curl_slist_free_all)> headers(nullptr, &curl_slist_free_all);
+    const std::string raw = toUtf8(rq.headers);
+    for (size_t at = 0; at < raw.size();) {
+        size_t end = raw.find("\r\n", at);
+        if (end == std::string::npos) end = raw.size();
+        if (end > at) headers.reset(curl_slist_append(headers.release(), raw.substr(at, end - at).c_str()));
+        at = end + 2;
+    }
+    if (headers) curl_easy_setopt(h, CURLOPT_HTTPHEADER, headers.get());
+    const std::string agent = toUtf8(kUserAgent);
+    curl_easy_setopt(h, CURLOPT_USERAGENT, agent.c_str());
+    if (rq.decompress) curl_easy_setopt(h, CURLOPT_ACCEPT_ENCODING, "");   // sends Accept-Encoding; the cap counts decoded bytes
+    curl_easy_setopt(h, CURLOPT_FOLLOWLOCATION, rq.followRedirects ? 1L : 0L);
+    curl_easy_setopt(h, CURLOPT_MAXREDIRS, 10L);
+    curl_easy_setopt(h, CURLOPT_TIMEOUT_MS, static_cast<long>(ms));   // the wall-clock deadline, body included
+    curl_easy_setopt(h, CURLOPT_CONNECTTIMEOUT_MS, static_cast<long>(ms));
+    Response resp;
+    Transfer t{&rq, &resp, &ct};
+    curl_easy_setopt(h, CURLOPT_HEADERFUNCTION, &onHeader);
+    curl_easy_setopt(h, CURLOPT_HEADERDATA, &t);
+    curl_easy_setopt(h, CURLOPT_WRITEFUNCTION, &onBody);
+    curl_easy_setopt(h, CURLOPT_WRITEDATA, &t);
+    curl_easy_setopt(h, CURLOPT_NOPROGRESS, 0L);
+    curl_easy_setopt(h, CURLOPT_XFERINFOFUNCTION, &onProgress);
+    curl_easy_setopt(h, CURLOPT_XFERINFODATA, &t);
+    const CURLcode code = curl_easy_perform(h);
+    proxy::reportCurl(h, code);
+    ct.throwIfCancellationRequested();
+    if (t.tooLarge) throw AltSourceError("response too large");
+    if (code != CURLE_OK && !t.atCap) {
+        const char* stage = t.headDone ? "body" : resp.status ? "receive" : "connect";
+        if (code == CURLE_OPERATION_TIMEDOUT) throw Unreachable(std::format("timed out ({})", stage));
+        throw Unreachable(std::format("{} failed ({})", stage, curl_easy_strerror(code)));
+    }
+    return resp;
+}
+
+#endif
 
 Clock::time_point requestDeadline(Clock::time_point walkEnd) { return std::min(Clock::now() + kRequestTimeout, walkEnd); }
 
@@ -394,7 +520,7 @@ void probeRange(AudioStream& s, Clock::time_point walkEnd, const CT& ct) {
     if (s.contentLength > 0) return;   // from the API (clen / contentLength)
     long long total = 0;
     if (const auto slash = r.contentRange.rfind(L'/'); slash != std::wstring::npos)   // "bytes 0-15/3433514"
-        total = _wtoi64(r.contentRange.c_str() + slash + 1);
+        total = std::wcstoll(r.contentRange.c_str() + slash + 1, nullptr, 10);
     if (total <= static_cast<long long>(kProbeBytes)) {   // missing, "*" or the chunk size: HEAD has the real length
         Request head;
         head.method = L"HEAD";

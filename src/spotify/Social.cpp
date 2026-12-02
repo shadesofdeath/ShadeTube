@@ -79,7 +79,7 @@ std::string releaseDate(const json& date) {
     }
     const int y = integer(date, "year"), m = integer(date, "month"), d = integer(date, "day");
     if (y <= 0) return {};
-    char buf[16];
+    char buf[32];   // room for any int (GCC's -Wformat-truncation)
     if (m >= 1 && m <= 12 && d >= 1 && d <= 31 && precision != "YEAR" && precision != "MONTH")
         std::snprintf(buf, sizeof buf, "%04d-%02d-%02d", y, m, d);
     else if (m >= 1 && m <= 12 && precision != "YEAR")
