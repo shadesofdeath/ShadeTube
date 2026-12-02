@@ -1,0 +1,101 @@
+{
+ "02c6479d-1d6b-48fc-9127-8f750ba39a20": {
+  "artist": {
+   "artist_credit_id": 48253,
+   "artists": [
+    {
+     "area": "Australia",
+     "artist_mbid": "42edf21b-2dda-4382-aa6b-49b6483bcf73",
+     "begin_year": 1969,
+     "gender": "Male",
+     "join_phrase": "",
+     "name": "Rob Dougan",
+     "type": "Person"
+    }
+   ],
+   "name": "Rob Dougan"
+  },
+  "recording": {
+   "isrcs": [
+    "GBBXH0100131"
+   ],
+   "length": 319960,
+   "name": "Born Yesterday"
+  },
+  "release": {
+   "album_artist_name": "Rob Dougan",
+   "caa_id": 45547731087,
+   "caa_release_mbid": "22eef75d-ee57-4393-b3a1-f108fdda3ff5",
+   "mbid": "22eef75d-ee57-4393-b3a1-f108fdda3ff5",
+   "name": "Furious Angels",
+   "release_group_mbid": "8652e0ab-2f79-39b9-a3ba-cb4a44b75941",
+   "year": 2001
+  }
+ },
+ "a1a24e26-241f-4e17-b851-a6356d39d5d3": {
+  "artist": {
+   "artist_credit_id": 963,
+   "artists": [
+    {
+     "area": "United Kingdom",
+     "artist_mbid": "067102ea-9519-4622-9077-57ca4164cfbb",
+     "begin_year": 1995,
+     "join_phrase": "",
+     "name": "Morcheeba",
+     "type": "Group"
+    }
+   ],
+   "name": "Morcheeba"
+  },
+  "recording": {
+   "first_release_date": "2011-06-27",
+   "isrcs": [
+    "BEP011000137"
+   ],
+   "length": 211000,
+   "name": "Even Though (acoustic)"
+  },
+  "release": {
+   "album_artist_name": "Morcheeba",
+   "caa_id": 3758533641,
+   "caa_release_mbid": "2e5c7fab-d176-4d42-a266-2bcf6dea33ba",
+   "mbid": "7fb4e92c-b1e3-4aa8-8e32-5b3b32c8b9ec",
+   "name": "Blood Like Lemonade",
+   "release_group_mbid": "0952f30b-9011-43a1-ae97-252dafa610ff",
+   "year": 2011
+  }
+ },
+ "de25c0df-b175-4dcd-be10-6a6dc5175b71": {
+  "artist": {
+   "artist_credit_id": 2475,
+   "artists": [
+    {
+     "area": "United States",
+     "artist_mbid": "a505bb48-ad65-4af4-ae47-29149715bff9",
+     "begin_year": 1995,
+     "join_phrase": "",
+     "name": "Thievery Corporation",
+     "type": "Group"
+    }
+   ],
+   "name": "Thievery Corporation"
+  },
+  "recording": {
+   "isrcs": [
+    "USESL9700515",
+    "QZUDB2200029"
+   ],
+   "length": 309000,
+   "name": ".38.45 (A Thievery Number)"
+  },
+  "release": {
+   "album_artist_name": "Thievery Corporation",
+   "caa_id": 31507293240,
+   "caa_release_mbid": "c9a3ae67-ecdd-4e95-88a9-ebddeb186b56",
+   "mbid": "d82161ed-e0e7-44d1-94ec-cf759ed4c7c6",
+   "name": "Sounds From the Thievery Hi-Fi",
+   "release_group_mbid": "58d91845-3734-344b-ba10-fcae524f22c1",
+   "year": 1997
+  }
+ }
+}

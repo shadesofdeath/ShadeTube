@@ -11,6 +11,8 @@
 //   incremental  an identical slice is no change, replacing one slice merges once, play counts / liked / downloaded /
 //                BPM facts without a merge, revisions per dependency, depsOf
 //   bpm          the store: ids, video, song key, tag over analysis, file stamps, JSON round trip, clearing analyses
+//   genre        the Tür field: contains / is / is not / does not contain over a song's genres ("Hip-Hop" == "hip hop"),
+//                unknown genres never match, the genre source asked per copy, refreshGenres without a merge, depsOf
 //   timing       5 000 and 50 000 songs: prepare, merge, evaluate, memory
 //   rules_test
 #include "app/BpmStore.h"
@@ -493,6 +495,50 @@ void testIncremental() {
     CHECK(depsOf(rnd) == (DepSongs | DepPlays));
 }
 
+// ---- genre -----------------------------------------------------------------------------------------------------------
+
+void testGenre() {
+    std::printf("genre\n");
+    using S = std::set<std::string>;
+    CHECK(genreFold("  Hip-Hop_ ") == L"hip hop" && genreFold("R&B") == L"r&b" && genreFold("Drum  and   Bass") == L"drum and bass");
+    CHECK(opsFor(Field::Genre).size() == 4 && !valid(rule(Field::Genre, Op::StartsWith, "x")) && !valid(rule(Field::Genre, Op::Is, " ")));
+    Pool p = library();
+    int asked = 0;
+    // As GenreLookup answers: a local file by its tag, the others by their first artist; "Old Song" is unknown.
+    p.setGenres([&asked](const catalog::Track& t) -> std::vector<std::string> {
+        ++asked;
+        if (t.id == "local:bb") return {"Electronic"};
+        const std::string a = t.artists.empty() ? std::string() : t.artists[0].name;
+        if (a == "Tarkan" || a == "TARKAN") return {"Pop", "Turkish Pop"};
+        if (a == "Runner") return {"Hip-Hop"};
+        if (a == "Barış Manço") return {"Anadolu Rock", "Rock"};
+        return {};
+    });
+    CHECK(nameSet(p, def({rule(Field::Genre, Op::Contains, "rock")})) == S{"Gülpembe"});
+    CHECK(asked > 0);   // asked at the merge (setGenres before it only stores the source)
+    CHECK(nameSet(p, def({rule(Field::Genre, Op::Is, "hip hop")})) == (S{"Run", "Sprint"}));
+    CHECK(nameSet(p, def({rule(Field::Genre, Op::Is, "HIP-HOP")})) == (S{"Run", "Sprint"}));
+    CHECK(nameSet(p, def({rule(Field::Genre, Op::Is, "pop")})) == (S{"BİR", "Şımarık"}));
+    CHECK(nameSet(p, def({rule(Field::Genre, Op::Is, "turkish  pop")})) == (S{"BİR", "Şımarık"}));
+    CHECK(nameSet(p, def({rule(Field::Genre, Op::Is, "rock")})) == S{"Gülpembe"});
+    // "is not" / "does not contain": songs whose genres are known and none matches (Old Song's are not known).
+    CHECK(nameSet(p, def({rule(Field::Genre, Op::IsNot, "pop")})) == (S{"Gülpembe", "Run", "Sprint", "Istanbul"}));
+    CHECK(nameSet(p, def({rule(Field::Genre, Op::NotContains, "rock")})) == (S{"BİR", "Şımarık", "Run", "Sprint", "Istanbul"}));
+    CHECK(nameSet(p, def({rule(Field::Genre, Op::Contains, "jazz")})).empty());
+    // Combined with other fields.
+    CHECK(nameSet(p, def({rule(Field::Genre, Op::Contains, "pop"), rule(Field::Title, Op::Contains, "bir")})) == S{"BİR"});   // the file plays
+    // A new genre source: the revision moves without a merge, the answer changes.
+    const uint64_t m = p.merges(), g0 = p.revision(DepGenre);
+    p.setGenres([](const catalog::Track& t) -> std::vector<std::string> {
+        return t.name == "Old Song" ? std::vector<std::string>{"Jazz"} : std::vector<std::string>{};
+    });
+    CHECK(p.revision(DepGenre) == g0 + 1 && p.merges() == m);
+    CHECK(nameSet(p, def({rule(Field::Genre, Op::Contains, "jazz")})) == S{"Old Song"});
+    CHECK(depsOf(def({rule(Field::Genre, Op::Is, "pop")})) == (DepSongs | DepGenre));
+    // JSON: the field keeps its name.
+    CHECK(std::string(fieldName(Field::Genre)) == "genre" && fieldFromName("genre") == Field::Genre);
+}
+
 // ---- bpm store -------------------------------------------------------------------------------------------------------
 
 void testBpmStore() {
@@ -668,6 +714,7 @@ int main(int argc, char** argv) {
     if (run("order")) testOrder();
     if (run("incremental")) testIncremental();
     if (run("bpm")) testBpmStore();
+    if (run("genre")) testGenre();
     if (run("timing")) {
         testTiming(5000);
         testTiming(50000);

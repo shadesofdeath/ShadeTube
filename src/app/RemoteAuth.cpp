@@ -1,6 +1,7 @@
 #include "app/RemoteAuth.h"
 
 #include "core/Log.h"
+#include "core/SafeFile.h"
 
 #include <nlohmann/json.hpp>
 
@@ -162,13 +163,17 @@ void DeviceStore::load() {
     secret_.clear();
     devices_.clear();
     try {
-        std::ifstream f(file_, std::ios::binary);
-        if (f) {
-            std::string enc((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-            std::string plain = enc.empty() ? std::string{} : unprotect(std::move(enc));
-            const json j = json::parse(plain, nullptr, false);
+        // A file that does not open is set aside as remote.dat.corrupt (core/SafeFile), never saved over: the new
+        // secret below goes into a new file.
+        json j;
+        const auto r = safefile::read(file_, [&j](const std::string& enc) {
+            std::string plain = enc.empty() ? std::string{} : unprotect(std::string(enc));
+            j = json::parse(plain, nullptr, false);
             wipe(plain);
-            if (j.is_object()) {
+            return j.is_object();
+        });
+        if (r.data) {
+            {
                 secret_ = j.value("secret", "");
                 if (const auto d = j.find("devices"); d != j.end() && d->is_array()) {
                     for (const auto& e : *d) {
@@ -183,9 +188,9 @@ void DeviceStore::load() {
                             devices_.push_back(std::move(dev));
                     }
                 }
-            } else {
-                ST_LOG_WARN(kTag, "remote.dat is unreadable; starting over");
             }
+        } else if (r.damaged || r.locked) {
+            ST_LOG_WARN(kTag, "remote.dat is unreadable; starting over");
         }
     } catch (const std::exception& e) {
         ST_LOG_WARN(kTag, "load failed: {}", e.what());
@@ -212,21 +217,9 @@ bool DeviceStore::saveLocked() {
         const std::string enc = protect(plain);
         wipe(plain);
         if (enc.empty()) return false;
-        std::error_code ec;
-        if (file_.has_parent_path()) std::filesystem::create_directories(file_.parent_path(), ec);
-        auto tmp = file_;
-        tmp += L".tmp";
-        {
-            std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-            f.write(enc.data(), static_cast<std::streamsize>(enc.size()));
-            if (!f) {
-                ST_LOG_WARN(kTag, "could not write remote.dat");
-                return false;
-            }
-        }
-        std::filesystem::rename(tmp, file_, ec);
-        if (ec) {
-            ST_LOG_WARN(kTag, "could not replace remote.dat: {}", ec.message());
+        // Flushed + renamed (core/SafeFile); no .old copy (an unpaired device must not come back from one).
+        if (!safefile::write(file_, enc, {.keepOld = false})) {
+            ST_LOG_WARN(kTag, "could not save remote.dat");
             return false;
         }
         seenDirty_ = false;

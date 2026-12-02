@@ -1,13 +1,17 @@
 add_library(st_core STATIC
     Async.h
+    Backoff.h
     CrashHandler.cpp CrashHandler.h
     Dispatcher.cpp Dispatcher.h
+    FileName.cpp FileName.h
     Http.cpp Http.h
+    Inflate.cpp Inflate.h
     I18n.cpp I18n.h
     Log.cpp Log.h
     MemoryStats.cpp MemoryStats.h
     Paths.cpp Paths.h
     Resources.cpp Resources.h
+    SafeFile.cpp SafeFile.h
     Settings.cpp Settings.h
     ThreadPool.cpp ThreadPool.h
     Utf.cpp Utf.h

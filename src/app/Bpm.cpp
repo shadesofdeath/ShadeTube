@@ -18,6 +18,7 @@
 #include "core/Dispatcher.h"
 #include "core/I18n.h"
 #include "core/Log.h"
+#include "core/SafeFile.h"
 #include "core/Paths.h"
 #include "core/Settings.h"
 #include "core/Utf.h"
@@ -163,7 +164,7 @@ void saveNow() {
     s.dirty = false;
     s.saving = true;
     auto json = std::make_shared<nlohmann::json>(s.store.toJson());
-    async(Priority::Low, s.life.ref(), [json] { return Store::save(*json, storeFile()); },
+    async(Priority::Low, s.life.ref(), [json, ticket = safefile::ticket()] { return Store::save(*json, storeFile(), ticket); },
           [](Result<bool> r) {
               state().saving = false;
               if (!r || !*r) ST_LOG_WARN("bpm", "bpm.json could not be written");
@@ -703,7 +704,7 @@ void init() {
         auto& st = state();
         st.cancel->store(true);
         st.demand.cancel->store(true);
-        if (st.dirty) Store::save(st.store.toJson(), storeFile());
+        if (st.dirty) Store::save(st.store.toJson(), storeFile(), safefile::ticket());
         st.dirty = false;
     });
 }

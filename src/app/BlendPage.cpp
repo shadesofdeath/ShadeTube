@@ -3,6 +3,7 @@
 #include "app/Blends.h"
 
 #include "app/Blacklist.h"
+#include "app/ContentFilter.h"
 #include "app/CollapsingHeader.h"
 #include "app/PageWidgets.h"
 #include "app/Pages.h"
@@ -108,7 +109,7 @@ void openBlend(const std::string& id, bool play) {
 std::vector<Track> tracksOf(const Info& b) {
     std::vector<Track> out;
     for (const auto& r : b.mix.rows)
-        if (!blacklist::isBlocked(r.track)) out.push_back(r.track);
+        if (!filters::keepOutOfPicks(r.track)) out.push_back(r.track);   // kara liste + content filters
     return out;
 }
 

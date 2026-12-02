@@ -3,6 +3,7 @@
 
 #include "core/Log.h"
 #include "core/Paths.h"
+#include "core/SafeFile.h"
 #include "core/Utf.h"
 
 #include <nlohmann/json.hpp>
@@ -836,10 +837,6 @@ void ListenStats::adopt(Snapshot snapshot) {
 
 namespace {
 
-std::atomic<uint64_t> g_generation{0};
-std::mutex g_writeMutex;                                      // one writer per process at a time (worker or exit)
-std::unordered_map<std::wstring, uint64_t> g_writtenGeneration;   // per file, under g_writeMutex
-
 // The job's text. Its tracks are job.tracks, or - a worker's job over its own snapshot, which needs no copy of them -
 // `order` picked from `all`.
 std::string serialize(const ListenStats::SaveJob& job, const std::vector<Track>* all = nullptr,
@@ -928,25 +925,13 @@ std::vector<uint32_t> usedTrackOrder(size_t all, std::vector<Play>& plays) {
     return order;
 }
 
-// Writes `text` to `tmp` and flushes it to the disk. False (and no .tmp left behind) on any failure.
-bool writeFlushed(const std::filesystem::path& tmp, const std::string& text) {
-    HANDLE h = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return false;
-    DWORD written = 0;
-    bool ok = WriteFile(h, text.data(), static_cast<DWORD>(text.size()), &written, nullptr) && written == text.size();
-    ok = ok && FlushFileBuffers(h);
-    ok = CloseHandle(h) && ok;
-    if (!ok) DeleteFileW(tmp.c_str());
-    return ok;
-}
-
 } // namespace
 
 ListenStats::SaveJob ListenStats::makeSaveJob(bool includeCurrent) {
     SaveJob job;
     if (!loaded_ || readOnly_) return job;   // empty file = nothing to write
     job.file = file_;
-    job.generation = ++g_generation;
+    job.generation = safefile::ticket();
     job.rotate = !mainBroken_;
     // The newest kMaxPlays plays of this PC, the current one (so far) included; only the tracks they use, renumbered.
     const bool withCurrent = includeCurrent && currentCounts();
@@ -973,7 +958,7 @@ std::vector<ListenStats::SaveJob> ListenStats::makeImportedSaveJobs() {
         SaveJob job;
         job.source = static_cast<ImportSource>(k);
         job.file = importedFileFor(file_, job.source);
-        job.generation = ++g_generation;
+        job.generation = safefile::ticket();
         job.rotate = !importedBroken_[k];
         job.imported = true;
         job.cursors = cursors_[k];
@@ -1027,30 +1012,11 @@ bool ListenStats::write(const SaveJob& job) {
 
 namespace {
 
-// write() once the text is made: flushed .tmp, the previous file kept as .old, renamed in place.
+// write() once the text is made: the shared durable writer (core/SafeFile: flushed .tmp, the previous file kept as
+// .old unless it is broken - readFile kept that one as .bak - renamed in place; an older job never overwrites a newer).
 bool writeText(const ListenStats::SaveJob& job, const std::string& text) {
     try {
-        std::lock_guard lock(g_writeMutex);
-        uint64_t& last = g_writtenGeneration[job.file.wstring()];
-        if (job.generation < last) return true;   // a newer save already landed
-        const auto tmp = sibling(job.file, L".tmp");
-        const std::string name = job.file.filename().string();
-        if (!writeFlushed(tmp, text)) {
-            ST_LOG_ERROR(kTag, "failed to write {}.tmp (error {})", name, GetLastError());
-            return false;
-        }
-        // Keep the previous generation (readFile falls back to it), then move the new file in. Write-through: both
-        // renames are on the disk before we return. A failed rotation only costs the fallback copy.
-        if (job.rotate && GetFileAttributesW(job.file.c_str()) != INVALID_FILE_ATTRIBUTES &&
-            !MoveFileExW(job.file.c_str(), sibling(job.file, L".old").c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-            ST_LOG_WARN(kTag, "could not keep {}.old (error {})", name, GetLastError());
-        if (!MoveFileExW(tmp.c_str(), job.file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-            ST_LOG_ERROR(kTag, "failed to replace {} (error {})", name, GetLastError());
-            DeleteFileW(tmp.c_str());
-            return false;
-        }
-        last = job.generation;
-        return true;
+        return safefile::write(job.file, text, {.keepOld = job.rotate, .ticket = job.generation});
     } catch (const std::exception& e) {
         ST_LOG_ERROR(kTag, "save: {}", e.what());
         return false;
@@ -1605,7 +1571,7 @@ ListenStats::ImportResult ListenStats::buildImport(const ImportBase& base, Impor
 
         SaveJob job;
         job.file = base.importedFile;
-        job.generation = ++g_generation;
+        job.generation = safefile::ticket();
         job.rotate = !s.importedFiles[src].corrupt;
         job.imported = true;
         job.source = base.source;

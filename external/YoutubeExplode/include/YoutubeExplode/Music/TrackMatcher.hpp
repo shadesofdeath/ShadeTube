@@ -11,6 +11,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace YoutubeExplode::Music {
@@ -103,6 +104,13 @@ public:
 
     /// Search query used for a track, e.g. "Daft Punk - Around the World".
     static std::string buildQuery(const TrackQuery& query);
+
+    /// The text form the scorer compares: words separated by single spaces, punctuation dropped, Unicode lower case
+    /// with accents and diacritics removed and a few letters spelled out ("İ", "ı" -> "i", "ß" -> "ss", "æ" -> "ae",
+    /// "ø" -> "o", "đ" -> "d", "ł" -> "l"; full-width and other compatibility forms as their plain letters), so
+    /// "YALNIZLIK SENFONİSİ", "Yalnizlik Senfonisi" and "Yalnızlık Senfonisi" are the same words. Both sides of every
+    /// comparison go through it. (Windows; elsewhere only ASCII is folded.)
+    static std::string normalize(std::string_view text);
 
 private:
     YoutubeClient youtube_;

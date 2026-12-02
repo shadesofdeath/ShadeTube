@@ -8,9 +8,12 @@
 #include "spotify/PlaylistTree.h"
 
 #include <YoutubeExplode/Common/Cancellation.hpp>
+#include <YoutubeExplode/Http/HttpClient.hpp>
 #include <nlohmann/json.hpp>
 
 #include <cstdint>
+#include <functional>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <stdexcept>
@@ -103,7 +106,14 @@ class Api {
 public:
     // Called by Session whenever the token is (re)minted. Thread-safe.
     void setCredentials(std::string accessToken, std::string spDc);
+    void setAccessToken(std::string accessToken);   // a renewed token for the same cookie
     bool hasCredentials() const;
+    // HTTP 401 (Spotify no longer takes the token): asks `renew` for a newer one (blocking, any worker; "" = none to be
+    // had) and sends the request once more with it. The Session's TokenRefresher answers: one renewal for all the
+    // requests that got the 401 together. Unset = the 401 is the answer.
+    void setTokenRenewer(std::function<std::string(const std::string& staleToken)> renew);
+    // Tests: every request through this transport instead of the app's shared one.
+    void setTransport(std::shared_ptr<YoutubeExplode::Http::IHttpClient> transport);
 
     UserProfile me(const CT& ct = {});   // also remembers the username (needed by the playlist writes)
     std::string username() const;
@@ -263,6 +273,34 @@ public:
     // One page of those answers (`data`) -> its releases; `total` (optional) receives the group's size.
     static std::vector<Album> parseArtistReleasePage(const nlohmann::json& data, ReleaseGroup group, int* total = nullptr);
 
+    // ---- Concerts and pre-releases (spotify/Concerts.cpp) -------------------------------------------------------
+    // The overview's concerts (artistUnion.goods.concerts {totalCount, items [{data: ConcertV2 {uri, title, festival,
+    // startDateIsoString, location {city, name}}}]}) -> concerts, soonest first; `total` receives totalCount.
+    static std::vector<Concert> parseOverviewConcerts(const nlohmann::json& artistUnion, int* total = nullptr);
+    // The overview's announced release (artistUnion.preReleaseV2.data {__typename: "Album", uri, name, type, coverArt,
+    // preReleaseEndDateTime {isoString}}, else the older preRelease {uri, releaseDate {isoString}, preReleaseContent
+    // {name, type, coverArt, artists}}) -> the album (firstReleaseDate "YYYY-MM-DD") and `at` its ISO release time.
+    // Empty id = none.
+    static Album parseOverviewPreRelease(const nlohmann::json& artistUnion, std::string* at = nullptr);
+    // All of an artist's concerts (the web player's "ArtistConcerts", {artistUri, geoHash: null, includeNearby}):
+    // `concerts` (city only, no venue) and, with includeNearby, those near where Spotify places this connection
+    // (`nearby`) with that place's name. Works with a logged-out token. Throws ApiError.
+    struct ArtistConcerts {
+        std::vector<Concert> concerts, nearby;
+        std::string nearbyLocation;   // "İzmir" ("" = Spotify named none)
+    };
+    ArtistConcerts artistConcerts(const std::string& artistUri, bool includeNearby, const CT& ct = {});
+    static ArtistConcerts parseArtistConcerts(const nlohmann::json& data);
+    // One concert's ticket offers ("concert" {uri, authenticated}: data.concert.offers.items[{providerName, url,
+    // availability}]), sold-out ones last; offers without an http(s) URL dropped. Throws ApiError.
+    struct TicketOffer {
+        std::string provider;   // "Ticketmaster", "Biletix"
+        std::string url;
+        bool soldOut = false;
+    };
+    std::vector<TicketOffer> concertOffers(const std::string& concertUri, const CT& ct = {});
+    static std::vector<TicketOffer> parseConcertOffers(const nlohmann::json& data);
+
     static constexpr const char* kLikedSongsUri = "spotify:collection:tracks";
 
 private:
@@ -289,11 +327,17 @@ private:
     nlohmann::json rootlist(const CT& ct);
     // POST /user/<username>/rootlist/changes with one delta of `ops`.
     void rootlistChanges(const nlohmann::json& ops, const CT& ct);
+    // Every Spotify request goes through here (the test transport, else the shared one).
+    YoutubeExplode::Http::HttpResponse send(const YoutubeExplode::Http::HttpRequest& request, const CT& ct);
+    // After a 401: a newer token from the renewer ("" = none).
+    std::string renewToken(const std::string& stale);
 
     mutable std::mutex mutex_;
     std::string accessToken_;
     std::string spDc_;
     std::string username_;
+    std::function<std::string(const std::string&)> renew_;
+    std::shared_ptr<YoutubeExplode::Http::IHttpClient> transport_;
 };
 
 // Spotify ids: the 22-character base62 id <-> the 32-hex-digit "gid" the metadata service uses. "" on invalid input.

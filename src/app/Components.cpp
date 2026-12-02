@@ -2,10 +2,14 @@
 
 #include "app/Blacklist.h"
 #include "app/Bpm.h"
+#include "app/ContentFilter.h"
 #include "app/Display.h"
+#include "app/GenreLookup.h"
+#include "app/Genres.h"
 #include "app/DragDrop.h"
 #include "app/LyricsFullscreen.h"
 #include "app/SmartShuffle.h"
+#include "app/Snooze.h"
 #include "app/Router.h"
 #include "app/Together.h"
 #include "audio/KeyNotation.h"
@@ -332,7 +336,19 @@ void MediaCard::paint(Canvas& c) {
     c.popTransform();
     const Rect tr{rect().x, art.bottom() + 10, rect().w, 18};
     c.text(title_, tr, col.fgPrimary, gfx::VAlign::Center);
-    c.text(subtitle_, {rect().x, tr.bottom() + 4 - 2, rect().w, 16}, col.fgSecondary, gfx::VAlign::Center);
+    const Rect sub{rect().x, tr.bottom() + 4 - 2, rect().w, 16};
+    if (mark_) {   // the mark, then the subtitle (a round card centers both together)
+        const float mw = badge::width(*mark_) + badge::kGap;
+        float x = sub.x;
+        if (shape_ == Shape::Circle) x = std::max(sub.x, sub.cx() - (mw + std::ceil(subtitle_.measure().w)) * 0.5f);
+        badge::draw(c, x, sub.cy(), *mark_, badge::Tone::Neutral);
+        const Rect rest{x + mw, sub.y, std::max(0.f, sub.right() - x - mw), sub.h};
+        if (shape_ == Shape::Circle) c.text(subtitle_, {rest.x, rest.y, std::min(rest.w, std::ceil(subtitle_.measure().w)), rest.h},
+                                            col.fgSecondary, gfx::VAlign::Center);
+        else c.text(subtitle_, rest, col.fgSecondary, gfx::VAlign::Center);
+    } else {
+        c.text(subtitle_, sub, col.fgSecondary, gfx::VAlign::Center);
+    }
     c.popTransform();
 }
 
@@ -403,6 +419,20 @@ gfx::Text& blockedLabel() {
 }
 gfx::Text& localLabel() {
     static gfx::Text& t = *new gfx::Text(tr(L"YEREL"), type::monoBadge);
+    return t;
+}
+gfx::Text& snoozedLabel(int daysLeft) {
+    static auto& labels = *new std::unordered_map<int, gfx::Text>();
+    auto it = labels.find(daysLeft);
+    if (it == labels.end())
+        it = labels.emplace(daysLeft, gfx::Text(toUpperTr(std::wstring(tr(L"Ertelendi")) + L" · " + i18n::plural(L"{} gün", daysLeft)),
+                                                type::monoBadge))
+                 .first;
+    return it->second;
+}
+
+gfx::Text& aiLabel() {
+    static gfx::Text& t = *new gfx::Text(toUpperTr(tr(L"AI")), type::monoBadge);
     return t;
 }
 gfx::Text& unavailableLabel() {
@@ -508,6 +538,36 @@ std::wstring takeBpmRange(const std::wstring& text, float& lo, float& hi) {
     return rest;
 }
 
+// "tür:rock" / "genre:hip-hop" / tür:"hip hop" out of a search text (app/Genres: a song's genres from its file's tag,
+// else its artist's): the genre's key, and the rest of the text.
+std::wstring takeGenre(const std::wstring& text, std::string& key) {
+    key.clear();
+    // The search keyword (not a UI text: the same in every language), spelt out so the i18n check doesn't take it for one.
+    static constexpr wchar_t kTur[] = {L't', L'ü', L'r', L':', 0};
+    for (const std::wstring_view prefix : {std::wstring_view(kTur), std::wstring_view(L"genre:")}) {
+        const std::wstring folded = toLowerTr(text);
+        size_t at = folded.find(prefix);
+        while (at != std::wstring::npos && at > 0 && folded[at - 1] != L' ') at = folded.find(prefix, at + 1);
+        if (at == std::wstring::npos) continue;
+        size_t start = at + prefix.size(), end;
+        std::wstring value;
+        if (start < text.size() && text[start] == L'"') {
+            end = text.find(L'"', start + 1);
+            value = text.substr(start + 1, (end == std::wstring::npos ? text.size() : end) - start - 1);
+            end = end == std::wstring::npos ? text.size() : end + 1;
+        } else {
+            end = text.find(L' ', start);
+            if (end == std::wstring::npos) end = text.size();
+            value = text.substr(start, end - start);
+        }
+        key = genres::key(toUtf8(value));
+        std::wstring rest = text.substr(0, at) + (end < text.size() ? text.substr(end) : std::wstring());
+        while (!rest.empty() && rest.front() == L' ') rest.erase(rest.begin());
+        return rest;
+    }
+    return text;
+}
+
 } // namespace
 
 TrackTable::TrackTable(Options opts) : opts_(opts) {
@@ -518,6 +578,10 @@ TrackTable::TrackTable(Options opts) : opts_(opts) {
     bpm::subscribe(life_.ref(), [this] {
         if (sortKey_ == SortKey::Bpm || sortKey_ == SortKey::Key || bpmHi_ > 0) rebuildView();
         else invalidate();
+    });
+    // New genres (app/GenreLookup): a "tür:" filter is applied again.
+    genrelookup::subscribe(life_.ref(), [this] {
+        if (!genreKey_.empty()) rebuildView();
     });
 }
 
@@ -661,7 +725,7 @@ void TrackTable::appendTracks(std::vector<catalog::Track> tracks) {
 
 void TrackTable::setFilter(const std::wstring& text) {
     float lo = 0, hi = 0;
-    const std::wstring rest = takeBpmRange(text, lo, hi);
+    const std::wstring rest = takeGenre(takeBpmRange(text, lo, hi), genreKey_);
     filter_ = foldForSearch(rest);
     bpmLo_ = hi > 0 ? lo : menuBpmLo_;
     bpmHi_ = hi > 0 ? hi : menuBpmHi_;
@@ -701,6 +765,7 @@ void TrackTable::rebuildView() {
             const float b = bpm::of(tracks_[i]);
             if (b <= 0 || b < bpmLo_ || b > bpmHi_) continue;
         }
+        if (!genreKey_.empty() && !genres::has(genrelookup::ofTrack(tracks_[i]), genreKey_)) continue;
         view_.push_back(i);
     }
     if (sortKey_ != SortKey::None) {
@@ -833,6 +898,9 @@ TrackTable::RowText& TrackTable::rowText(int di) {
         swprintf(num, 16, L"%02d", opts_.albumNumbering ? t.trackNumber : di + 1);
         rt.num = gfx::Text(num, type::monoDuration);
         rt.blocked = blacklist::isBlocked(t);
+        if (const int64_t until = snooze::snoozedUntil(t); until > 0) rt.snoozedDays = snooze::daysLeft(until, snooze::now());
+        rt.skipped = !rt.blocked && filters::explicitSkipped(t);
+        rt.ai = filters::markAi(t);
         if (chipFor) rt.chip = gfx::Text(chipFor(t), type::monoBadge);   // laid out once with the row (not per frame)
         rt.titleW = std::ceil(rt.title.measure().w);
         rt.artistW = rt.artist.empty() ? 0.f : std::ceil(rt.artist.measure().w);
@@ -1139,7 +1207,7 @@ void TrackTable::paintRow(Canvas& c, int i, const Rect& r, const Layout& cl) {
     const RowMetrics m = rowMetrics();
     // Unplayable and blocked (kara liste) rows are dimmed; a blocked row still plays when picked directly. Rows of this
     // table being dragged to a new place are dimmed while they travel.
-    float alpha = t.playable && !tx.blocked ? 1.f : 0.38f;
+    float alpha = t.playable && !tx.blocked && !tx.skipped && tx.snoozedDays == 0 ? 1.f : 0.38f;
     if (dragging_ && !reorderRows_.empty() && selected && dropAt_ >= 0) alpha *= 0.45f;
 
     // The playing row: a faint accent tint, so it is found at a glance while scrolling (selection runs are painted
@@ -1176,10 +1244,12 @@ void TrackTable::paintRow(Canvas& c, int i, const Rect& r, const Layout& cl) {
     const std::wstring addedBy = together::addedBy(t);
     float badgesW = 0;
     if (t.explicitContent) badgesW += 14 + badge::kGap;
+    if (tx.ai) badgesW += badge::width(badge::aiLabel()) + badge::kGap;
     if (tx.downloaded) badgesW += badge::kMark + badge::kGap;
     if (t.recommended) badgesW += smartshuffle::badgeWidth() + badge::kGap;
     if (!addedBy.empty()) badgesW += together::addedBadgeWidth(addedBy) + badge::kGap;
     if (tx.blocked) badgesW += badge::width(badge::blockedLabel()) + badge::kGap;
+    if (tx.snoozedDays > 0) badgesW += badge::width(badge::snoozedLabel(tx.snoozedDays)) + badge::kGap;
     if (local) badgesW += badge::width(badge::localLabel()) + badge::kGap;
     if (!tx.chip.empty()) badgesW += badge::width(tx.chip) + badge::kGap;   // chipFor's label (a blend's "whose taste")
     const float roomW = std::max(0.f, blockR - x0);
@@ -1195,11 +1265,13 @@ void TrackTable::paintRow(Canvas& c, int i, const Rect& r, const Layout& cl) {
         float bx = x0 + std::min(titleTextW, tx.titleW) + 8;
         // Full strength on dimmed rows: the marks explain why they are dimmed.
         if (t.explicitContent) bx += badge::drawExplicit(c, bx, cy) + badge::kGap;
+        if (tx.ai) bx += badge::draw(c, bx, cy, badge::aiLabel(), badge::Tone::Neutral) + badge::kGap;
         if (tx.downloaded) bx += badge::drawDownloaded(c, bx, cy) + badge::kGap;
         if (t.recommended) bx += smartshuffle::drawBadge(c, bx, cy) + badge::kGap;
         if (!tx.chip.empty()) bx += badge::draw(c, bx, cy, tx.chip, badge::Tone::Accent) + badge::kGap;
         if (!addedBy.empty()) bx += together::drawAddedBadge(c, bx, cy, addedBy) + badge::kGap;
         if (tx.blocked) bx += badge::draw(c, bx, cy, badge::blockedLabel(), badge::Tone::Neutral) + badge::kGap;
+        if (tx.snoozedDays > 0) bx += badge::draw(c, bx, cy, badge::snoozedLabel(tx.snoozedDays), badge::Tone::Neutral) + badge::kGap;
         if (local) badge::draw(c, bx, cy, badge::localLabel(), badge::Tone::Neutral);
     }
     if (!alone) {
@@ -1245,8 +1317,13 @@ void TrackTable::paintRow(Canvas& c, int i, const Rect& r, const Layout& cl) {
 
 void TrackTable::paint(Canvas& c) {
     const Rect r = rect();
-    if (const uint64_t rev = blacklist::revision(); rev != blockRev_) {   // blocked / unblocked: re-evaluate the rows
+    // Blocked / unblocked, the content filters changed: re-evaluate the rows.
+    if (const uint64_t rev = filters::revision(); rev != blockRev_) {
         blockRev_ = rev;
+        texts_.clear();
+    }
+    if (const uint64_t rev = snooze::revision(); rev != snoozeRev_) {     // snoozed / ended: the same
+        snoozeRev_ = rev;
         texts_.clear();
     }
     // The playing song liked / unliked elsewhere (the player bar's heart, Ctrl+L, a menu): its row's heart answers too.
@@ -1700,7 +1777,7 @@ bool TrackTable::onKeyDown(const ui::KeyEvent& e) {
         return true;
     }
     case 'A':
-        if (e.ctrl) {
+        if (e.ctrl && !e.alt) {   // not AltGr+A
             for (int i : view_) selected_.insert(i);
             invalidate();
             return true;

@@ -8,8 +8,10 @@
 #include "audio/Downloader.h"
 #include "core/I18n.h"
 #include "core/Log.h"
+#include "core/SafeFile.h"
 #include "core/Settings.h"
 #include "core/Utf.h"
+#include "lyrics/WordSources.h"
 #include "player/Player.h"
 #include "spotify/SpotifyApi.h"
 #include "ui/Anim.h"
@@ -71,12 +73,26 @@ bool nowPlayingOpen() {
 
 } // namespace
 
+// Apple's catalog for the app's language (Apple Music source: the songs of that country).
+static std::string appleStorefront() {
+    static const std::pair<const char*, const char*> kMap[] = {{"tr", "tr"}, {"de", "de"}, {"es", "es"}, {"fr", "fr"},
+                                                               {"pt", "br"}, {"ru", "ru"}, {"uk", "ua"}, {"id", "id"},
+                                                               {"ja", "jp"}, {"ko", "kr"}};
+    const std::string_view code = i18n::code();
+    for (const auto& [lang, country] : kMap)
+        if (code == lang) return country;
+    return {};
+}
+
 lyrics::Query lyricsQueryFor(const catalog::Track& t) {
     lyrics::Query q;
     q.cacheKey = t.id.empty() ? t.name : t.id;
     q.title = t.name;
     q.artist = t.artists.empty() ? "" : t.artists[0].name;
+    for (const auto& a : t.artists) q.artists.push_back(a.name);
     q.album = t.album.name;
+    q.order = lyrics::enabledSources(Settings::get().lyricsSources);   // Ayarlar › Şarkı sözleri
+    q.storefront = appleStorefront();
     q.durationSec = t.durationMs / 1000;
     q.audioPath = audioPathFor(t);
     q.choice = lyricsChoice(t.id);   // keyed like the offset
@@ -133,10 +149,45 @@ std::wstring formatLyricsOffset(int ms) {
 
 std::wstring lyricsSourceLabel(const std::string& source) {
     if (source == lyrics::kSourceSpotify) return L"SPOTIFY";
+    if (source == lyrics::kSourceBetterLyrics) return L"BETTER LYRICS";
+    if (source == lyrics::kSourceApple) return L"APPLE MUSIC";
+    if (source == lyrics::kSourceKugou) return L"KUGOU";
+    if (source == lyrics::kSourceNetease) return L"NETEASE";
     if (source == lyrics::kSourceFile) return toUpperTr(tr(L".lrc dosyası"));
     if (source == lyrics::kSourceTag) return toUpperTr(tr(L"Dosya etiketi"));
     if (source == lyrics::kSourceUserFile) return toUpperTr(tr(L"Seçilen dosya"));
     return L"LRCLIB";
+}
+
+std::wstring lyricsSourceName(const std::string& source) {
+    if (source == lyrics::kSourceBetterLyrics) return L"Better Lyrics";
+    if (source == lyrics::kSourceApple) return L"Apple Music";
+    if (source == lyrics::kSourceLrclib) return L"LRCLIB";
+    if (source == lyrics::kSourceSpotify) return L"Spotify";
+    if (source == lyrics::kSourceKugou) return L"KuGou";
+    if (source == lyrics::kSourceNetease) return L"NetEase Cloud Music";
+    return toWide(source);
+}
+
+std::wstring lyricsSourceNote(const std::string& source) {
+    if (source == lyrics::kSourceBetterLyrics)
+        return tr(L"Apple Music'in kelime kelime sözleri, Better Lyrics'in önbelleğinden. Hızlı; popüler şarkılarda.");
+    if (source == lyrics::kSourceApple)
+        return tr(L"Apple Music'in sözleri, Paxsenix üzerinden. Türkçe şarkılarda da; biraz yavaş.");
+    if (source == lyrics::kSourceLrclib) return tr(L"Topluluğun satır satır senkron sözleri.");
+    if (source == lyrics::kSourceSpotify) return tr(L"Spotify'a bağlıyken Spotify şarkılarında.");
+    if (source == lyrics::kSourceKugou) return tr(L"KuGou'nun kelime kelime sözleri. Asya şarkılarında güçlü.");
+    if (source == lyrics::kSourceNetease) return tr(L"NetEase'in kelime kelime sözleri. Yavaş; Asya şarkılarında.");
+    return {};
+}
+
+std::wstring lyricsSourcesNote(bool spotify) {
+    std::wstring note = tr(L"KAYNAK");
+    for (const auto& id : lyrics::enabledSources(Settings::get().lyricsSources)) {
+        if (id == lyrics::kSourceSpotify && !spotify) continue;
+        note += L" · " + lyricsSourceLabel(id);
+    }
+    return note;
 }
 
 namespace {
@@ -341,20 +392,8 @@ bool writeLyricsSidecar(const std::wstring& audioPath, const lyrics::Lyrics& l, 
     if (!l.synced || l.lines.empty()) return false;
     const std::string text = "\xEF\xBB\xBF" + lyrics::toLrc(l, t.name, t.artistLine(), t.album.name);
     const std::filesystem::path path = lyrics::sidecarPath(audioPath);
-    auto tmp = path;
-    tmp += L".tmp";
-    {
-        std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-        if (!f) return false;
-        f.write(text.data(), static_cast<std::streamsize>(text.size()));
-        if (!f) return false;
-    }
-    std::error_code ec;
-    std::filesystem::rename(tmp, path, ec);
-    if (ec) {
-        std::filesystem::remove(tmp, ec);
-        return false;
-    }
+    // Flushed + renamed (core/SafeFile); no .old next to the song.
+    if (!safefile::write(path, text, {.keepOld = false})) return false;
     return true;
 }
 

@@ -19,7 +19,8 @@
 // Facts of a merged song: year = any source's known year; added = the earliest addedAt of its library copies; liked =
 // a liked copy or the account's liked ids; downloaded / local file = any copy; playlists = every playlist slice it is
 // in; plays / skips / first / last played = the history's (streams by ListenStats' rule; a skip = a stored play that
-// didn't count as a stream); BPM, key ("Ton") and energy = app/Bpm (tags or the app's analysis).
+// didn't count as a stream); BPM, key ("Ton") and energy = app/Bpm (tags or the app's analysis); genres =
+// app/GenreLookup (a local file's genre tag, else its artist's genres: the local files' tags or MusicBrainz).
 //
 // Unknown values (no year, no BPM, never added): a comparison never matches them, except "bilinmiyor" (Unknown); dates
 // that mean "never" (never played) match "son N günde değil" and "hiç". Sorting puts unknown values last either way.
@@ -55,6 +56,7 @@ enum class Field : uint8_t {
     Added, LikedAt, LastPlayed, FirstPlayed,  // dates
     Liked, Downloaded, LocalFile, Explicit,   // yes / no
     Playlist, Catalog,                        // in a set: a playlist id, a catalog name
+    Genre,                                    // text: one of the song's genres (Is / IsNot: a whole genre)
     Key,                                      // the musical key (`text`: its name, "Am"): Is / Compatible / Known / Unknown
     Count
 };
@@ -123,7 +125,8 @@ struct Definition {
 };
 
 // What a definition reads besides its sources' songs (it needs a new evaluation only when one of these changed).
-enum Dep : uint32_t { DepSongs = 1, DepPlays = 2, DepLiked = 4, DepDownloads = 8, DepBpm = 16, DepDay = 32 };
+enum Dep : uint32_t { DepSongs = 1, DepPlays = 2, DepLiked = 4, DepDownloads = 8, DepBpm = 16, DepDay = 32, DepGenre = 64 };
+inline constexpr size_t kDeps = 7;   // Dep bits
 uint32_t depsOf(const Definition& d);
 
 // JSON (rule-lists.json entries and the exported file): {"shadetube.rulelist": 1, "name", "match": "all"|"any",
@@ -176,6 +179,8 @@ PreparedSlice prepare(Slice s);
 // (accent / case insensitive, ASCII fast path).
 std::wstring songKey(const catalog::Track& t);
 std::wstring fold(std::string_view utf8);
+// A genre folded for comparing: fold() with '-' / '_' as spaces and runs of spaces as one ("Hip-Hop" == "hip hop").
+std::wstring genreFold(std::string_view utf8);
 
 struct PlayStats {
     int plays = 0;            // streams
@@ -196,6 +201,7 @@ struct Song {
     int key = -1;                      // the musical key (audio/KeyNotation), -1 = unknown
     float keyConfidence = 0, energy = -1;
     bool liked = false, downloaded = false, local = false, explicitContent = false;
+    std::vector<std::wstring> genres;  // folded (genreFold), empty = unknown
 };
 
 // What app/Bpm knows of a song's music (Pool::setMusic).
@@ -227,6 +233,9 @@ public:
     // The tempo, key and energy together (replaces setBpm's function).
     void setMusic(std::function<MusicFacts(const catalog::Track&, const std::wstring& key)> music);
     void refreshBpm();   // the BPM source changed: asks again
+    // The genres of a song (asked per copy until one knows any; may return none).
+    void setGenres(std::function<std::vector<std::string>(const catalog::Track&)> genres);
+    void refreshGenres();   // the genre source changed: asks again
 
     // The distinct songs (merged first when a slice changed since).
     const std::vector<Song>& songs();
@@ -282,7 +291,8 @@ private:
     std::unordered_set<std::string> liked_, downloaded_;
     std::function<MusicFacts(const catalog::Track&, const std::wstring&)> music_;
     void applyMusic(Song& s) const;
-    std::array<uint64_t, 6> rev_{};
+    std::function<std::vector<std::string>(const catalog::Track&)> genres_;
+    std::array<uint64_t, kDeps> rev_{};
     size_t merges_ = 0;
 };
 // ---- Evaluation ----------------------------------------------------------------------------------------------------

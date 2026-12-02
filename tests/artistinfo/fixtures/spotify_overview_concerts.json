@@ -1,0 +1,219 @@
+{
+ "data": {
+  "artistUnion": {
+   "__typename": "Artist",
+   "id": "6RTC1abMgBC7Krg6qJQHJh",
+   "uri": "spotify:artist:6RTC1abMgBC7Krg6qJQHJh",
+   "profile": {
+    "name": "Duman",
+    "verified": false
+   },
+   "stats": {
+    "followers": 8047694,
+    "monthlyListeners": 3192986,
+    "topCities": {
+     "items": [
+      {
+       "city": "Istanbul",
+       "country": "TR",
+       "numberOfListeners": 1003090,
+       "region": "34"
+      },
+      {
+       "city": "Ankara",
+       "country": "TR",
+       "numberOfListeners": 462885,
+       "region": "06"
+      },
+      {
+       "city": "Izmir",
+       "country": "TR",
+       "numberOfListeners": 266056,
+       "region": "35"
+      },
+      {
+       "city": "Bursa",
+       "country": "TR",
+       "numberOfListeners": 162075,
+       "region": "16"
+      },
+      {
+       "city": "Antalya",
+       "country": "TR",
+       "numberOfListeners": 104044,
+       "region": "07"
+      }
+     ]
+    },
+    "worldRank": 0
+   },
+   "preReleaseV2": null,
+   "visuals": {
+    "avatarImage": {
+     "extractedColors": {
+      "colorRaw": {
+       "hex": "#535353"
+      }
+     },
+     "sources": [
+      {
+       "height": 640,
+       "url": "https://i.scdn.co/image/ab6761610000e5eb5eedfda3da66eb4591be4fa7",
+       "width": 640
+      },
+      {
+       "height": 160,
+       "url": "https://i.scdn.co/image/ab6761610000f1785eedfda3da66eb4591be4fa7",
+       "width": 160
+      },
+      {
+       "height": 320,
+       "url": "https://i.scdn.co/image/ab676161000051745eedfda3da66eb4591be4fa7",
+       "width": 320
+      }
+     ]
+    }
+   },
+   "goods": {
+    "concerts": {
+     "items": [
+      {
+       "data": {
+        "__typename": "ConcertV2",
+        "festival": true,
+        "location": {
+         "city": "İzmir",
+         "name": "Swissotel Büyük Efes, Izmir "
+        },
+        "startDateIsoString": "2026-12-05T19:00+03:00",
+        "title": "Christmas Town İzmir | Festival & Bazaar",
+        "uri": "spotify:concert:0tRBhpkfJgSVtBb3aOUHPM"
+       }
+      },
+      {
+       "data": {
+        "__typename": "ConcertV2",
+        "festival": false,
+        "location": {
+         "city": "İstanbul",
+         "name": "Volkswagen Arena"
+        },
+        "startDateIsoString": "2026-12-20T21:00+03:00",
+        "title": "Duman",
+        "uri": "spotify:concert:3QvnTTw20aA3ZTapeXSxIc"
+       }
+      },
+      {
+       "data": {
+        "__typename": "ConcertV2",
+        "festival": true,
+        "location": {
+         "city": "İstanbul",
+         "name": "Ataköy Marina Açık Hava"
+        },
+        "startDateIsoString": "2026-12-27T18:30+03:00",
+        "title": "İstanbul Wonder Village 2026",
+        "uri": "spotify:concert:5P5svOZU3X4GRgXwKVMMT8"
+       }
+      },
+      {
+       "data": {
+        "__typename": "ConcertV2",
+        "festival": false,
+        "location": {
+         "city": "Ankara",
+         "name": "Congresium Ankara"
+        },
+        "startDateIsoString": "2027-01-08T21:00+03:00",
+        "title": "Duman",
+        "uri": "spotify:concert:0QeLJJj4LhB3zxKDmpuOIi"
+       }
+      },
+      {
+       "data": {
+        "__typename": "ConcertV2",
+        "festival": false,
+        "location": {
+         "city": "Paris",
+         "name": "Le Bataclan"
+        },
+        "startDateIsoString": "2027-03-19T20:00+01:00",
+        "title": "Duman",
+        "uri": "spotify:concert:37w3UK63XCxoxk1NLDDE3X"
+       }
+      },
+      {
+       "data": {
+        "__typename": "ConcertV2",
+        "festival": false,
+        "location": {
+         "city": "Amsterdam",
+         "name": "Melkweg"
+        },
+        "startDateIsoString": "2027-03-21T19:00+01:00",
+        "title": "Duman",
+        "uri": "spotify:concert:27Qt0DiNe3YkHmvkniVh9u"
+       }
+      },
+      {
+       "data": {
+        "__typename": "ConcertV2",
+        "festival": false,
+        "location": {
+         "city": "Munich",
+         "name": "TonHalle München"
+        },
+        "startDateIsoString": "2027-03-23T20:30+01:00",
+        "title": "Duman",
+        "uri": "spotify:concert:3y4TowZuvrnCSy26i5bJuH"
+       }
+      },
+      {
+       "data": {
+        "__typename": "ConcertV2",
+        "festival": false,
+        "location": {
+         "city": "Frankfurt",
+         "name": "Batschkapp"
+        },
+        "startDateIsoString": "2027-03-25T20:30+01:00",
+        "title": "Duman",
+        "uri": "spotify:concert:0o90UqrUKKbLrWZWT3GAw0"
+       }
+      },
+      {
+       "data": {
+        "__typename": "ConcertV2",
+        "festival": false,
+        "location": {
+         "city": "Berlin",
+         "name": "Columbiahalle"
+        },
+        "startDateIsoString": "2027-03-26T21:00+01:00",
+        "title": "Duman",
+        "uri": "spotify:concert:6kJ5wNBXJCvMXp84CZyKaK"
+       }
+      },
+      {
+       "data": {
+        "__typename": "ConcertV2",
+        "festival": false,
+        "location": {
+         "city": "Cologne",
+         "name": "E-Werk"
+        },
+        "startDateIsoString": "2027-03-28T21:00+02:00",
+        "title": "Duman",
+        "uri": "spotify:concert:2dMsEANLe9YiH0fNx1WI96"
+       }
+      }
+     ],
+     "totalCount": 13
+    },
+    "merch": {
+     "items": []
+    }
+   }
+  }
+ }
+}

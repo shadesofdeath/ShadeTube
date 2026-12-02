@@ -4,6 +4,166 @@ All notable changes to ShadeTube, newest first.
 
 ## 0.13.0 — unreleased
 
+- **Fixes**:
+  - Playback no longer stops dead when the next song fails to load in the last seconds of the current one (a dropped
+    connection, YouTube refusing its stream, a jump to the end of a song): it is retried or skipped like any song that
+    fails.
+  - When the audio device can't be used — another app holding it exclusively, no output device, headphones unplugged
+    before Windows switches to the speakers — ShadeTube no longer skips through your queue, deletes songs from the song
+    cache or shows a song "playing" frozen at 0:00. It says once that the device couldn't be opened, waits on the same
+    song at the same spot and plays on as soon as the device is back.
+  - Seeking while a song or a podcast episode is still loading now starts it there instead of jumping back to 0:00 (this
+    also kept listen-together guests from following the host to the right spot).
+**Fixes**:
+
+- **Spotify after a network drop**: a token renewal that fails no longer repeats every 2 seconds for as long as the
+  app runs. It waits longer after each failure (from about 5 seconds up to 5 minutes) and tries again at once when
+  Windows reports the connection is back. Requests Spotify answers with "not authorized" get a fresh token
+  automatically, and many of them at once share a single renewal.
+- **Spotify sign-in that ended elsewhere**: when Spotify no longer accepts the saved login (signed out on another
+  device, expired), ShadeTube says so with a small notice, "Spotify oturumu sona erdi", whose "Tekrar bağlan" opens
+  the login; the title bar, the account menu and Settings show it until then, and it stops asking Spotify with the dead
+  login.
+- **Starting without a connection**: a start while offline no longer leaves Spotify logged out for the whole run. The
+  saved login is kept, the title bar shows "Çevrimdışı" and Settings offers "Tekrar dene", and it connects by itself as
+  soon as the network is back.
+- **Wrong songs after a refused video**: when YouTube refuses the best match, only other results that really match
+  the song are tried, and a stand-in is remembered only when it is a confident match.
+- **Song matching across languages**: titles and names in other alphabets and with accents (Turkish, German, French,
+  Vietnamese, Cyrillic, Greek and more) now match whatever their case or accents, so "ŞARKI" finds "şarkı" and
+  "Beyonce" finds "Beyoncé".
+- **Covers and podcasts can't be redirected into your network**: a cover or podcast address from the internet that
+  redirects to a device on your local network is refused at every step of the redirect, not only at the first address.
+- **Fixed: closing ShadeTube during a download or a sync could leave it running without a window.** A download, a
+  sync listing or a playlist import that was still working kept going after the window closed and could use parts of
+  the app that were already shut down. Closing now stops them first and waits for them, so ShadeTube ends promptly
+  (an interrupted download is downloaded again at the next start). Starting ShadeTube again while it is still closing
+  now waits for it to finish and then opens, instead of doing nothing or running twice.
+- **Fixed: a power cut could empty or damage your library, settings, downloads list and other saved data.** Every file
+  that holds your data (library, settings, downloads, playlists' rules, smart lists, podcasts, radio favorites,
+  accounts, blends, lyrics timing, tempo, matches, the queue...) is now written to the disk completely before it
+  replaces the old one, and the previous copy is kept. If a file is damaged anyway, ShadeTube loads the last good copy,
+  keeps the damaged file next to it instead of overwriting it, and tells you once.
+- **Fixed: some downloads could not be found again or ended up in the wrong folder.** Long names cut in the middle of
+  an emoji, names that ended in a space or a dot at the length limit and Windows' reserved names (such as "CON" or
+  "COM1") now make valid file and folder names. Downloads saved with such a broken name by 0.12 are found and renamed
+  at the next start.
+- **Fixed: removing a download could delete the file another copy of the same song was playing from.** When the same
+  song is downloaded from two catalogs, they now share one file, and it is deleted only when the last of them is
+  removed.
+- **Fixed: songs you queued for download were forgotten when ShadeTube closed.** They are now kept and continue at the
+  next start, like synced downloads already did.
+  - A graphics driver update, reset or crash no longer closes ShadeTube: the window recovers wherever the GPU loss
+    shows up (resizing, starting a frame, presenting), and a frame that still fails is drawn again a moment later.
+  - Less battery while nobody looks: no drawing (the playing wave, glides, the blinking caret) while the PC is locked,
+    the display is off, the window is on another virtual desktop or completely covered by other windows. Measured
+    on a Debug build while a song plays: locked 15-16 % → 2-4.5 % of a CPU core, covered 14-25 % → 4-5 %; an idle
+    focused search field 1 % → 0.15 %.
+  - Text fields: AltGr letters type (AltGr+A no longer selects everything on a Polish keyboard), Ctrl+Z / Ctrl+Y undo
+    and redo, emoji and accented letters are one step for the caret, Backspace and Delete, the input method's window
+    sits at the caret, and the caret stops blinking after a few seconds and while the window is in the background.
+  - Covers that failed to load (no connection, a server error) are tried again — at once when the internet comes
+    back — instead of staying blank until a restart; a song's cover color no longer goes missing when its small
+    cover was already loaded.
+  - Long menus fit in the window and scroll (wheel, keys, a slim scroll bar); "Add to playlist" lists every playlist
+    again and has a filter field on top.
+  - Enter never confirms a destructive dialog ("Delete", "Uninstall"): it cancels, with or without the keyboard focus
+    ring; deleting takes a click, or Tab and Enter.
+  - Clearing the queue can be undone from the toast ("Undo").
+  - Back returns to the same scroll position also when the page was left again before it had loaded.
+- **Customize Home**: "Ana sayfayı düzenle" (at the bottom of Home, or in the command palette) lets you drag Home's
+  shelves into the order you like — or move them with the arrow buttons — and hide the ones you never use; hidden
+  shelves of the open catalog are not even fetched. "Varsayılana dön" brings the original order back. Pin an album, a
+  playlist, Liked Songs or an artist from its menu ("Ana sayfaya sabitle") and it sits on a new "Sabitlenenler" shelf at
+  the very top. It works on every Home (Spotify, YouTube Music, MusicBrainz, local), new shelves show up where they
+  naturally belong, and each Spotify account keeps its own layout.
+- **Pause when headphones disconnect**: unplugging headphones, a Bluetooth headset going away or the playing device
+  disappearing now pauses the music instead of blasting it from the speakers. Optionally it plays on when the same
+  device comes back within 30 minutes. For calls in Teams, Zoom or Discord you can choose to do nothing, lower the
+  volume or pause — and it plays again after the call, if ShadeTube was the one that paused it.
+- **Snooze a song for 30 days**: tired of a song for now? "30 gün ertele" in its menu keeps it out of playlist and album
+  playback, shuffle, radio and autoplay for a month, without blocking it. Snoozed songs are dimmed with an "Ertelendi ·
+  12 gün" badge, a click still plays them, and they come back by themselves. Settings › Blocklist lists them, each
+  with "Kaldır"; snoozes are kept per account.
+- **Private session**: start a "Gizli oturum" from the account menu, the tray or the command palette and nothing you
+  play is recorded — no history, stats, recommendations, Blend, Last.fm / ListenBrainz scrobbles or Discord status.
+  A chip in the title bar shows it is on. It ends by itself after 6 hours, or when you close the app if you prefer
+  (Settings › Connections). Listen together keeps working.
+- **Support ShadeTube**: a small, closable card on Home — and "Destek ol" in Settings › About, the command palette and
+  the tray menu — lets you buy the developer a coffee (buymeacoffee.com/berkayay). Closing the card hides it for 60 days.
+- **Cast to a device**: play your music on a Chromecast, a Google / Nest speaker or an Android TV, a DLNA smart TV, AV
+  receiver or network speaker, or a Sonos speaker. The new cast button next to the volume (or "Play on a device…" in
+  the command palette) lists the devices on your network, the last one used first; pick one and the song carries on
+  there from the same second. ShadeTube stays the remote: the queue, next / previous, seeking, likes, lyrics and Now
+  Playing follow the device, the volume knob sets the device's volume, the phone remote and media keys keep working,
+  and DLNA / Sonos devices that support it go from song to song without a gap. The device gets the original stream when
+  it plays that format, otherwise a decoded version (the equalizer and loudness normalization don't apply there).
+  "This computer" in the same list brings playback back at the same position; if the device goes away, playback comes
+  back here paused, and closing ShadeTube stops the device. The first time, Windows Firewall asks: allow private
+  networks so the device can fetch the music.
+- **Concerts**: artist pages now list the artist's upcoming concerts — date, time, venue and city, festivals marked —
+  and opening one takes you to its tickets (a choice when several sellers have them, sold-out ones marked). Home gets
+  "Yakınındaki konserler": the concerts of the artists you play most and follow in the cities you set in Settings ›
+  Connections, or in the city Spotify guesses from your connection. It works without a Spotify account, for every
+  catalog, and checks at most twice a day.
+- **Yakında (coming soon)**: announced albums that aren't out yet show up on the artist's page with a countdown
+  ("8 days left") and in a new "Yakında" shelf on Home for the artists you play and follow, from Spotify's pre-releases
+  and MusicBrainz' future release dates. "Latest release" no longer shows an album that isn't out yet.
+- **Şarkı hakkında (about the song)**: a new item in every song's menu and a link next to the credits in Now Playing
+  open what Genius says about the song, plus the songs it samples, is sampled in, interpolates, covers, remixes or is
+  remixed into — with MusicBrainz' relationships when Genius has none. Click a related song to play it from your
+  catalog (or search for it when the catalog doesn't have it).
+- **Radio builder ("Radyo oluştur")**: make your own endless station from up to five picks — artists, songs, genres
+  and moods (Sakin, Neşeli, Hüzünlü, Parti…) — with a "Tanıdık ↔ Keşif" slider for how much of your own music (liked
+  songs, history, local files) versus new songs it plays, and an optional era (pick a decade, or two for a range).
+  New songs come from ListenBrainz' LB Radio and play from the catalog you use (Spotify, YouTube Music or
+  MusicBrainz); blocked songs and artists never come up, and the station keeps going as long as you listen. Stations
+  are saved with a name and wait on the Radyo page under "Senin istasyonların" and in the command palette
+  ("İstasyonu çal: …"); a song's menu offers "Bununla radyo oluştur…". Works signed in or out, no account needed;
+  with ListenBrainz connected the stations use its full prompt-based radio.
+- **Several queues**: keep up to ten named queues — "Çalışma", "Parti" — and switch between them from the queue
+  panel's picker or the command palette. Each queue remembers its songs, its place in the current song, what it was
+  playing from, and its own shuffle and repeat. Switching while music plays continues the other queue's song from
+  where it was left; while paused it is just shown, ready to play. "Kuyruğu yeni sıraya taşı" moves everything after
+  the current song into a new queue. Queues can be renamed and deleted, and all of them come back after a restart.
+  When you host a listen-together session, your guests follow your active queue.
+- **Content filters** (Settings › Content filters): **AI-generated music** can be left out of everything ShadeTube
+  picks for you — radio, autoplay, smart shuffle and Enhance, Made for you lists, Home shelves and new releases —
+  using a community list of about 11 000 AI artists (CennoxX/spotify-ai-blocker with loved.music and Zoundhub),
+  refreshed weekly and kept for offline use. *Mark* adds an "AI" label to their songs, in search and on artist pages;
+  *Hide* removes them from search and artist pages too. Your own playlists stay as they are, and "Not AI" / "Mark as
+  AI" in the song and artist menus correct the list for you. **Explicit content** can be set to *Skip*: songs Spotify
+  or YouTube Music mark explicit are dimmed with their E badge and skipped in the queue, radio and autoplay (one you
+  click still plays); the queue panel now shows the E badge too.
+- **Genres**: your Library's albums and artists get genre chips, any song list's search takes `tür:rock` (or
+  `genre:"hip hop"`), and rule-based playlists have a new **Genre** field (contains / is / is not). Genres come from
+  your local files' genre tags and, in the background, from MusicBrainz (Settings › Content filters › Learn genres from
+  MusicBrainz).
+- **AutoMix**: songs can now flow into each other like a DJ mixes them. Pick "AutoMix" under Settings › Sound ›
+  Song transitions (next to Off, Crossfade and Smart, each explained in one line). ShadeTube listens to the end of the
+  playing song and the start of the next one, finds their beats, bars and phrases, and starts the next song on a
+  downbeat at the start of a phrase — past a silent, spoken or beatless intro — while the current one leaves at the
+  start of one of its last phrases, before a fade-out. The next song's tempo is matched to the current one's (up to
+  8 % apart, or at half / double tempo) without changing its pitch, and eases back to its own tempo afterwards; the
+  beats stay locked over the 4 to 16 bars of the mix, the highs cross smoothly and the basslines swap on the middle
+  downbeat, so two kick drums never pile up. "AUTOMIX" shows next to the artist in the player bar while it mixes.
+  Songs that have no steady beat or whose tempos are too far apart get the smart crossfade instead; albums played in
+  order stay gapless, and podcasts and radio are never mixed. During Listen Together the host mixes and guests follow
+  with the smart crossfade.
+
+**Fixes**:
+
+- A crossfade into a song shorter than the fade no longer cuts the outgoing song off with a click: it keeps fading
+  out under the song after it.
+- A crossfade into a song that turned out to have no audio no longer cut the playing song short and opened the empty
+  one again: the playing song now finishes and the empty one is passed over.
+- **Word-by-word lyrics**: lyrics now fill in word by word - syllable by syllable where the source has them - smoothly
+  through each word as it is sung, in Now Playing, the full-screen lyrics and the mini player. They come from more
+  sources: Apple Music's lyrics (through Better Lyrics and Paxsenix, Turkish songs included), KuGou and, if you turn it
+  on, NetEase, next to LRCLIB and Spotify. Duets put the second singer on the other side, and background vocals show
+  as a smaller line under the main one. A new Settings › Lyrics card lists the sources: switch each on or off and put
+  them in the order you want (buttons or Alt+Up / Alt+Down). "Wrong lyrics?" lists their results too, downloads save
+  word timing in their .lrc, and songs are matched by title, artist and length so another version's lyrics stay out.
 - **Ton (musical key)**: ShadeTube now knows the key of your songs: from the file's tag when it has one, else from the
   same analysis that finds the tempo. A new *Ton* column (in any list, from the column header's menu) shows it as a
   Camelot code ("8A") or by name ("A min"), sorts by it, and rule lists get a *Ton* field ("is", "goes well with") and

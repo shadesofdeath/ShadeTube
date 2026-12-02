@@ -8,7 +8,12 @@
 //   5. ids that would leave accounts\ are ignored, the per-account name matching, the read-only cookie lookup;
 //   6. the Session with a fake connect (no network): add a second account without signing the first out, switch with
 //      the leave / enter hooks around the data folder change, a re-login of a known user re-uses its account, a failed
-//      switch keeps the current account, signing out the active account falls back to the other one, then to logged out.
+//      switch keeps the current account, signing out the active account falls back to the other one, then to logged out;
+//   7. connection trouble (fake connect, fake token fetch, a fake Spotify that answers 401): no network at startup keeps
+//      the session Connecting and the cookie, tries back off and go at once when the network comes back; a refused
+//      cookie marks the account expired once and sends nothing more until a new login; failing renewals back off; eight
+//      requests that get 401 together share one renewal; a refused renewal expires the account; a connect / renewal
+//      under way when the network comes back that then fails is tried again at once, not after a new wait.
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -24,14 +29,19 @@
 
 #include <nlohmann/json.hpp>
 
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <memory>
+#include <mutex>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <thread>
+#include <vector>
 
 using namespace st;
 using namespace st::spotify;
@@ -259,7 +269,7 @@ static void testDamaged() {
     put(root / L"accounts.json", "{ not json");
     AccountStore r(root);
     r.load();
-    CHECK(has(root / L"accounts.json.bad"));
+    CHECK(has(root / L"accounts.json.corrupt"));   // set aside, never saved over
     CHECK(r.accounts().size() == 1);
     CHECK(r.activeId() == a);
     CHECK(r.loadCookie(a) == "c-a");
@@ -320,7 +330,7 @@ static bool pumpUntil(const std::function<bool()>& done, int ms = 5000) {
 }
 
 static Session::Connected fakeConnect(const std::string& spDc) {
-    if (spDc.rfind("bad", 0) == 0) throw std::runtime_error("anonymous token (sp_dc rejected)");
+    if (spDc.rfind("bad", 0) == 0) throw AuthError("sp_dc rejected (token endpoint HTTP 401)", true, 401);
     Session::Connected c;
     c.token.accessToken = "token-" + spDc;
     c.token.expiresAtMs = 0;   // never expires: no refresh in the test
@@ -479,6 +489,340 @@ static void testSession() {
     CHECK(third.activeAccountId() == bob && third.profile().name == "Bob" && entered == 1);
 }
 
+// ---- Connection trouble: backoff, refused cookies, HTTP 401 ---------------------------------------------------------
+
+using Ms = std::chrono::milliseconds;
+using Clock = std::chrono::steady_clock;
+
+// Pumps the UI thread like the app: messages, plus the housekeeping tick (here every 10 ms instead of 2 s, so a
+// session that sent a request on every tick would send ~100 a second).
+static bool tickUntil(Session& s, const std::function<bool()>& done, int ms) {
+    const auto until = Clock::now() + Ms(ms);
+    while (!done()) {
+        if (Clock::now() > until) return false;
+        MSG msg;
+        while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+        s.maybeRefresh();
+        Sleep(10);
+    }
+    return true;
+}
+static void tickFor(Session& s, int ms) { tickUntil(s, [] { return false; }, ms); }
+
+// A profile whose active account "alice" has the cookie `cookie` saved.
+static fs::path profileWith(const char* name, const std::string& cookie, std::string* id) {
+    const fs::path root = freshRoot(name);
+    AccountStore st(root);
+    st.load();
+    Account a;
+    a.id = st.newLoginFolder();
+    st.add(a, 1);
+    st.updateProfile(a.id, "spotify:user:alice", "alice", "Alice", "");
+    st.setActive(a.id, 1);
+    st.saveCookie(a.id, cookie);
+    st.save();
+    *id = a.id;
+    return root;
+}
+
+static std::string savedCookie(const fs::path& root, const std::string& id) {
+    AccountStore st(root);
+    st.load();
+    return st.loadCookie(id);
+}
+
+static void testOfflineStart() {
+    std::printf("connection trouble: no network at startup, then back:\n");
+    std::string alice;
+    const fs::path root = profileWith("offline-start", "c-alice", &alice);
+    Session s(root);
+    s.setRetryTiming(Ms(60), Ms(240), 0);
+    std::mutex triesMutex;   // the connector runs on workers
+    std::vector<Clock::time_point> tries;
+    const auto count = [&] {
+        std::lock_guard lock(triesMutex);
+        return tries.size();
+    };
+    std::atomic<bool> networkUp{false};
+    s.connector = [&](const std::string& spDc) {
+        {
+            std::lock_guard lock(triesMutex);
+            tries.push_back(Clock::now());
+        }
+        if (!networkUp) throw AuthError("token request failed: WinHTTP 12007 (name not resolved)", false, 0);
+        return fakeConnect(spDc);
+    };
+    int expiredCalls = 0;
+    s.onExpired = [&](const std::string&) { ++expiredCalls; };
+    s.loadAccounts(kPerAccount);
+    s.restore();
+    CHECK(pumpUntil([&] { return s.offline(); }));
+    // Not logged out (the app keeps its pages, no connect screen) and the cookie stays.
+    CHECK(s.state() == SessionState::Connecting);
+    CHECK(savedCookie(root, alice) == "c-alice");
+    // Tries back off: 60, 120, 240, 240... ms apart, not one per tick.
+    tickFor(s, 900);
+    {
+        std::lock_guard lock(triesMutex);
+        std::printf("  %zu connect tries in 900 ms\n", tries.size());
+        CHECK(tries.size() >= 4 && tries.size() <= 7);
+        for (size_t i = 1; i < tries.size(); ++i) {
+            const auto gap = std::chrono::duration_cast<Ms>(tries[i] - tries[i - 1]).count();
+            const long long want = std::min<long long>(240, 60LL << std::min<size_t>(i - 1, 4));
+            CHECK(gap >= want - 5);
+        }
+    }
+    CHECK(s.state() == SessionState::Connecting && s.offline() && !s.expired() && expiredCalls == 0);
+    // The network comes back while nothing is under way: tried at once (not after the next wait), and it connects.
+    // (Coming back while a try is under way: testNetworkBackMidAttempt.) From the next failure on the wait is 60 s:
+    // only networkChanged() can make a try soon. The try the old timing still has due (at most 240 ms away) is let
+    // happen and fail first, so none is under way when the network comes back.
+    s.setRetryTiming(Ms(60000), Ms(60000), 0);
+    const size_t due = count();
+    tickUntil(s, [&] { return count() > due; }, 1000);
+    tickFor(s, 100);
+    const size_t before = count();
+    networkUp = true;
+    s.networkChanged();
+    CHECK(pumpUntil([&] { return s.loggedIn(); }, 2000));
+    CHECK(count() == before + 1);
+    CHECK(!s.offline() && s.profile().name == "Alice" && s.activeAccountId() == alice);
+}
+
+// The network comes back while a try is under way that was sent before (it fails a moment later): the next try must
+// go at once, not after a fresh backoff wait (up to 5 minutes in the app). The connect at startup, then a renewal.
+static void testNetworkBackMidAttempt() {
+    std::printf("connection trouble: the network comes back while a try is under way:\n");
+    // Held tries: the connector / token fetch sees the network down, then waits until released.
+    std::atomic<bool> networkUp{false}, hold{false}, held{false};
+    const auto attempt = [&]() -> bool {
+        const bool up = networkUp;
+        if (hold) {
+            held = true;
+            while (hold) Sleep(1);
+            held = false;
+        }
+        return up;
+    };
+    {
+        std::string alice;
+        const fs::path root = profileWith("mid-attempt-connect", "c-alice", &alice);
+        Session s(root);
+        s.setRetryTiming(Ms(60000), Ms(60000), 0);   // only networkChanged() / retryNow() make a try soon
+        std::atomic<int> tries{0};
+        s.connector = [&](const std::string& spDc) {
+            ++tries;
+            if (!attempt()) throw AuthError("token request failed: WinHTTP 12007 (name not resolved)", false, 0);
+            return fakeConnect(spDc);
+        };
+        s.loadAccounts(kPerAccount);
+        s.restore();
+        CHECK(pumpUntil([&] { return s.offline(); }));   // try 1 failed: the next in 60 s
+        hold = true;
+        s.retryNow();                                     // try 2 goes out (the network still down) and is held
+        CHECK(pumpUntil([&] { return held.load(); }));
+        networkUp = true;
+        s.networkChanged();   // while try 2 is under way
+        hold = false;         // try 2 fails
+        CHECK(tickUntil(s, [&] { return s.loggedIn(); }, 2000));   // try 3 at once
+        CHECK(tries == 3);
+        CHECK(!s.offline() && s.activeAccountId() == alice);
+    }
+    networkUp = false;
+    {
+        std::string alice;
+        const fs::path root = profileWith("mid-attempt-renewal", "c-alice", &alice);
+        Session s(root);
+        s.setRetryTiming(Ms(60000), Ms(60000), 0);
+        s.connector = [](const std::string& spDc) {
+            auto c = fakeConnect(spDc);
+            c.token.accessToken = "first";
+            c.token.expiresAtMs = 1;   // long expired: the first tick renews it
+            return c;
+        };
+        std::atomic<int> fetches{0};
+        s.setTokenFetch([&](const std::string&) -> TokenBundle {
+            const int n = ++fetches;
+            if (!attempt()) throw AuthError("token request failed: no network", false, 0);
+            TokenBundle t;
+            t.accessToken = "fresh-" + std::to_string(n);
+            t.expiresAtMs = 0;
+            return t;
+        });
+        s.loadAccounts(kPerAccount);
+        s.restore();
+        CHECK(pumpUntil([&] { return s.loggedIn(); }));
+        CHECK(tickUntil(s, [&] { return s.offline(); }, 2000));   // renewal 1 failed: the next in 60 s
+        hold = true;
+        s.retryNow();                                              // renewal 2 goes out and is held
+        CHECK(pumpUntil([&] { return held.load(); }));
+        networkUp = true;
+        s.networkChanged();   // while renewal 2 is under way
+        hold = false;         // renewal 2 fails
+        CHECK(tickUntil(s, [&] { return !s.offline(); }, 2000));  // renewal 3 at the next tick
+        CHECK(fetches == 3);
+        CHECK(s.tokens().status().token.accessToken == "fresh-3");
+    }
+}
+
+static void testRefusedStart() {
+    std::printf("connection trouble: Spotify refuses the saved cookie:\n");
+    std::string alice;
+    const fs::path root = profileWith("refused-start", "bad-alice", &alice);
+    Session s(root);
+    s.setRetryTiming(Ms(30), Ms(60), 0);
+    int connects = 0;
+    s.connector = [&](const std::string& spDc) {
+        ++connects;
+        return fakeConnect(spDc);
+    };
+    std::vector<std::string> expired;
+    s.onExpired = [&](const std::string& id) { expired.push_back(id); };
+    s.loadAccounts(kPerAccount);
+    s.restore();
+    CHECK(pumpUntil([&] { return s.state() == SessionState::LoggedOut; }));
+    CHECK(s.expired() && s.expired(alice) && !s.offline());
+    CHECK(expired.size() == 1 && expired[0] == alice);
+    tickFor(s, 300);
+    CHECK(connects == 1);   // nothing more is sent for a refused cookie
+    CHECK(savedCookie(root, alice) == "bad-alice");   // kept until a sign out / a new login
+    // Signing in again as the same Spotify user brings the account back.
+    const auto slot = s.beginLogin();
+    int ok = -1;
+    s.finishLogin(slot, "c2-alice", [&](bool r) { ok = r; });
+    CHECK(pumpUntil([&] { return ok >= 0; }));
+    CHECK(ok == 1 && s.loggedIn() && s.activeAccountId() == alice && !s.expired());
+}
+
+// An Api transport that takes only the token "fresh-<n>" Spotify minted last; everything else gets HTTP 401.
+struct FakeSpotify : YoutubeExplode::Http::IHttpClient {
+    std::mutex mu;
+    std::string valid;
+    int unauthorized = 0, ok = 0;
+    YoutubeExplode::Http::HttpResponse send(const YoutubeExplode::Http::HttpRequest& r, const YoutubeExplode::CancellationToken&) override {
+        std::string auth;
+        for (const auto& [k, v] : r.headers)
+            if (k == "Authorization") auth = v;
+        YoutubeExplode::Http::HttpResponse resp;
+        std::lock_guard lock(mu);
+        if (valid.empty() || auth != "Bearer " + valid) {
+            ++unauthorized;
+            resp.statusCode = 401;
+            resp.body = R"({"error":{"status":401,"message":"The access token expired"}})";
+            return resp;
+        }
+        ++ok;
+        resp.statusCode = 200;
+        resp.body = R"({"data":{"me":{"profile":{"uri":"spotify:user:alice","name":"Alice","username":"alice"}}}})";
+        return resp;
+    }
+};
+
+static void testTokenRenewal() {
+    std::printf("connection trouble: token renewal backs off, 401s share one renewal, a refused renewal:\n");
+    std::string alice;
+    const fs::path root = profileWith("renewal", "c-alice", &alice);
+    Session s(root);
+    s.setRetryTiming(Ms(80), Ms(320), 0);
+    s.connector = [](const std::string& spDc) {
+        auto c = fakeConnect(spDc);
+        c.token.accessToken = "first";
+        c.token.expiresAtMs = 1;   // long expired: the first tick renews it
+        return c;
+    };
+    auto spotify = std::make_shared<FakeSpotify>();
+    s.api().setTransport(spotify);
+    std::atomic<int> fetches{0};
+    std::atomic<int> mode{0};   // 0: fails (no network), 1: works (slowly), 2: refused
+    s.setTokenFetch([&](const std::string&) -> TokenBundle {
+        const int n = ++fetches;
+        if (mode == 0) throw AuthError("token request failed: no network", false, 0);
+        if (mode == 2) throw AuthError("sp_dc rejected (token endpoint HTTP 401)", true, 401);
+        Sleep(150);   // the other requests' 401s arrive meanwhile
+        TokenBundle t;
+        t.accessToken = "fresh-" + std::to_string(n);
+        t.expiresAtMs = 0;
+        std::lock_guard lock(spotify->mu);
+        spotify->valid = t.accessToken;
+        return t;
+    });
+    int expiredCalls = 0;
+    s.onExpired = [&](const std::string&) { ++expiredCalls; };
+    s.loadAccounts(kPerAccount);
+    s.restore();
+    CHECK(pumpUntil([&] { return s.loggedIn(); }));
+
+    // Renewals that fail back off (80, 160, 320, 320 ms...), they don't run every tick; offline meanwhile.
+    tickFor(s, 1000);
+    std::printf("  %d renewals in 1000 ms\n", fetches.load());
+    CHECK(fetches >= 3 && fetches <= 6);
+    CHECK(s.offline() && s.loggedIn() && !s.expired());
+    // The network comes back while nothing is under way: at once. (The renewal the old timing still has due, at most
+    // 320 ms away, is let happen and fail first; from then on the wait is 60 s.)
+    s.setRetryTiming(Ms(60000), Ms(60000), 0);
+    const int due = fetches;
+    tickUntil(s, [&] { return fetches > due; }, 1000);
+    tickFor(s, 100);
+    const int before = fetches;
+    mode = 1;
+    s.networkChanged();
+    CHECK(tickUntil(s, [&] { return !s.offline(); }, 2000));
+    std::printf("  %d renewal(s) after the network came back\n", fetches.load() - before);
+    CHECK(fetches == before + 1);
+    CHECK(s.tokens().status().token.accessToken == "fresh-" + std::to_string(before + 1));
+
+    // Spotify stops taking that token (HTTP 401) while 8 requests are under way: one renewal for all of them.
+    {
+        std::lock_guard lock(spotify->mu);
+        spotify->valid.clear();
+        spotify->unauthorized = spotify->ok = 0;
+    }
+    const int start = fetches;
+    // The renewal itself makes the token valid again; the 8 requests all carry the old one.
+    std::vector<std::thread> threads;
+    std::atomic<int> succeeded{0};
+    for (int i = 0; i < 8; ++i)
+        threads.emplace_back([&] {
+            try {
+                if (s.api().me().name == "Alice") ++succeeded;
+            } catch (const std::exception& e) {
+                std::printf("  request failed: %s\n", e.what());
+            }
+        });
+    for (auto& t : threads) t.join();
+    CHECK(succeeded == 8);
+    CHECK(fetches == start + 1);
+    CHECK(spotify->unauthorized == 8 && spotify->ok == 8);
+
+    // A renewal Spotify refuses: the account is expired (once), it stays logged in with what it has, nothing more is sent.
+    mode = 2;
+    {
+        std::lock_guard lock(spotify->mu);
+        spotify->valid.clear();
+    }
+    bool threw = false;
+    try {
+        s.api().me();
+    } catch (const spotify::ApiError& e) {
+        threw = e.status == 401;
+    }
+    CHECK(threw);
+    CHECK(tickUntil(s, [&] { return s.expired(); }, 2000));
+    CHECK(expiredCalls == 1 && s.loggedIn() && !s.offline());
+    const int afterRefusal = fetches;
+    threw = false;
+    try {
+        s.api().me();
+    } catch (const spotify::ApiError&) {
+        threw = true;
+    }
+    tickFor(s, 200);
+    CHECK(threw && fetches == afterRefusal && expiredCalls == 1);
+}
+
 int main() {
     wchar_t tmp[MAX_PATH];
     GetTempPathW(MAX_PATH, tmp);
@@ -495,6 +839,10 @@ int main() {
     testDamaged();
     testIdsAndNames();
     testSession();
+    testOfflineStart();
+    testNetworkBackMidAttempt();
+    testRefusedStart();
+    testTokenRenewal();
 
     Dispatcher::shutdown();
     ThreadPool::setShared(nullptr);

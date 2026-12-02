@@ -7,6 +7,7 @@
 #include "app/Source.h"
 #include "core/Dispatcher.h"
 #include "core/Log.h"
+#include "core/SafeFile.h"
 #include "core/Utf.h"
 #include "spotify/Session.h"
 #include "spotify/SpotifyApi.h"
@@ -47,6 +48,8 @@ struct State {
     int64_t nextAt = 0;              // steadyMs()
     bool fetching = false;
     std::string fetchingId;
+    // The fetch in flight: an account switch or the exit stops it between pages (it uses the Spotify Api App frees).
+    std::shared_ptr<YoutubeExplode::CancellationTokenSource> cts;
     std::vector<std::pair<Lifetime::Ref, std::function<void()>>> listeners;
     bool notifyPosted = false;
     Lifetime life;                   // fetches and file work of the active account
@@ -100,23 +103,14 @@ json indexJson() {
     return {{"v", 1}, {"user", accounts::currentUser()}, {"items", std::move(items)}};
 }
 
-bool writeFile(const std::filesystem::path& file, const std::string& text) {
-    std::error_code ec;
-    std::filesystem::create_directories(file.parent_path(), ec);
-    auto tmp = file;
-    tmp += L".tmp";
-    {
-        std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-        f << text;
-        f.flush();
-        if (!f) return false;
-    }
-    return MoveFileExW(tmp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING) != 0;
-}
+// A fetched collection's songs (fetched again when lost: no .old copy).
+bool writeFile(const std::filesystem::path& file, const std::string& text) { return safefile::write(file, text, {.keepOld = false}); }
 
 void saveIndex() {
     auto text = std::make_shared<std::string>(indexJson().dump(-1, ' ', false, json::error_handler_t::replace));
-    async(Priority::Low, state().life.ref(), [text, file = indexFile()] { writeFile(file, *text); }, [](Result<Unit>) {});
+    async(Priority::Low, state().life.ref(),
+          [text, file = indexFile(), ticket = safefile::ticket()] { safefile::write(file, *text, {.ticket = ticket}); },
+          [](Result<Unit>) {});
 }
 
 void load() {
@@ -126,12 +120,10 @@ void load() {
         Priority::Low, s.life.ref(),
         [file = indexFile(), dir = listDir()] {
             std::vector<Collection> out;
-            std::ifstream f(file, std::ios::binary);
-            if (!f) return out;
-            std::ostringstream ss;
-            ss << f.rdbuf();
-            const json j = json::parse(ss.str(), nullptr, false);
-            if (!j.is_object() || !j.contains("items") || !j["items"].is_array()) return out;
+            // A damaged index is set aside and the previous copy loaded (core/SafeFile).
+            const auto loaded = safefile::readJson(file, [](const json& j) { return j.is_object() && j.contains("items") && j["items"].is_array(); });
+            if (!loaded) return out;
+            const json& j = *loaded;
             for (const auto& x : j["items"]) {
                 if (!x.is_object() || !x.contains("id") || !x["id"].is_string()) continue;
                 Collection c;
@@ -223,13 +215,13 @@ void trim(Track& t) {
     }
 }
 
-// Worker: every page of a Spotify list (300 ms apart), or an album.
-Fetched fetch(spotify::Api* api, const Want& w) {
+// Worker: every page of a Spotify list (300 ms apart), or an album. `ct` stops it between pages.
+Fetched fetch(spotify::Api* api, const Want& w, const YoutubeExplode::CancellationToken& ct) {
     Fetched f;
     f.id = w.id;
     f.name = w.name;
     if (w.kind == rules::Albums) {
-        catalog::Album a = source::album(api, w.id);
+        catalog::Album a = source::album(api, w.id, ct);
         f.name = a.name;
         f.year = std::atoi(a.year().c_str());
         for (auto& t : a.tracks) {
@@ -242,8 +234,9 @@ Fetched fetch(spotify::Api* api, const Want& w) {
         const std::string uri = w.kind == rules::Liked ? std::string(spotify::Api::kLikedSongsUri) : w.id;
         int offset = 0;
         for (int page = 0; page < 200; ++page) {   // at most 20 000 rows
-            if (page) std::this_thread::sleep_for(std::chrono::milliseconds(300));
-            auto p = api->playlistTracks(uri, offset, 100);
+            for (int i = 0; page && i < 6 && !ct.isCancellationRequested(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            ct.throwIfCancellationRequested();
+            auto p = api->playlistTracks(uri, offset, 100, ct);
             const int next = p.nextOffset >= 0 ? p.nextOffset : offset + static_cast<int>(p.items.size());
             for (auto& t : p.items) f.tracks.push_back(std::move(t));
             if (next <= offset || next >= p.total) break;
@@ -299,10 +292,11 @@ void fetchNext() {
     spotify::Api* api = source::activeApi();
     const std::string user = accounts::currentUser();
     const auto dir = listDir();
+    s.cts = std::make_shared<YoutubeExplode::CancellationTokenSource>();
     async(
         Priority::Low, s.life.ref(),
-        [api, w, dir] {
-            Fetched f = fetch(api, w);
+        [api, w, dir, ct = s.cts->token()] {
+            Fetched f = fetch(api, w, ct);
             json a = json::array();
             for (const auto& t : f.tracks) a.push_back(toJson(t));
             const auto file = dir / toWide(fileNameFor(w.id));
@@ -365,8 +359,12 @@ void init() {
     if (s.wired) return;
     s.wired = true;
     ctx().housekeepingHooks.push_back([] { tick(); });
+    ctx().persistHooks.push_back([] {   // exit: a fetch in flight stops (App waits for the pool, then frees the Api)
+        if (const auto& cts = state().cts) cts->cancel();
+    });
     ctx().accountLeaveHooks.push_back([] {
         auto& st = state();
+        if (st.cts) st.cts->cancel();
         st.life.renew();   // a fetch for the account that is leaving
         st.fetching = st.loading = false;
         st.items.clear();

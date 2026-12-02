@@ -4,6 +4,7 @@
 #include "core/Http.h"
 #include "core/I18n.h"
 #include "core/Log.h"
+#include "core/SafeFile.h"
 #include "core/Paths.h"
 #include "core/Utf.h"
 
@@ -389,19 +390,8 @@ void Scrobbler::save() const {
         const std::string enc = protect(plain);
         wipe(plain);
         if (enc.empty()) return;
-        if (file_.has_parent_path()) std::filesystem::create_directories(file_.parent_path(), ec);
-        auto tmp = file_;
-        tmp += L".tmp";
-        {
-            std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-            f.write(enc.data(), static_cast<std::streamsize>(enc.size()));
-            if (!f) {
-                ST_LOG_WARN(kTag, "could not write scrobble.dat");
-                return;
-            }
-        }
-        std::filesystem::rename(tmp, file_, ec);
-        if (ec) ST_LOG_WARN(kTag, "could not replace scrobble.dat: {}", ec.message());
+        // Flushed + renamed (core/SafeFile); no .old copy of the credentials (a disconnect deletes the file).
+        if (!safefile::write(file_, enc, {.keepOld = false})) ST_LOG_WARN(kTag, "could not save scrobble.dat");
     } catch (const std::exception& e) {
         ST_LOG_WARN(kTag, "save failed: {}", e.what());
     }

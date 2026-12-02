@@ -1,0 +1,1558 @@
+{
+ "disambiguation": "",
+ "artist-credit": [
+  {
+   "name": "Daft Punk",
+   "artist": {
+    "sort-name": "Daft Punk",
+    "country": "FR",
+    "disambiguation": "French electronic duo",
+    "name": "Daft Punk",
+    "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+    "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+    "type": "Group"
+   },
+   "joinphrase": ""
+  }
+ ],
+ "video": false,
+ "id": "f1a6a40f-78f5-4918-968d-f64363bae94c",
+ "first-release-date": "2001-02-26",
+ "title": "Harder, Better, Faster, Stronger",
+ "relations": [
+  {
+   "source-credit": "",
+   "recording": {
+    "artist-credit": [
+     {
+      "joinphrase": "",
+      "artist": {
+       "sort-name": "Daft Punk",
+       "country": "FR",
+       "disambiguation": "French electronic duo",
+       "name": "Daft Punk",
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "type-id": null,
+       "type": null
+      },
+      "name": "Daft Punk"
+     }
+    ],
+    "disambiguation": "live, 2007-06-14: Bercy, Paris",
+    "video": false,
+    "id": "58af6b1e-ec63-4db6-b921-1fd8b02624c3",
+    "title": "Around the World / Harder Better Faster Stronger",
+    "length": 342626
+   },
+   "end": "2007-06-14",
+   "target-type": "recording",
+   "ended": true,
+   "attribute-ids": {},
+   "begin": "2007-06-14",
+   "attributes": [],
+   "ordering-key": 2,
+   "type": "DJ-mix",
+   "attribute-values": {},
+   "type-id": "451076df-61cf-46ab-9921-555cab2f050d",
+   "direction": "backward",
+   "target-credit": ""
+  },
+  {
+   "direction": "backward",
+   "type": "edit",
+   "attribute-values": {},
+   "type-id": "ce01b3ac-dd47-4702-9302-085344f96e84",
+   "target-credit": "",
+   "end": null,
+   "source-credit": "",
+   "recording": {
+    "title": "Harder Better Faster Stronger (MH YS2019 edit)",
+    "length": 296991,
+    "disambiguation": "",
+    "artist-credit": [
+     {
+      "artist": {
+       "name": "Daft Punk",
+       "country": "FR",
+       "disambiguation": "French electronic duo",
+       "sort-name": "Daft Punk",
+       "type": null,
+       "type-id": null,
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56"
+      },
+      "name": "Daft Punk",
+      "joinphrase": ""
+     }
+    ],
+    "video": false,
+    "id": "3d9c412c-abfd-4659-b9ff-95970fee3d4b"
+   },
+   "begin": null,
+   "attributes": [],
+   "target-type": "recording",
+   "ended": false,
+   "attribute-ids": {}
+  },
+  {
+   "target-type": "recording",
+   "ended": false,
+   "attribute-ids": {},
+   "begin": null,
+   "attributes": [],
+   "recording": {
+    "artist-credit": [
+     {
+      "artist": {
+       "disambiguation": "British mashup artist Eric Kleptone",
+       "country": "GB",
+       "name": "The Kleptones",
+       "sort-name": "Kleptones, The",
+       "id": "f73b2b70-33d5-4118-923b-05ba8ad7e702",
+       "type-id": null,
+       "type": null
+      },
+      "name": "The Kleptones",
+      "joinphrase": ""
+     }
+    ],
+    "disambiguation": "",
+    "video": false,
+    "id": "1a0c9d63-4fec-48c9-932b-f68054b6c3b7",
+    "title": "0900 Daft Purple",
+    "length": 246000
+   },
+   "source-credit": "",
+   "end": null,
+   "target-credit": "",
+   "attribute-values": {},
+   "type": "mashes up",
+   "type-id": "579d0b4c-bf77-479d-aa59-a8af1f518958",
+   "direction": "backward"
+  },
+  {
+   "attribute-ids": {},
+   "target-type": "recording",
+   "ended": false,
+   "attributes": [],
+   "begin": null,
+   "source-credit": "",
+   "recording": {
+    "title": "Baby I’m Stronger (Breakbot vs. Survivor vs. Skrillex vs. Daft Punk)",
+    "length": 210500,
+    "disambiguation": "",
+    "artist-credit": [
+     {
+      "joinphrase": "",
+      "name": "TCMusic!",
+      "artist": {
+       "disambiguation": "",
+       "country": null,
+       "name": "TCMusic!",
+       "sort-name": "TCMusic!",
+       "type-id": null,
+       "id": "ec39ed6e-36c0-45d1-9c60-139de3abec07",
+       "type": null
+      }
+     }
+    ],
+    "video": false,
+    "id": "93ba473f-6b28-4784-b8b4-269cd67ee884"
+   },
+   "end": null,
+   "target-credit": "",
+   "type-id": "579d0b4c-bf77-479d-aa59-a8af1f518958",
+   "type": "mashes up",
+   "attribute-values": {},
+   "direction": "backward"
+  },
+  {
+   "target-type": "recording",
+   "ended": false,
+   "attribute-ids": {},
+   "begin": null,
+   "attributes": [],
+   "source-credit": "",
+   "recording": {
+    "id": "7edd5e90-6ca2-4d77-97e4-814a7880639f",
+    "video": false,
+    "disambiguation": "",
+    "artist-credit": [
+     {
+      "artist": {
+       "type-id": null,
+       "id": "fd20b9bb-56ae-4434-a343-b38b9bfe0096",
+       "type": null,
+       "sort-name": "Sterbinszky",
+       "disambiguation": "",
+       "country": "HU",
+       "name": "Sterbinszky"
+      },
+      "name": "Sterbinszky",
+      "joinphrase": " & "
+     },
+     {
+      "artist": {
+       "type-id": null,
+       "id": "33bb5636-bd84-4d98-bfeb-e928011a87a9",
+       "type": null,
+       "sort-name": "Coddie",
+       "country": "HU",
+       "disambiguation": "",
+       "name": "Coddie"
+      },
+      "name": "Coddie",
+      "joinphrase": ""
+     }
+    ],
+    "length": 270000,
+    "title": "Better Blue Master People (New Order vs. Depeche Mode vs. Daft Punk)"
+   },
+   "end": null,
+   "target-credit": "",
+   "type": "mashes up",
+   "attribute-values": {},
+   "type-id": "579d0b4c-bf77-479d-aa59-a8af1f518958",
+   "direction": "backward"
+  },
+  {
+   "target-credit": "",
+   "type": "mashes up",
+   "attribute-values": {},
+   "type-id": "579d0b4c-bf77-479d-aa59-a8af1f518958",
+   "direction": "backward",
+   "ended": false,
+   "target-type": "recording",
+   "attribute-ids": {},
+   "begin": null,
+   "attributes": [],
+   "source-credit": "",
+   "recording": {
+    "length": 189000,
+    "title": "Better Blue Master People (New Order vs. Depeche Mode vs. Daft Punk)",
+    "id": "c4e3ab68-20e6-4522-a450-f677cb90ed71",
+    "disambiguation": "",
+    "artist-credit": [
+     {
+      "joinphrase": " & ",
+      "artist": {
+       "type": null,
+       "id": "fd20b9bb-56ae-4434-a343-b38b9bfe0096",
+       "type-id": null,
+       "sort-name": "Sterbinszky",
+       "name": "Sterbinszky",
+       "country": "HU",
+       "disambiguation": ""
+      },
+      "name": "Sterbinszky"
+     },
+     {
+      "joinphrase": "",
+      "name": "Coddie",
+      "artist": {
+       "country": "HU",
+       "disambiguation": "",
+       "name": "Coddie",
+       "sort-name": "Coddie",
+       "id": "33bb5636-bd84-4d98-bfeb-e928011a87a9",
+       "type-id": null,
+       "type": null
+      }
+     }
+    ],
+    "video": false
+   },
+   "end": null
+  },
+  {
+   "target-credit": "",
+   "direction": "backward",
+   "type-id": "579d0b4c-bf77-479d-aa59-a8af1f518958",
+   "attribute-values": {},
+   "type": "mashes up",
+   "attributes": [],
+   "begin": null,
+   "attribute-ids": {},
+   "ended": false,
+   "target-type": "recording",
+   "end": null,
+   "recording": {
+    "id": "b1db2013-7c98-4ce1-89ae-16f08f940d7a",
+    "artist-credit": [
+     {
+      "joinphrase": "",
+      "artist": {
+       "disambiguation": "",
+       "country": null,
+       "name": "team9",
+       "sort-name": "team9",
+       "id": "db717be2-08ab-4b78-b08e-2eafbd917aaf",
+       "type-id": null,
+       "type": null
+      },
+      "name": "team9"
+     }
+    ],
+    "disambiguation": "part of “Best of Bootie 2007” DJ‐mix",
+    "video": false,
+    "length": 203000,
+    "title": "Britney Dead or Alive? (Britney Spears vs. Dead or Alive vs. Daft Punk)"
+   },
+   "source-credit": ""
+  },
+  {
+   "end": null,
+   "source-credit": "",
+   "recording": {
+    "title": "Daft Mouth",
+    "length": 183000,
+    "video": false,
+    "artist-credit": [
+     {
+      "name": "Neil Cicierega",
+      "artist": {
+       "type-id": null,
+       "id": "68f8885e-0752-480f-bf84-6d2fc67cff80",
+       "type": null,
+       "country": "US",
+       "disambiguation": "",
+       "name": "Neil Cicierega",
+       "sort-name": "Cicierega, Neil"
+      },
+      "joinphrase": ""
+     }
+    ],
+    "disambiguation": "",
+    "id": "77034d67-3b32-4b43-87b8-155ab2a1a4d0"
+   },
+   "begin": null,
+   "attributes": [],
+   "ended": false,
+   "target-type": "recording",
+   "attribute-ids": {},
+   "direction": "backward",
+   "attribute-values": {},
+   "type": "mashes up",
+   "type-id": "579d0b4c-bf77-479d-aa59-a8af1f518958",
+   "target-credit": ""
+  },
+  {
+   "end": null,
+   "recording": {
+    "length": 212000,
+    "title": "Daft Wash (Daft Punk vs Shark Tale OST)",
+    "id": "e413f5bb-54c5-4058-92b7-99a551f65cf0",
+    "video": false,
+    "artist-credit": [
+     {
+      "artist": {
+       "sort-name": "Nerd42, DJ",
+       "disambiguation": "",
+       "country": "US",
+       "name": "DJ Nerd42",
+       "id": "6f1f75e6-90f9-4b1f-90b5-912aa35cb350",
+       "type-id": null,
+       "type": null
+      },
+      "name": "DJ Nerd42",
+      "joinphrase": ""
+     }
+    ],
+    "disambiguation": ""
+   },
+   "source-credit": "",
+   "attributes": [],
+   "begin": null,
+   "attribute-ids": {},
+   "ended": false,
+   "target-type": "recording",
+   "direction": "backward",
+   "type-id": "579d0b4c-bf77-479d-aa59-a8af1f518958",
+   "attribute-values": {},
+   "type": "mashes up",
+   "target-credit": ""
+  },
+  {
+   "target-credit": "",
+   "attribute-values": {},
+   "type": "mashes up",
+   "type-id": "579d0b4c-bf77-479d-aa59-a8af1f518958",
+   "direction": "backward",
+   "ended": false,
+   "target-type": "recording",
+   "attribute-ids": {},
+   "begin": null,
+   "attributes": [],
+   "recording": {
+    "video": false,
+    "disambiguation": "",
+    "artist-credit": [
+     {
+      "joinphrase": "",
+      "artist": {
+       "type-id": null,
+       "id": "6f1f75e6-90f9-4b1f-90b5-912aa35cb350",
+       "type": null,
+       "sort-name": "Nerd42, DJ",
+       "disambiguation": "",
+       "country": "US",
+       "name": "DJ Nerd42"
+      },
+      "name": "DJ Nerd42"
+     }
+    ],
+    "id": "797ab53c-29f2-4c8f-85bd-104d60361bd1",
+    "title": "Daft Wash (Extended Mix)",
+    "length": 243755
+   },
+   "source-credit": "",
+   "end": null
+  },
+  {
+   "target-credit": "",
+   "direction": "backward",
+   "type": "mashes up",
+   "attribute-values": {},
+   "type-id": "579d0b4c-bf77-479d-aa59-a8af1f518958",
+   "begin": null,
+   "attributes": [],
+   "ended": false,
+   "target-type": "recording",
+   "attribute-ids": {},
+   "end": null,
+   "source-credit": "",
+   "recording": {
+    "video": true,
+    "artist-credit": [
+     {
+      "joinphrase": "",
+      "artist": {
+       "type-id": null,
+       "id": "dff48d11-a78d-47e8-ad97-0788d8753db2",
+       "type": null,
+       "disambiguation": "",
+       "country": null,
+       "name": "DaymanOurSavior",
+       "sort-name": "DaymanOurSavior"
+      },
+      "name": "DaymanOurSavior"
+     }
+    ],
+    "disambiguation": "",
+    "id": "e385bdb3-01ec-4980-93b4-e8f0ac03f603",
+    "title": "EXTREME MEME MUSIC MEGAMASHUP",
+    "length": 552000
+   }
+  },
+  {
+   "target-credit": "",
+   "attribute-values": {},
+   "type": "mashes up",
+   "type-id": "579d0b4c-bf77-479d-aa59-a8af1f518958",
+   "direction": "backward",
+   "target-type": "recording",
+   "ended": false,
+   "attribute-ids": {},
+   "begin": null,
+   "attributes": [],
+   "recording": {
+    "title": "H.B.F.S.",
+    "length": 198785,
+    "artist-credit": [
+     {
+      "joinphrase": "",
+      "artist": {
+       "id": "b0217297-841f-4257-9083-64266c00fec8",
+       "type-id": null,
+       "type": null,
+       "sort-name": "vvsvlogs",
+       "country": "US",
+       "disambiguation": "SiIvaGunner contributor",
+       "name": "vvsvlogs"
+      },
+      "name": "vvsvlogs"
+     }
+    ],
+    "disambiguation": "",
+    "video": false,
+    "id": "09f25029-6d04-44b3-aee8-4a87e38590cd"
+   },
+   "source-credit": "",
+   "end": null
+  },
+  {
+   "type": "mashes up",
+   "attribute-values": {},
+   "type-id": "579d0b4c-bf77-479d-aa59-a8af1f518958",
+   "direction": "backward",
+   "target-credit": "",
+   "source-credit": "",
+   "recording": {
+    "title": "Harder Blizzard Faster Stronger (Kavinsky vs. Daft Punk)",
+    "length": 210000,
+    "video": false,
+    "artist-credit": [
+     {
+      "artist": {
+       "name": "YITT",
+       "country": null,
+       "disambiguation": "mashup artist",
+       "sort-name": "YITT",
+       "type": null,
+       "id": "0b864b04-7917-4e2d-9bf9-75d7d397fe84",
+       "type-id": null
+      },
+      "name": "YITT",
+      "joinphrase": ""
+     }
+    ],
+    "disambiguation": "",
+    "id": "77cba397-fe26-4fe9-afab-fd51276a1b33"
+   },
+   "end": null,
+   "target-type": "recording",
+   "ended": false,
+   "attribute-ids": {},
+   "begin": null,
+   "attributes": []
+  },
+  {
+   "target-type": "recording",
+   "ended": false,
+   "attribute-ids": {},
+   "begin": null,
+   "attributes": [],
+   "source-credit": "",
+   "recording": {
+    "title": "Harder, Better, Faster, Stronger / Sexual Sportswear",
+    "length": 227000,
+    "video": false,
+    "artist-credit": [
+     {
+      "joinphrase": ", ",
+      "name": "Daft Punk",
+      "artist": {
+       "sort-name": "Daft Punk",
+       "name": "Daft Punk",
+       "country": "FR",
+       "disambiguation": "French electronic duo",
+       "type": null,
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "type-id": null
+      }
+     },
+     {
+      "joinphrase": "",
+      "name": "Sébastien Tellier",
+      "artist": {
+       "name": "Sébastien Tellier",
+       "country": "FR",
+       "disambiguation": "",
+       "sort-name": "Tellier, Sébastien",
+       "type": null,
+       "type-id": null,
+       "id": "ac69016f-42cc-4322-b70e-101458b769aa"
+      }
+     }
+    ],
+    "disambiguation": "",
+    "id": "eb0a22f1-35da-43f1-a1c2-d8277ee7fbe1"
+   },
+   "end": null,
+   "target-credit": "",
+   "type": "mashes up",
+   "attribute-values": {},
+   "type-id": "579d0b4c-bf77-479d-aa59-a8af1f518958",
+   "direction": "backward"
+  },
+  {
+   "recording": {
+    "id": "da5682b7-541c-48d6-a70c-8e7313389288",
+    "disambiguation": "",
+    "artist-credit": [
+     {
+      "joinphrase": "",
+      "artist": {
+       "id": "7991cbf8-5505-4689-82b1-eed89e24ec3c",
+       "type-id": null,
+       "type": null,
+       "disambiguation": "SiIvaGunner contributor",
+       "country": "US",
+       "name": "Expensive Dispenser",
+       "sort-name": "Expensive Dispenser"
+      },
+      "name": "Expensive Dispenser"
+     }
+    ],
+    "video": false,
+    "length": 226625,
+    "title": "I Think I’m Gonna Be Sick"
+   },
+   "source-credit": "",
+   "end": null,
+   "attribute-ids": {},
+   "ended": false,
+   "target-type": "recording",
+   "attributes": [],
+   "begin": null,
+   "type-id": "579d0b4c-bf77-479d-aa59-a8af1f518958",
+   "attribute-values": {},
+   "type": "mashes up",
+   "direction": "backward",
+   "target-credit": ""
+  },
+  {
+   "end": null,
+   "recording": {
+    "length": 160459,
+    "title": "Just the Two of Us are Harder, Better, Faster, Stronger than You (3x SU mashup)",
+    "id": "7d10c256-9bf5-4ebf-9bd0-120ec15509c9",
+    "video": false,
+    "artist-credit": [
+     {
+      "artist": {
+       "disambiguation": "",
+       "country": "US",
+       "name": "anosci",
+       "sort-name": "anosci",
+       "type-id": null,
+       "id": "f7059fe9-637f-44d2-bb64-cc32ec73ed13",
+       "type": null
+      },
+      "name": "anosci",
+      "joinphrase": ""
+     }
+    ],
+    "disambiguation": ""
+   },
+   "source-credit": "",
+   "attributes": [],
+   "begin": null,
+   "attribute-ids": {},
+   "target-type": "recording",
+   "ended": false,
+   "direction": "backward",
+   "type-id": "579d0b4c-bf77-479d-aa59-a8af1f518958",
+   "type": "mashes up",
+   "attribute-values": {},
+   "target-credit": ""
+  },
+  {
+   "ended": false,
+   "target-type": "recording",
+   "attribute-ids": {},
+   "begin": null,
+   "attributes": [],
+   "source-credit": "",
+   "recording": {
+    "length": 353000,
+    "title": "Klash-Up (Cinco de Mayo 2009 - Cellmate mix)",
+    "id": "ac46bc74-0a15-4896-b5f2-217b189d339f",
+    "artist-credit": [
+     {
+      "joinphrase": "",
+      "name": "Celldweller",
+      "artist": {
+       "type": null,
+       "id": "fad8967c-a327-4af5-a64a-d4de66ece652",
+       "type-id": null,
+       "name": "Celldweller",
+       "country": "US",
+       "disambiguation": "",
+       "sort-name": "Celldweller"
+      }
+     }
+    ],
+    "disambiguation": "",
+    "video": false
+   },
+   "end": null,
+   "target-credit": "",
+   "attribute-values": {},
+   "type": "mashes up",
+   "type-id": "579d0b4c-bf77-479d-aa59-a8af1f518958",
+   "direction": "backward"
+  },
+  {
+   "attributes": [],
+   "begin": null,
+   "ordering-key": 28,
+   "attribute-ids": {},
+   "ended": false,
+   "target-type": "recording",
+   "end": null,
+   "recording": {
+    "length": 832366,
+    "title": "ryuuseigun mashup",
+    "id": "1e4d6463-2d92-40f3-adf8-8d44c14ae3a8",
+    "video": false,
+    "artist-credit": [
+     {
+      "joinphrase": "",
+      "name": "jan Misali",
+      "artist": {
+       "sort-name": "Misali, jan",
+       "name": "jan Misali",
+       "country": "US",
+       "disambiguation": "",
+       "type": null,
+       "id": "e4acb86c-55bb-4661-9f04-5f352f92850d",
+       "type-id": null
+      }
+     }
+    ],
+    "disambiguation": ""
+   },
+   "source-credit": "",
+   "target-credit": "",
+   "direction": "backward",
+   "type-id": "579d0b4c-bf77-479d-aa59-a8af1f518958",
+   "attribute-values": {},
+   "type": "mashes up"
+  },
+  {
+   "direction": "backward",
+   "type-id": "579d0b4c-bf77-479d-aa59-a8af1f518958",
+   "attribute-values": {},
+   "type": "mashes up",
+   "target-credit": "",
+   "end": null,
+   "source-credit": "",
+   "recording": {
+    "id": "e7db5e9e-11a0-4ab3-ada0-f75c2ad7c99b",
+    "video": false,
+    "disambiguation": "",
+    "artist-credit": [
+     {
+      "joinphrase": "",
+      "artist": {
+       "country": null,
+       "disambiguation": "",
+       "name": "Pantsmode",
+       "sort-name": "Pantsmode",
+       "type-id": null,
+       "id": "82d32f9b-b04b-4364-9fd4-ea474495a04e",
+       "type": null
+      },
+      "name": "Pantsmode"
+     }
+    ],
+    "length": 185195,
+    "title": "Scream and Shout and Something Else Too"
+   },
+   "attributes": [],
+   "begin": null,
+   "attribute-ids": {},
+   "ended": false,
+   "target-type": "recording"
+  },
+  {
+   "target-credit": "",
+   "attribute-values": {},
+   "type": "mashes up",
+   "type-id": "579d0b4c-bf77-479d-aa59-a8af1f518958",
+   "direction": "backward",
+   "ended": false,
+   "target-type": "recording",
+   "attribute-ids": {},
+   "begin": null,
+   "attributes": [],
+   "recording": {
+    "disambiguation": "",
+    "artist-credit": [
+     {
+      "artist": {
+       "name": "DJ Tripp",
+       "disambiguation": "",
+       "country": null,
+       "sort-name": "Tripp, DJ",
+       "type": null,
+       "id": "fe0049c6-efe4-4582-ad8c-5ef9d8e9d404",
+       "type-id": null
+      },
+      "name": "DJ Tripp",
+      "joinphrase": ""
+     }
+    ],
+    "video": false,
+    "id": "51b792e0-2179-403a-94d5-3dc08301048e",
+    "title": "Spin Me Harder (Daft Punk vs. Dead or Alive)",
+    "length": 233000
+   },
+   "source-credit": "",
+   "end": null
+  },
+  {
+   "direction": "backward",
+   "type-id": "579d0b4c-bf77-479d-aa59-a8af1f518958",
+   "type": "mashes up",
+   "attribute-values": {},
+   "target-credit": "",
+   "end": null,
+   "recording": {
+    "id": "356e4c78-2885-476f-8823-3eda96d17317",
+    "disambiguation": "",
+    "artist-credit": [
+     {
+      "name": "Novoiski",
+      "artist": {
+       "type": null,
+       "id": "cc0b63d7-ba0c-486c-ab25-bcf668d737a5",
+       "type-id": null,
+       "name": "Novoiski",
+       "disambiguation": "",
+       "country": "JP",
+       "sort-name": "Novoiski"
+      },
+      "joinphrase": ""
+     }
+    ],
+    "video": false,
+    "length": 425000,
+    "title": "Starry Sky YEAH! (remix) (full ver.)"
+   },
+   "source-credit": "",
+   "attributes": [],
+   "begin": null,
+   "attribute-ids": {},
+   "ended": false,
+   "target-type": "recording"
+  },
+  {
+   "end": null,
+   "source-credit": "",
+   "recording": {
+    "video": false,
+    "disambiguation": "",
+    "artist-credit": [
+     {
+      "joinphrase": "",
+      "artist": {
+       "sort-name": "9freak9",
+       "name": "9freak9",
+       "disambiguation": "",
+       "country": null,
+       "type": null,
+       "type-id": null,
+       "id": "3da707f6-7a2d-4584-897d-7a5ffc4a415e"
+      },
+      "name": "9freak9"
+     }
+    ],
+    "id": "c2c9b660-2bc6-4aa0-bc13-b978188ed3b9",
+    "title": "Stressproof (La Roux vs. Laurent Wolf vs. Daft Punk)",
+    "length": 324000
+   },
+   "attributes": [],
+   "begin": null,
+   "attribute-ids": {},
+   "target-type": "recording",
+   "ended": false,
+   "direction": "backward",
+   "type-id": "579d0b4c-bf77-479d-aa59-a8af1f518958",
+   "type": "mashes up",
+   "attribute-values": {},
+   "target-credit": ""
+  },
+  {
+   "begin": null,
+   "attributes": [],
+   "ended": false,
+   "target-type": "recording",
+   "attribute-ids": {},
+   "end": null,
+   "source-credit": "",
+   "recording": {
+    "video": false,
+    "artist-credit": [
+     {
+      "joinphrase": "",
+      "name": "Daft Grips",
+      "artist": {
+       "id": "44ccf4a8-bcfc-4b9f-a126-5378b19dff9a",
+       "type-id": null,
+       "type": null,
+       "disambiguation": "Daft Punk/Death Grips mashup project",
+       "country": "US",
+       "name": "Daft Grips",
+       "sort-name": "Daft Grips"
+      }
+     }
+    ],
+    "disambiguation": "",
+    "id": "8cec1bef-3513-462c-9739-bad7fa2a2fc9",
+    "title": "This Is Harder",
+    "length": 79000
+   },
+   "target-credit": "",
+   "direction": "backward",
+   "type": "mashes up",
+   "attribute-values": {},
+   "type-id": "579d0b4c-bf77-479d-aa59-a8af1f518958"
+  },
+  {
+   "target-credit": "",
+   "direction": "backward",
+   "type-id": "579d0b4c-bf77-479d-aa59-a8af1f518958",
+   "attribute-values": {},
+   "type": "mashes up",
+   "attributes": [],
+   "begin": null,
+   "attribute-ids": {},
+   "target-type": "recording",
+   "ended": false,
+   "end": null,
+   "source-credit": "",
+   "recording": {
+    "title": "Trinity Part 2",
+    "length": 238590,
+    "artist-credit": [
+     {
+      "name": "The Sheep Queen Experiment",
+      "artist": {
+       "sort-name": "Sheep Queen Experiment, The",
+       "name": "The Sheep Queen Experiment",
+       "country": "FR",
+       "disambiguation": "",
+       "type": null,
+       "id": "783dd6de-8500-417e-9477-6d1aec66fe92",
+       "type-id": null
+      },
+      "joinphrase": ""
+     }
+    ],
+    "disambiguation": "",
+    "video": false,
+    "id": "086c9eff-4a3a-4cb0-962a-5fb5fcb3923f"
+   }
+  },
+  {
+   "target-credit": "",
+   "direction": "backward",
+   "type": "mashes up",
+   "attribute-values": {},
+   "type-id": "579d0b4c-bf77-479d-aa59-a8af1f518958",
+   "begin": null,
+   "attributes": [],
+   "ended": false,
+   "target-type": "recording",
+   "attribute-ids": {},
+   "end": null,
+   "source-credit": "",
+   "recording": {
+    "artist-credit": [
+     {
+      "artist": {
+       "disambiguation": "",
+       "country": "US",
+       "name": "The Glitch Mob",
+       "sort-name": "Glitch Mob, The",
+       "type-id": null,
+       "id": "2e62daef-dc0d-40ad-b430-fd6872e992aa",
+       "type": null
+      },
+      "name": "The Glitch Mob",
+      "joinphrase": " vs. "
+     },
+     {
+      "joinphrase": ", ",
+      "name": "M.I.A.",
+      "artist": {
+       "type": null,
+       "id": "7cf0ea9d-86b9-4dad-ba9e-2355a64899ea",
+       "type-id": null,
+       "sort-name": "M.I.A.",
+       "name": "M.I.A.",
+       "country": "GB",
+       "disambiguation": "hip hop artist Maya Arulpragasam"
+      }
+     },
+     {
+      "joinphrase": " & ",
+      "artist": {
+       "disambiguation": "QB hip hop duo Prodigy & Havoc",
+       "country": "US",
+       "name": "Mobb Deep",
+       "sort-name": "Mobb Deep",
+       "id": "d75d1f08-bbb8-4eae-9877-399ca9121197",
+       "type-id": null,
+       "type": null
+      },
+      "name": "Mobb Deep"
+     },
+     {
+      "joinphrase": "",
+      "artist": {
+       "disambiguation": "French electronic duo",
+       "country": "FR",
+       "name": "Daft Punk",
+       "sort-name": "Daft Punk",
+       "type-id": null,
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "type": null
+      },
+      "name": "Daft Punk"
+     }
+    ],
+    "disambiguation": "part of \"Drink the Sea, Part2: The Mixtape\" DJ-mix",
+    "video": false,
+    "id": "cf17eeb8-a936-489e-8164-f3322ba79cf9",
+    "title": "We Swarm",
+    "length": 120000
+   }
+  },
+  {
+   "target-credit": "",
+   "attribute-values": {},
+   "type": "mashes up",
+   "type-id": "579d0b4c-bf77-479d-aa59-a8af1f518958",
+   "direction": "backward",
+   "target-type": "recording",
+   "ended": false,
+   "attribute-ids": {},
+   "begin": null,
+   "attributes": [],
+   "source-credit": "",
+   "recording": {
+    "length": 64000,
+    "title": "You Don’t Always Die From Daft Punk",
+    "id": "816bfb35-58fb-4b5e-89ca-dfd72f08b51f",
+    "artist-credit": [
+     {
+      "artist": {
+       "sort-name": "Breakmaster Cylinder",
+       "country": "US",
+       "disambiguation": "",
+       "name": "Breakmaster Cylinder",
+       "id": "c5e68ebc-5e50-473a-a982-d56642d20141",
+       "type-id": null,
+       "type": null
+      },
+      "name": "Breakmaster Cylinder",
+      "joinphrase": ""
+     }
+    ],
+    "disambiguation": "",
+    "video": false
+   },
+   "end": null
+  },
+  {
+   "end": null,
+   "recording": {
+    "artist-credit": [
+     {
+      "name": "Daft Punk",
+      "artist": {
+       "type": null,
+       "type-id": null,
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "name": "Daft Punk",
+       "country": "FR",
+       "disambiguation": "French electronic duo",
+       "sort-name": "Daft Punk"
+      },
+      "joinphrase": ""
+     }
+    ],
+    "disambiguation": "",
+    "video": false,
+    "id": "816c4e12-1cf3-44a6-9782-e5fadbf99d90",
+    "title": "Harder Better Faster Illamerica (Kid Crookes bootleg)",
+    "length": 296000
+   },
+   "source-credit": "",
+   "attributes": [],
+   "begin": null,
+   "attribute-ids": {},
+   "target-type": "recording",
+   "ended": false,
+   "direction": "backward",
+   "type-id": "bfbdb55a-b857-473a-8f2e-a9c09e45c3f5",
+   "type": "remix",
+   "attribute-values": {},
+   "target-credit": ""
+  },
+  {
+   "ended": false,
+   "target-type": "recording",
+   "attribute-ids": {},
+   "begin": null,
+   "attributes": [],
+   "recording": {
+    "id": "87f51ded-b296-4368-9c46-cd94276117a8",
+    "artist-credit": [
+     {
+      "artist": {
+       "type": null,
+       "type-id": null,
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "sort-name": "Daft Punk",
+       "name": "Daft Punk",
+       "disambiguation": "French electronic duo",
+       "country": "FR"
+      },
+      "name": "Daft Punk",
+      "joinphrase": ""
+     }
+    ],
+    "disambiguation": "",
+    "video": false,
+    "length": 380000,
+    "title": "Harder Better Faster Stronger (deadmau5 edit)"
+   },
+   "source-credit": "",
+   "end": null,
+   "target-credit": "",
+   "attribute-values": {},
+   "type": "remix",
+   "type-id": "bfbdb55a-b857-473a-8f2e-a9c09e45c3f5",
+   "direction": "backward"
+  },
+  {
+   "target-credit": "",
+   "type-id": "bfbdb55a-b857-473a-8f2e-a9c09e45c3f5",
+   "type": "remix",
+   "attribute-values": {},
+   "direction": "backward",
+   "attribute-ids": {},
+   "ended": false,
+   "target-type": "recording",
+   "attributes": [],
+   "begin": null,
+   "source-credit": "",
+   "recording": {
+    "artist-credit": [
+     {
+      "joinphrase": "",
+      "name": "Daft Punk",
+      "artist": {
+       "country": "FR",
+       "disambiguation": "French electronic duo",
+       "name": "Daft Punk",
+       "sort-name": "Daft Punk",
+       "type-id": null,
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "type": null
+      }
+     }
+    ],
+    "disambiguation": "",
+    "video": false,
+    "id": "f5a9e98b-8c66-42cc-8c17-ec55f30864dd",
+    "title": "Harder Better Faster Stronger (OTIK dubstep remix)",
+    "length": 266340
+   },
+   "end": null
+  },
+  {
+   "target-credit": "",
+   "type-id": "bfbdb55a-b857-473a-8f2e-a9c09e45c3f5",
+   "attribute-values": {},
+   "type": "remix",
+   "direction": "backward",
+   "attribute-ids": {},
+   "ended": false,
+   "target-type": "recording",
+   "attributes": [],
+   "begin": null,
+   "source-credit": "",
+   "recording": {
+    "video": false,
+    "artist-credit": [
+     {
+      "artist": {
+       "type": null,
+       "type-id": null,
+       "id": "3d9ba4cb-73c4-4424-afea-c2c16d5bdd71",
+       "sort-name": "Far Out",
+       "name": "Far Out",
+       "country": "CA",
+       "disambiguation": ""
+      },
+      "name": "Far Out",
+      "joinphrase": ""
+     }
+    ],
+    "disambiguation": "",
+    "id": "316da191-9f31-49cf-ad9c-fa0ea4ac7630",
+    "title": "Harder, Better, Faster, Stronger",
+    "length": 228031
+   },
+   "end": null
+  },
+  {
+   "attributes": [],
+   "begin": null,
+   "attribute-ids": {},
+   "ended": false,
+   "target-type": "recording",
+   "end": null,
+   "source-credit": "",
+   "recording": {
+    "title": "Harder, Better, Faster, Stronger (Complexive Remix)",
+    "length": 320000,
+    "disambiguation": "",
+    "artist-credit": [
+     {
+      "artist": {
+       "type": null,
+       "type-id": null,
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "sort-name": "Daft Punk",
+       "name": "Daft Punk",
+       "country": "FR",
+       "disambiguation": "French electronic duo"
+      },
+      "name": "Daft Punk",
+      "joinphrase": ""
+     }
+    ],
+    "video": false,
+    "id": "3fbabc6e-b535-4dc7-91d2-f29252d1a44b"
+   },
+   "target-credit": "",
+   "direction": "backward",
+   "type-id": "bfbdb55a-b857-473a-8f2e-a9c09e45c3f5",
+   "attribute-values": {},
+   "type": "remix"
+  },
+  {
+   "end": null,
+   "recording": {
+    "disambiguation": "",
+    "artist-credit": [
+     {
+      "artist": {
+       "sort-name": "Daft Punk",
+       "country": "FR",
+       "disambiguation": "French electronic duo",
+       "name": "Daft Punk",
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "type-id": null,
+       "type": null
+      },
+      "name": "Daft Punk",
+      "joinphrase": ""
+     }
+    ],
+    "video": false,
+    "id": "de7a70b2-f7da-4057-91b2-5c28e1420e63",
+    "title": "Harder, Better, Faster, Stronger (Jess and Crabbe Regulator mix)",
+    "length": 361000
+   },
+   "source-credit": "",
+   "begin": null,
+   "attributes": [],
+   "ended": false,
+   "target-type": "recording",
+   "attribute-ids": {},
+   "direction": "backward",
+   "attribute-values": {},
+   "type": "remix",
+   "type-id": "bfbdb55a-b857-473a-8f2e-a9c09e45c3f5",
+   "target-credit": ""
+  },
+  {
+   "direction": "backward",
+   "type-id": "bfbdb55a-b857-473a-8f2e-a9c09e45c3f5",
+   "attribute-values": {},
+   "type": "remix",
+   "target-credit": "",
+   "end": null,
+   "recording": {
+    "id": "5a9cea41-904d-4388-8e34-043eaec454eb",
+    "disambiguation": "",
+    "artist-credit": [
+     {
+      "joinphrase": "",
+      "artist": {
+       "id": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+       "type-id": null,
+       "type": null,
+       "sort-name": "Daft Punk",
+       "disambiguation": "French electronic duo",
+       "country": "FR",
+       "name": "Daft Punk"
+      },
+      "name": "Daft Punk"
+     }
+    ],
+    "video": false,
+    "length": 311493,
+    "title": "Harder, Better, Faster, Stronger (The Neptunes remix)"
+   },
+   "source-credit": "",
+   "attributes": [],
+   "begin": null,
+   "attribute-ids": {},
+   "target-type": "recording",
+   "ended": false
+  },
+  {
+   "target-credit": "",
+   "direction": "backward",
+   "type-id": "bfbdb55a-b857-473a-8f2e-a9c09e45c3f5",
+   "type": "remix",
+   "attribute-values": {},
+   "attributes": [],
+   "begin": null,
+   "attribute-ids": {},
+   "target-type": "recording",
+   "ended": false,
+   "end": null,
+   "recording": {
+    "id": "98813a99-51c4-4ffb-8f9c-6dfdacc023e7",
+    "disambiguation": "",
+    "artist-credit": [
+     {
+      "artist": {
+       "type": null,
+       "type-id": null,
+       "id": "5129a9ad-cec5-4023-ae31-7090b9611b4c",
+       "name": "Moustiluigi Random",
+       "country": null,
+       "disambiguation": "",
+       "sort-name": "Moustiluigi Random"
+      },
+      "name": "Moustiluigi Random",
+      "joinphrase": ""
+     }
+    ],
+    "video": false,
+    "length": 47386,
+    "title": "Harder, Better, Mother, Fucker"
+   },
+   "source-credit": ""
+  },
+  {
+   "target-credit": "",
+   "direction": "backward",
+   "type": "remix",
+   "attribute-values": {},
+   "type-id": "bfbdb55a-b857-473a-8f2e-a9c09e45c3f5",
+   "begin": null,
+   "attributes": [],
+   "ended": false,
+   "target-type": "recording",
+   "attribute-ids": {},
+   "end": null,
+   "recording": {
+    "length": 226000,
+    "title": "Work Is Never Over",
+    "id": "5f94a078-ea6c-4abd-b864-d6e54203ec3d",
+    "artist-credit": [
+     {
+      "joinphrase": "",
+      "name": "Diplo",
+      "artist": {
+       "type": null,
+       "type-id": null,
+       "id": "a56bd8f9-8ef8-4d63-89a4-794ed1360dd2",
+       "name": "Diplo",
+       "country": "US",
+       "disambiguation": "DJ and music producer",
+       "sort-name": "Diplo"
+      }
+     }
+    ],
+    "disambiguation": "remix of Daft Punk's \"Harder, Better, Faster, Stronger\"",
+    "video": false
+   },
+   "source-credit": ""
+  },
+  {
+   "target-credit": "",
+   "direction": "backward",
+   "type-id": "9efd9ce9-e702-448b-8e76-641515e8fe62",
+   "attribute-values": {},
+   "type": "samples material",
+   "attributes": [],
+   "begin": null,
+   "attribute-ids": {},
+   "ended": false,
+   "target-type": "recording",
+   "end": null,
+   "recording": {
+    "title": "\"Android Porn (HARDER)\" x T-1000",
+    "length": 112547,
+    "disambiguation": "",
+    "artist-credit": [
+     {
+      "name": "Twerknation28",
+      "artist": {
+       "sort-name": "Twerknation28",
+       "name": "Twerknation28",
+       "disambiguation": "online jersey club collective",
+       "country": "US",
+       "type": null,
+       "type-id": null,
+       "id": "e58cf7eb-3164-437b-ad94-29839e880c3e"
+      },
+      "joinphrase": ""
+     }
+    ],
+    "video": false,
+    "id": "83aa2ba7-5d60-4f0e-88e7-340c36d2f392"
+   },
+   "source-credit": ""
+  },
+  {
+   "attribute-ids": {},
+   "ended": false,
+   "target-type": "recording",
+   "attributes": [],
+   "begin": null,
+   "recording": {
+    "artist-credit": [
+     {
+      "artist": {
+       "id": "e71866a5-ba50-4757-88a9-161071ae74b1",
+       "type-id": null,
+       "type": null,
+       "sort-name": "Stelli, Cheryl",
+       "disambiguation": "",
+       "country": null,
+       "name": "Cheryl Stelli"
+      },
+      "name": "Cheryl Stelli",
+      "joinphrase": ""
+     }
+    ],
+    "disambiguation": "",
+    "video": false,
+    "id": "763a8126-170f-4f01-bd14-2646113563ca",
+    "title": "ACTION PEOPLE",
+    "length": 203000
+   },
+   "source-credit": "",
+   "end": null,
+   "target-credit": "",
+   "type-id": "9efd9ce9-e702-448b-8e76-641515e8fe62",
+   "type": "samples material",
+   "attribute-values": {},
+   "direction": "backward"
+  },
+  {
+   "type-id": "9efd9ce9-e702-448b-8e76-641515e8fe62",
+   "type": "samples material",
+   "attribute-values": {},
+   "direction": "backward",
+   "target-credit": "",
+   "source-credit": "",
+   "recording": {
+    "id": "3e3bf2aa-d27a-400c-9c64-427cf85d3a5d",
+    "video": false,
+    "artist-credit": [
+     {
+      "joinphrase": " & ",
+      "name": "Expensive Dispenser",
+      "artist": {
+       "sort-name": "Expensive Dispenser",
+       "country": "US",
+       "disambiguation": "SiIvaGunner contributor",
+       "name": "Expensive Dispenser",
+       "type-id": null,
+       "id": "7991cbf8-5505-4689-82b1-eed89e24ec3c",
+       "type": null
+      }
+     },
+     {
+      "joinphrase": "",
+      "name": "CrystalForce",
+      "artist": {
+       "type-id": null,
+       "id": "38ecad2e-9d8d-450b-b353-9d85ef384885",
+       "type": null,
+       "sort-name": "CrystalForce",
+       "disambiguation": "SiIvaGunner contributor",
+       "country": null,
+       "name": "CrystalForce"
+      }
+     }
+    ],
+    "disambiguation": "",
+    "length": 154000,
+    "title": "AIN’T NOTHIN’ LIKE A FLAT BEAT"
+   },
+   "end": null,
+   "attribute-ids": {},
+   "target-type": "recording",
+   "ended": false,
+   "attributes": [],
+   "begin": null
+  },
+  {
+   "type": "samples material",
+   "attribute-values": {},
+   "type-id": "9efd9ce9-e702-448b-8e76-641515e8fe62",
+   "direction": "backward",
+   "target-credit": "",
+   "recording": {
+    "title": "Anthology (Daft Punk Tribute)",
+    "length": 377903,
+    "disambiguation": "",
+    "artist-credit": [
+     {
+      "artist": {
+       "sort-name": "OVERWERK",
+       "disambiguation": "Canadian DJ",
+       "country": "CA",
+       "name": "OVERWERK",
+       "type-id": null,
+       "id": "67404ef7-0377-4377-b21b-48a06ecfb63e",
+       "type": null
+      },
+      "name": "OVERWERK",
+      "joinphrase": ""
+     }
+    ],
+    "video": false,
+    "id": "10e00673-4062-405f-82b4-dc28cf8048cd"
+   },
+   "source-credit": "",
+   "end": null,
+   "ended": false,
+   "target-type": "recording",
+   "attribute-ids": {},
+   "begin": null,
+   "attributes": []
+  },
+  {
+   "end": null,
+   "recording": {
+    "video": false,
+    "artist-credit": [
+     {
+      "joinphrase": "",
+      "artist": {
+       "type-id": null,
+       "id": "46329df9-9860-44b3-b17f-70df5207bc37",
+       "type": null,
+       "disambiguation": "",
+       "country": null,
+       "name": "BSOD",
+       "sort-name": "BSOD"
+      },
+      "name": "BSOD"
+     }
+    ],
+    "disambiguation": "",
+    "id": "4d2026ef-505e-463d-8c10-d44af82ffd2f",
+    "title": "Better Sounding on Drugs",
+    "length": 345000
+   },
+   "source-credit": "",
+   "begin": null,
+   "attributes": [],
+   "ended": false,
+   "target-type": "recording",
+   "attribute-ids": {},
+   "direction": "backward",
+   "attribute-values": {},
+   "type": "samples material",
+   "type-id": "9efd9ce9-e702-448b-8e76-641515e8fe62",
+   "target-credit": ""
+  }
+ ],
+ "length": 224293
+}

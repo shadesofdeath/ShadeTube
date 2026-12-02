@@ -93,7 +93,9 @@ public:
     nlohmann::json toJson() const;
     static Store fromJson(const nlohmann::json& j);
     static Store load(const std::filesystem::path& file);    // missing / broken file = empty
-    static bool save(const nlohmann::json& j, const std::filesystem::path& file);   // flushed tmp + rename
+    // core/SafeFile: flushed tmp + rename, the previous file kept as .old; `ticket` (safefile::ticket()) keeps a
+    // worker's older save from landing over a newer one.
+    static bool save(const nlohmann::json& j, const std::filesystem::path& file, uint64_t ticket = 0);
 
 private:
     void reindex();

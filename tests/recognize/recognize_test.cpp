@@ -578,6 +578,13 @@ static void testRecognition(const fs::path& work) {
         h.load(file);
         CHECK(h.entries().empty() && h.source() == Source::Microphone);
     }
+    // A damaged file (a power cut): set aside as .corrupt, the previous save (.old, with entries) loads; with no
+    // earlier copy the history starts empty.
+    std::ofstream(file, std::ios::binary) << "{ not json";
+    rc::History restored;
+    restored.load(file);
+    CHECK(!restored.entries().empty() && fs::exists(fs::path(file).concat(L".corrupt")));
+    fs::remove(fs::path(file).concat(L".old"));
     std::ofstream(file, std::ios::binary) << "{ not json";
     rc::History broken;
     broken.load(file);

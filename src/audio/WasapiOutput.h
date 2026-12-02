@@ -89,6 +89,12 @@ public:
 
     static bool isDeviceLost(HRESULT hr);
 
+    // Dev / test seam, a simulated outage: while it lasts, open() fails with AUDCLNT_E_DEVICE_IN_USE (as when another
+    // app holds the device exclusively) and an open stream's padding() with AUDCLNT_E_DEVICE_INVALIDATED (as when it is
+    // unplugged). Tests switch it with simulateOutage() (any thread); SHADETUBE_AUDIO_OUTAGE=<from ms>-<to ms> sets one
+    // window, counted from the first output's creation (the app's startup).
+    static void simulateOutage(bool on);
+
     // Active render endpoints with their friendly names; `defaultId` receives the default console device's id.
     // Any thread: initialises COM (MTA) for the call when needed.
     struct Endpoint {

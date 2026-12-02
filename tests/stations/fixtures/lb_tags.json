@@ -1,0 +1,74 @@
+[
+ {
+  "percent": 15.354470965443534,
+  "recording_mbid": "02c6479d-1d6b-48fc-9127-8f750ba39a20",
+  "source": "release-group",
+  "tag_count": 40
+ },
+ {
+  "percent": 36.00285001781261,
+  "recording_mbid": "de25c0df-b175-4dcd-be10-6a6dc5175b71",
+  "source": "release-group",
+  "tag_count": 32
+ },
+ {
+  "percent": 41.75276095475597,
+  "recording_mbid": "6615688a-6c65-403b-89d2-1c4a00280f79",
+  "source": "release-group",
+  "tag_count": 16
+ },
+ {
+  "percent": 13.385826771653544,
+  "recording_mbid": "9f35b680-53b9-47bc-99eb-9918aae27d2e",
+  "source": "artist",
+  "tag_count": 12
+ },
+ {
+  "percent": 2.173138582116138,
+  "recording_mbid": "bf7845cc-eac3-48a3-8b06-543b4b7ba117",
+  "source": "release-group",
+  "tag_count": 12
+ },
+ {
+  "percent": 45.14428215176345,
+  "recording_mbid": "139b0516-6077-4181-9e18-2e4ff5e87d72",
+  "source": "release-group",
+  "tag_count": 10
+ },
+ {
+  "percent": 45.03028143925899,
+  "recording_mbid": "c82a6e78-0518-4061-8c2e-4f52c5240841",
+  "source": "release-group",
+  "tag_count": 9
+ },
+ {
+  "percent": 20.275590551181104,
+  "recording_mbid": "87f175e0-39b9-4c73-b614-c8032b200097",
+  "source": "artist",
+  "tag_count": 6
+ },
+ {
+  "percent": 30.18168863555397,
+  "recording_mbid": "c3f54bc5-cb55-4daa-b318-e5cf5d5ff083",
+  "source": "release-group",
+  "tag_count": 6
+ },
+ {
+  "percent": 1.6672604203776273,
+  "recording_mbid": "645acbbc-ffb9-4383-affa-6d5cfb052a32",
+  "source": "release-group",
+  "tag_count": 5
+ },
+ {
+  "percent": 15.354470965443534,
+  "recording_mbid": "02c6479d-1d6b-48fc-9127-8f750ba39a20",
+  "source": "release-group",
+  "tag_count": 40
+ },
+ {
+  "percent": 1.0,
+  "recording_mbid": "",
+  "source": "artist",
+  "tag_count": 1
+ }
+]

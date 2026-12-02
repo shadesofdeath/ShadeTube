@@ -1,11 +1,13 @@
 #pragma once
-// Song lyrics: synced lyrics from LRCLIB (https://lrclib.net, free, no key) - the same source Spotube uses - plus
-// an optional second provider the app layer plugs in (Spotify's own lyrics when logged in), and the user's own files
-// for items that play from disk (a sidecar "<same name>.lrc", else lyrics embedded in the file's tags).
+// Song lyrics: the online sources in the user's order (Ayarlar › Şarkı sözleri; lyrics/WordSources): Apple Music's
+// word-by-word lyrics through BetterLyrics' cache and the Paxsenix proxy, LRCLIB (https://lrclib.net, free, no key -
+// the same source Spotube uses), an optional provider the app layer plugs in (Spotify's own lyrics when logged in),
+// KuGou (KRC) and NetEase (YRC); plus the user's own files for items that play from disk (a sidecar "<same name>.lrc",
+// else lyrics embedded in the file's tags).
 //
 // fetch() is blocking; call it from a worker thread. Online results are cached on disk (cache/lyrics/<trackId>.json)
 // together with the providers already asked, including negative results (for 7 days), so a track without lyrics is
-// never re-queried and a provider added later (the user logs in to Spotify) is still asked once.
+// never re-queried and a provider added later (the user logs in to Spotify, moves a source up) is still asked once.
 // Standalone (core only): tests compile it directly.
 #include <YoutubeExplode/Common/Cancellation.hpp>
 
@@ -20,16 +22,27 @@
 
 namespace st::lyrics {
 
-// A timed piece of a line (enhanced LRC "<mm:ss.xx>word"). A line's words concatenate to its text.
+// A timed piece of a line (enhanced LRC "<mm:ss.xx>word", a TTML <span>, a KRC / YRC syllable). A line's words
+// concatenate to its text.
 struct Word {
     int timeMs = 0;
     std::string text;     // UTF-8, with its trailing space
+    int endMs = -1;       // when it is sung to the end (TTML, KRC, YRC, an eLRC end mark); -1 = unknown
 };
+
+// Who sings a line (a TTML agent): the only / first voice, the other voice of a duet (drawn on the other side), both.
+enum class Voice : uint8_t { One, Two, Both };
 
 struct Line {
     int timeMs = 0;       // -1 for unsynced lines
     std::string text;     // UTF-8; empty text = instrumental gap
     std::vector<Word> words;   // empty = timed per line only
+    int endMs = -1;       // when its singing ends (TTML, KRC, YRC); -1 = unknown (the next line's start)
+    Voice voice = Voice::One;
+    // Background vocals over this line (TTML ttm:role="x-bg"): their words (times absolute) and text, without the
+    // parentheses the source puts around them. Drawn smaller under the line.
+    std::string bgText;
+    std::vector<Word> bg;
 };
 
 // Where lyrics came from (Lyrics::source).
@@ -38,6 +51,11 @@ inline constexpr const char* kSourceSpotify = "spotify";
 inline constexpr const char* kSourceFile = "file";   // sidecar .lrc next to the audio file
 inline constexpr const char* kSourceTag = "tag";     // embedded in the audio file (ID3 SYLT / USLT, System.Music.Lyrics)
 inline constexpr const char* kSourceUserFile = "userfile";   // a .lrc / .txt the user picked for the track (Choice)
+// The word-level sources (lyrics/WordSources).
+inline constexpr const char* kSourceBetterLyrics = "betterlyrics";   // Apple Music's TTML from BetterLyrics' cache
+inline constexpr const char* kSourceApple = "apple";                 // Apple Music's TTML through the Paxsenix proxy
+inline constexpr const char* kSourceKugou = "kugou";                 // KuGou KRC
+inline constexpr const char* kSourceNetease = "netease";             // NetEase YRC
 
 struct Lyrics {
     bool synced = false;
@@ -49,6 +67,11 @@ struct Lyrics {
     // Translations the source carries (Spotify's "alternatives"), by language code; each list is aligned with
     // `lines` ("" = no translation for that line).
     std::map<std::string, std::vector<std::string>> translations;
+
+    // Synced word by word: some line carries word times.
+    bool wordSynced() const;
+    // A duet: some line is sung by the other voice (Voice::Two).
+    bool duet() const;
 };
 
 // What a provider answered: lyrics, a definitive "none" (cached), or a failure worth retrying later (not cached).
@@ -62,10 +85,11 @@ using Provider = std::function<ProviderResult(const YoutubeExplode::Cancellation
 // The user's pick for a track ("Yanlış sözler mi?"), stored with its timing offset (Offsets). Auto = the provider
 // chain decides.
 struct Choice {
-    enum class Kind { Auto, Lrclib, Spotify, File, None };
+    enum class Kind { Auto, Lrclib, Spotify, File, None, Source };
     Kind kind = Kind::Auto;
     int64_t lrclibId = 0;   // Kind::Lrclib: the record
     std::string file;       // Kind::File: the stored copy's name in Offsets::fileDir()
+    std::string source;     // Kind::Source: a word-level source (kSourceKugou...); its lyrics as picked are cached
     bool operator==(const Choice&) const = default;
 };
 
@@ -73,18 +97,29 @@ struct Query {
     std::string cacheKey;          // catalog track id (MBID / spotify: URI / local: id)
     std::string title;
     std::string artist;            // primary artist
+    std::vector<std::string> artists;   // every credited artist (matching; empty = the primary one)
     std::string album;
     int durationSec = 0;
+    // The online sources to ask, in this order (kSource* ids: lrclib, spotify = the fallback below, betterlyrics,
+    // apple, kugou, netease); unset = the default order (lyrics/WordSources: defaultOrder()). The first one with
+    // word-by-word (or instrumental) lyrics wins; synced lines are kept while the word-level sources after them are
+    // asked, plain text while any are.
+    std::optional<std::vector<std::string>> order;
+    // Apple's catalog country to look in after the song's own ("jp" for kana, "tr" for Turkish letters...) and the
+    // US one: the one of the app's language ("tr", "de"...; "" = none). Catalogs differ: many Turkish songs are only
+    // in the Turkish one.
+    std::string storefront;
     // The file this item plays from (a local file or a download), "" = streamed. Its synced sidecar .lrc or embedded
     // synced lyrics win over every online source; unsynced ones are kept when the online sources have nothing synced.
     std::filesystem::path audioPath;
-    // Asked after LRCLIB when it has nothing, or only unsynced lyrics (once per track and provider name).
+    // The app's own provider (Spotify's lyrics), asked where `fallbackName` stands in `order` (once per track).
     std::string fallbackName;      // e.g. kSourceSpotify
     Provider fallback;
     // The user's pick, which wins over the chain: an LRCLIB record (cache\lyrics\lrclib-<id>.json, else
-    // /api/get/<id>), the fallback provider's lyrics (cached as "<cacheKey>~<fallbackName>"), the file `choiceFile`
-    // (the stored copy, resolved by the app), or no lyrics at all. A pick that can't be had right now (offline, the
-    // file gone, no fallback provider) falls back to the chain; Spotify answering "none" for a Spotify pick is none.
+    // /api/get/<id>), the fallback provider's lyrics (cached as "<cacheKey>~<fallbackName>"), a word-level source's
+    // lyrics as picked (cached as "<cacheKey>~<source>", else that source asked again), the file `choiceFile` (the
+    // stored copy, resolved by the app), or no lyrics at all. A pick that can't be had right now (offline, the file
+    // gone, no fallback provider) falls back to the chain; Spotify answering "none" for a Spotify pick is none.
     Choice choice;
     std::filesystem::path choiceFile;
 };
@@ -97,12 +132,12 @@ std::string userAgent();
 
 // ---- "Yanlış sözler mi?": LRCLIB's search for the picker --------------------------------------------------------
 struct SearchHit {
-    int64_t id = 0;
+    int64_t id = 0;                // LRCLIB's record id (0 for the other sources)
     std::string title, artist, album;
     int durationSec = 0;           // 0 = unknown
     bool synced = false;
     bool instrumental = false;
-    Lyrics lyrics;                 // the record's lyrics (synced ones when it has both); source kSourceLrclib
+    Lyrics lyrics;                 // the record's lyrics (synced ones when it has both); its source in lyrics.source
 };
 // GET /api/search?q=<text>: the usable records (junk and empty ones dropped, at most 20 as LRCLIB sends them).
 // nullopt = the request failed (offline, HTTP error).
@@ -113,6 +148,9 @@ std::vector<SearchHit> parseSearch(const std::string& body);   // the search's J
 void rankHits(std::vector<SearchHit>& hits, int durationSec);
 // Puts a picked record's lyrics into the cache, so fetch() with Choice{Lrclib, id} needs no request. Worker thread.
 void rememberRecord(const SearchHit& hit);
+// The same for a word-level source's hit picked for the track `cacheKey`: fetch() with Choice{Source, hit's source}
+// reads it back. Worker thread.
+void rememberSourcePick(const std::string& cacheKey, const SearchHit& hit);
 // The picker's text preview of lyrics: their first `lines` lines with words, joined with " / ".
 std::string previewText(const Lyrics& l, size_t lines = 2);
 // Reads a .lrc / .txt (any encoding decodeText knows) as lyrics: synced when it has timestamps. nullopt when it is

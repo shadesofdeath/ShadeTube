@@ -6,6 +6,7 @@
 #include <YoutubeExplode/Common/Cancellation.hpp>
 
 #include <cstdint>
+#include <stdexcept>
 #include <string>
 
 namespace st::spotify {
@@ -33,13 +34,30 @@ struct Nuance {
     std::string secret; // Base32
 };
 
-// Blocking; call from a worker thread. Throws std::runtime_error on failure (bad cookie, network, etc.).
-// Runs the full flow: nuance -> server-time -> TOTP -> GET /api/token. Retries once with a cache-busted
-// nuance if the first attempt is rejected (covers a freshly rotated secret).
+// Why no token could be had. `refused`: Spotify answered and turned the cookie down (HTTP 401 or an anonymous token: the
+// sp_dc expired, was signed out elsewhere or is not one); only a new login helps. Otherwise it may pass (no network, a
+// server error or rate limit, a TOTP secret not rotated in yet: HTTP 400): try again later. `status`: the token
+// endpoint's HTTP status (0 = no answer, 200 = an anonymous token).
+struct AuthError : std::runtime_error {
+    bool refused = false;
+    int status = 0;
+    AuthError(const std::string& what, bool refused, int status = 0) : std::runtime_error(what), refused(refused), status(status) {}
+};
+
+// Blocking; call from a worker thread. Throws AuthError (or OperationCanceledException).
+// Runs the full flow: nuance -> server-time -> TOTP -> GET /api/token. A rejected attempt (an HTTP 4xx, an anonymous
+// token) is retried once with a cache-busted nuance when the gist has a newer secret (a freshly rotated one); no answer,
+// a server error or a rate limit is not (another secret changes nothing). An HTTP 401 or an anonymous token with the
+// newest secret is a refused cookie.
 TokenBundle fetchAccessToken(const std::string& spDc, const CT& ct = {});
+// The logged-out web player's token (no cookie, no account; `anonymous` set): Pathfinder answers it for public data
+// (search, artist overviews, concerts). Same flow and retry; throws std::runtime_error on failure.
+TokenBundle fetchAnonymousToken(const CT& ct = {});
 
 // Exposed for tests / diagnostics.
 Nuance fetchNuance(bool bustCache, const CT& ct);
 int64_t fetchServerTimeSeconds(const CT& ct);
+// One token request with this nuance, no retry; an anonymous token comes back as it is. Throws AuthError (never refused).
+TokenBundle requestToken(const std::string& spDc, const Nuance& nuance, const CT& ct);
 
 } // namespace st::spotify

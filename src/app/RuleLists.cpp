@@ -24,7 +24,8 @@ struct Named {
 constexpr Named kFields[] = {{"title", 0},       {"artist", 1},     {"album", 2},       {"year", 3},       {"plays", 4},
                              {"skips", 5},       {"duration", 6},   {"bpm", 7},         {"added", 8},      {"likedAt", 9},
                              {"lastPlayed", 10}, {"firstPlayed", 11}, {"liked", 12},     {"downloaded", 13}, {"localFile", 14},
-                             {"explicit", 15},   {"playlist", 16},  {"catalog", 17},     {"key", 18}};
+                             {"explicit", 15},   {"playlist", 16},  {"catalog", 17},     {"genre", 18},
+                             {"key", 19}};
 constexpr Named kOps[] = {{"contains", 0}, {"notContains", 1}, {"is", 2},       {"isNot", 3},     {"startsWith", 4},
                           {"eq", 5},       {"ne", 6},          {"lt", 7},       {"gt", 8},        {"between", 9},
                           {"known", 10},   {"unknown", 11},    {"inLast", 12},  {"notInLast", 13}, {"before", 14},
@@ -110,7 +111,8 @@ Type typeOf(Field f) {
     switch (f) {
     case Field::Title:
     case Field::Artist:
-    case Field::Album: return Type::Text;
+    case Field::Album:
+    case Field::Genre: return Type::Text;
     case Field::Year:
     case Field::Plays:
     case Field::Skips:
@@ -131,7 +133,9 @@ Type typeOf(Field f) {
 std::vector<Op> opsFor(Field f) {
     if (f == Field::Key) return {Op::Is, Op::Compatible, Op::Known, Op::Unknown};
     switch (typeOf(f)) {
-    case Type::Text: return {Op::Contains, Op::NotContains, Op::Is, Op::IsNot, Op::StartsWith};
+    case Type::Text:
+        if (f == Field::Genre) return {Op::Contains, Op::Is, Op::IsNot, Op::NotContains};
+        return {Op::Contains, Op::NotContains, Op::Is, Op::IsNot, Op::StartsWith};
     case Type::Number:
         if (f == Field::Year || f == Field::Bpm)
             return {Op::Greater, Op::Less, Op::Between, Op::Equals, Op::NotEquals, Op::Known, Op::Unknown};
@@ -223,6 +227,7 @@ uint32_t depsOf(const Definition& d) {
         case Field::Downloaded: deps |= DepDownloads; break;
         case Field::Bpm:
         case Field::Key: deps |= DepBpm; break;
+        case Field::Genre: deps |= DepGenre; break;
         default: break;
         }
     };
@@ -357,6 +362,19 @@ std::wstring fold(std::string_view utf8) {
         return out;
     }
     return foldForSearch(toWide(utf8));
+}
+
+std::wstring genreFold(std::string_view utf8) {
+    const std::wstring f = fold(utf8);
+    std::wstring out;
+    out.reserve(f.size());
+    for (wchar_t ch : f) {
+        if (ch == L'-' || ch == L'_' || ch == L'\t') ch = L' ';
+        if (ch == L' ' && (out.empty() || out.back() == L' ')) continue;
+        out.push_back(ch);
+    }
+    while (!out.empty() && out.back() == L' ') out.pop_back();
+    return out;
 }
 
 std::wstring songKey(const catalog::Track& t) {
@@ -520,6 +538,14 @@ void Pool::applyFacts(Song& s) const {
     s.liked = liked;
     s.downloaded = downloaded || (s.sources & Downloads) != 0;
     applyMusic(s);
+    s.genres.clear();
+    if (genres_)
+        for (uint32_t c : s.copies) {
+            for (const auto& g : genres_(tracks_[c].item.track))
+                if (std::wstring f = genreFold(g); !f.empty() && std::find(s.genres.begin(), s.genres.end(), f) == s.genres.end())
+                    s.genres.push_back(std::move(f));
+            if (!s.genres.empty()) break;
+        }
 }
 
 // The tempo, key and energy: asked per copy until every one is known.
@@ -593,7 +619,7 @@ void Pool::merge() {
         s.playlists.erase(std::unique(s.playlists.begin(), s.playlists.end()), s.playlists.end());
         applyFacts(s);
     }
-    bump(DepSongs | DepPlays | DepLiked | DepDownloads | DepBpm);
+    bump(DepSongs | DepPlays | DepLiked | DepDownloads | DepBpm | DepGenre);
 }
 
 const std::vector<Song>& Pool::songs() {
@@ -669,6 +695,26 @@ void Pool::refreshBpm() {
     if (!dirty_)
         for (auto& s : songs_) applyMusic(s);
     bump(DepBpm);
+}
+
+void Pool::setGenres(std::function<std::vector<std::string>(const catalog::Track&)> genres) {
+    genres_ = std::move(genres);
+    refreshGenres();
+}
+
+void Pool::refreshGenres() {
+    if (!dirty_)
+        for (auto& s : songs_) {
+            s.genres.clear();
+            if (genres_)
+                for (uint32_t c : s.copies) {
+                    for (const auto& g : genres_(tracks_[c].item.track))
+                        if (std::wstring f = genreFold(g); !f.empty() && std::find(s.genres.begin(), s.genres.end(), f) == s.genres.end())
+                            s.genres.push_back(std::move(f));
+                    if (!s.genres.empty()) break;
+                }
+        }
+    bump(DepGenre);
 }
 
 size_t Pool::memoryBytes() const {
@@ -780,6 +826,15 @@ bool matchRule(const Compiled& c, const Song& s, const PreparedItem& it, const C
         const bool in = c.playlist >= 0 && std::binary_search(s.playlists.begin(), s.playlists.end(), static_cast<uint16_t>(c.playlist));
         return in == (r.op == Op::In);
     }
+    case Field::Genre: {
+        // An unknown genre matches nothing (not even "is not"), like the other unknown values.
+        if (s.genres.empty()) return false;
+        if (r.op == Op::Contains || r.op == Op::Is)
+            return std::any_of(s.genres.begin(), s.genres.end(), [&](const std::wstring& g) { return matchText(c, g); });
+        Compiled positive = c;
+        positive.r.op = r.op == Op::NotContains ? Op::Contains : Op::Is;
+        return std::none_of(s.genres.begin(), s.genres.end(), [&](const std::wstring& g) { return matchText(positive, g); });
+    }
     case Field::Catalog: {
         const Catalog cat = catalogOf(it.track.id);
         bool in = cat == c.catalog;
@@ -812,7 +867,7 @@ std::vector<CompiledGroup> compile(const Definition& d, Pool& pool) {
             if (!valid(r)) continue;   // an unfinished row (no value yet) doesn't narrow the list
             Compiled c;
             c.r = r;
-            if (typeOf(r.field) == Type::Text) c.text = fold(trimmed(r.text));
+            if (typeOf(r.field) == Type::Text) c.text = r.field == Field::Genre ? genreFold(trimmed(r.text)) : fold(trimmed(r.text));
             if (r.field == Field::Playlist) c.playlist = pool.playlistIndex(r.text);
             if (r.field == Field::Catalog) c.catalog = catalogFromName(r.text).value_or(Catalog::Other);
             if (r.field == Field::Key) c.key = audio::key::parse(r.text);

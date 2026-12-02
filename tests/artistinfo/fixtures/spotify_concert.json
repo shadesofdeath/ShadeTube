@@ -1,0 +1,482 @@
+{
+ "data": {
+  "concert": {
+   "__typename": "ConcertV2",
+   "ageRestriction": "",
+   "artists": {
+    "items": [
+     {
+      "__typename": "ArtistResponseWrapper",
+      "_uri": "spotify:artist:2ye2Wgw4gimLv2eAKyk1NB",
+      "data": {
+       "__typename": "Artist",
+       "discography": {
+        "popularReleasesAlbums": {
+         "items": [
+          {
+           "artists": {
+            "items": [
+             {
+              "profile": {
+               "name": "Metallica"
+              },
+              "uri": "spotify:artist:2ye2Wgw4gimLv2eAKyk1NB"
+             }
+            ]
+           },
+           "coverArt": {
+            "sources": [
+             {
+              "height": 300,
+              "url": "https://i.scdn.co/image/ab67616d00001e02c1a13209dfe146aef3296e34",
+              "width": 300
+             },
+             {
+              "height": 64,
+              "url": "https://i.scdn.co/image/ab67616d00004851c1a13209dfe146aef3296e34",
+              "width": 64
+             },
+             {
+              "height": 640,
+              "url": "https://i.scdn.co/image/ab67616d0000b273c1a13209dfe146aef3296e34",
+              "width": 640
+             }
+            ]
+           },
+           "name": "Metallica (Remastered Deluxe Box Set)",
+           "sharingInfo": {
+            "shareId": "ovtooIKxQBOL3tgt5NXMPA",
+            "shareUrl": "https://open.spotify.com/album/7h5xn0Olvx2p0eQcSt1Osy?si=ovtooIKxQBOL3tgt5NXMPA"
+           },
+           "uri": "spotify:album:7h5xn0Olvx2p0eQcSt1Osy"
+          },
+          {
+           "artists": {
+            "items": [
+             {
+              "profile": {
+               "name": "Metallica"
+              },
+              "uri": "spotify:artist:2ye2Wgw4gimLv2eAKyk1NB"
+             }
+            ]
+           },
+           "coverArt": {
+            "sources": [
+             {
+              "height": 300,
+              "url": "https://i.scdn.co/image/ab67616d00001e0276c60d2128c8e4649b85f2b2",
+              "width": 300
+             },
+             {
+              "height": 64,
+              "url": "https://i.scdn.co/image/ab67616d0000485176c60d2128c8e4649b85f2b2",
+              "width": 64
+             },
+             {
+              "height": 640,
+              "url": "https://i.scdn.co/image/ab67616d0000b27376c60d2128c8e4649b85f2b2",
+              "width": 640
+             }
+            ]
+           },
+           "name": "Metallica (Remastered 2021)",
+           "sharingInfo": {
+            "shareId": "Pivn32ePRcCmN-js0IBG9w",
+            "shareUrl": "https://open.spotify.com/album/3dck2tBxGfxj9m3CguDgjb?si=Pivn32ePRcCmN-js0IBG9w"
+           },
+           "uri": "spotify:album:3dck2tBxGfxj9m3CguDgjb"
+          },
+          {
+           "artists": {
+            "items": [
+             {
+              "profile": {
+               "name": "Metallica"
+              },
+              "uri": "spotify:artist:2ye2Wgw4gimLv2eAKyk1NB"
+             }
+            ]
+           },
+           "coverArt": {
+            "sources": [
+             {
+              "height": 300,
+              "url": "https://i.scdn.co/image/ab67616d00001e02668e3aca3167e6e569a9aa20",
+              "width": 300
+             },
+             {
+              "height": 64,
+              "url": "https://i.scdn.co/image/ab67616d00004851668e3aca3167e6e569a9aa20",
+              "width": 64
+             },
+             {
+              "height": 640,
+              "url": "https://i.scdn.co/image/ab67616d0000b273668e3aca3167e6e569a9aa20",
+              "width": 640
+             }
+            ]
+           },
+           "name": "Master Of Puppets (Remastered)",
+           "sharingInfo": {
+            "shareId": "vNQgYTwoT_uoNOai7Nu8rA",
+            "shareUrl": "https://open.spotify.com/album/2Lq2qX3hYhiuPckC8Flj21?si=vNQgYTwoT_uoNOai7Nu8rA"
+           },
+           "uri": "spotify:album:2Lq2qX3hYhiuPckC8Flj21"
+          },
+          {
+           "artists": {
+            "items": [
+             {
+              "profile": {
+               "name": "Metallica"
+              },
+              "uri": "spotify:artist:2ye2Wgw4gimLv2eAKyk1NB"
+             }
+            ]
+           },
+           "coverArt": {
+            "sources": [
+             {
+              "height": 300,
+              "url": "https://i.scdn.co/image/ab67616d00001e02fe896727e3db1027ed72d885",
+              "width": 300
+             },
+             {
+              "height": 64,
+              "url": "https://i.scdn.co/image/ab67616d00004851fe896727e3db1027ed72d885",
+              "width": 64
+             },
+             {
+              "height": 640,
+              "url": "https://i.scdn.co/image/ab67616d0000b273fe896727e3db1027ed72d885",
+              "width": 640
+             }
+            ]
+           },
+           "name": "…And Justice for All (Remastered)",
+           "sharingInfo": {
+            "shareId": "P093MaB7Seet1uAY1nr29Q",
+            "shareUrl": "https://open.spotify.com/album/6jZ1z25PyF4Yd3kHxt9rl1?si=P093MaB7Seet1uAY1nr29Q"
+           },
+           "uri": "spotify:album:6jZ1z25PyF4Yd3kHxt9rl1"
+          }
+         ]
+        }
+       },
+       "goods": {
+        "concerts": {
+         "totalCount": 22
+        }
+       },
+       "headerImage": {
+        "data": {
+         "__typename": "ImageV2",
+         "sources": [
+          {
+           "maxHeight": 640,
+           "maxWidth": 1494,
+           "url": "https://image-cdn-fa.spotifycdn.com/image/ab676186000001943b7dc92682e46e4914933f05"
+          },
+          {
+           "maxHeight": 1080,
+           "maxWidth": 1920,
+           "url": "https://i2o.scdn.co/image/ab676186000016673b7dc92682e46e4914933f05"
+          },
+          {
+           "maxHeight": 1080,
+           "maxWidth": 1920,
+           "url": "https://i2o.scdn.co/image/ab676186000016673b7dc92682e46e4914933f05"
+          },
+          {
+           "maxHeight": 641,
+           "maxWidth": 1495,
+           "url": "https://image-cdn-fa.spotifycdn.com/image/ab67618600009d803b7dc92682e46e4914933f05"
+          },
+          {
+           "maxHeight": 1140,
+           "maxWidth": 2660,
+           "url": "https://image-cdn-fa.spotifycdn.com/image/ab6761860000eab13b7dc92682e46e4914933f05"
+          }
+         ]
+        }
+       },
+       "localConcerts": {
+        "items": []
+       },
+       "relatedContent": {
+        "featuringV2": {
+         "items": [
+          {
+           "__typename": "PlaylistResponseWrapper",
+           "data": {
+            "__typename": "Playlist",
+            "description": "The essential tracks, all in one playlist.",
+            "format": "artistsets",
+            "id": "37i9dQZF1DZ06evO1sJmec",
+            "images": {
+             "items": [
+              {
+               "sources": [
+                {
+                 "height": null,
+                 "url": "https://pickasso.spotifycdn.com/image/ab67c0de0000deef/dt/v1/img/thisisv3/2ye2Wgw4gimLv2eAKyk1NB/en",
+                 "width": null
+                }
+               ]
+              }
+             ],
+             "totalCount": 1
+            },
+            "name": "This Is Metallica",
+            "ownerV2": {
+             "data": {
+              "__typename": "User",
+              "name": "Spotify"
+             }
+            },
+            "uri": "spotify:playlist:37i9dQZF1DZ06evO1sJmec"
+           }
+          }
+         ],
+         "totalCount": 8
+        }
+       },
+       "visualIdentity": {
+        "wideFullBleedImage": {
+         "__typename": "VisualIdentityImage",
+         "extractedColorSet": {
+          "encoreBaseSetTextColor": {
+           "alpha": 255,
+           "blue": 54,
+           "green": 177,
+           "red": 234
+          },
+          "highContrast": {
+           "backgroundBase": {
+            "alpha": 255,
+            "blue": 0,
+            "green": 74,
+            "red": 114
+           },
+           "backgroundTintedBase": {
+            "alpha": 255,
+            "blue": 0,
+            "green": 42,
+            "red": 76
+           },
+           "textBase": {
+            "alpha": 255,
+            "blue": 255,
+            "green": 255,
+            "red": 255
+           },
+           "textBrightAccent": {
+            "alpha": 255,
+            "blue": 255,
+            "green": 255,
+            "red": 255
+           },
+           "textSubdued": {
+            "alpha": 255,
+            "blue": 129,
+            "green": 199,
+            "red": 240
+           }
+          },
+          "higherContrast": {
+           "backgroundBase": {
+            "alpha": 255,
+            "blue": 0,
+            "green": 44,
+            "red": 79
+           },
+           "backgroundTintedBase": {
+            "alpha": 255,
+            "blue": 39,
+            "green": 78,
+            "red": 115
+           },
+           "textBase": {
+            "alpha": 255,
+            "blue": 255,
+            "green": 255,
+            "red": 255
+           },
+           "textBrightAccent": {
+            "alpha": 255,
+            "blue": 96,
+            "green": 215,
+            "red": 30
+           },
+           "textSubdued": {
+            "alpha": 255,
+            "blue": 129,
+            "green": 199,
+            "red": 240
+           }
+          },
+          "minContrast": {
+           "backgroundBase": {
+            "alpha": 255,
+            "blue": 0,
+            "green": 142,
+            "red": 198
+           },
+           "backgroundTintedBase": {
+            "alpha": 255,
+            "blue": 0,
+            "green": 117,
+            "red": 171
+           },
+           "textBase": {
+            "alpha": 255,
+            "blue": 255,
+            "green": 255,
+            "red": 255
+           },
+           "textBrightAccent": {
+            "alpha": 255,
+            "blue": 255,
+            "green": 255,
+            "red": 255
+           },
+           "textSubdued": {
+            "alpha": 255,
+            "blue": 255,
+            "green": 255,
+            "red": 255
+           }
+          }
+         }
+        }
+       },
+       "profile": {
+        "name": "Metallica"
+       },
+       "uri": "spotify:artist:2ye2Wgw4gimLv2eAKyk1NB",
+       "visuals": {
+        "avatarImage": {
+         "sources": [
+          {
+           "height": 640,
+           "url": "https://i.scdn.co/image/ab6761610000e5eb69ca98dd3083f1082d740e44",
+           "width": 640
+          },
+          {
+           "height": 160,
+           "url": "https://i.scdn.co/image/ab6761610000f17869ca98dd3083f1082d740e44",
+           "width": 160
+          },
+          {
+           "height": 320,
+           "url": "https://i.scdn.co/image/ab6761610000517469ca98dd3083f1082d740e44",
+           "width": 320
+          }
+         ]
+        }
+       }
+      }
+     }
+    ],
+    "totalCount": 1
+   },
+   "campaignRoutingCards": [],
+   "concepts": {
+    "items": [
+     {
+      "data": {
+       "name": "metal",
+       "uri": "spotify:concept:59iaDYjiLlXK4pqorW3Ism"
+      },
+      "weight": 10995.58984375
+     },
+     {
+      "data": {
+       "name": "rock",
+       "uri": "spotify:concept:3LiuRrANWrpeGfMuENUG04"
+      },
+      "weight": 10444.041015625
+     },
+     {
+      "data": {
+       "name": "hard rock",
+       "uri": "spotify:concept:3tcOCkVlArPuOrZI5syKhK"
+      },
+      "weight": 3916.399169921875
+     },
+     {
+      "data": {
+       "name": "thrash metal",
+       "uri": "spotify:concept:4a69mpQkNA1EMjGZ6MEWoo"
+      },
+      "weight": 3285.60498046875
+     },
+     {
+      "data": {
+       "name": "rock and roll",
+       "uri": "spotify:concept:2IswsKNXBYDPoaGZcYfxDJ"
+      },
+      "weight": 608.1587524414062
+     }
+    ]
+   },
+   "doorsOpenTimeIsoString": null,
+   "festival": false,
+   "location": {
+    "attribution": null,
+    "city": "Las Vegas",
+    "coordinates": {
+     "latitude": 36.1207267,
+     "longitude": -115.1642896
+    },
+    "country": "US",
+    "metroAreaLocation": {
+     "fullName": "Las Vegas, NV, US",
+     "geonameId": "5506956"
+    },
+    "name": "Sphere",
+    "region": "NV"
+   },
+   "offers": {
+    "items": [
+     {
+      "accessCode": "1FAYv0b_Z4Z7GGvk",
+      "availability": "SOLD_OUT",
+      "currency": null,
+      "dates": {
+       "endDateIsoString": "2027-01-29T06:30:00Z",
+       "startDateIsoString": "2026-03-06T21:00:00Z"
+      },
+      "firstParty": false,
+      "hasPromoCodes": false,
+      "maxPrice": null,
+      "minPrice": null,
+      "providerImageUrl": "https://tickets.spotifycdn.com/partner-assets/ticketmaster.png",
+      "providerName": "Ticketmaster",
+      "saleType": "on-sale",
+      "url": "https://ticketmaster.evyy.net/c/296934/271177/4272?sharedId=&subId1=&subId3=5L4a6Ebadmd8dZGc2nhj44&u=https%3A%2F%2Fwww.ticketmaster.com%2Fmetallica-life-burns-faster-las-vegas-nevada-01-28-2027%2Fevent%2F170064619015BB05&utm_medium=affiliate",
+      "urlType": "TICKET_PAGE"
+     }
+    ],
+    "totalCount": 1
+   },
+   "relatedConcerts": {
+    "items": [],
+    "totalCount": 0
+   },
+   "saved": false,
+   "saves": null,
+   "setlistPlaylist": null,
+   "startDateIsoString": "2027-01-28T20:30-08:00",
+   "status": "UNKNOWN",
+   "title": "Metallica",
+   "uri": "spotify:concert:5L4a6Ebadmd8dZGc2nhj44",
+   "venue": {
+    "data": {
+     "uri": "spotify:venue:5W1NOFbdvXIQRFjgdaW5JS"
+    }
+   }
+  }
+ }
+}

@@ -58,6 +58,7 @@ private:
     void paintLyrics(Canvas& c, const Rect& area);
     // The karaoke fill of line i: how far each of its rows is sung at `posMs` (lyricsview::drawFill's `fill`).
     void sweepRows(int i, float width, int posMs, std::vector<float>& fill);
+    float bgHeight(int i, float width);  // its background vocals with the gap above; 0 = none
     void paintFooter(Canvas& c, const Rect& r);
     void paintTop(Canvas& c, const Rect& r);
 
@@ -71,7 +72,12 @@ private:
     std::vector<float> lineH_;           // measured heights (-1 = not yet) for width lineHW_
     float lineHW_ = -1;
     lyricsview::LineMotion motion_;      // each line easing into / out of being sung
-    std::vector<float> fill_;            // sweepRows' scratch
+    std::vector<float> fill_, bgFill_;   // sweepRows' scratch, the background vocals' fill
+    // Per line: its words for the fill (empty = timed per line), its background vocals' words, its side in a duet.
+    std::vector<std::vector<lyricsview::TimedRange>> words_, bgWords_;
+    std::vector<gfx::TextAlign> aligns_;
+    gfx::TextStyle bgStyle_{};
+    lyricsview::SubLines bg_;            // background vocals under the line (smaller, dimmer)
     LyricsTranslation translation_;      // "Çeviri"
     LyricsRomanization romanization_;    // "Romanizasyon"
     gfx::TextStyle subStyle_{};

@@ -4,11 +4,16 @@
 #include "app/Accounts.h"
 #include "app/AppContext.h"
 #include "app/Blends.h"
+#include "app/Casting.h"
 #include "app/Commands.h"
+#include "app/HomeCustomize.h"
 #include "app/LyricSearch.h"
+#include "app/PrivateSession.h"
 #include "app/LyricsSync.h"
+#include "app/QueueSwitcher.h"
 #include "app/Router.h"
 #include "app/Shortcuts.h"
+#include "app/Stations.h"
 #include "app/SmartListsPage.h"
 #include "app/Social.h"
 #include "app/Source.h"
@@ -17,6 +22,7 @@
 #include "app/YearReviewView.h"
 #include "core/I18n.h"
 #include "core/Log.h"
+#include "core/SafeFile.h"
 #include "core/Paths.h"
 #include "core/Utf.h"
 #include "gfx/ImageCache.h"
@@ -88,15 +94,7 @@ json loadRecent() {
 }
 
 void saveRecent(const json& list) {
-    const auto path = recentFile();
-    const auto tmp = path.wstring() + L".tmp";
-    {
-        std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-        if (!f) return;
-        f << list.dump();
-    }
-    std::error_code ec;
-    std::filesystem::rename(tmp, path, ec);
+    safefile::write(recentFile(), list.dump(-1, ' ', false, json::error_handler_t::replace), {.keepOld = false});   // core/SafeFile
 }
 
 void remember(const Item& it) {
@@ -223,8 +221,10 @@ std::vector<Item> staticItems() {
         {"remote", tr(L"Telefondan kumanda")},
         {"jam", tr(L"Birlikte dinle ayarları")},
         {"playback", tr(L"Oynatma ayarları")},
+        {"lyrics", tr(L"Şarkı sözü kaynakları")},
         {"audio", tr(L"Ses ayarları")},
         {"blocklist", tr(L"Kara liste")},
+        {"filters", tr(L"İçerik filtreleri")},
         {"appearance", tr(L"Görünüm ve tema")},
         {"window", tr(L"Pencere ve başlangıç")},
         {"keyboard", tr(L"Klavye kısayolları")},
@@ -247,10 +247,12 @@ std::vector<Item> staticItems() {
                                         "palette", [id = t.id] { themes::select(id); }));
     items.push_back(commandItem("cmd:new-playlist", tr(L"Yeni çalma listesi"), tr(L"Kitaplık"), "plus", [] { promptNewPlaylist(); }));
     if (ctx().player && !ctx().player->items().empty())
-        items.push_back(commandItem("cmd:clear-queue", tr(L"Çalma sırasını temizle"), tr(L"Oynatma"), "trash", [] {
-            ctx().player->clearQueue();
-            toast(tr(L"Çalma sırası temizlendi"));
-        }));
+        items.push_back(commandItem("cmd:clear-queue", tr(L"Çalma sırasını temizle"), tr(L"Oynatma"), "trash",
+                                    [] { clearQueueWithUndo(); }));
+    for (auto& qc : queues::paletteCommands())   // several queues: switch to each other one, new, move the upcoming songs
+        items.push_back(commandItem(qc.key, qc.title, tr(L"Çalma sırası"), qc.icon, std::move(qc.run)));
+    for (auto& sc : stations::paletteCommands())   // radio builder: "Radyo oluştur", then each saved station
+        items.push_back(commandItem(sc.key, sc.title, sc.subtitle, sc.icon, std::move(sc.run)));
     if (!source::loggedIn() && ctx().startSpotifyLogin)
         items.push_back(commandItem("cmd:spotify-login", tr(L"Spotify ile bağlan"), L"Spotify", "spotify-link",
                                     [] { ctx().startSpotifyLogin(); }));
@@ -267,9 +269,18 @@ std::vector<Item> staticItems() {
     }
     for (auto& jc : together::paletteCommands())   // "Birlikte dinle": start / join / copy the link / leave
         items.push_back(commandItem(jc.key, jc.title, tr(L"Birlikte dinle"), jc.icon, std::move(jc.run)));
+    for (auto& cc : cast::paletteCommands())       // cast to device: the picker, this PC, each device found
+        items.push_back(commandItem(cc.key, cc.title, tr(L"Cihazda çal"), cc.icon, std::move(cc.run)));
     for (auto& bc : blends::paletteCommands())     // Blend: create / join / each blend
         items.push_back(commandItem(bc.key, bc.title, bc.subtitle, bc.icon, std::move(bc.run)));
     items.push_back(commandItem("cmd:year-review", tr(L"Yılın özeti hikâyesi"), tr(L"İstatistikler"), "sparkle", [] { review::open(); }));
+    // Gizli oturum (app/PrivateSession), Ana sayfayı düzenle (app/HomeCustomize), the support page.
+    items.push_back(commandItem("cmd:private-session",
+                                privsession::active() ? tr(L"Gizli oturumu kapat") : tr(L"Gizli oturumu başlat"),
+                                tr(L"Gizli oturum"), "lock", [] { togglePrivateSession(); }));
+    items.push_back(commandItem("cmd:customize-home", tr(L"Ana sayfayı düzenle"), tr(L"Ana Sayfa"), "edit", [] { home::openEditor(); }));
+    items.push_back(commandItem("cmd:support", tr(L"ShadeTube'a destek ol"), L"buymeacoffee.com", "coffee",
+                                [] { home::openSupportPage(); }));
     // Lyrics tools: time the playing song's lyrics (app/LyricsSync), find a song by a line of it (app/LyricSearch).
     if (const auto* t = ctx().player ? ctx().player->current() : nullptr; t && lyricsSyncAvailable(*t))
         items.push_back(commandItem("cmd:lyrics-sync", tr(L"Söz senkronlayıcı"), tr(L"Şarkı sözleri"), "clock", [] {

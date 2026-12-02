@@ -1,6 +1,7 @@
 #pragma once
 // System tray (notification area) icon: app icon + "ShadeTube / <track>" tooltip, left click restores the app,
-// right click opens a native Turkish menu (Oynat/Duraklat, Sonraki, Önceki, ShadeTube'u göster, Çıkış).
+// right click opens a native Turkish menu (Oynat/Duraklat, Sonraki, Önceki, Gizli oturum, ShadeTube'a destek ol, ShadeTube'u göster,
+// Çıkış).
 //
 // The icon lives for the whole app lifetime (not only while the window is hidden): with the mini player open
 // the main window is hidden and the mini player is a tool window, so the tray icon is the app's only taskbar
@@ -18,10 +19,11 @@ namespace st::app {
 
 class Tray {
 public:
-    enum class Command { TogglePlay, Next, Previous, Show, Quit };
+    enum class Command { TogglePlay, Next, Previous, Show, Quit, PrivateSession, Support };
     struct MenuState {
         bool playing = false;    // "Duraklat" instead of "Oynat"
         bool hasTrack = false;   // transport items enabled
+        bool privateSession = false;   // "Gizli oturum" checked (app/PrivateSession)
     };
 
     explicit Tray(bool darkMenus);   // native menus follow the app theme (process-wide uxtheme app mode)

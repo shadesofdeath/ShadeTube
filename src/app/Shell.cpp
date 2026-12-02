@@ -2,17 +2,22 @@
 
 #include "app/Accounts.h"
 #include "app/Blacklist.h"
+#include "app/Snooze.h"
+#include "app/Casting.h"
 #include "app/Commands.h"
 #include "app/ConnectScreen.h"
+#include "app/ContentFilter.h"
 #include "app/DownloadSync.h"
 #include "app/DroppedFiles.h"
 #include "app/InternetRadio.h"
 #include "app/LyricsFullscreen.h"
 #include "app/NowPlaying.h"
 #include "app/PlaylistTransfer.h"
+#include "app/PrivateSessionUi.h"
 #include "app/RuleListsPage.h"
 #include "app/PodcastUi.h"
 #include "app/SmartReorder.h"
+#include "app/QueueSwitcher.h"
 #include "app/SmartShuffle.h"
 #include "app/Social.h"
 #include "app/Source.h"
@@ -64,6 +69,8 @@ TitleBar::TitleBar() {
     friends_->setVisible(false);
     // "SPOTIFY · <NAME>": a click opens the account menu (switch / add / sign out).
     account_ = add<accounts::AccountChip>();
+    private_ = add<PrivateSessionChip>();
+    private_->setVisible(false);
 
     min_ = add<Button>(ButtonKind::Caption, L"", "minimize");
     max_ = add<Button>(ButtonKind::Caption, L"", "maximize");
@@ -96,6 +103,10 @@ void TitleBar::layout() {
     auto* chip = static_cast<accounts::AccountChip*>(account_);
     const float maxW = std::max(0.f, r.w - 8 - 120 - 12 - 28 - 16 - 188);
     account_->setRect({188, 6, std::min(chip->naturalWidth(), maxW), 28});
+    // Gizli oturum: right after the account chip while there is room for it.
+    auto* priv = static_cast<PrivateSessionChip*>(private_);
+    const float px = account_->rect().right() + 8, pw = priv->naturalWidth();
+    private_->setRect({px, 8, px + pw <= 188 + maxW ? pw : 0.f, 24});
 }
 
 void TitleBar::paint(Canvas& c) {
@@ -109,6 +120,7 @@ void TitleBar::paint(Canvas& c) {
         friends_->setVisible(!nowPlaying_ && socialAvailable());
         friends_->setActive(shell->friendsOpen());
     }
+    private_->setVisible(!nowPlaying_ && PrivateSessionChip::visibleNow() && private_->rect().w > 0);
     if (!nowPlaying_) {
         // The mark in the accent (it follows the playing song's cover, cross-fading with the rest of the UI).
         gfx::Icons::drawRecolored(c.dc(), "logo/logo-mark", {r.x + 16, r.y + 11, 18, 18}, c.scale(),
@@ -121,8 +133,15 @@ void TitleBar::paint(Canvas& c) {
         if (auto* p = ctx().player; p && !p->context().name.empty()) label += L" · " + toUpperTr(p->context().name);
         // After "Küçült" (its width follows the language: "Einklappen", "Свернуть"), up to the caption buttons.
         const float lx = std::max(108.f, collapse_->rect().right() + 16);
-        c.text(label, type::monoLabel, {r.x + lx, r.y, std::max(0.f, std::min(500.f, r.w - 8 - 120 - 16 - lx)), r.h},
-               col.fgTertiary, gfx::TextAlign::Leading, gfx::VAlign::Center);
+        const float lw = std::max(0.f, std::min(500.f, r.w - 8 - 120 - 16 - lx));
+        c.text(label, type::monoLabel, {r.x + lx, r.y, lw, r.h}, col.fgTertiary, gfx::TextAlign::Leading, gfx::VAlign::Center);
+        // Cast to device: "· SALON TV" after it in the accent while a device plays.
+        if (cast::active()) {
+            const float used = std::ceil(gfx::Text(label, type::monoLabel).measure().w);
+            if (used + 60 < lw)
+                c.text(L" · " + toUpperTr(cast::pillLabel()), type::monoLabel, {r.x + lx + used, r.y, lw - used, r.h}, accent().base,
+                       gfx::TextAlign::Leading, gfx::VAlign::Center);
+        }
     }
     if (!ctx().window || !ctx().window->isActive()) c.fillRect(r, col.bgBase.withAlpha(0.0f));
     paintChildren(c);
@@ -1048,6 +1067,19 @@ PlayerBar::PlayerBar()
         const Rect br = sleep_->toWindow(sleep_->rect());
         showSleepTimerMenu({br.x, br.y - 6});   // Menu flips upward/leftward to stay on screen
     };
+    // Cast to device (app/Casting): the picker beside the volume; while a device plays, a pill with its name too.
+    cast_ = add<Button>(ButtonKind::Icon, L"", "cast");
+    cast_->setTooltip(tr(L"Cihazda çal"));
+    cast_->onClick = [this] {
+        const Rect br = cast_->toWindow(cast_->rect());
+        cast::showPicker(ctx().window, {br.x, br.y - 6});
+    };
+    castLabel_ = add<Button>(ButtonKind::Ghost, L"", "tv");
+    castLabel_->onClick = [this] {
+        const Rect br = castLabel_->toWindow(castLabel_->rect());
+        cast::showPicker(ctx().window, {br.x, br.y - 6});
+    };
+    castLabel_->setVisible(false);
     for (auto* b : {shuffle_, prev_, next_, repeat_}) b->setIconSize(18);
     // Tooltips name the key of the action where there is one (commands::keyTip), as the menus do.
     shuffle_->setTooltip(commands::keyTip(tr(L"Karıştır"), "shuffle"));
@@ -1183,6 +1215,13 @@ void PlayerBar::sync() {
             repeat_->setEnabled(true);
         }
     }
+    // Cast to device: the icon lights up, the pill names the device (the knob is the device's volume then).
+    cast_->setActive(cast::active());
+    cast_->setTooltip(cast::tooltip());
+    castLabel_->setLabel(cast::pillLabel());
+    castLabel_->setIcon(cast::deviceIcon());
+    castLabel_->setActive(cast::active());
+    castLabel_->setTooltip(cast::tooltip());
     if (p) knob_->setValue(p->volume());   // volume / mute shortcuts
     // Keyboard-focused seek bar: arrows step 5 s like the global shortcuts (0 = the slider's 2 % default).
     const int64_t durMs = p ? p->durationMs() : 0;
@@ -1204,6 +1243,7 @@ void PlayerBar::layout() {
     place(expand_, 32, 6);
     place(mini_, 32, 12);
     place(knob_, 36, 12);
+    place(cast_, 32, 6);
     place(queue_, 32, 6);
     place(lyrics_, 32, 6);
     // The visualizer's button only where it costs the center column nothing it needs: shown while the column keeps its
@@ -1272,6 +1312,16 @@ void PlayerBar::layout() {
     // No heart for a track that can't be liked (logged in: only Spotify tracks).
     const auto* cur = ctx().player ? ctx().player->current() : nullptr;
     heart_->setVisible(!nowPlaying_ && cur && (radio::isStationId(cur->id) || ctx().library.canLike(cur->id)));
+    // Cast to device: while a device plays, its name as a pill after the title (a long name trimmed with "…"; without
+    // room the lit cast icon beside the volume says it).
+    {
+        const float infoEnd = std::max(heart_->visible() ? heartX + 32 : textX + tw, textX + std::min(maxW, std::ceil(artist_.measure().w)));
+        const float x = infoEnd + 10;
+        const float pillW = std::min({200.f, std::ceil(castLabel_->naturalWidth()), colX - 24 - x});
+        const bool pill = cast::active() && !nowPlaying_ && pillW >= 96;
+        castLabel_->setVisible(pill);
+        if (pill) castLabel_->setRect({x, cy - 16, pillW, 32});
+    }
 }
 
 bool PlayerBar::onMouseDown(const ui::MouseEvent& e) {
@@ -1344,8 +1394,14 @@ void PlayerBar::paintInfo(Canvas& c, bool outgoing) {
     c.text(title, {infoRect_.x, infoRect_.y + 1, s.titleW, 20}, col.fgPrimary, gfx::VAlign::Center);
     c.text(artist, {infoRect_.x, infoRect_.y + 21, 320, 18}, infoHover_ && !outgoing ? col.fgPrimary : col.fgSecondary,
            gfx::VAlign::Center);
+    float bx = infoRect_.x + std::min(320.f, std::ceil(artist.measure().w)) + 8;
     if (s.recommended)   // smart shuffle / "Geliştir"
-        smartshuffle::drawBadge(c, infoRect_.x + std::min(320.f, std::ceil(artist.measure().w)) + 8, infoRect_.y + 30);
+        bx += smartshuffle::drawBadge(c, bx, infoRect_.y + 30) + badge::kGap;
+    // An AutoMix transition into this song is playing (audio/AutoMix): its name, the feature's in every language.
+    if (!outgoing && ctx().player && ctx().player->automixing()) {
+        static gfx::Text& mix = *new gfx::Text(L"AUTOMIX", type::monoBadge);   // never freed: static exit
+        badge::draw(c, bx, infoRect_.y + 30, mix, badge::Tone::Accent, "shuffle");
+    }
     c.popTransform();
     if (group) c.popLayer();
 }
@@ -1449,9 +1505,7 @@ QueuePanel::QueuePanel()
     save_->setVisible(false);
     clear_ = add<Button>(ButtonKind::Icon, L"", "trash");
     clear_->setTooltip(tr(L"Sırayı temizle"));
-    clear_->onClick = [] {
-        if (auto* p = ctx().player) p->clearQueue();
-    };
+    clear_->onClick = [] { clearQueueWithUndo(); };   // no confirmation: the toast's "Geri al"
     clear_->setVisible(false);
     smart_ = add<Button>(ButtonKind::Icon, L"", "sort");
     smart_->setTooltip(tr(L"Akıllı sırala"));
@@ -1465,6 +1519,20 @@ QueuePanel::QueuePanel()
     empty_ = add<MessagePanel>("queue", tr(L"Sıra boş"), tr(L"Bir şarkı çal ya da şarkıları buraya sürükle."));
     empty_->setCompact(true);
     empty_->hitTestVisible = false;
+    // Several queues: a dropdown with the active queue's name (app/QueueSwitcher).
+    picker_ = add<Button>(ButtonKind::Secondary, queues::activeName(), "chevron-down");
+    picker_->setDropdown(true);
+    picker_->setTooltip(tr(L"Sıralar: geç, yeni sıra, yeniden adlandır"));
+    picker_->onClick = [this] { openQueueMenu(); };
+}
+
+void QueuePanel::openQueueMenu() {
+    if (!picker_->visible()) return;
+    // Under the picker, left-aligned when the widest menu fits there, else right-aligned to it (a menu turns leftward
+    // from its anchor when it would leave the window).
+    const Rect b = picker_->toWindow(picker_->rect());
+    const float winW = ctx().window ? ctx().window->clientRect().w : b.right();
+    queues::showMenu({b.x + 360 + 8 <= winW ? b.x : b.right(), b.bottom() + 4});
 }
 
 void QueuePanel::saveAsPlaylist() {
@@ -1516,6 +1584,12 @@ void QueuePanel::sync() {
     clear_->setVisible(any && count > 0);
     smart_->setVisible(any && !stations && smartreorder::queueAvailable());
     empty_->setVisible(!any);
+    // Several queues: the active one's name (a switch / rename changes it).
+    picker_->setVisible(queues::available());
+    if (const std::wstring name = queues::activeName(); name != pickerName_) {
+        pickerName_ = name;
+        picker_->setLabel(name);
+    }
     requestLayout();
     invalidate();
 }
@@ -1539,7 +1613,20 @@ void QueuePanel::layout() {
             b->setRect({x, 22, 32, 32});
         }
     }
-    const float top = embedded_ ? 0.f : kNowLabelY + oy() - 16;
+    // Several queues: the picker ends the "ŞİMDİ ÇALIYOR" row (before the actions when embedded), after the label at
+    // the most; an empty queue keeps it in the same place, its message below it.
+    const float rowY = kNowLabelY + oy() - 4, pickerH = 24;   // centered on the label, clear of the playing song's block
+    float pickerRight = w - kPadX;
+    if (embedded_) {   // left of the leftmost action shown (they are laid out right to left: clear, save, smart)
+        for (Button* b : {clear_, save_, smart_})
+            if (b->visible()) pickerRight = b->rect().x;
+        pickerRight -= 4;
+    }
+    const float pickerMin = std::ceil(nowLabel_.measure().w) + kPadX + 12;
+    const float pickerW = std::max(64.f, std::min(picker_->naturalWidth(), pickerRight - pickerMin));
+    picker_->setRect({pickerRight - pickerW, rowY, pickerW, pickerH});
+    float top = embedded_ ? 0.f : kNowLabelY + oy() - 16;
+    if (picker_->visible()) top = rowY + pickerH + 4;
     empty_->setRect({0, top, w, empty_->preferredHeight(w)});
 }
 
@@ -1623,7 +1710,7 @@ void QueuePanel::showRowMenu(int i, gfx::Point windowPos) {
     if (smartreorder::queueAvailable())
         items.push_back({tr(L"Akıllı sırala…"), "sort", L"", [] { smartreorder::openQueue(); }});
     items.push_back({tr(L"Sırayı dışa aktar…"), "share", L"", [] { transfer::exportList(transfer::What::Queue, {}, {}); }});
-    items.push_back({tr(L"Sırayı temizle"), "trash", L"", [] { ctx().player->clearQueue(); }});
+    items.push_back({tr(L"Sırayı temizle"), "trash", L"", [] { clearQueueWithUndo(); }});
     ui::Menu::open(ctx().window, windowPos, std::move(items));
 }
 
@@ -1852,7 +1939,9 @@ void QueuePanel::paint(Canvas& c) {
         // Kara liste: an upcoming blocked track is skipped by the player, so it is dimmed like in the track tables;
         // the badge also marks a blocked track that plays because the user picked it.
         const bool blocked = blacklist::isBlocked(t);
-        const float alpha = blocked && !current ? 0.38f : 1.f;
+        const int64_t snoozedUntil = blocked ? 0 : snooze::snoozedUntil(t);   // "30 gün ertele": skipped the same way
+        // İçerik filtreleri: a skipped explicit song is dimmed the same way (the player passes over it too).
+        const float alpha = (blocked || snoozedUntil > 0 || filters::explicitSkipped(t)) && !current ? 0.38f : 1.f;
         const float art = current ? 48.f : Settings::get().compactLists ? 28.f : 36.f;
         const Rect artR{x, rr.cy() - art * 0.5f, art, art};
         const bool station = radio::isStationId(t.id);
@@ -1876,6 +1965,20 @@ void QueuePanel::paint(Canvas& c) {
             const float bw = badge::width(badge::blockedLabel());
             badge::draw(c, right - rightW - 8 - bw, rr.cy(), badge::blockedLabel(), badge::Tone::Neutral);
             rightW += bw + 8;
+        } else if (snoozedUntil > 0) {
+            auto& label = badge::snoozedLabel(snooze::daysLeft(snoozedUntil, snooze::now()));
+            const float bw = badge::width(label);
+            badge::draw(c, right - rightW - 8 - bw, rr.cy(), label, badge::Tone::Neutral);
+            rightW += bw + 8;
+        }
+        if (filters::markAi(t)) {   // İçerik filtreleri: an AI artist's song
+            const float bw = badge::width(badge::aiLabel());
+            badge::draw(c, right - rightW - 8 - bw, rr.cy(), badge::aiLabel(), badge::Tone::Neutral);
+            rightW += bw + 8;
+        }
+        if (t.explicitContent) {   // E, as in the track tables
+            badge::drawExplicit(c, right - rightW - 8 - 14, rr.cy());
+            rightW += 14 + 8;
         }
         const float tw = std::max(0.f, right - rightW - 8 - x);
         // The playing station: the song it announces (ICY) when it sends one.

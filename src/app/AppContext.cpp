@@ -2,7 +2,9 @@
 
 #include "app/Blacklist.h"
 #include "app/Commands.h"
+#include "app/ContentFilterUi.h"
 #include "app/CreditsUi.h"
+#include "app/SongInfoUi.h"
 #include "app/DownloadSync.h"
 #include "app/InternetRadio.h"
 #include "app/LocalLibrary.h"
@@ -12,13 +14,16 @@
 #include "app/Router.h"
 #include "app/Shell.h"
 #include "app/SmartShuffle.h"
+#include "app/Snooze.h"
 #include "app/Source.h"
+#include "app/Stations.h"
 #include "app/Preview.h"
 #include "app/TagEditor.h"
 #include "catalog/TrackKind.h"
 #include "core/I18n.h"
 #include "core/Log.h"
 #include "core/Paths.h"
+#include "core/SafeFile.h"
 #include "core/Utf.h"
 #include "gfx/Theme.h"
 #include "ui/Popups.h"
@@ -60,16 +65,10 @@ int64_t nowUnix() {
 static std::filesystem::path libraryFile() { return paths::appData() / L"library.json"; }
 
 void Library::load() {
-    std::ifstream f(libraryFile());
-    if (!f) return;
-    json j = json::parse(f, nullptr, false);
-    if (!j.is_object()) {
-        ST_LOG_WARN("library", "library.json is corrupt; starting empty (file kept as .bak)");
-        std::error_code ec;
-        std::filesystem::copy_file(libraryFile(), paths::appData() / L"library.json.bak",
-                                   std::filesystem::copy_options::overwrite_existing, ec);
-        return;
-    }
+    // A damaged file is set aside as library.json.corrupt (never saved over) and the previous copy (.old) loaded.
+    const auto loaded = safefile::readJson(libraryFile());
+    if (!loaded) return;
+    const json& j = *loaded;
     for (const auto& t : j.value("liked", json::array())) {
         auto tr = trackFromJson(t);
         if (tr.id.empty() || likedIds_.contains(tr.id)) continue;
@@ -92,45 +91,76 @@ void Library::load() {
                 artists_.size(), playlists_.size());
 }
 
-void Library::saveIfDirty() {
-    if (!dirty_) return;
-    dirty_ = false;
+namespace {
+
+// What library.json holds, copied off the UI thread's model for a worker to serialize and write.
+struct LibrarySnapshot {
+    std::vector<Track> liked;
+    std::vector<Album> albums;
+    std::vector<Artist> artists;
+    std::vector<pledit::LocalPlaylist> playlists;
+    std::deque<HistoryItem> history;
+};
+
+std::string libraryText(const LibrarySnapshot& s) {
     json j;
     j["version"] = 1;
     json liked = json::array();
-    for (const auto& t : liked_) liked.push_back(toJson(t));
+    for (const auto& t : s.liked) liked.push_back(toJson(t));
     j["liked"] = std::move(liked);
     json albums = json::array();
-    for (const auto& a : albums_) albums.push_back(toJson(a));
+    for (const auto& a : s.albums) albums.push_back(toJson(a));
     j["albums"] = std::move(albums);
     json artists = json::array();
-    for (const auto& a : artists_) artists.push_back(toJson(a));
+    for (const auto& a : s.artists) artists.push_back(toJson(a));
     j["artists"] = std::move(artists);
     json pls = json::array();
+    for (const auto& pl : s.playlists) pls.push_back(pledit::toJson(pl));
+    j["playlists"] = std::move(pls);
+    json hist = json::array();
+    for (const auto& h : s.history) hist.push_back({{"t", toJson(h.track)}, {"at", h.playedAt}});
+    j["history"] = std::move(hist);
+    return j.dump(-1, ' ', false, json::error_handler_t::replace);
+}
+
+void writeLibrary(const LibrarySnapshot& s, uint64_t ticket) {
+    const auto t0 = std::chrono::steady_clock::now();
+    const std::string text = libraryText(s);
+    const auto t1 = std::chrono::steady_clock::now();
+    const bool ok = safefile::write(libraryFile(), text, {.ticket = ticket});
+    const auto ms = [](auto d) { return std::chrono::duration<double, std::milli>(d).count(); };
+    ST_LOG_DEBUG("library", "library.json: {} KB, serialized in {:.1f} ms, written in {:.1f} ms{}", text.size() / 1024, ms(t1 - t0),
+                 ms(std::chrono::steady_clock::now() - t1), ok ? "" : " (failed)");
+}
+
+} // namespace
+
+void Library::saveIfDirty(bool now) {
+    if (!dirty_) return;
+    dirty_ = false;
+    // Copied here (UI thread), serialized and written (flushed to the disk) on a worker: library.json is saved after every
+    // song start (the history). 10 000 liked songs, Debug build (userdata_test "timing"): the copy 33 ms, serializing
+    // 876 ms, the flushed write 8 ms - 0.12 did the last two here. The exit writes at once; an older worker save never
+    // lands after it (the ticket).
+    const auto t0 = std::chrono::steady_clock::now();
+    auto snap = std::make_shared<LibrarySnapshot>();
+    snap->liked = liked_;
+    snap->albums = albums_;
+    snap->artists = artists_;
+    snap->playlists.reserve(playlists_.size());
     for (const auto& p : playlists_) {
         pledit::LocalPlaylist pl;
         pl.meta = p;
         if (auto it = playlistTracks_.find(p.id); it != playlistTracks_.end()) pl.tracks = it->second;
         if (auto it = covers_.find(p.id); it != covers_.end()) pl.cover = it->second;
-        pls.push_back(pledit::toJson(pl));
+        snap->playlists.push_back(std::move(pl));
     }
-    j["playlists"] = std::move(pls);
-    json hist = json::array();
-    for (const auto& h : history_) hist.push_back({{"t", toJson(h.track)}, {"at", h.playedAt}});
-    j["history"] = std::move(hist);
-
-    auto tmp = libraryFile();
-    tmp += L".tmp";
-    {
-        std::ofstream f(tmp, std::ios::trunc);
-        f << j.dump();
-        if (!f) {
-            ST_LOG_ERROR("library", "failed to write library.json");
-            return;
-        }
-    }
-    std::error_code ec;
-    std::filesystem::rename(tmp, libraryFile(), ec);
+    snap->history = history_;
+    const uint64_t ticket = safefile::ticket();
+    ST_LOG_DEBUG("library", "library snapshot in {:.2f} ms",
+                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+    if (now) return writeLibrary(*snap, ticket);
+    background(Priority::Low, [snap, ticket] { writeLibrary(*snap, ticket); });
 }
 
 void Library::touch() {
@@ -556,6 +586,21 @@ void toast(const std::wstring& message, bool error, bool important) {
     }
 }
 
+void clearQueueWithUndo() {
+    auto* p = ctx().player;
+    if (!p) return;
+    const std::vector<int> order = p->order();
+    const int pos = p->currentOrderIndex();
+    const uint64_t gen = p->queueGeneration();
+    p->clearQueue();
+    if (p->order().size() >= order.size()) return;   // nothing to clear, or refused (a listen-together guest)
+    ui::Toasts::show(ctx().window, tr(L"Çalma sırası temizlendi"), ui::ToastKind::Info, tr(L"Geri al"), [order, pos, gen] {
+        auto* pl = ctx().player;
+        if (!pl || pl->queueGeneration() != gen || !pl->restoreOrder(order, pos))
+            toast(tr(L"Sıra değişti, geri alınamadı"), true);
+    });
+}
+
 namespace {
 // ui::Window sets the DWM frame attributes once at creation. When it offers applyTheme() (integration snippet),
 // that is used; until then the same attributes are set here directly.
@@ -765,19 +810,18 @@ void confirmDeletePlaylist(const std::string& id, const std::wstring& name) {
 }
 
 // "Çalma listesine ekle": a new playlist, then the playlists the songs can go into (the track menu's submenu and the
-// menu of its own).
+// menu of its own). All of them: a long menu scrolls, and opened as filterable (MenuItem::filterable, Menu::open's
+// last argument) it gets a filter field; "Yeni çalma listesi…" stays while filtering.
 std::vector<ui::MenuItem> addToPlaylistItems(const std::vector<Track>& tracks) {
     std::vector<ui::MenuItem> items;
     items.push_back({tr(L"Yeni çalma listesi…"), "plus", L"", [tracks] { promptNewPlaylist({}, tracks); }});
+    items.back().pinned = true;
     if (auto* s = spotifySession()) {
         // The user's Spotify playlists they can add to (owned or collaborative), in library order.
         const auto uris = spotifyTrackUris(tracks);
         const auto editable = s->editablePlaylists();
-        // Menus don't scroll: keep it inside the window (the most recent playlists come first).
-        const float h = ctx().window ? ctx().window->clientRect().h : 800.f;
-        const size_t maxRows = static_cast<size_t>(std::max(3.f, std::floor((h - 16 - 12 - 34 - 13) / 34)));
         if (!editable.empty()) items.push_back(ui::MenuItem::sep());
-        for (size_t i = 0; i < editable.size() && i < maxRows; ++i) {
+        for (size_t i = 0; i < editable.size(); ++i) {
             const std::string id = editable[i].id;
             items.push_back({toWide(editable[i].name), "playlist", L"", [tracks, id] { addToPlaylistWithToast(id, tracks); }});
         }
@@ -792,7 +836,7 @@ std::vector<ui::MenuItem> addToPlaylistItems(const std::vector<Track>& tracks) {
 }
 
 void showAddToPlaylistMenu(const std::vector<Track>& tracks, gfx::Point windowPos) {
-    ui::Menu::open(ctx().window, windowPos, addToPlaylistItems(tracks));
+    ui::Menu::open(ctx().window, windowPos, addToPlaylistItems(tracks), true);
 }
 
 void addToPlaylistWithToast(const std::string& id, const std::vector<Track>& tracks) {
@@ -960,6 +1004,7 @@ void showTrackMenu(const std::vector<Track>& picked, gfx::Point windowPos, const
     {
         ui::MenuItem add{tr(L"Çalma listesine ekle…"), "playlist", L"", {}};
         add.submenu = [tracks] { return addToPlaylistItems(tracks); };
+        add.filterable = true;
         items.push_back(std::move(add));
     }
     items.push_back(ui::MenuItem::sep());
@@ -1029,8 +1074,12 @@ void showTrackMenu(const std::vector<Track>& picked, gfx::Point windowPos, const
         // has no seed).
         if (radioAvailable() && (track.id.rfind("spotify:track:", 0) == 0 || ytm::isTrackId(track.id)) && !radioSeed(track.id).empty())
             items.push_back({tr(L"Şarkı radyosu"), "wifi", L"", [track] { startRadio(track.id, toWide(track.name)); }});
+        // The radio builder (app/Stations) with this song as its first pick.
+        if (stations::canSeed(track))
+            items.push_back({tr(L"Bununla radyo oluştur…"), "radio", L"", [track] { stations::openBuilder({}, stations::seedOf(track)); }});
         // Who made it (app/CreditsUi): performers, writers, producers and the label.
         if (auto credits = creditsMenuItem(track)) items.push_back(std::move(*credits));
+        if (auto info = songInfoMenuItem(track)) items.push_back(std::move(*info));
         items.push_back(ui::MenuItem::sep());
         if (!isLocal(track))
             items.push_back({tr(L"YouTube kaynağını değiştir"), "swap-match", L"", [track] {
@@ -1043,6 +1092,22 @@ void showTrackMenu(const std::vector<Track>& picked, gfx::Point windowPos, const
                              }});
         // Kara liste: the song, and its artist (several credited artists: a second menu, one checkable row each).
         items.push_back(ui::MenuItem::sep());
+        // "30 gün ertele" (app/Snooze): left out of automatic playback for a while; again on a snoozed song: undo.
+        if (const int64_t until = snooze::snoozedUntil(track); until > 0) {
+            ui::MenuItem un{tr(L"Ertelemeyi kaldır"), "clock", L"", [track] {
+                                snooze::unsnooze(track);
+                                toast(tr(L"Erteleme kaldırıldı"));
+                            }};
+            un.tooltip = i18n::plural(L"{} gün sonra kendiliğinden biter", snooze::daysLeft(until, snooze::now()));
+            items.push_back(std::move(un));
+        } else if (!track.name.empty()) {
+            ui::MenuItem sn{tr(L"30 gün ertele"), "clock", L"", [track] {
+                                snooze::snooze(track);
+                                toast(tr(L"30 gün ertelendi: bu süre içinde kendiliğinden çalmaz"));
+                            }};
+            sn.tooltip = tr(L"Listeler, karıştırma, radyo ve sonsuz çalma 30 gün boyunca bu şarkıyı atlar; seçersen yine çalar.");
+            items.push_back(std::move(sn));
+        }
         const bool trackBlocked = blacklist::trackMatches(track);
         items.push_back({trackBlocked ? tr(L"Engeli kaldır") : tr(L"Bu şarkıyı engelle"), trackBlocked ? "check" : "error", L"",
                          [track, trackBlocked] {
@@ -1079,6 +1144,8 @@ void showTrackMenu(const std::vector<Track>& picked, gfx::Point windowPos, const
             };
             items.push_back(std::move(block));
         }
+        // İçerik filtreleri: "Yapay zekâ değil" / "Yapay zekâ olarak işaretle" (while the AI filter is on).
+        filters::addAiMenuItems(items, credits);
     }
     if (!playlistId.empty() && !ownRows.empty()) {
         items.push_back(ui::MenuItem::sep());

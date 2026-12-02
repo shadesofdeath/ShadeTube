@@ -3,12 +3,33 @@
 #include "gfx/Theme.h"
 #include "ui/Window.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cwctype>
 
 namespace st::ui {
 
 using gfx::colors;
 using gfx::accent;
+using Kind = textedit::History::Kind;
+
+namespace {
+
+// Windows' caret settings: the blink half-period (Control Panel › Keyboard; INFINITE = no blinking) and how long the
+// caret blinks after the last input before it stays on (SPI_GETCARETTIMEOUT, 5 s by default).
+double caretBlinkMs() {
+    const UINT t = GetCaretBlinkTime();
+    return t == INFINITE || t == 0 ? 0.0 : static_cast<double>(t);
+}
+
+double caretTimeoutMs() {
+    constexpr UINT kGetCaretTimeout = 0x2022;   // SPI_GETCARETTIMEOUT (Windows 10+)
+    DWORD ms = 0;
+    if (!SystemParametersInfoW(kGetCaretTimeout, 0, &ms, 0) || ms == 0) ms = 5000;
+    return static_cast<double>(ms);
+}
+
+} // namespace
 
 TextBox::TextBox(Look look, std::wstring placeholder) : look_(look) {
     focusable = true;
@@ -20,6 +41,9 @@ TextBox::TextBox(Look look, std::wstring placeholder) : look_(look) {
 void TextBox::setText(std::wstring text, bool notify) {
     text_ = std::move(text);
     caret_ = anchor_ = text_.size();
+    pendingHigh_ = 0;
+    lastTypedSpace_ = false;
+    history_.clear();
     shown_.setText(text_);
     if (notify && onChange) onChange(text_);
     invalidate();
@@ -28,6 +52,15 @@ void TextBox::setText(std::wstring text, bool notify) {
 void TextBox::selectAll() {
     anchor_ = 0;
     caret_ = text_.size();
+    history_.close();
+    invalidate();
+}
+
+void TextBox::setSelection(size_t anchor, size_t caret) {
+    anchor_ = textedit::snapStop(text_, anchor);
+    caret_ = textedit::snapStop(text_, caret);
+    history_.close();
+    blinkStart_ = frame::realNow();
     invalidate();
 }
 
@@ -48,20 +81,21 @@ size_t TextBox::indexAt(float x) {
     BOOL trailing = FALSE, inside = FALSE;
     DWRITE_HIT_TEST_METRICS m{};
     l->HitTestPoint(x - textRect().x + scrollX_, 1, &trailing, &inside, &m);
-    return std::min(text_.size(), static_cast<size_t>(m.textPosition + (trailing ? m.length : 0)));
+    return textedit::snapStop(text_, std::min(text_.size(), static_cast<size_t>(m.textPosition + (trailing ? m.length : 0))));
 }
 
 bool TextBox::onMouseDown(const MouseEvent& e) {
     if (e.button != MouseButton::Left) return false;
     if (look_ == Look::Search && !text_.empty() && clearRect().contains(e.pos)) {
-        setText({}, true);
+        apply({}, 0, Kind::Other);   // undoable: Ctrl+Z brings the query back
         return true;
     }
+    history_.close();
     caret_ = indexAt(e.pos.x);
     if (!e.shift) anchor_ = caret_;
     if (e.clicks == 2) {
-        anchor_ = wordLeft(caret_);
-        caret_ = wordRight(caret_);
+        anchor_ = textedit::wordLeft(text_, caret_);
+        caret_ = textedit::wordRight(text_, caret_);
     }
     blinkStart_ = frame::realNow();
     invalidate();
@@ -71,12 +105,15 @@ bool TextBox::onMouseDown(const MouseEvent& e) {
 void TextBox::onMouseMove(const MouseEvent& e) {
     if (!pressed()) return;
     caret_ = indexAt(e.pos.x);
+    blinkStart_ = frame::realNow();
     invalidate();
 }
 
 void TextBox::onFocusChanged(bool f) {
     focusA_.to(f ? 1.f : 0.f, motion::fast);
     blinkStart_ = frame::realNow();
+    pendingHigh_ = 0;
+    history_.close();
     if (!f) anchor_ = caret_;
     invalidate();
 }
@@ -88,34 +125,45 @@ void TextBox::changed() {
     invalidate();
 }
 
-void TextBox::eraseSelection() {
-    if (!hasSelection()) return;
-    const size_t a = std::min(anchor_, caret_), b = std::max(anchor_, caret_);
-    text_.erase(a, b - a);
-    caret_ = anchor_ = a;
-}
-
-void TextBox::insert(const std::wstring& s) {
-    eraseSelection();
-    std::wstring clean;
-    for (wchar_t ch : s)
-        if (ch >= 32 && ch != 127) clean.push_back(ch);
-    text_.insert(caret_, clean);
-    caret_ += clean.size();
-    anchor_ = caret_;
+void TextBox::apply(std::wstring text, size_t caret, Kind kind, bool wordStart) {
+    if (text != text_) {
+        history_.record({text_, caret_, anchor_}, kind, caret, frame::realNow(), wordStart);
+        text_ = std::move(text);
+    }
+    caret_ = anchor_ = std::min(caret, text_.size());
     changed();
 }
 
-size_t TextBox::wordLeft(size_t i) const {
-    while (i > 0 && std::iswspace(text_[i - 1])) --i;
-    while (i > 0 && !std::iswspace(text_[i - 1])) --i;
-    return i;
+void TextBox::restore(const textedit::EditState& s) {
+    text_ = s.text;
+    caret_ = std::min(s.caret, text_.size());
+    anchor_ = std::min(s.anchor, text_.size());
+    lastTypedSpace_ = false;
+    changed();
 }
 
-size_t TextBox::wordRight(size_t i) const {
-    while (i < text_.size() && !std::iswspace(text_[i])) ++i;
-    while (i < text_.size() && std::iswspace(text_[i])) ++i;
-    return i;
+void TextBox::insert(const std::wstring& s, Kind kind) {
+    // A single line: a pasted line break (or tab) becomes one space; the trailing line break of a copied line goes.
+    std::wstring_view in = s;
+    while (!in.empty() && (in.back() == L'\r' || in.back() == L'\n')) in.remove_suffix(1);
+    std::wstring clean;
+    clean.reserve(in.size());
+    for (const wchar_t ch : in) {
+        if (ch == L'\r' || ch == L'\n' || ch == L'\t') {
+            if (clean.empty() || clean.back() != L' ') clean.push_back(L' ');
+        } else if (ch >= 32 && ch != 127) {
+            clean.push_back(ch);
+        }
+    }
+    const size_t a = std::min(anchor_, caret_), b = std::max(anchor_, caret_);
+    if (clean.empty() && a == b) return;
+    // Typing: a word after a space starts a new undo step.
+    const bool space = clean.size() == 1 && std::iswspace(clean[0]);
+    const bool wordStart = kind == Kind::Typing && lastTypedSpace_ && !space;
+    if (kind == Kind::Typing) lastTypedSpace_ = space;
+    std::wstring t = text_;
+    t.replace(a, b - a, clean);
+    apply(std::move(t), a + clean.size(), kind, wordStart);
 }
 
 static std::wstring clipboardText(HWND hwnd) {
@@ -146,24 +194,40 @@ static void setClipboardText(HWND hwnd, const std::wstring& s) {
 bool TextBox::onKeyDown(const KeyEvent& e) {
     if (onKey && onKey(e)) return true;
     const size_t a = std::min(anchor_, caret_), b = std::max(anchor_, caret_);
+    // Ctrl alone: AltGr is Ctrl+Alt to Windows, and AltGr + a letter types a character (Polish ą = AltGr+A).
+    const bool ctrl = e.ctrl && !e.alt;
     auto move = [&](size_t to) {
         caret_ = to;
         if (!e.shift) anchor_ = caret_;
+        history_.close();
+        lastTypedSpace_ = false;
         blinkStart_ = frame::realNow();
         invalidate();
     };
     switch (e.vk) {
-    case VK_LEFT: move(e.ctrl ? wordLeft(caret_) : (hasSelection() && !e.shift ? a : (caret_ ? caret_ - 1 : 0))); return true;
+    case VK_LEFT:
+        move(ctrl ? textedit::wordLeft(text_, caret_) : hasSelection() && !e.shift ? a : textedit::prevStop(text_, caret_));
+        return true;
     case VK_RIGHT:
-        move(e.ctrl ? wordRight(caret_) : (hasSelection() && !e.shift ? b : std::min(text_.size(), caret_ + 1)));
+        move(ctrl ? textedit::wordRight(text_, caret_) : hasSelection() && !e.shift ? b : textedit::nextStop(text_, caret_));
         return true;
     case VK_HOME: move(0); return true;
     case VK_END: move(text_.size()); return true;
-    case VK_DELETE:
-        if (hasSelection()) eraseSelection();
-        else if (caret_ < text_.size()) text_.erase(caret_, e.ctrl ? wordRight(caret_) - caret_ : 1);
-        changed();
+    case VK_DELETE: {
+        if (hasSelection()) {
+            std::wstring t = text_;
+            t.erase(a, b - a);
+            apply(std::move(t), a, Kind::Delete);
+        } else if (caret_ < text_.size()) {
+            const size_t to = ctrl ? textedit::wordRight(text_, caret_) : textedit::nextStop(text_, caret_);
+            std::wstring t = text_;
+            t.erase(caret_, to - caret_);
+            apply(std::move(t), caret_, ctrl ? Kind::Other : Kind::Delete);
+        } else {
+            changed();
+        }
         return true;
+    }
     case VK_RETURN:
         // Without a submit handler Enter goes on to the ancestors (a Dialog presses its default button).
         if (!onSubmit) return false;
@@ -184,7 +248,7 @@ bool TextBox::onKeyDown(const KeyEvent& e) {
     }
     default: break;
     }
-    if (e.ctrl) {
+    if (ctrl) {
         auto* w = window();
         HWND hwnd = w ? w->hwnd() : nullptr;
         switch (e.vk) {
@@ -193,11 +257,22 @@ bool TextBox::onKeyDown(const KeyEvent& e) {
         case 'X':
             if (hasSelection()) {
                 setClipboardText(hwnd, text_.substr(a, b - a));
-                eraseSelection();
-                changed();
+                std::wstring t = text_;
+                t.erase(a, b - a);
+                apply(std::move(t), a, Kind::Other);
             }
             return true;
-        case 'V': insert(clipboardText(hwnd)); return true;
+        case 'V':
+            history_.close();   // a paste is a step of its own
+            insert(clipboardText(hwnd), Kind::Other);
+            return true;
+        case 'Z':
+        case 'Y': {
+            textedit::EditState s{text_, caret_, anchor_};
+            const bool redo = e.vk == 'Y' || e.shift;
+            if (redo ? history_.redo(s) : history_.undo(s)) restore(s);
+            return true;   // nothing to undo: still the field's key (no global shortcut behind it)
+        }
         default: break;
         }
     }
@@ -205,26 +280,52 @@ bool TextBox::onKeyDown(const KeyEvent& e) {
 }
 
 bool TextBox::onChar(wchar_t ch) {
+    // A character outside the BMP (an emoji from Win+.) arrives as two WM_CHARs: it is typed once both halves are here.
+    if (IS_HIGH_SURROGATE(ch)) {
+        pendingHigh_ = ch;
+        return true;
+    }
+    if (IS_LOW_SURROGATE(ch)) {
+        if (!pendingHigh_) return true;   // a lone second half: dropped
+        const wchar_t pair[2] = {pendingHigh_, ch};
+        pendingHigh_ = 0;
+        insert(std::wstring(pair, 2), Kind::Typing);
+        return true;
+    }
+    pendingHigh_ = 0;
     if (ch == 8) {   // backspace
-        if (hasSelection()) eraseSelection();
-        else if (caret_ > 0) {
+        const size_t a = std::min(anchor_, caret_), b = std::max(anchor_, caret_);
+        if (hasSelection()) {
+            std::wstring t = text_;
+            t.erase(a, b - a);
+            apply(std::move(t), a, Kind::Backspace);
+        } else if (caret_ > 0) {
             const bool ctrl = GetKeyState(VK_CONTROL) < 0;
-            const size_t from = ctrl ? wordLeft(caret_) : caret_ - 1;
-            text_.erase(from, caret_ - from);
-            caret_ = anchor_ = from;
+            const size_t from = ctrl ? textedit::wordLeft(text_, caret_) : textedit::backspaceFrom(text_, caret_);
+            std::wstring t = text_;
+            t.erase(from, caret_ - from);
+            apply(std::move(t), from, ctrl ? Kind::Other : Kind::Backspace);
+        } else {
+            changed();
         }
-        changed();
+        lastTypedSpace_ = false;
         return true;
     }
     if (ch == 127) {   // ctrl+backspace generates DEL on some layouts
-        const size_t from = wordLeft(caret_);
-        text_.erase(from, caret_ - from);
-        caret_ = anchor_ = from;
-        changed();
+        const size_t from = textedit::wordLeft(text_, caret_);
+        std::wstring t = text_;
+        t.erase(from, caret_ - from);
+        apply(std::move(t), from, Kind::Other);
         return true;
     }
     if (ch < 32) return false;
-    insert(std::wstring(1, ch));
+    insert(std::wstring(1, ch), Kind::Typing);
+    return true;
+}
+
+bool TextBox::caretRect(Rect& out) const {
+    if (!focused() || caretWin_.h <= 0) return false;
+    out = caretWin_;
     return true;
 }
 
@@ -281,10 +382,26 @@ void TextBox::paint(Canvas& c) {
     } else if (l) {
         c.text(l, tr.x - scrollX_, ty, col.fgPrimary);
     }
+    const Rect caret{tr.x + caretX - scrollX_, ty + 1, 1.5f, lineH - 2};
+    caretWin_ = focused() ? toWindow(caret) : Rect{};
     if (focused()) {
-        const double t = std::fmod(frame::realNow() - blinkStart_, 1060.0);
-        if (t < 530) c.fillRect({tr.x + caretX - scrollX_, ty + 1, 1.5f, lineH - 2}, acc.base);
-        if (auto* w = window()) w->invalidateAfter(t < 530 ? 530 - t : 1060 - t);
+        // The caret blinks for Windows' caret timeout after the last input, then stays on; while the window is inactive
+        // it is hidden (as Windows' own fields do) and nothing is scheduled: an idle focused field costs no frames.
+        auto* w = window();
+        const bool active = w && w->isActive();
+        const double now = frame::realNow();
+        if (active && !wasActive_) blinkStart_ = now;
+        wasActive_ = active;
+        if (active) {
+            const double since = now - blinkStart_, blink = caretBlinkMs(), timeout = caretTimeoutMs();
+            bool on = true;
+            if (blink > 0 && since < timeout) {
+                const double t = std::fmod(since, blink * 2);
+                on = t < blink;
+                w->invalidateAfter(std::min(on ? blink - t : blink * 2 - t, timeout - since));
+            }
+            if (on) c.fillRect(caret, acc.base);
+        }
     }
     c.popClip();
 }
