@@ -225,6 +225,7 @@ std::vector<Item> staticItems() {
         {"playback", tr(L"Oynatma ayarları")},
         {"audio", tr(L"Ses ayarları")},
         {"blocklist", tr(L"Kara liste")},
+        {"filters", tr(L"İçerik filtreleri")},
         {"appearance", tr(L"Görünüm ve tema")},
         {"window", tr(L"Pencere ve başlangıç")},
         {"keyboard", tr(L"Klavye kısayolları")},

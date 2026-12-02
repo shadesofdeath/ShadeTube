@@ -60,6 +60,8 @@ add_executable(ShadeTube WIN32
     CommandPalette.cpp CommandPalette.h
     Commands.cpp Commands.h
     Components.cpp Components.h
+    ContentFilter.cpp ContentFilter.h   # İçerik filtreleri: the AI list, corrections, the pickers' policy (standalone)
+    ContentFilterUi.cpp ContentFilterUi.h
     ConnectScreen.cpp ConnectScreen.h
     CoverBackdrop.cpp CoverBackdrop.h
     CoverGradient.cpp CoverGradient.h
@@ -72,6 +74,8 @@ add_executable(ShadeTube WIN32
     DownloadSync.cpp DownloadSync.h
     DragDrop.cpp DragDrop.h
     DroppedFiles.cpp DroppedFiles.h
+    Genres.cpp Genres.h                 # genres: keys, tag values, counts, the artist-genre store (standalone)
+    GenreLookup.cpp GenreLookup.h
     HeaderCollapse.cpp HeaderCollapse.h
     HistoryImport.cpp HistoryImport.h
     HomePage.cpp

@@ -74,7 +74,7 @@ std::wstring mb(uintmax_t bytes) {
 // The category cards in page order. The ids are the deep links (Route{Settings, <id>}: "--route settings:<id>", the
 // command palette), unchanged from the sections the page had before the cards.
 constexpr const char* kCardIds[] = {"spotify", "connections", "playback", "audio", "appearance", "window", "keyboard",
-                                    "downloads", "local", "storage", "remote", "jam", "blocklist", "about"};
+                                    "downloads", "local", "storage", "remote", "jam", "filters", "blocklist", "about"};
 
 bool isCardId(std::string_view id) {
     return std::any_of(std::begin(kCardIds), std::end(kCardIds), [&](const char* k) { return id == k; });
@@ -501,6 +501,9 @@ private:
 
         c = card("jam", "users", tr(L"Birlikte dinle"), tr(L"Görünen ad, MQTT sunucusu, gizlilik"));
         buildJamRows(c, rebuilder());
+
+        c = card("filters", "filter", tr(L"İçerik filtreleri"), tr(L"Yapay zekâ müziği, müstehcen içerik, türler"));
+        buildContentFilterRows(c, rebuilder());
 
         c = card("blocklist", "error", tr(L"Kara liste"), tr(L"Engellenen şarkılar ve sanatçılar"));
         buildBlacklistSection(c, rebuilder());

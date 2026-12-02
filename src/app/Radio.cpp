@@ -4,6 +4,7 @@
 #include "app/Accounts.h"
 #include "app/AppContext.h"
 #include "app/Blacklist.h"
+#include "app/ContentFilter.h"
 #include "app/Source.h"
 #include "catalog/TrackKind.h"
 #include "core/I18n.h"
@@ -118,7 +119,7 @@ std::wstring failureText(const RadioFetch& f) {
 std::vector<Track> usableTracks(std::vector<Track> tracks, std::unordered_set<std::string>& seen) {
     std::vector<Track> out;
     for (auto& t : tracks) {
-        if (!t.playable || t.name.empty() || blacklist::isBlocked(t)) continue;
+        if (!t.playable || t.name.empty() || filters::keepOutOfPicks(t)) continue;
         if (!t.id.empty() && !seen.insert(t.id).second) continue;
         out.push_back(std::move(t));
     }
@@ -158,7 +159,7 @@ void onRadio(const RadioRequest& req, Result<RadioFetch> r, bool firstStep) {
         std::vector<std::string> seeds;
         if (firstStep)
             for (const auto& t : r->candidates)
-                if (seeds.size() < kPlaylistSeeds && isTrackSeed(t) && !blacklist::isBlocked(t)) seeds.push_back(t.id);
+                if (seeds.size() < kPlaylistSeeds && isTrackSeed(t) && !filters::keepOutOfPicks(t)) seeds.push_back(t.id);
         if (!seeds.empty()) {
             runRadio(req, std::move(seeds), false);
             return;
@@ -271,7 +272,7 @@ void endlessCheck(bool fromPlayer) {
     std::string seed;
     auto consider = [&](const Track& t) {
         const std::string s = t.id.rfind("spotify:track:", 0) == 0 || ytm::isTrackId(t.id) ? radioSeed(t.id) : std::string{};
-        if (s.empty() || e.tried.contains(s) || blacklist::isBlocked(t)) return false;
+        if (s.empty() || e.tried.contains(s) || filters::keepOutOfPicks(t)) return false;
         seed = s;
         return true;
     };
@@ -325,7 +326,7 @@ void initPlaybackFeatures() {
     blacklist::setStoreFile(accounts::file(L"blacklist.json"));
     ctx().accountEnterHooks.push_back([] { blacklist::switchStoreFile(accounts::file(L"blacklist.json")); });
     if (auto* p = ctx().player) {
-        p->shouldSkip = [](const Track& t) { return blacklist::isBlocked(t); };
+        p->shouldSkip = [](const Track& t) { return filters::skipsInPlayback(t); };   // kara liste + skipped explicit
         p->onQueueLow = [] { endlessCheck(true); };
     }
     // A block / unblock: the player re-picks its prepared next track, lists repaint their badges, and blocking the

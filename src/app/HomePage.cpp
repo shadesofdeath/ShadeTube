@@ -6,6 +6,7 @@
 // MusicBrainz / ListenBrainz (trending this week + fresh releases, artists similar to what you play most, popular
 // artists, more albums) or YouTube Music (artists related to the one played most, then its home feed, new albums &
 // singles, trending songs, charts and top artists, titled as YouTube Music titles them).
+#include "app/ContentFilter.h"
 #include "app/HomeWidgets.h"
 #include "app/InternetRadio.h"
 #include "app/LibraryView.h"
@@ -509,7 +510,9 @@ bool duplicatesLibrarySection(const Shelf& shelf) {
 
 // One Spotify / YouTube Music shelf: header + a sideways row of cards. Playlists/albums get a hover play button
 // ("#play"). YouTube Music's songs play from the card (the shelf's songs from that one on) and open their album.
-void addSpotifyShelf(ui::Column* c, const Shelf& shelf, const std::wstring& fallbackLabel = {}) {
+void addSpotifyShelf(ui::Column* c, const Shelf& source, const std::wstring& fallbackLabel = {}) {
+    Shelf shelf = source;   // İçerik filtreleri: no AI / skipped explicit cards among the picks made for the user
+    if (filters::dropKeptOut(shelf.items) > 0 && shelf.items.empty()) return;
     const std::wstring label = shelf.label.empty() ? fallbackLabel : toUpperTr(toWide(shelf.label));
     ui::Widget* row = home::addShelf(c, toWide(shelf.title), label);
     std::vector<Track> songs;   // the shelf's YouTube Music songs, in order (what a song card plays)
@@ -724,6 +727,7 @@ private:
               [this, seed](Result<std::vector<Artist>> r) {
                   if (!r || r->empty()) return;
                   forYou_ = std::move(*r);
+                  filters::dropKeptOut(forYou_);
                   forYouSeed_ = toWide(seed.name);
                   fillYtm();
               });
@@ -957,6 +961,11 @@ private:
                                                 load();
                                             });
                 } else {
+                    // İçerik filtreleri: the picks without AI artists' releases (as the other automatic picks).
+                    filters::dropKeptOut(r->trendingAlbums);
+                    filters::dropKeptOut(r->trendingArtists);
+                    filters::dropKeptOut(r->fresh);
+                    filters::dropKeptOut(r->forYou);
                     buildCatalog(*r);
                 }
                 scroll_->contentChanged();

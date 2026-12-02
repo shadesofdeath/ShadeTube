@@ -4,6 +4,7 @@
 #include "app/Blacklist.h"
 #include "app/Commands.h"
 #include "app/ConnectScreen.h"
+#include "app/ContentFilter.h"
 #include "app/DownloadSync.h"
 #include "app/DroppedFiles.h"
 #include "app/InternetRadio.h"
@@ -1841,7 +1842,8 @@ void QueuePanel::paint(Canvas& c) {
         // Kara liste: an upcoming blocked track is skipped by the player, so it is dimmed like in the track tables;
         // the badge also marks a blocked track that plays because the user picked it.
         const bool blocked = blacklist::isBlocked(t);
-        const float alpha = blocked && !current ? 0.38f : 1.f;
+        // İçerik filtreleri: a skipped explicit song is dimmed the same way (the player passes over it too).
+        const float alpha = (blocked || filters::explicitSkipped(t)) && !current ? 0.38f : 1.f;
         const float art = current ? 48.f : Settings::get().compactLists ? 28.f : 36.f;
         const Rect artR{x, rr.cy() - art * 0.5f, art, art};
         const bool station = radio::isStationId(t.id);
@@ -1865,6 +1867,15 @@ void QueuePanel::paint(Canvas& c) {
             const float bw = badge::width(badge::blockedLabel());
             badge::draw(c, right - rightW - 8 - bw, rr.cy(), badge::blockedLabel(), badge::Tone::Neutral);
             rightW += bw + 8;
+        }
+        if (filters::markAi(t)) {   // İçerik filtreleri: an AI artist's song
+            const float bw = badge::width(badge::aiLabel());
+            badge::draw(c, right - rightW - 8 - bw, rr.cy(), badge::aiLabel(), badge::Tone::Neutral);
+            rightW += bw + 8;
+        }
+        if (t.explicitContent) {   // E, as in the track tables
+            badge::drawExplicit(c, right - rightW - 8 - 14, rr.cy());
+            rightW += 14 + 8;
         }
         const float tw = std::max(0.f, right - rightW - 8 - x);
         // The playing station: the song it announces (ICY) when it sends one.

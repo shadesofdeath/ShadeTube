@@ -2,6 +2,7 @@
 
 #include "app/Blacklist.h"
 #include "app/Commands.h"
+#include "app/ContentFilterUi.h"
 #include "app/CreditsUi.h"
 #include "app/DownloadSync.h"
 #include "app/InternetRadio.h"
@@ -1079,6 +1080,8 @@ void showTrackMenu(const std::vector<Track>& picked, gfx::Point windowPos, const
             };
             items.push_back(std::move(block));
         }
+        // İçerik filtreleri: "Yapay zekâ değil" / "Yapay zekâ olarak işaretle" (while the AI filter is on).
+        filters::addAiMenuItems(items, credits);
     }
     if (!playlistId.empty() && !ownRows.empty()) {
         items.push_back(ui::MenuItem::sep());

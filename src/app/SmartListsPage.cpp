@@ -4,6 +4,7 @@
 
 #include "app/Accounts.h"
 #include "app/Blacklist.h"
+#include "app/ContentFilter.h"
 #include "app/Blends.h"
 #include "app/CollapsingHeader.h"
 #include "app/PageWidgets.h"
@@ -128,7 +129,7 @@ void applyBlocklist() {
         std::vector<Track> tracks;
         std::vector<bool> fresh;
         for (size_t i = 0; i < copy.tracks.size(); ++i) {
-            if (blacklist::isBlocked(copy.tracks[i])) continue;
+            if (filters::keepOutOfPicks(copy.tracks[i])) continue;   // kara liste + content filters
             tracks.push_back(std::move(copy.tracks[i]));
             fresh.push_back(i < copy.fresh.size() && copy.fresh[i]);
         }
@@ -457,11 +458,13 @@ void wire() {
     s.wired = true;
     listenStats().subscribe(s.life.ref(), [] { ensure(); });
     if (ctx().session) ctx().session->subscribe(s.life.ref(), [] { ensure(); });
-    blacklist::onChanged([] {
+    auto reapply = [] {
         applyBlocklist();
         enrichCovers(0);
         notify();
-    });
+    };
+    blacklist::onChanged(reapply);
+    filters::onChanged(reapply);
     // Another Spotify account: its own lists (built from its history), from its cache file, rebuilt when due.
     ctx().accountLeaveHooks.push_back([] {
         auto& s = state();

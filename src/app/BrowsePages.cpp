@@ -4,6 +4,8 @@
 #include "app/BrowseWidgets.h"
 #include "app/CollapsingHeader.h"
 #include "app/DownloadSync.h"
+#include "app/GenreLookup.h"
+#include "app/Genres.h"
 #include "app/LibrarySort.h"
 #include "app/LibraryView.h"
 #include "app/LinkOpener.h"
@@ -97,6 +99,13 @@ public:
         rulelists::subscribe(libLife_.ref(), [this] { refreshItems(); });   // Kurallı listeler' cards
         sync::subscribe(libLife_.ref(), [this] {   // the "downloaded" marks
             if (view_) view_->invalidate();
+        });
+        genrelookup::subscribe(libLife_.ref(), [this] {   // new genres: the albums' / artists' chips again
+            if (view_ && (tab_ == 1 || tab_ == 2)) {
+                readGenres();
+                syncGenreChips();
+                applyOrder();
+            }
         });
         // SHADETUBE_LIBRARY_SCROLL=<DIPs> (screenshots of the lower rows): the first Library page opens scrolled down.
         static bool devScrolled = false;
@@ -195,6 +204,7 @@ private:
             std::vector<std::wstring>{tr(L"Çalma listeleri"), tr(L"Albümler"), tr(L"Sanatçılar"), tr(L"Geçmiş")}, tab_);
         tabs->onSelect = [this](int i) {
             tab_ = g_lastTab = i;
+            genre_.clear();
             Dispatcher::post([this, ref = life_.ref()] {
                 if (!ref.expired()) rebuild();
             });
@@ -344,6 +354,7 @@ private:
         view_ = nullptr;
         table_ = nullptr;
         noMatch_ = nullptr;
+        genreChips_ = nullptr;
         auto& lib = ctx().library;
         if (tab_ == 3) {
             if (lib.history().empty()) {
@@ -383,6 +394,15 @@ private:
                            tr(L"Sanatçı ara"), search, "search");
             syncCount(0, 0);
         } else {
+            genreChips_ = nullptr;
+            if (tab_ == 1 || tab_ == 2) {   // Türler: chips of the tab's most common genres (hidden while too few)
+                genreChips_ = body_->add<ChipTabs>();
+                genreChips_->onSelect = [this](int i) {
+                    genre_ = i > 0 && static_cast<size_t>(i) <= genreChipKeys_.size() ? genreChipKeys_[i - 1] : std::string();
+                    applyOrder();
+                };
+                syncGenreChips();
+            }
             view_ = body_->add<LibraryView>(viewMode_ == libview::View::List ? LibraryView::Mode::List : LibraryView::Mode::Grid,
                                            cardMinCell());
             view_->onOpen = [this](uint32_t i) { openCell(i); };
@@ -417,7 +437,10 @@ private:
         }
         makeModel();
         if (model_.size() == 0) buildBody();
-        else applyOrder();
+        else {
+            syncGenreChips();
+            applyOrder();
+        }
     }
 
     void applyOrder() {
@@ -429,9 +452,14 @@ private:
         if (const auto* f = currentFolder()) q.root = f->id;
         std::vector<uint32_t> order;
         for (const auto& r : model_.order(q)) order.push_back(r.item);
-        const bool none = order.empty() && !blank(filter_);
+        const bool narrowed = !blank(filter_) || !genre_.empty();
+        if (!genre_.empty()) {   // the genre chip picked
+            if (blank(filter_)) unfiltered_ = order.size();
+            std::erase_if(order, [&](uint32_t i) { return i >= genreOf_.size() || !genres::has(genreOf_[i], genre_); });
+        }
+        const bool none = order.empty() && narrowed;
         // The toolbar's count: the whole tab (in the open folder), and how many of them the search leaves.
-        if (blank(filter_)) {
+        if (!narrowed) {
             unfiltered_ = order.size();
         } else if (unfiltered_ == SIZE_MAX) {
             libview::Query all = q;
@@ -665,6 +693,52 @@ private:
         cells_ = std::move(cells);
         model_ = libview::Model(std::move(items), i18n::localeName());
         unfiltered_ = SIZE_MAX;
+        readGenres();
+    }
+
+    // Türler: each album's (its first artist's) / artist's genres (app/GenreLookup: local tags, MusicBrainz), parallel
+    // to the model's items; the artists without any are asked for (in the background, a few a minute).
+    void readGenres() {
+        genreOf_.clear();
+        if (tab_ != 1 && tab_ != 2) return;
+        const spotify::LibrarySnapshot* snap = source::loggedIn() ? &ctx().session->library() : nullptr;
+        auto& lib = ctx().library;
+        std::vector<catalog::ArtistRef> unknown;
+        const auto known = genrelookup::snapshot();
+        auto add = [&](const catalog::ArtistRef& a) {
+            genreOf_.push_back(known->ofArtist(a));
+            if (genreOf_.back().empty() && !a.name.empty()) unknown.push_back(a);
+        };
+        if (tab_ == 1) {
+            for (const auto& a : snap ? snap->albums : lib.albums()) add(a.artists.empty() ? catalog::ArtistRef{} : a.artists[0]);
+        } else {
+            for (const auto& a : snap ? snap->artists : lib.artists()) add({a.id, a.name});
+        }
+        if (genreOf_.size() != model_.size()) genreOf_.clear();   // (never: both come from the same lists)
+        genrelookup::want(unknown);
+    }
+
+    // The chips: "Tüm türler" and the genres at least two of the tab's items share (the most common first); hidden
+    // while fewer than two such genres are known. The genre picked stays while it is still among them.
+    void syncGenreChips() {
+        if (!genreChips_) return;
+        genreChipKeys_.clear();
+        std::vector<std::wstring> labels{tr(L"Tüm türler")};
+        for (const auto& g : genres::aggregate(genreOf_, 2, 12)) {
+            genreChipKeys_.push_back(g.key);
+            labels.push_back(toWide(g.label));
+        }
+        int selected = 0;
+        for (size_t i = 0; i < genreChipKeys_.size(); ++i)
+            if (genreChipKeys_[i] == genre_) selected = static_cast<int>(i) + 1;
+        if (selected == 0) genre_.clear();
+        const bool show = genreChipKeys_.size() >= 2;
+        genreChips_->setLabels(std::move(labels), selected);
+        if (genreChips_->visible() != show) {
+            genreChips_->setVisible(show);
+            if (body_) body_->requestLayout();
+        }
+        if (!show) genre_.clear();
     }
 
     void openCell(uint32_t i) {
@@ -731,6 +805,10 @@ private:
     Button* sortBtn_ = nullptr;
     ViewToggle* viewToggle_ = nullptr;
     ui::Label* countLabel_ = nullptr;      // "12 ÇALMA LİSTESİ" in the toolbar
+    ChipTabs* genreChips_ = nullptr;       // Albümler / Sanatçılar: the genres
+    std::vector<std::string> genreChipKeys_;          // per chip after "Tüm türler" (genres::key)
+    std::string genre_;                                // the chip picked, "" = all
+    std::vector<std::vector<std::string>> genreOf_;   // per model item: its genres (labels)
     Lifetime libLife_;
 };
 
