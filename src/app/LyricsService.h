@@ -1,6 +1,7 @@
 #pragma once
-// Lyrics in the app (initLyrics): the provider chain for a track - its own file, LRCLIB, then Spotify's lyrics when
-// logged in - the per-track timing offset (ctx().lyricsOffsetBy) with its feedback, the full-screen karaoke view
+// Lyrics in the app (initLyrics): the provider chain for a track - its own file, then the online sources in the order
+// set in Ayarlar (word-by-word Apple Music lyrics, LRCLIB, Spotify's lyrics when logged in, KuGou, NetEase:
+// lyrics/WordSources) - the per-track timing offset (ctx().lyricsOffsetBy) with its feedback, the full-screen karaoke view
 // (ctx().toggleLyricsFullscreen, app/LyricsFullscreen), the lyrics written with MP3 downloads and the translation of
 // the lyrics on screen (LyricsTranslation, lyrics/Translate).
 #include "catalog/Models.h"
@@ -42,9 +43,15 @@ double lyricsOffsetChangedAt();                        // ui::frame::realNow() o
 std::wstring formatLyricsOffset(int ms);               // "+0,5 sn" / "−1,25 sn" / "0 sn"
 inline constexpr int kLyricsOffsetStepMs = 250;        // the −/+ buttons and keys
 
-// "LRCLIB" / "SPOTIFY" / ".LRC DOSYASI" / "DOSYA ETİKETİ" / "SEÇİLEN DOSYA" for a lyrics::Lyrics::source (mono label,
-// uppercased).
+// "LRCLIB" / "SPOTIFY" / "APPLE MUSIC" / "KUGOU" / ".LRC DOSYASI" / "DOSYA ETİKETİ" / "SEÇİLEN DOSYA" for a
+// lyrics::Lyrics::source (mono label, uppercased).
 std::wstring lyricsSourceLabel(const std::string& source);
+// An online source's name and one line about it (Ayarlar › Şarkı sözleri, the picker).
+std::wstring lyricsSourceName(const std::string& source);
+std::wstring lyricsSourceNote(const std::string& source);
+// "KAYNAK · BETTER LYRICS · APPLE MUSIC · LRCLIB…": the sources switched on, in their order (Spotify only when it was
+// asked).
+std::wstring lyricsSourcesNote(bool spotify);
 
 // ---- "Yanlış sözler mi?" (app/LyricsPicker) ----------------------------------------------------------------------
 

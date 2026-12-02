@@ -71,6 +71,9 @@ struct Settings {
     bool lyricsTranslate = false;        // the lyrics views' "Çeviri": each line's translation shown under it
     std::string lyricsTranslateTo;       // the language it translates into; "" = the UI language
     bool lyricsRomanize = false;         // "Romanizasyon": Japanese / Korean / Cyrillic lines in Latin letters under them
+    // The online lyrics sources in the order they are asked, "-" before a source switched off ("betterlyrics,apple,
+    // lrclib,spotify,kugou,-netease"); "" = the default order (lyrics/WordSources parseSourceOrder).
+    std::string lyricsSources;
 
     // Integrations
     bool scrobbleEnabled = true;         // Last.fm / ListenBrainz (credentials live DPAPI-encrypted in scrobble.dat)
