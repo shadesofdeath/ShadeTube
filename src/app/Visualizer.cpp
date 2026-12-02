@@ -26,6 +26,10 @@
 #include <numbers>
 #include <random>
 
+#ifndef _WIN32
+#include "app/WinCompat_linux.h"
+#endif
+
 namespace st::app {
 
 using gfx::accent;
@@ -746,8 +750,10 @@ void Visualizer::paint(Canvas& c) {
     const auto* w = window();
     const bool keyboard = w && w->focusVisible() && w->focusedWidget() && w->focusedWidget()->parent() == this;
     bool overTop = false;   // the top strip is a caption area: no mouse moves reach us there
+#ifdef _WIN32
     if (POINT pt; w && !w->isFullscreen() && GetCursorPos(&pt) && ScreenToClient(w->hwnd(), &pt))
         overTop = pt.y >= 0 && pt.y < kTopH * w->scale() && pt.x >= 0 && pt.x < r.w * w->scale();
+#endif   // Linux: the caption strip is ours (Window_gtk), its moves reach the view
     if (ui::frame::realNow() - lastMove_ > kControlsIdleMs && !keyboard && !overTop) {
         if (controls_.target() > 0) controls_.to(0, ui::motion::slow);
     } else if (controls_.target() < 1) {

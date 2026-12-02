@@ -6,7 +6,12 @@
 #include "gfx/Theme.h"
 #include "ui/Window.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include "app/WinCompat_linux.h"
+#include "core/Log.h"
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -93,6 +98,7 @@ void scheduleNavDemo() {
             if (st.action == L"back") ctx().router->back();
             else if (st.action == L"forward") ctx().router->forward();
             else if (st.action == L"click") {
+#ifdef _WIN32
                 const size_t comma = st.arg.find(L',');
                 if (comma == std::wstring::npos) return;
                 const float s = w->scale();
@@ -101,6 +107,9 @@ void scheduleNavDemo() {
                 PostMessageW(w->hwnd(), WM_MOUSEMOVE, 0, lp);
                 PostMessageW(w->hwnd(), WM_LBUTTONDOWN, MK_LBUTTON, lp);
                 PostMessageW(w->hwnd(), WM_LBUTTONUP, 0, lp);
+#else
+                ST_LOG_WARN("pagetx", "nav demo: click is Windows-only (posted window messages)");
+#endif
             }
         });
         if (id) steps.emplace_back(id, std::move(step));
@@ -151,8 +160,12 @@ namespace pagetx {
 
 bool enabled() {
     if (ui::motion::reduced() || !Settings::get().pageTransitions) return false;
+#ifdef _WIN32
     BOOL on = TRUE;   // Windows › Accessibility › Visual effects › Animation effects
     if (SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &on, 0) && !on) return false;
+#else
+    if (!ui::sys::clientAnimations()) return false;   // GNOME › Accessibility › Reduce animation
+#endif
     return true;
 }
 

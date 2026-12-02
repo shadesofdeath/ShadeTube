@@ -54,6 +54,18 @@ inline constexpr int SW_HIDE = 0, SW_SHOWNORMAL = 1, SW_SHOWMINIMIZED = 2, SW_SH
                      SW_SHOW = 5, SW_MINIMIZE = 6, SW_SHOWMINNOACTIVE = 7, SW_SHOWNA = 8, SW_RESTORE = 9;
 inline constexpr int CW_USEDEFAULT = static_cast<int>(0x80000000u);
 
+// ---- screen geometry (windef.h): pixel points and rectangles (the mini player's layout arithmetic) ----
+using LONG = long;
+// WM_SIZING edges (the square mini player's resize grips).
+inline constexpr int WMSZ_LEFT = 1, WMSZ_RIGHT = 2, WMSZ_TOP = 3, WMSZ_TOPLEFT = 4, WMSZ_TOPRIGHT = 5, WMSZ_BOTTOM = 6,
+                     WMSZ_BOTTOMLEFT = 7, WMSZ_BOTTOMRIGHT = 8;
+struct POINT {
+    long x, y;
+};
+struct RECT {
+    long left, top, right, bottom;
+};
+
 // ---- UTF-16 surrogates (winnls.h). wchar_t holds a whole code point here: text never has them, the checks stay. ----
 #define IS_HIGH_SURROGATE(c) (static_cast<uint32_t>(c) >= 0xD800u && static_cast<uint32_t>(c) <= 0xDBFFu)
 #define IS_LOW_SURROGATE(c) (static_cast<uint32_t>(c) >= 0xDC00u && static_cast<uint32_t>(c) <= 0xDFFFu)
@@ -71,5 +83,9 @@ bool transparencyEffects();  // translucent surfaces wanted (no setting on GNOME
 // GetKeyState(vk) < 0 for the modifiers and mouse buttons (VK_CONTROL / SHIFT / MENU / LWIN, VK_LBUTTON / RBUTTON /
 // MBUTTON): their state at the window's latest input event (Window_gtk.cpp keeps it).
 bool keyDown(UINT vk);
+// The character the key with virtual-key code `vk` types on the keyboard layout of the latest key press (`shift`: with
+// Shift held), as MapVirtualKeyW / ToUnicodeEx tell on Windows: letters and digits are their own; the punctuation
+// keys (VK_OEM_*) are looked up by position. 0 = none (a named key, a dead key, no display yet).
+wchar_t keyChar(UINT vk, bool shift);
 } // namespace st::ui::sys
 #endif

@@ -19,9 +19,13 @@
 #include "ui/TextBox.h"
 #include "ui/Window.h"
 
+#ifdef _WIN32
 #include <shellapi.h>
 #include <shobjidl.h>
 #include <wrl/client.h>
+#else
+#include "app/WinCompat_linux.h"
+#endif
 
 #include <algorithm>
 #include <cwctype>

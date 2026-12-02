@@ -49,6 +49,10 @@
 #include <memory>
 #include <unordered_map>
 
+#ifndef _WIN32
+#include "app/WinCompat_linux.h"
+#endif
+
 namespace st::app {
 
 namespace {

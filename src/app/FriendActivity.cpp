@@ -14,6 +14,10 @@
 #include <fstream>
 #include <sstream>
 
+#ifndef _WIN32
+#include "app/WinCompat_linux.h"
+#endif
+
 namespace st::app {
 
 using gfx::accent;

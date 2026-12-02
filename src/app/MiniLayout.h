@@ -3,7 +3,8 @@
 // snapping to a monitor's work area while the window is dragged, the square mode's resizing and the remembered
 // placement per mode. Plain arithmetic on screen pixels: the caller passes the work area and the DIP -> pixel scale
 // (the monitor's DPI / 96 times "Arayüz ölçeği"). Standalone (windows.h only): tests/miniplayer compiles it directly.
-#include <windows.h>
+// Linux: RECT / POINT from ui/Platform.h (header only).
+#include "ui/Platform.h"
 
 #include <optional>
 #include <string>

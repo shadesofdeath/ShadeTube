@@ -20,11 +20,11 @@
 #include <wincodec.h>
 #include <wrl/client.h>
 #else
-#include "core/Paths.h"
 #include "ui/Clipboard.h"
+#include "ui/FileDialog.h"
 #include "ui/Platform.h"
 
-#include <gtk/gtk.h>
+#include <glib.h>
 
 #include <filesystem>
 #include <fstream>
@@ -191,48 +191,15 @@ std::map<UINT_PTR, std::function<void()>>& timers() {
 // ---- save dialog --------------------------------------------------------------------------------------------------
 
 #ifndef _WIN32
-// GTK's save dialog (the desktop's own through the portal), waited for in a nested main loop like the modal one on
-// Windows. Pictures first; "" = cancelled.
+// The desktop's save dialog (ui/FileDialog), in Pictures. "" = cancelled.
 std::wstring askSavePath(const std::wstring& name) {
-    GtkFileDialog* dlg = gtk_file_dialog_new();
-    gtk_file_dialog_set_title(dlg, toUtf8(tr(L"Görseli kaydet")).c_str());
-    gtk_file_dialog_set_accept_label(dlg, toUtf8(tr(L"Kaydet")).c_str());
-    gtk_file_dialog_set_initial_name(dlg, (toUtf8(name) + ".png").c_str());
-    if (const char* pictures = g_get_user_special_dir(G_USER_DIRECTORY_PICTURES)) {
-        GFile* folder = g_file_new_for_path(pictures);
-        gtk_file_dialog_set_initial_folder(dlg, folder);
-        g_object_unref(folder);
-    }
-    GtkFileFilter* png = gtk_file_filter_new();
-    gtk_file_filter_set_name(png, toUtf8(tr(L"PNG görseli")).c_str());
-    gtk_file_filter_add_suffix(png, "png");
-    GListStore* filters = g_list_store_new(GTK_TYPE_FILE_FILTER);
-    g_list_store_append(filters, png);
-    gtk_file_dialog_set_filters(dlg, G_LIST_MODEL(filters));
-    gtk_file_dialog_set_default_filter(dlg, png);
-    g_object_unref(filters);
-    g_object_unref(png);
-    struct Wait {
-        GMainLoop* loop;
-        std::wstring path;
-    } wait{g_main_loop_new(nullptr, FALSE), {}};
-    auto* parent = ctx().window ? static_cast<GtkWindow*>(ctx().window->gtkWindow()) : nullptr;
-    gtk_file_dialog_save(dlg, parent, nullptr, [](GObject* src, GAsyncResult* res, gpointer data) {
-        auto* w = static_cast<Wait*>(data);
-        if (GFile* file = gtk_file_dialog_save_finish(GTK_FILE_DIALOG(src), res, nullptr)) {
-            if (char* path = g_file_get_path(file)) {
-                w->path = toWide(path);
-                g_free(path);
-            }
-            g_object_unref(file);
-        }
-        g_main_loop_quit(w->loop);
-    }, &wait);
-    g_main_loop_run(wait.loop);
-    g_main_loop_unref(wait.loop);
-    g_object_unref(dlg);
-    if (!wait.path.empty() && !std::filesystem::path(wait.path).has_extension()) wait.path += L".png";
-    return wait.path;
+    ui::filedialog::Options o;
+    o.title = tr(L"Görseli kaydet");
+    o.fileName = name + L".png";
+    if (const char* pictures = g_get_user_special_dir(G_USER_DIRECTORY_PICTURES)) o.folder = pictures;
+    o.filters = {{tr(L"PNG görseli"), {L"*.png"}}};
+    o.defaultExtension = L"png";
+    return ui::filedialog::save(ctx().window, o).wstring();
 }
 #else
 std::wstring askSavePath(const std::wstring& name) {

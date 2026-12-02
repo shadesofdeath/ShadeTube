@@ -33,6 +33,10 @@
 #include <unordered_map>
 #include <vector>
 
+#ifndef _WIN32
+#include "app/WinCompat_linux.h"
+#endif
+
 namespace st::app {
 
 using gfx::Color;

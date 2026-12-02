@@ -15,7 +15,11 @@
 #include "ui/Anim.h"
 #include "ui/Window.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include "app/WinCompat_linux.h"
+#endif
 
 #include <algorithm>
 #include <cstdio>
@@ -31,6 +35,7 @@
 
 namespace st::app::memdemo {
 
+#ifdef _WIN32
 namespace {
 
 struct Step {
@@ -275,5 +280,15 @@ void schedule(Hooks hooks) {
     }
     ST_LOG_INFO("memdemo", "{} steps scheduled", g_steps.size());
 }
+
+#else
+// Linux: the demo measures Windows' working set and posts wheel messages to the HWND; not available.
+void noteFrame(double) {}
+
+void schedule(Hooks) {
+    if (GetEnvironmentVariableW(L"SHADETUBE_MEM_DEMO", nullptr, 0))
+        ST_LOG_WARN("memdemo", "SHADETUBE_MEM_DEMO is Windows-only");
+}
+#endif
 
 } // namespace st::app::memdemo

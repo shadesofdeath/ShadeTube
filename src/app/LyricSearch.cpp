@@ -34,7 +34,7 @@ namespace type = gfx::type;
 using gfx::accent;
 using gfx::colors;
 using CT = YoutubeExplode::CancellationToken;
-using Microsoft::WRL::ComPtr;
+using gfx::ComPtr;
 
 constexpr size_t kMaxHits = 8;
 constexpr size_t kMusicBrainzLookups = 4;

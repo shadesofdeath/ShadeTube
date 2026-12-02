@@ -65,6 +65,7 @@ std::vector<Window*>& allWindows() {
 // Modifier and button state as of the latest input event of any window (sys::keyDown).
 GdkModifierType g_mods = static_cast<GdkModifierType>(0);
 unsigned g_buttons = 0;   // bit n: button n held
+guint g_layout = 0;       // the keyboard layout (group) of the latest key press (sys::keyChar)
 
 bool gtkReady() {
     static const bool ok = [] {
@@ -718,6 +719,7 @@ struct WindowGtkAccess {
         if (g.preediting && g.im && ev && gtk_im_context_filter_keypress(g.im, ev)) return TRUE;
         GdkDisplay* display = g.window ? gtk_widget_get_display(g.window) : gdk_display_get_default();
         const guint layout = ev ? gdk_key_event_get_layout(ev) : 0;
+        g_layout = layout;
         KeyEvent e;
         e.vk = vkFor(keyval, keycode, display, layout);
         e.ctrl = (state & GDK_CONTROL_MASK) != 0;
@@ -1450,6 +1452,46 @@ bool keyDown(UINT vk) {
     case VK_XBUTTON2: return (g_buttons & (1u << 9)) != 0;
     default: return false;
     }
+}
+
+wchar_t keyChar(UINT vk, bool shift) {
+    if (!shift && ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9'))) return static_cast<wchar_t>(vk);
+    // The key's X keycode (evdev code + 8): vkFor's positions backwards.
+    guint keycode = 0;
+    switch (vk) {
+    case VK_OEM_MINUS: keycode = 20; break;
+    case VK_OEM_PLUS: keycode = 21; break;
+    case VK_OEM_4: keycode = 34; break;
+    case VK_OEM_6: keycode = 35; break;
+    case VK_OEM_1: keycode = 47; break;
+    case VK_OEM_7: keycode = 48; break;
+    case VK_OEM_3: keycode = 49; break;
+    case VK_OEM_5: keycode = 51; break;
+    case VK_OEM_COMMA: keycode = 59; break;
+    case VK_OEM_PERIOD: keycode = 60; break;
+    case VK_OEM_2: keycode = 61; break;
+    case VK_OEM_102: keycode = 94; break;
+    default: {
+        static const char kRow1[] = "QWERTYUIOP", kRow2[] = "ASDFGHJKL", kRow3[] = "ZXCVBNM", kDigits[] = "1234567890";
+        for (guint i = 0; i < 10; ++i)
+            if (vk == static_cast<UINT>(kDigits[i])) keycode = 10 + i;
+        for (guint i = 0; i < 10 && !keycode; ++i)
+            if (vk == static_cast<UINT>(kRow1[i])) keycode = 24 + i;
+        for (guint i = 0; i < 9 && !keycode; ++i)
+            if (vk == static_cast<UINT>(kRow2[i])) keycode = 38 + i;
+        for (guint i = 0; i < 7 && !keycode; ++i)
+            if (vk == static_cast<UINT>(kRow3[i])) keycode = 52 + i;
+        break;
+    }
+    }
+    GdkDisplay* display = gtkReady() ? gdk_display_get_default() : nullptr;
+    if (!keycode || !display) return 0;
+    guint kv = 0;
+    if (!gdk_display_translate_key(display, keycode, shift ? GDK_SHIFT_MASK : static_cast<GdkModifierType>(0),
+                                   static_cast<int>(g_layout), &kv, nullptr, nullptr, nullptr))
+        return 0;
+    const gunichar u = gdk_keyval_to_unicode(kv);   // 0 for a dead key
+    return u > L' ' ? static_cast<wchar_t>(u) : 0;
 }
 
 } // namespace sys
