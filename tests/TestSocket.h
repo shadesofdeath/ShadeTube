@@ -42,6 +42,9 @@ struct WSADATA {};
 #ifndef _stricmp
 #define _stricmp strcasecmp
 #endif
+#ifndef SD_BOTH
+#define SD_BOTH SHUT_RDWR
+#endif
 
 inline int WSAStartup(unsigned short, WSADATA*) {
     std::signal(SIGPIPE, SIG_IGN);

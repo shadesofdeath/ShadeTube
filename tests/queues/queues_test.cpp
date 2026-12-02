@@ -17,7 +17,7 @@
 #include "player/Queues.h"
 #include "youtube/MatchService.h"
 
-#include <windows.h>
+#include "../TestEnv.h"
 
 #include <algorithm>
 #include <cmath>
@@ -261,18 +261,8 @@ void writeWav(const fs::path& path, uint32_t ms) {
 }
 
 template <class F>
-bool pumpUntil(F done, DWORD timeoutMs) {
-    const DWORD start = GetTickCount();
-    while (!done()) {
-        if (GetTickCount() - start > timeoutMs) return false;
-        MsgWaitForMultipleObjects(0, nullptr, FALSE, 20, QS_ALLINPUT);
-        MSG m;
-        while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
-            TranslateMessage(&m);
-            DispatchMessageW(&m);
-        }
-    }
-    return true;
+bool pumpUntil(F done, unsigned timeoutMs) {
+    return done() || st::Dispatcher::pump(std::chrono::milliseconds(timeoutMs), done);
 }
 
 std::vector<Track> songs(const std::string& prefix, int n) {
@@ -441,12 +431,12 @@ void testPlayer(const fs::path& tmp) {
 
 } // namespace
 
-int wmain() {
-    const fs::path tmp = fs::temp_directory_path() / (L"shadetube_queues_test_" + std::to_wstring(GetCurrentProcessId()));
+int main() {
+    const fs::path tmp = st::testenv::tempDir() / ("shadetube_queues_test_" + std::to_string(st::testenv::pid()));
     std::error_code ec;
     fs::remove_all(tmp, ec);
     fs::create_directories(tmp / L"profile");
-    SetEnvironmentVariableW(L"SHADETUBE_DATA_DIR", (tmp / L"profile").c_str());   // never the user's profile
+    st::testenv::setEnv("SHADETUBE_DATA_DIR", tmp / L"profile");   // never the user's profile
     testSet();
     testNormalize();
     testStateJson();

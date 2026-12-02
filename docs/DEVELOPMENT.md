@@ -5141,9 +5141,12 @@ pass their offline tests on Linux; Windows builds exactly as before.
   when unsure (Google detects the source). ANSI `.lrc` files are converted with GLib (Windows-1254 for a Turkish
   locale, else 1252).
 - **Tests**: `tests/TestEnv.h` (console, temp folder, environment, executable path, command line, running the UI
-  queue) and `tests/TestSocket.h` (the Winsock names over BSD sockets) let a test program build on both. On Linux:
-  `accounts altsource coreport credits links lyrics matching musicbrainz proxy ytmusic` (the lyrics folder's
-  `translate_test`, `lyrictools_test`, `romanize_test`, `wordlyrics_test`; `lyrics_test` needs `st_audio`).
+  queue, a millisecond clock) and `tests/TestSocket.h` (the Winsock names over BSD sockets) let a test program build
+  on both; `Dispatcher::pump` replaces hand-written message loops. On Linux: `accounts altsource coreport credits links
+  lyrics matching musicbrainz proxy ytmusic` (the lyrics folder's `translate_test`, `lyrictools_test`,
+  `romanize_test`, `wordlyrics_test`), and once `st_audio` builds also `lyrics_test`, `queues_test`, `queueundo_test`
+  and `audiocache_test` (run with `SHADETUBE_AUDIO_BACKEND=null`). `smartshuffle`, `playback` and `preview` compile app
+  sources and Media Foundation code and wait for those ports.
 
 ### 3.87 Linux port — packaging
 
