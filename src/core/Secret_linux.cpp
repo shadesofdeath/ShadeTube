@@ -50,7 +50,7 @@ bool derivedOnly() {
 const SecretSchema* schema() {
     static const SecretSchema s = [] {
         SecretSchema v{};   // the rest (the attribute list's terminator, the reserved fields) zero
-        v.name = "app.shadetube.ShadeTube.MasterKey";
+        v.name = "io.github.shadesofdeath.ShadeTube.MasterKey";   // the application id's namespace
         v.flags = SECRET_SCHEMA_NONE;
         v.attributes[0] = {"profile", SECRET_SCHEMA_ATTRIBUTE_STRING};
         return v;
