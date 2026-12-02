@@ -2,8 +2,14 @@
 
 #include "core/Http.h"
 
+#ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#else
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#define InetPtonA inet_pton
+#endif
 
 #include <algorithm>
 #include <cctype>

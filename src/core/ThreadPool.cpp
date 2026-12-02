@@ -2,7 +2,11 @@
 
 #include "core/Log.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <pthread.h>
+#endif
 
 #include <cassert>
 #include <exception>
@@ -21,7 +25,11 @@ ThreadPool::ThreadPool(unsigned workers) {
     threads_.reserve(workers);
     for (unsigned i = 0; i < workers; ++i) {
         threads_.emplace_back([this, i](std::stop_token stop) {
+#ifdef _WIN32
             SetThreadDescription(GetCurrentThread(), (L"st-worker-" + std::to_wstring(i)).c_str());
+#else
+            pthread_setname_np(pthread_self(), ("st-worker-" + std::to_string(i)).c_str());   // at most 15 characters
+#endif
             run(stop);
         });
     }

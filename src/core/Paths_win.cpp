@@ -38,5 +38,6 @@ fs::path cacheDir() { return ensure(appData() / L"cache"); }
 fs::path imageCacheDir() { return ensure(cacheDir() / L"images"); }
 fs::path downloadsDir() { return ensure(knownFolder(FOLDERID_Music) / L"ShadeTube"); }
 fs::path settingsFile() { return appData() / L"settings.json"; }
+fs::path runtimeDir() { return appData(); }
 
 } // namespace st::paths
