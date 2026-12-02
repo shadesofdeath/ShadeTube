@@ -275,6 +275,19 @@ SearchResults search(const std::string& query, int limit, const CT& ct) {
     return r;
 }
 
+ArtistGenres artistGenres(const std::string& mbid, const std::string& name, const CT& ct) {
+    ArtistGenres out;
+    out.mbid = mbid;
+    if (out.mbid.empty()) {
+        if (name.empty()) return out;
+        const std::string q = "artist:\"" + detail::luceneEscape(name) + "\"";
+        out.mbid = detail::pickArtistByName(mbGet(std::format("artist?query={}&limit=5", enc(q)), net::ttl::search, ct), name);
+        if (out.mbid.empty()) return out;
+    }
+    out.genres = detail::parseGenres(mbGet("artist/" + out.mbid + "?inc=genres", net::ttl::lookup, ct), 5);
+    return out;
+}
+
 // ---- lookups -------------------------------------------------------------------------------------------------
 Artist artist(const std::string& artistId, const CT& ct) {
     const json lookup = mbGet(artistLookupPath(artistId), net::ttl::lookup, ct);

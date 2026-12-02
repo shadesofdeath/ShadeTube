@@ -175,6 +175,10 @@ void Settings::load() {
     read(j, "privateSessionEnds", privateSessionEnds);
     read(j, "privateSessionUntil", privateSessionUntil);
     read(j, "supportCardHiddenAt", supportCardHiddenAt);
+    read(j, "aiFilter", aiFilter);
+    if (aiFilter != "mark" && aiFilter != "hide") aiFilter = "off";
+    read(j, "skipExplicit", skipExplicit);
+    read(j, "genreLookup", genreLookup);
     volume = std::clamp(volume, 0.0f, 1.0f);
 }
 
@@ -293,6 +297,9 @@ void Settings::save() const {
         {"privateSessionEnds", privateSessionEnds},
         {"privateSessionUntil", privateSessionUntil},
         {"supportCardHiddenAt", supportCardHiddenAt},
+        {"aiFilter", aiFilter},
+        {"skipExplicit", skipExplicit},
+        {"genreLookup", genreLookup},
     };
     // Flushed .tmp + rename, the previous file kept as .old: a crash or a power cut never leaves a truncated file.
     if (!safefile::write(paths::settingsFile(), j.dump(2, ' ', false, json::error_handler_t::replace)))

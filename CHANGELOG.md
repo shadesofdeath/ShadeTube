@@ -127,6 +127,18 @@ All notable changes to ShadeTube, newest first.
   where it was left; while paused it is just shown, ready to play. "Kuyruğu yeni sıraya taşı" moves everything after
   the current song into a new queue. Queues can be renamed and deleted, and all of them come back after a restart.
   When you host a listen-together session, your guests follow your active queue.
+- **Content filters** (Settings › Content filters): **AI-generated music** can be left out of everything ShadeTube
+  picks for you — radio, autoplay, smart shuffle and Enhance, Made for you lists, Home shelves and new releases —
+  using a community list of about 11 000 AI artists (CennoxX/spotify-ai-blocker with loved.music and Zoundhub),
+  refreshed weekly and kept for offline use. *Mark* adds an "AI" label to their songs, in search and on artist pages;
+  *Hide* removes them from search and artist pages too. Your own playlists stay as they are, and "Not AI" / "Mark as
+  AI" in the song and artist menus correct the list for you. **Explicit content** can be set to *Skip*: songs Spotify
+  or YouTube Music mark explicit are dimmed with their E badge and skipped in the queue, radio and autoplay (one you
+  click still plays); the queue panel now shows the E badge too.
+- **Genres**: your Library's albums and artists get genre chips, any song list's search takes `tür:rock` (or
+  `genre:"hip hop"`), and rule-based playlists have a new **Genre** field (contains / is / is not). Genres come from
+  your local files' genre tags and, in the background, from MusicBrainz (Settings › Content filters › Learn genres from
+  MusicBrainz).
 
 ## 0.12.0 — 2026-11-27
 

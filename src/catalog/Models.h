@@ -128,6 +128,7 @@ struct CardItem {
     std::string subtitle;
     std::vector<Image> images;
     Track track;                    // when kind == Track
+    std::vector<ArtistRef> artists; // an album's / playlist's artists when the source gives them (content filters)
 };
 
 struct Shelf {

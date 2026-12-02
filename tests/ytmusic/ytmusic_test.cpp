@@ -340,6 +340,13 @@ static void offlinePages() {
             CHECK(t.artists.size() == 2 && t.album.id == "ytm:album:MPREb_K8qWMWVqXGi" && t.durationMs == 338000);
         }
         if (w.tracks.size() > 1) CHECK(w.tracks[1].artists.size() == 3);
+        // The explicit badge (MUSIC_EXPLICIT_BADGE): the last two songs carry it (İçerik filtreleri' "E").
+        {
+            std::vector<std::string> explicitIds;
+            for (const auto& t : w.tracks)
+                if (t.explicitContent) explicitIds.push_back(t.videoId);
+            CHECK((explicitIds == std::vector<std::string>{"5nCOjdHeYjM", "3_g2un5M350"}));
+        }
         const auto c = ytm::parseWatchContinuation(fixture("next_cont.json"));
         CHECK(c.tracks.size() == 6);
         CHECK(!c.continuation.empty());

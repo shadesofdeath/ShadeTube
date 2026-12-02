@@ -9,6 +9,8 @@
 #include "app/BrowseWidgets.h"
 #include "app/CollapsingHeader.h"
 #include "app/HomeCustomize.h"
+#include "app/ContentFilter.h"
+#include "app/ContentFilterUi.h"
 #include "app/HomeWidgets.h"
 #include "app/NewReleases.h"
 #include "app/PageWidgets.h"
@@ -224,6 +226,8 @@ protected:
             if (!artist_.tags.empty()) label += L" · " + toUpperData(toWide(artist_.tags[0]));
         }
         if (blocked()) label.append(L" · ").append(toUpperTr(tr(L"Engelli")));   // kara liste: its songs never play by themselves
+        if (filters::markAi(catalog::ArtistRef{artist_.id, artist_.name}))      // İçerik filtreleri
+            label.append(L" · ").append(toUpperTr(tr(L"Yapay zekâ")));
         c.text(label, type::monoLabel, {x, r.y + 70, r.right() - x, 14}, accent().base);
         if (!meta_.empty()) c.text(meta_, {r.x, r.y + 100 + titleSize_, r.w, 16}, col.fgSecondary);
     }
@@ -1113,7 +1117,9 @@ private:
         hero_ = hero;
         const std::string ctxUri = "artist:" + id_;
         const std::wstring ctxName = toWide(d.artist.name);
-        const auto top = d.topTracks;
+        auto topTracks = d.topTracks;
+        if (!filters::isAiArtist({d.artist.id, d.artist.name})) filters::dropHidden(topTracks);   // İçerik filtreleri' "Gizle"
+        const auto top = std::move(topTracks);
         const Artist artist = d.artist;
         attachHeader(hero, nullptr);
         hero->isPlaying = [ctxUri] {
@@ -1162,6 +1168,8 @@ private:
                              [setBlocked, blocked, ref = life_.ref()] {
                                  if (!ref.expired()) setBlocked(!blocked);
                              }});
+            // İçerik filtreleri: "Yapay zekâ değil" / "Yapay zekâ olarak işaretle" (while the AI filter is on).
+            filters::addAiMenuItems(items, {{artist.id, artist.name}});
             ui::Menu::open(ctx().window, {br.x, br.bottom() + 6}, std::move(items));
         };
         hero->sync();
@@ -1181,7 +1189,11 @@ private:
         if (!d.similar.empty()) {
             auto* row = home::addShelf(c, tr(L"Hayranları bunları da dinliyor"),
                                        browse::isMbid(d.artist.id) ? std::wstring(L"LISTENBRAINZ") : std::wstring());
-            for (const auto& a : d.similar) addArtistCard(row, a);
+            for (const auto& a : d.similar) {
+                if (filters::hideAi(catalog::ArtistRef{a.id, a.name})) continue;   // İçerik filtreleri' "Gizle"
+                auto* card = addArtistCard(row, a);
+                if (filters::markAi(catalog::ArtistRef{a.id, a.name})) card->setMark(&badge::aiLabel());
+            }
         }
         // Playlists featuring the artist.
         if (!d.playlists.empty()) {

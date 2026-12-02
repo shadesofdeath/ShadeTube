@@ -551,6 +551,7 @@ std::optional<CardItem> toCard(const Item& it) {
     case Kind::Album:
         c.kind = CardItem::Kind::Album;
         c.id = albumId(it.to.browseId);
+        c.artists = it.artists;
         break;
     case Kind::Artist:
         c.kind = CardItem::Kind::Artist;

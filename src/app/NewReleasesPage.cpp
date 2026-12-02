@@ -3,6 +3,7 @@
 // few hours, backing off on HTTP 429), the page, the Home shelf, the sidebar badge and the notifications.
 #include "app/Accounts.h"
 #include "app/BrowseWidgets.h"
+#include "app/ContentFilter.h"
 #include "app/NewReleases.h"
 #include "app/PageWidgets.h"
 #include "app/Pages.h"
@@ -374,6 +375,7 @@ private:
             sec->add<SectionHeader>(bucketTitle(g.bucket), std::to_wstring(g.items.size()));
             auto* grid = addCardGrid(sec);
             for (const auto* item : g.items) {
+                if (filters::keepOutOfPicks(item->album)) continue;   // İçerik filtreleri: an AI artist's release
                 auto* card = addReleaseCard(grid, item->album);
                 if (fresh_.count(item->album.id)) card->setBadge(toUpperTr(tr(L"Yeni")));
             }
@@ -406,7 +408,7 @@ void addNewReleasesShelf(ui::Column* c, std::function<ui::Widget*(ui::Column*)> 
     const int64_t today = releases::localToday();
     std::vector<const releases::Item*> recent;
     for (const auto& i : svc().store.items)
-        if (i.day >= today - releases::kRecentDays && recent.size() < 12) recent.push_back(&i);
+        if (i.day >= today - releases::kRecentDays && recent.size() < 12 && !filters::keepOutOfPicks(i.album)) recent.push_back(&i);
     if (recent.empty()) return;
     auto* h = c->add<SectionHeader>(tr(L"Yeni çıkanlar"), tr(L"SON 14 GÜN"), tr(L"Tümünü gör"));
     h->onLink = [] { ctx().router->navigate({RouteKind::NewReleases}); };

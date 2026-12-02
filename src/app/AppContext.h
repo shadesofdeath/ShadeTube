@@ -207,6 +207,7 @@ void initPrivateSession();     // app/PrivateSessionUi.cpp (Gizli oturum: plays 
 void initCast();               // app/Casting.cpp        (cast to device: Chromecast, DLNA, Sonos)
 void initArtistEvents();       // app/ArtistEventsUi.cpp (concerts and upcoming releases of the played artists)
 void initStations();           // app/Stations.cpp       (Radyo oluştur: saved stations of several seeds)
+void initContentFilters();     // app/ContentFilterUi.cpp (İçerik filtreleri: AI music, explicit songs; genres)
 inline void initFeatures() {
     initListenStats();
     initPlaybackFeatures();
@@ -238,6 +239,7 @@ inline void initFeatures() {
     initCast();
     initArtistEvents();
     initStations();
+    initContentFilters();
 }
 
 // Gizli oturum (app/PrivateSessionUi.cpp): on / off (Settings::privateSessionEnds says when it ends by itself), and the
