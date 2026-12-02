@@ -465,7 +465,7 @@ void Visualizer::paintCover(Canvas& c, const Rect& r, float alpha) {
     const int px = static_cast<int>(std::ceil(r.w * c.scale()));
     const catalog::Image* img = t ? catalog::pickImage(t->album.images, px) : nullptr;
     const std::string url = img ? img->url : std::string();
-    ID2D1Bitmap1* bmp = url.empty() ? nullptr : gfx::ImageCache::get().request(url, px, Priority::High);
+    gfx::Bitmap* bmp = url.empty() ? nullptr : gfx::ImageCache::get().request(url, px, Priority::High);
     if (url != coverUrl_) {
         coverUrl_ = url;
         coverIn_.snap(bmp ? 1.f : 0.f);
@@ -641,16 +641,13 @@ void Visualizer::renderCurtains(Canvas& c, int w, int h) {
         }
     }
     const uint64_t gen = gfx::Device::get().generation();
-    const auto sz = curtains_ ? curtains_->GetPixelSize() : D2D1_SIZE_U{0, 0};
-    if (!curtains_ || curtainGen_ != gen || static_cast<int>(sz.width) != w || static_cast<int>(sz.height) != h) {
-        curtains_.Reset();
-        const auto props = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE,
-                                                   D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
-        c.dc()->CreateBitmap(D2D1::SizeU(static_cast<UINT32>(w), static_cast<UINT32>(h)), curtainTexels_.data(),
-                             static_cast<UINT32>(w) * 4, &props, &curtains_);
+    const gfx::Size sz = gfx::bitmapSize(curtains_.Get());
+    const auto* texels = reinterpret_cast<const uint8_t*>(curtainTexels_.data());
+    if (!curtains_ || curtainGen_ != gen || static_cast<int>(sz.w) != w || static_cast<int>(sz.h) != h) {
+        curtains_ = gfx::createBitmap(texels, w, h, w * 4);
         curtainGen_ = gen;
     } else {
-        curtains_->CopyFromMemory(nullptr, curtainTexels_.data(), static_cast<UINT32>(w) * 4);
+        gfx::updateBitmap(curtains_.Get(), texels, w * 4);
     }
 }
 
@@ -670,9 +667,9 @@ void Visualizer::paintAurora(Canvas& c, const Rect& area, float alpha) {
     }
     if (curtains_) {
         const auto sz = curtains_->GetSize();
-        const D2D1_RECT_F src{0.5f, 0.5f, sz.width - 0.5f, sz.height - 0.5f};
+        const Rect src{0.5f, 0.5f, sz.width - 1.f, sz.height - 1.f};
         const float lift = motion_ ? 0.88f + 0.12f * L.beat : 0.9f;
-        c.dc()->DrawBitmap(curtains_.Get(), r.d2d(), alpha * lift, D2D1_INTERPOLATION_MODE_LINEAR, &src);
+        c.drawBitmap(curtains_.Get(), r, alpha * lift, gfx::Interp::Linear, &src);
     }
     // Motes.
     const bool light = gfx::isLightTheme();

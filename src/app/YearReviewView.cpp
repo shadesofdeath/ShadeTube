@@ -242,7 +242,7 @@ private:
     }
     void art(const std::vector<catalog::Image>& images, const Rect& box, float units, float a, bool circle, const std::string& seed) {
         if (a <= 0.01f) return;
-        if (ID2D1Bitmap1* bmp = cx_.image(images, units)) {
+        if (gfx::Bitmap* bmp = cx_.image(images, units)) {
             if (circle) c_.imageCircle(bmp, box, a);
             else c_.image(bmp, box, 2 * u_, a);
             return;

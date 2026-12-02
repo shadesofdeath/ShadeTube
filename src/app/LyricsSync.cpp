@@ -337,18 +337,16 @@ private:
         if (p.line >= lines_.size() || p.col == 0 || lines_[p.line].empty()) return 0;
         auto* l = texts_[p.line].layout(100000.f);
         if (!l) return 0;
-        DWRITE_HIT_TEST_METRICS m{};
         float x = 0, y = 0;
-        l->HitTestTextPosition(static_cast<UINT32>(std::min(p.col, lines_[p.line].size())), FALSE, &x, &y, &m);
+        gfx::hitTestPosition(l, static_cast<uint32_t>(std::min(p.col, lines_[p.line].size())), false, &x, &y);
         return x;
     }
     size_t colAt(size_t line, float x) {
         if (line >= lines_.size() || lines_[line].empty()) return 0;
         auto* l = texts_[line].layout(100000.f);
         if (!l) return 0;
-        BOOL trailing = FALSE, inside = FALSE;
-        DWRITE_HIT_TEST_METRICS m{};
-        l->HitTestPoint(x, 1, &trailing, &inside, &m);
+        bool trailing = false, inside = false;
+        const gfx::HitTestMetrics m = gfx::hitTestPoint(l, x, 1, &trailing, &inside);
         return std::min(lines_[line].size(), static_cast<size_t>(m.textPosition + (trailing ? m.length : 0)));
     }
     Pos posAt(gfx::Point p) {

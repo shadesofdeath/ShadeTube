@@ -333,7 +333,7 @@ static void testWords() {
 
     // The fill on one row: nothing before the line, pixel-linear through "Morning", steady between words, all after.
     gfx::Text text(toWide(line.text), gfx::TextStyle{44, 800, 1.15f, -0.03f});
-    IDWriteTextLayout* layout = text.layout(2000);
+    gfx::TextLayout* layout = text.layout(2000);
     const auto len = static_cast<uint32_t>(text.text().size());
     std::vector<float> fill;
     CHECK(lv::fillRows(layout, len, words, 9000, false, fill) && fill.size() == 1 && fill[0] < -1e8f);
@@ -368,7 +368,7 @@ static void testWords() {
     gfx::TextOptions wrap;
     wrap.wrap = true;
     gfx::Text narrow(toWide(line.text), gfx::TextStyle{44, 800, 1.15f, -0.03f}, wrap);
-    IDWriteTextLayout* nl = narrow.layout(260);
+    gfx::TextLayout* nl = narrow.layout(260);
     lv::fillRows(nl, len, words, 10200, false, fill);
     CHECK(fill.size() >= 2 && fill[0] > 0 && fill[0] < 1e8f && fill[1] < -1e8f);
     lv::fillRows(nl, len, words, 12300, false, fill);

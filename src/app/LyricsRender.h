@@ -100,10 +100,10 @@ int lineEnd(const lyrics::Line& line, int next);
 // has reached (> 1e8 = the whole row, < -1e8 = none of it), for drawFill. Words: pixel-linear through the word being
 // sung, its whole width once it ends, held through the pauses between words; `steps` (Hareketi azalt): a word fills at
 // once when it starts. Returns false (and `fill` empty) when the layout can't be measured.
-bool fillRows(IDWriteTextLayout* layout, uint32_t len, std::span<const TimedRange> words, int posMs, bool steps,
+bool fillRows(gfx::TextLayout* layout, uint32_t len, std::span<const TimedRange> words, int posMs, bool steps,
               std::vector<float>& fill);
 // The same for a sweep of the whole text: `frac` (0..1) of its width.
-bool sweepRows(IDWriteTextLayout* layout, uint32_t len, float frac, std::vector<float>& fill);
+bool sweepRows(gfx::TextLayout* layout, uint32_t len, float frac, std::vector<float>& fill);
 // When the fill next changes at a step (Hareketi azalt): the next word start after `posMs`; -1 = none.
 int nextWordStart(std::span<const TimedRange> words, int posMs);
 // The line is being sung word by word at `posMs`: from its first word's start to its last word's end.
@@ -132,7 +132,7 @@ public:
     // With the karaoke fill (background vocals): `fill` from fillRows on layout(i, width).
     void drawFill(Canvas& c, size_t i, float width, const Place& at, std::span<const float> fill, const Color& sung,
                   const Color& rest, float feather);
-    IDWriteTextLayout* layout(size_t i, float width);   // nullptr = nothing under line i
+    gfx::TextLayout* layout(size_t i, float width);     // nullptr = nothing under line i
     uint32_t length(size_t i) const;                     // UTF-16 units
     void release(size_t i);
 

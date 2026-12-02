@@ -9,8 +9,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 #include <memory>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #ifndef _WIN32
@@ -155,6 +157,8 @@ public:
     void textGradient(TextLayout* layout, Point origin, float x0, float x1, const Color& a, const Color& b);
     // Linux only: a layout drawn at `origin` without snapping to whole pixels (under a scale transform).
     void textUnsnapped(TextLayout* layout, Point origin, const Color& c);
+    // Linux only: r filled with a linear gradient from `from` to `to` through `stops` (offset 0..1, color).
+    void fillLinearGradient(const Rect& r, Point from, Point to, std::initializer_list<std::pair<float, Color>> stops);
 #endif
 
 private:

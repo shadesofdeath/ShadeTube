@@ -727,7 +727,7 @@ public:
         const Rect art = artRect();
         const float shown = pagetx::presence(this);   // 0: the page transition draws this cover
         // MediaCard's hover look (ui::card).
-        c.pushTransform(D2D1::Matrix3x2F::Translation(0, ui::card::lift(pointer, p)));
+        c.pushTransform(gfx::Matrix::Translation(0, ui::card::lift(pointer, p)));
         c.pushScale(ui::card::pressScale(p), {art.cx(), art.cy()});
         if (shown > 0.f) {
             ui::card::paintBack(c, art, h * shown);

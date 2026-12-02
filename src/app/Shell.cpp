@@ -384,7 +384,7 @@ public:
         const float open = sb_.moreAnim_.value();
         const auto group = sb_.groupButtons();
         const Button* pinned = sb_.pinnedButton();
-        c.pushTransform(D2D1::Matrix3x2F::Translation(r.x, r.y));
+        c.pushTransform(gfx::Matrix::Translation(r.x, r.y));
         const Rect visible = c.clip();
         for (const auto& child : children()) {
             if (!child->visible() || !child->rect().intersects(visible)) continue;
@@ -428,8 +428,7 @@ private:
         }
         const std::wstring label = n > 99 ? std::wstring(L"99+") : std::to_wstring(n);
         auto layout = gfx::makeLayout(label, type::monoBadge, 100);
-        DWRITE_TEXT_METRICS m{};
-        layout->GetMetrics(&m);
+        const gfx::TextMetrics m = gfx::textMetrics(layout.Get());
         const float w = std::max(18.f, std::ceil(m.widthIncludingTrailingWhitespace) + 10);
         const Rect pill{br.right() - 10 - w, br.cy() - 9, w, 18};
         c.fillPill(pill, accent().base);
@@ -460,8 +459,7 @@ public:
         if (show > 0.01f) c.text(label_, {tx, r.y, lw + 1, r.h}, fg.mulAlpha(show), gfx::VAlign::Center);
         constexpr float cs = 12;
         const float cx = std::round(ui::lerp(r.cx() - cs * 0.5f, tx + lw + 6, show));
-        const D2D1_POINT_2F pivot{cx + cs * 0.5f, r.cy()};
-        c.pushTransform(D2D1::Matrix3x2F::Rotation(180.f * open, pivot));
+        c.pushTransform(gfx::Matrix::Rotation(180.f * open, {cx + cs * 0.5f, r.cy()}));
         c.icon("chevron-down", {cx, r.cy() - cs * 0.5f, cs, cs}, fg);
         c.popTransform();
         // News on a folded page: the dot fades in as the group folds.
@@ -1386,7 +1384,7 @@ void PlayerBar::paintInfo(Canvas& c, bool outgoing) {
     gfx::Text& artist = outgoing ? oldArtist_ : artist_;
     const bool group = layer.alpha < 0.999f;
     if (group) c.pushOpacity(layer.alpha);
-    c.pushTransform(D2D1::Matrix3x2F::Translation(0, layer.dy));
+    c.pushTransform(gfx::Matrix::Translation(0, layer.dy));
     c.shadow(artRect_, gfx::radii().art, 40, 0, accent().glow);   // playerThumbGlow
     if (s.live) drawStationArt(c, s.images, artRect_, gfx::radii().art);
     else if (outgoing) drawArtwork(c, s.images, artRect_, gfx::radii().art);
@@ -1420,7 +1418,7 @@ void PlayerBar::paint(Canvas& c) {
     if (auto* shell = dynamic_cast<Shell*>(parent())) queue_->setActive(shell->queueOpen() && !nowPlaying_);
     c.fillSurface(r);   // bg.base (Mica: its translucent tint)
     c.hline(r.x, r.right(), r.y, col.hairSubtle);   // the bar's top edge
-    c.pushTransform(D2D1::Matrix3x2F::Translation(r.x, r.y));
+    c.pushTransform(gfx::Matrix::Translation(r.x, r.y));
 
     const auto* t = p ? p->current() : nullptr;
     const int64_t dur = p ? p->durationMs() : 0;
@@ -1916,7 +1914,7 @@ void QueuePanel::paint(Canvas& c) {
         c.vline(r.x, r.y, r.bottom(), col.hairSubtle);
     }
     c.pushClip(r);
-    c.pushTransform(D2D1::Matrix3x2F::Translation(r.x, r.y));
+    c.pushTransform(gfx::Matrix::Translation(r.x, r.y));
     if (!embedded_) {
         const float tw = std::ceil(title_.measure().w);
         c.text(title_, {kPadX, 20, tw + 1, 36}, col.fgPrimary, gfx::VAlign::Center);
@@ -2294,7 +2292,7 @@ void Shell::paintSidePanel(Canvas& c, ui::Widget* panel, float t, bool leaving) 
     // In: from 16 DIP right of its place; out: drifting 8 DIP right. The value is already eased (Anim).
     const float dx = leaving ? (1 - a) * 8 : (1 - a) * 16;
     c.pushOpacity(a);
-    c.pushTransform(D2D1::Matrix3x2F::Translation(dx, 0));
+    c.pushTransform(gfx::Matrix::Translation(dx, 0));
     if (leaving) c.fillSurface(panel->rect());   // the page took its place: the panel covers it while it fades
     panel->paint(c);
     c.popTransform();

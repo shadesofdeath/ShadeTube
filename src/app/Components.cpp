@@ -72,7 +72,7 @@ void drawLightPlaceholder(Canvas& c, Placeholder ph, const Rect& r, float radius
 void drawArtwork(Canvas& c, const std::vector<catalog::Image>& images, const Rect& r, float radius, Placeholder ph,
                  bool circle, Priority prio) {
     const int px = static_cast<int>(std::ceil(std::max(r.w, r.h) * c.scale()));
-    ID2D1Bitmap1* bmp = nullptr;
+    gfx::Bitmap* bmp = nullptr;
     if (const auto* img = catalog::pickImage(images, px)) bmp = gfx::ImageCache::get().request(img->url, px, prio);
     if (bmp) {
         if (circle) c.imageCircle(bmp, r);
@@ -175,7 +175,7 @@ void FadingArt::draw(Canvas& c, const std::vector<catalog::Image>& images, const
         waiting_ = false;
         in_.snap(1);
     }
-    ID2D1Bitmap1* bmp = img ? gfx::ImageCache::get().request(img->url, px, Priority::High) : nullptr;
+    gfx::Bitmap* bmp = img ? gfx::ImageCache::get().request(img->url, px, Priority::High) : nullptr;
     if (!bmp) {
         waiting_ = !url.empty();
         drawArtwork(c, {}, r, radius);
@@ -309,7 +309,7 @@ void MediaCard::paint(Canvas& c) {
     const float lift = ui::card::lift(pointer, p);
     // Page transition: while this cover flies, the flight draws it (presence 0), then it lands here (0 -> 1).
     const float shown = pagetx::presence(this);
-    c.pushTransform(D2D1::Matrix3x2F::Translation(0, lift));
+    c.pushTransform(gfx::Matrix::Translation(0, lift));
     c.pushScale(ui::card::pressScale(p), {art.cx(), art.cy()});
     if (shown <= 0.f) {
         // nothing: the flight draws this cover

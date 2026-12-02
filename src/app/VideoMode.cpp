@@ -662,8 +662,7 @@ void paint(gfx::Canvas& c, const Rect& r, const VideoView& view) {
         paintPopOut(c, view, r);
     } else if (inline_) {
         auto layout = gfx::makeLayout(text, type::monoLabel, r.w);
-        DWRITE_TEXT_METRICS m{};
-        layout->GetMetrics(&m);
+        const gfx::TextMetrics m = gfx::textMetrics(layout.Get());
         const float pw = std::ceil(m.widthIncludingTrailingWhitespace) + 20;
         const Rect pill{r.x + 12, r.bottom() - 12 - 24, std::min(pw, r.w - 24), 24};
         c.fillPill(pill, Color{0, 0, 0, 0.55f});

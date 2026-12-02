@@ -46,7 +46,7 @@ namespace type = gfx::type;
 void drawStationArt(Canvas& c, const std::vector<catalog::Image>& images, const Rect& r, float radius, Priority prio) {
     const auto& col = colors();
     const Color surface = gfx::isLightTheme() ? col.bgSunken : col.bgOverlay;
-    ID2D1Bitmap1* bmp = nullptr;
+    gfx::Bitmap* bmp = nullptr;
     if (!images.empty() && !images.front().url.empty()) {
         const int px = static_cast<int>(std::ceil(std::max(r.w, r.h) * c.scale()));
         bmp = gfx::ImageCache::get().request(images.front().url, px, prio);
@@ -57,7 +57,7 @@ void drawStationArt(Canvas& c, const std::vector<catalog::Image>& images, const 
         return;
     }
     // Logos come in every shape: a square one fills the tile, anything else is letterboxed (never cropped).
-    const D2D1_SIZE_F size = bmp->GetSize();
+    const auto size = bmp->GetSize();
     const float aspect = size.height > 0 ? size.width / size.height : 1.f;
     if (aspect > 0.9f && aspect < 1.1f) {
         c.image(bmp, r, radius);
@@ -72,8 +72,7 @@ float drawLiveBadge(Canvas& c, gfx::Point leftCenter, bool playing) {
     const auto& acc = accent();
     const std::wstring label = toUpperTr(tr(L"Canlı"));
     auto layout = gfx::makeLayout(label, type::monoLabel, 200);
-    DWRITE_TEXT_METRICS m{};
-    layout->GetMetrics(&m);
+    const gfx::TextMetrics m = gfx::textMetrics(layout.Get());
     const float w = std::ceil(m.widthIncludingTrailingWhitespace) + 10 + 6 + 8 + 8;
     const Rect pill{leftCenter.x, leftCenter.y - 10, w, 20};
     c.fillPill(pill, acc.tint12);
@@ -428,7 +427,7 @@ public:
         const float h = std::max(pointer, keyboardFocused() ? 1.f : 0.f);
         const bool current = isCurrentStation(trackId_);
         // The cards' hover look (ui::card): rise, shadow, a brightening hairline (the accent one while it plays).
-        c.pushTransform(D2D1::Matrix3x2F::Translation(0, ui::card::lift(pointer, p)));
+        c.pushTransform(gfx::Matrix::Translation(0, ui::card::lift(pointer, p)));
         c.pushScale(ui::card::pressScale(p), {r.cx(), r.cy()});
         ui::card::paintBack(c, r, h);
         const Color fill = tileFill(tone_);

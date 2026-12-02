@@ -340,7 +340,7 @@ void PageTransition::paint(gfx::Canvas& c, ui::Widget& host, Page* incoming) {
         auto paintPage = [&](ui::Widget& page, const ui::PageLayer& l, float alpha) {
             if (alpha <= 0.004f) return;
             c.pushSurfaceGroup(alpha);
-            c.pushTransform(D2D1::Matrix3x2F::Translation(hr.x + std::round(l.dx * s) / s, hr.y + std::round(l.dy * s) / s));
+            c.pushTransform(gfx::Matrix::Translation(hr.x + std::round(l.dx * s) / s, hr.y + std::round(l.dy * s) / s));
             page.paint(c);
             c.popTransform();
             c.popLayer();
@@ -393,14 +393,14 @@ void PageTransition::drawFlight(gfx::Canvas& c, ui::Widget& host) {
     } else {
         // The sharpest loaded bitmap of the two covers: the smallest one at least as large as drawn, else the largest.
         const int need = pixelsFor(r, c.scale());
-        ID2D1Bitmap1* best = nullptr;
+        gfx::Bitmap* best = nullptr;
         UINT bestW = 0;
         auto consider = [&](const std::vector<catalog::Image>& images, const Rect& at) {
             if (images.empty() || at.empty()) return;
             const int px = pixelsFor(at, c.scale());
             const auto* img = catalog::pickImage(images, px);
             if (!img || img->url.empty()) return;
-            ID2D1Bitmap1* bmp = gfx::ImageCache::get().request(img->url, px);
+            gfx::Bitmap* bmp = gfx::ImageCache::get().request(img->url, px);
             if (!bmp) return;
             const UINT w = bmp->GetPixelSize().width;
             const bool better = !best || (w >= static_cast<UINT>(need) ? (bestW < static_cast<UINT>(need) || w < bestW) : w > bestW);
