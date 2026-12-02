@@ -154,6 +154,17 @@ struct CityListeners {
     int64_t listeners = 0;
 };
 
+// A concert or festival date of an artist (Spotify's concert listings; app/ArtistEvents).
+struct Concert {
+    std::string id;                 // "spotify:concert:<id>"
+    std::string title;              // "Duman", "İstanbul Wonder Village 2026"
+    std::string startsAt;           // ISO 8601 in the venue's time with its offset: "2026-12-20T21:00+03:00"
+    std::string city;               // "İstanbul"
+    std::string venue;              // "Volkswagen Arena" ("" = the source named none)
+    bool festival = false;
+    std::vector<std::string> artists;   // the names on the bill, as the source lists them
+};
+
 struct ArtistPage {
     Artist artist;
     std::vector<Track> topTracks;   // ListenBrainz top recordings
@@ -182,6 +193,16 @@ struct ArtistPage {
     // How many releases a group really has when its list above is only the first part of it (0 = the list is all of
     // them); the rest comes from source::artistReleases.
     int albumsTotal = 0, singlesTotal = 0, otherTotal = 0, appearsOnTotal = 0;
+    // Upcoming concerts (Spotify: the overview's first ten, soonest first) and how many there are in all (0 = the
+    // list is all of them).
+    std::vector<Concert> concerts;
+    int concertsTotal = 0;
+    // An announced release that is not out yet (Spotify's pre-release / countdown page): empty id = none.
+    // upcomingAt: when it comes out, ISO 8601 ("2026-12-10T21:00:00Z"; a bare date for MusicBrainz).
+    Album upcoming;
+    std::string upcomingAt;
+    // The same artist on Spotify ("spotify:artist:<id>"), when an open catalog names it (MusicBrainz' url-rels).
+    std::string spotifyId;
 };
 
 // A part of an artist's discography (source::artistReleases).

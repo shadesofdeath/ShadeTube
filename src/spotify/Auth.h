@@ -37,6 +37,9 @@ struct Nuance {
 // Runs the full flow: nuance -> server-time -> TOTP -> GET /api/token. Retries once with a cache-busted
 // nuance if the first attempt is rejected (covers a freshly rotated secret).
 TokenBundle fetchAccessToken(const std::string& spDc, const CT& ct = {});
+// The logged-out web player's token (no cookie, no account; `anonymous` set): Pathfinder answers it for public data
+// (search, artist overviews, concerts). Same flow and retry; throws std::runtime_error on failure.
+TokenBundle fetchAnonymousToken(const CT& ct = {});
 
 // Exposed for tests / diagnostics.
 Nuance fetchNuance(bool bustCache, const CT& ct);

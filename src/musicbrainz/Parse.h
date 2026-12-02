@@ -90,6 +90,34 @@ std::string searchableTitle(std::string_view title);
 std::vector<std::string> rankRecordings(const json& searchRoot, std::string_view title, std::string_view artist, int durationMs);
 std::string pickRecording(const json& searchRoot, std::string_view title, std::string_view artist, int durationMs);   // the first, or ""
 
+// ---- Song relations ("Şarkı hakkında", app/SongInfo) --------------------------------------------------------
+// A related recording: MBID, title, its artist credit as one line, the first credited artist and the length.
+struct RelatedRecording {
+    std::string id, title, artist, mainArtist;
+    int durationMs = 0;
+};
+// A recording lookup with inc=recording-rels+work-rels+artist-credits -> what it samples ("samples material"
+// forward) and is sampled in (backward), what it is a remix of ("remix" forward) and its remixes (backward), the works
+// it performs and whether that performance is a cover. Mash-ups, edits, DJ-mixes and music videos are left out; each
+// related recording once (title + artist).
+struct RecordingRelations {
+    std::vector<RelatedRecording> samples, sampledIn, remixOf, remixedBy;
+    std::vector<std::string> workIds;
+    bool cover = false;
+    std::string artist;   // the looked-up recording's first credited artist
+};
+RecordingRelations parseRecordingRelations(const json& recording);
+// A work lookup with inc=recording-rels+artist-credits -> its covers (performances marked "cover", not medleys or
+// partial ones; one per artist, not by `exceptArtist`) and its originals (performances that are neither covers nor live,
+// one per artist), each at most `max`.
+struct WorkRecordings {
+    std::vector<RelatedRecording> covers, originals;
+};
+WorkRecordings parseWorkRecordings(const json& work, const std::string& exceptArtist, size_t max = 12);
+// The Spotify artist MusicBrainz links an artist to (url-rels to open.spotify.com/artist/<id>): "spotify:artist:<id>"
+// or "".
+std::string spotifyArtistId(const json& artistLookup);
+
 // Representative release of a release group lookup (inc=releases+media). "" if none.
 std::string pickRepresentativeRelease(const json& rgLookup);
 void applyRelease(Album& album, const json& release);   // tracks, label, totalTracks, releaseId

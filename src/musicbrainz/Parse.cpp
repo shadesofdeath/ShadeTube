@@ -915,6 +915,92 @@ std::vector<Album> parseFreshReleases(const json& root, int limit) {
     return out;
 }
 
+// ---- Song relations ----------------------------------------------------------------------------------------------
+
+namespace {
+
+RelatedRecording relatedRecording(const json& rec) {
+    RelatedRecording r;
+    r.id = str(rec, "id");
+    r.title = str(rec, "title");
+    r.durationMs = static_cast<int>(num(rec, "length"));
+    const auto credit = parseArtistCredit(get(rec, "artist-credit"));
+    for (const auto& c : arr(rec, "artist-credit")) r.artist += str(c, "name") + str(c, "joinphrase");
+    if (!credit.empty()) r.mainArtist = credit[0].name;
+    if (r.artist.empty()) r.artist = r.mainArtist;
+    return r;
+}
+
+// Folded "title|artist" (ASCII case only: enough to drop MusicBrainz' duplicate recordings of one version).
+std::string relatedKey(const RelatedRecording& r) { return asciiLower(r.title) + "|" + asciiLower(r.mainArtist); }
+
+bool hasAttribute(const json& rel, std::string_view name) {
+    for (const auto& a : arr(rel, "attributes"))
+        if (a.is_string() && a.get<std::string>() == name) return true;
+    return false;
+}
+
+} // namespace
+
+RecordingRelations parseRecordingRelations(const json& recording) {
+    RecordingRelations out;
+    const auto credit = parseArtistCredit(get(recording, "artist-credit"));
+    if (!credit.empty()) out.artist = credit[0].name;
+    std::unordered_set<std::string> seen;
+    for (const auto& rel : arr(recording, "relations")) {
+        const std::string type = str(rel, "type");
+        const bool forward = str(rel, "direction") != "backward";
+        if (type == "performance" && str(rel, "target-type") == "work") {
+            if (const std::string id = str(get(rel, "work"), "id"); !id.empty()) out.workIds.push_back(id);
+            if (hasAttribute(rel, "cover")) out.cover = true;
+            continue;
+        }
+        if (str(rel, "target-type") != "recording") continue;
+        std::vector<RelatedRecording>* list = nullptr;
+        if (type == "samples material") list = forward ? &out.samples : &out.sampledIn;
+        else if (type == "remix") list = forward ? &out.remixOf : &out.remixedBy;
+        if (!list) continue;
+        RelatedRecording r = relatedRecording(get(rel, "recording"));
+        if (r.id.empty() || r.title.empty()) continue;
+        if (!seen.insert(type + (forward ? ">" : "<") + relatedKey(r)).second) continue;
+        list->push_back(std::move(r));
+    }
+    return out;
+}
+
+WorkRecordings parseWorkRecordings(const json& work, const std::string& exceptArtist, size_t max) {
+    WorkRecordings out;
+    std::unordered_set<std::string> coverArtists, originalArtists;
+    const std::string except = asciiLower(exceptArtist);
+    for (const auto& rel : arr(work, "relations")) {
+        if (str(rel, "type") != "performance" || str(rel, "target-type") != "recording") continue;
+        RelatedRecording r = relatedRecording(get(rel, "recording"));
+        if (r.id.empty() || r.title.empty() || r.mainArtist.empty()) continue;
+        const std::string artist = asciiLower(r.mainArtist);
+        if (hasAttribute(rel, "cover")) {
+            if (hasAttribute(rel, "medley") || hasAttribute(rel, "partial") || artist == except) continue;
+            if (out.covers.size() < max && coverArtists.insert(artist).second) out.covers.push_back(std::move(r));
+        } else if (!hasAttribute(rel, "live") && !hasAttribute(rel, "medley") && !hasAttribute(rel, "partial")) {
+            if (out.originals.size() < max && originalArtists.insert(artist).second) out.originals.push_back(std::move(r));
+        }
+    }
+    return out;
+}
+
+std::string spotifyArtistId(const json& artistLookup) {
+    constexpr std::string_view kPrefix = "open.spotify.com/artist/";
+    for (const auto& rel : arr(artistLookup, "relations")) {
+        const std::string url = str(get(rel, "url"), "resource");
+        const auto p = url.find(kPrefix);
+        if (p == std::string::npos) continue;
+        std::string id = url.substr(p + kPrefix.size());
+        if (const auto end = id.find_first_of("/?#"); end != std::string::npos) id.resize(end);
+        if (id.size() == 22 && std::all_of(id.begin(), id.end(), [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0; }))
+            return "spotify:artist:" + id;
+    }
+    return {};
+}
+
 std::vector<Artist> parseSimilarArtists(const json& root, const std::string& selfId, int limit) {
     // Labs returns a flat array; older deployments wrapped it as [{ "data": [...] }, ...].
     const json* list = &root;
