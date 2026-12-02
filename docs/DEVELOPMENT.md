@@ -91,6 +91,7 @@ ShadeTube/
 │                                XiphDecoder + XiphCodecs + Matroska + Resampler + XiphTags (built-in Opus / Vorbis, 3.52),
 │                                Tempo (BPM estimate of audio, 3.65), MediaFeed (what a cast device fetches: the
 │                                stream's bytes or decoded PCM as WAV / L16, 3.66)
+│                                Tempo (BPM estimate of audio, 3.65), AutoMix (beat-matched transitions, 3.66)
 │   lyrics/      st_lyrics       LRCLIB client, LRC / Spotify / ID3 lyrics parsers, local lyrics, offsets, translation,
 │                                romanization (Romanize, 3.63); the synchronizer's draft, LRCLIB publishing, Genius'
 │                                lyrics search (3.58), SongFacts (Genius' song page: description + related songs, 3.67)
@@ -155,6 +156,7 @@ ShadeTube/
                                  homecontrols, icons, jam, library, links, lists, liveaudio, localfiles, lyrics, lyricsview, memory, micro,
                                  audiodsp, blend, browse, cast, codecs, collections, credits, downloads, headers, history,
                                  artistinfo, audiodsp, blend, browse, codecs, collections, credits, downloads, headers, history,
+                                 audiodsp, automix, blend, browse, codecs, collections, credits, downloads, headers, history,
                                  icons, jam, library, links, lists, liveaudio, localfiles, lyrics, lyricsview, memory, micro,
                                  miniplayer, musicbrainz, newreleases, nowplaying, pagetx, playback, podcasts, popups,
                                  preview, radio, recognize, remote, review, rules, scrobble, scroll, services, setup,
@@ -393,9 +395,9 @@ gets `src/<module>/CMakeLists.txt`, links only what it uses and is added to this
    before), drops the samples before the edit and shifts the time stamps and seeks by it, so the song starts on its
    first real sample, on the presentation timeline (identical to the stream's Opus, measured). Streams, passthrough
    downloads and the song cache's files go through the same path.
-5. The next queue item is resolved at Low priority and preloaded 25 s before the end (`Settings.preloadNext`, implied
-   by a crossfade) for a gapless handoff; downloads and local files are preloaded straight from disk. The queue is
-   saved to `session.json` and restored at startup.
+5. The next queue item is resolved at Low priority and preloaded 25 s before the end (75 s when it will be AutoMixed,
+   3.66; `Settings.preloadNext`, implied by a crossfade) for a gapless handoff; downloads and local files are preloaded
+   straight from disk. The queue is saved to `session.json` and restored at startup.
 6. *Wrong match?* lists `MatchService::candidates()`; choosing one pins it in the cache. SponsorBlock
    (`app/SponsorBlock`, k-anonymity hash-prefix lookups) skips non-music segments of the matched video.
 7. **Failures** (`Player::onEngineError`): a stream that fails with a network error (an expired or refused URL) is
@@ -433,13 +435,25 @@ gets `src/<module>/CMakeLists.txt`, links only what it uses and is added to this
   an automatic headroom cut equal to the largest boost of the combined response. The engine picks up changes through
   a versioned snapshot (`setEqualizer`) at the next block; coefficients follow the output format. Presets live in
   `eqPresets()` (ids in `Settings.eqPreset`, names in the settings page).
-- **Crossfade** (`Settings.crossfadeSec`, 0-12): `Player::crossfadeInto()` puts the length on the preloaded track's
-  `StreamSource::crossfadeMs` (0 inside an album playing in order, for podcast episodes, repeat-one and any speed but
-  1x). The engine starts the mix when the current track has that much left and the next one is decoded in the same
-  output format, moves the old track to `fading` and mixes it under the new one with equal-power curves; the
-  transition event and positions follow the new track from the first mixed block. Pause / seek / open / stop during a
-  mix fade both out. *Smart* parts: a song whose last 20 s went silent (under -50 dBFS for 1.5 s) hands over at once
-  with a 0.5 s fade, and the incoming song's leading silence (up to 5 s) is skipped (`Track::skipSilence`).
+- **Transitions** (*Şarkılar arası geçiş*: *Kapalı / Crossfade / Akıllı / AutoMix*, each with its own description;
+  `Settings.crossfadeSec` 0 = off, 1-12 the length, *Geçiş süresi* below the choice while one is on; `Settings.transition`
+  `"crossfade"` / `"smart"` / `"automix"`, default smart, so older settings keep the smart crossfade they had):
+  `Player::crossfadeInto()` puts the length on the preloaded track's `StreamSource::crossfadeMs` (0 inside an album
+  playing in order, for podcast episodes, repeat-one and any speed but 1x) and `Player::transitionFor()` the kind on
+  `StreamSource::transition` (opened tracks get it too: AutoMix engages their crossover path, 3.66). AutoMix becomes
+  smart for podcast episodes and for a listen-together guest (`Player::setFollowingHost`, set by `app/Together` while
+  a guest's command filter is installed). The engine starts the mix when the current track has that much left and the
+  next one is decoded in the same output format, moves the old track to `fading` and mixes it under the new one with
+  equal-power curves; the transition event and positions follow the new track from the first mixed block. Pause / seek /
+  open / stop during a mix fade both out. *Smart* parts (smart and AutoMix's fallback): a song whose last 20 s went
+  silent (under -50 dBFS for 1.5 s) hands over at once with a 0.5 s fade, and the incoming song's leading silence (up
+  to 5 s) is skipped (`Track::skipSilence`). The plain crossfade does neither. A next track shorter than the fade (or
+  one that ends early) no longer cuts the outgoing one: `advance()` leaves `fading` alone, so it keeps fading under the
+  track after it (or alone, through the zero-fill path, with the visualizer and waveform fed), and the events stay in
+  order (`onEnded(A, B)` before `onEnded(B, 0)` when B ends first; before 0.13 the fading song was dropped with a click,
+  and a crossfade into an empty track cut A's fade and reported `onEnded(A, 0)`, so the Player opened B again); a
+  preloaded track that decoded to nothing (`decoderEnded() && available() == 0`) is never crossed into, so the outgoing
+  song plays to its end and the handoff is a plain one.
 - **One output rate**: the engine asks the device for its shared-mode mix rate (`WasapiOutput::mixRate`) and every
   track decodes to it (`Decoder` requests that rate from the Source Reader's resampler, or the built-in decoders'
   `audio/Resampler`, through a `RatePolicy`; live streams keep theirs). Songs of 44.1 and 48 kHz therefore hand over
@@ -449,6 +463,9 @@ gets `src/<module>/CMakeLists.txt`, links only what it uses and is added to this
   changes the current one. `audio/TimeStretch` is a WSOLA stretcher (SoundTouch's method: sequences joined where the
   cross-correlation of their overlap is highest; sequence and seek lengths follow the tempo) between the track and the
   mix; runs record the speed, so positions stay in track time. Back at 1x it hands out what it holds and steps aside.
+  AutoMix (3.66) drives it too: a tempo that changes per block, and beat anchors (`setAnchors`) that put a sequence
+  join's content lead on its mean wherever a beat falls inside the sequence, so beats come out where the tempo says
+  (±1 ms instead of WSOLA's ±10 ms).
 - **Output device** (`Settings.outputDeviceId` / `outputDeviceName`): `WasapiOutput` opens that endpoint while it is
   active, else the default, and its notifier reopens on the preferred device when it comes back.
 
@@ -1384,6 +1401,8 @@ time of the event.
   elapsed · wave · total, mono 11, elapsed `fg.secondary`, total `fg.tertiary`). The column is 40 % of the bar
   (380..640 DIP) but narrows to keep ~140 DIP of title and the right group free (about 316 DIP at the 960 DIP minimum
   window). A `hairline.subtle` marks the bar's top edge. Now Playing covers the bar with its own controls (3.40).
+  After the artist line: smart shuffle's *ÖNERİLEN* badge and, while an AutoMix overlap plays (3.66,
+  `Player::automixing()`), an accent *AUTOMIX* badge (the shuffle glyph; the feature's name in every language).
 - **Thin outline icons**: the bar uses the app's one icon set (3.43; in 0.9.0 it had its own `<name>-thin` files, now
   aliases of the plain names): next / prev as an outlined triangle + bar, the liked heart `heart-filled` in the accent.
 - **Play button** (`ui::PlayButton::Look::Outline`; `Look::Accent`, the filled accent circle of page headers, draws the
@@ -4586,6 +4605,86 @@ background MusicBrainz lookups, the snapshot every reader uses, the settings row
   fetched by the app (11 160 artists), the settings card, AI / E badges and dimming in a track table and in search (a
   name correction marking The Velvet Sundown), the Library's genre chips, `tür:rock` in the history, and two live
   MusicBrainz lookups (Air resolved to the French duo by tag votes; The Velvet Sundown has no MusicBrainz genres).
+### 3.66 AutoMix
+
+DJ-style, beat-matched transitions between songs (what Apple Music's AutoMix and Spotify's Mix do): the transition
+mode *AutoMix* in *Ayarlar › Ses › Şarkılar arası geçiş* (3.4). `audio/AutoMix` (analysis, plan, crossover, mixer,
+`decodeMono`; the header has the details), `AudioEngine` (the analysis job, the plan, the mix), `audio/TimeStretch`
+(tempo per block, beat anchors), `Player::transitionFor` / `maybePrefetch`, `app/AudioSettings` (the choice),
+`app/Shell` (the badge); `tests/automix`.
+
+- **When**: a crossfade the Player would make anyway (`crossfadeInto() > 0`: not inside an album playing in order, not
+  for podcast episodes, not at another speed than 1x, not with repeat-one) with `Settings.transition == "automix"`;
+  not for a listen-together guest (smart instead: its song changes follow the host's), never for radio (live). The
+  next song is preloaded 75 s before the end instead of 25 s so the analysis has time.
+- **Analysis** (`MixJob`: a thread `st-automix` at below-normal priority per song pair, started when the next song is
+  preloaded): waits until both songs' bytes are all there (local files, downloads and the song cache at once; a stream
+  when its download has finished, usually long before), decodes the incoming song's first 40 s and the outgoing
+  song's last 50 s to mono at 11 025 Hz through the engine's `Decoder` on the shared buffer, then `analyze()`: the
+  tempo from `audio/Tempo`'s estimator (3.65); a fine onset function (spectral flux of 256-point frames every 16
+  samples = 1.45 ms, 12 log bands, the low band weighted up); the beat phase from a grid search (the period ±0.5 % in
+  21 steps × every phase frame), then least squares over the beats found near the grid (parabolic peaks), up to three
+  passes. The **steady span**: a beat is a hit when its peak is at least 0.3 × the song's typical beat and 1.15 × the
+  strongest point between beats; 8-beat windows with 70 % hits (1.3 ×) form runs of at least 16 beats; the first run
+  for the incoming song, the last for the outgoing one, extended over adjacent hits. Silence, speech and beatless
+  intros / outros fall outside it. **Downbeats**: the beat of four where the low band hits hardest and the sound
+  changes most. **Bars**: every downbeat in the span with its level (dB RMS) and how much its 8 band levels change
+  against the two bars before; **phrase starts**: bars whose change stands out on a period of 8 bars (≥ 1.6 × the
+  median), else single outliers.
+- **Plan** (`plan()`, on the engine thread once the job is done and the outgoing song's position known; the mix may
+  start 1 s from then at the earliest): the incoming song's tempo factor is the one of ×1, ×½, ×2 that brings it
+  closest to the outgoing tempo, within 8 % (snapped to 1 under 0.015 %); the **mix-in point** is its first downbeat
+  of steady beat (at most 40 s in); the **overlap** is 8 bars, else 16, else 4, within 7-24.5 s, carried by the
+  incoming song's steady beat and at most half of either song; the outgoing song's music ends where its steady beat or
+  its sound ends, or a bar into a fade-out (bars 9 dB under the tail's median), and the **mix-out point** is the latest
+  phrase-start downbeat (within 8 bars of the latest possible one) whose overlap ends by then, or the one whose overlap
+  ends with the music. The engine logs the analysis (time, tempos, beat RMS) and the plan, moves the incoming song's
+  read position to 40 ms before its mix-in point and stops reading the outgoing song exactly at the mix-out frame.
+- **Mix** (`startAutoMix`, at that frame): the incoming song becomes the current track at the plan's tempo through
+  `TimeStretch`, its frames dropped up to the mix-in point less the stretcher's mean lead, with **beat anchors** (its
+  beats over the overlap, `beatFrames`): WSOLA joins near a beat put it where the tempo says, so beats stay within
+  ~1 ms (±10 ms without). Both songs run through a 4th-order **Linkwitz-Riley crossover** at 160 Hz: their highs cross
+  with equal-power curves over the overlap, the lows come from one song at a time and **swap on the middle downbeat**
+  (an equal-power swap within the half beat before it), so two kicks and two basslines never stack. Every track opened
+  in AutoMix mode already runs through its crossover's allpass (flat, a phase shift in the lows) from its first frame,
+  so nothing is switched when its mix starts; a song opened before the mode was picked is eased into it over one beat.
+  Loudness gains apply per song as in any crossfade; the equalizer, volume and limiter follow the mix. After the
+  overlap the incoming song's tempo returns to 1 at most 0.5 % a second (at least 2 s). Events as for any crossfade:
+  `onEnded(A, B)` when the mix starts; positions follow the incoming song from its mix-in point (a skipped intro shows
+  as e.g. 0:14). `AudioEngine::automixing()` (an atomic, true while the overlap plays) lights the player bar's
+  *AUTOMIX* badge after the artist line.
+- **Fallback** (logged as `automix A -> B: <why>; smart crossfade instead`): no steady beat at either end, tempos more
+  than 8 % apart (and not at half / double), the beat starting more than 40 s in, no mix point that fits, a decode or
+  download error, no plan by the time the smart crossfade would start (`no plan in time`), the mix-out point gone by,
+  another speed than 1x. The smart crossfade then runs over `crossfadeSec` from the incoming song's start.
+- **Interruptions**: a seek before the mix plans again from the new position (one past the mix-out point leaves the
+  smart crossfade); pause, seek, skip, previous, open and stop during the mix behave as during any crossfade (the
+  outgoing song fades out, the stretcher's tempo goes back to 1 behind the fade); a speed change ends the overlap
+  within 0.3 s and a stall of the incoming song within 50 ms (`Mixer::release`, no jump in the gains); a changed queue
+  (another next song) drops the job and starts a new one. A song shorter than twice the overlap gets a shorter one or
+  none; a song ending inside an overlap leaves the outgoing one fading under what follows (3.4).
+- **Together with**: loudness normalisation (per song), exclusive mode (both songs must decode to the same output
+  format, as for any crossfade), video mode and the visualizer (positions and the waveform tap follow the mix),
+  listen together (the host mixes; guests load the host's next song when the host's mix starts and correct to its
+  position, crossing with the smart crossfade themselves).
+- **Validation**. Offline (`automix_test`, synthetic songs: kicks, a click marker of its own pitch on every beat,
+  hats, a crash every 8 bars, a bassline, a pad): 13 grids at 90-174 BPM, after silent / spoken / pad intros, before
+  beatless outros and fade-outs, every tempo exact, the beat phase within 0.2-1.4 ms (max 2.0) of the truth, every
+  downbeat right, 4 / 4 phrase starts on 8-bar boundaries; a pad, speech and silence give no beat. Plans: mix points on
+  true downbeats (the planned beats within 0.9 ms of the truth over the overlap), every refusal reason. Renders (as the engine does, 48 kHz): heard beat alignment of
+  the two songs' markers over the overlap 0.6-1.5 ms mean, at most 1.8 ms (one beat of the equal-tempo pair, where no
+  stretcher runs, measured 4.6 ms; not looked into), without anchors 4.3-6.7 ms mean and up to 15.6 ms; the bass swap (the other song's lows 28-34 dB under before / after it), the level over the overlap
+  within -2.4 .. +2.4 dB of the outgoing song's, no step at the start. The real engine (`automix_test engine`, a WAV
+  pair at volume 0, its output read back through the waveform tap): the switch, the clock running at 124 / 128 during
+  the overlap, no lost samples, the heard mix's beats aligned within 1.1 ms mean (max 1.5 ms over 31 beats); a mix
+  cut 1.5 s in by a speed change is over in ~0.3 s (B then at 1.25 × its ramp, 1.222), by a seek or an open in one
+  block (the tempo back to 1, the position where asked), with `onEnded(A, B)` only and no error. The app
+  (a sandbox profile, *AutoMix*, 6 s, `SHADETUBE_PLAY_FILES` with the songs `automix_test songs <dir>` writes, 44.1 kHz
+  WAVs on a 48 kHz device): 124 → 128 BPM analysed in 1.0-1.6 s (Debug), mixed over 8 bars at ×0.9688 from the
+  outgoing song's last full phrase into the incoming one's first steady downbeat (past its spoken intro, 6.3 s in), the
+  badge lit during it; 128 → 174 BPM and 174 BPM → a pad fell back to the smart crossfade ("the tempos are too far
+  apart", "no steady beat at its start"), each over 6 s. Analysis cost (Debug): 0.8-2.6 s per pair in the app, 4.3 s
+  for 50 s in `automix_test` while other builds ran.
 
 ## 4. Coding conventions
 
@@ -4662,6 +4761,7 @@ Console programs under `build\<Config>\tests\<module>\`; they print each check a
 | `contentfilter_test` | İçerik filtreleri (`app/ContentFilter`, 3.66) and genres (`app/Genres`): the AI list's shapes (CSV with a header, quotes, commas in names, BOM, junk rows; links / URIs / ids per line; Spicetify's / loved.music's JSON), Spotify ids, matching (id only for Spotify credits, weak names for other catalogs, ambiguous / short names, name-only entries), corrections and their file (`.bad`), the policy for off / mark / hide and explicit with the blocklist, picking as Radio / smart shuffle do, search results and cards under "Gizle", the cache files and `fetchAiList` with canned answers (fallback source, 304, a truncated answer), genre keys / labels / tag values / aggregation / the artist-genre store | offline; `live` (fetches the real list once and matches known artists) |
 | `tempo_test` | the tempo estimator (`audio/Tempo`, 3.65) on synthetic audio at known tempos: click tracks 60-200 BPM and odd tempos, drum loops (rock, four-on-the-floor, ballads, 70-180 BPM), triplet swing, half-time / drum'n'bass / loud sixteenths traps (the tempo or its octave), noise / silence / a held tone (no tempo), a noise floor, 44.1 kHz, a 1 % drift, sub-integer precision, a generated WAV through `analyzeFile` (decoder, seek, downmix), timing; prints every signal's estimate and the accuracy | offline; `file <path…>` (real files: estimate, decode and analysis time) |
 | `artistinfo_test` | concerts, upcoming releases and "Şarkı hakkında" (3.66, 3.67) on captured answers: Spotify's overview concerts + pre-release (and the older `preRelease` shape), `ArtistConcerts`, a concert's offers, Genius' search pick + song page (description cleaning, relation groups, translations out, caps), MusicBrainz recording / work relations (samples / remixes by direction, covers and originals), the Spotify url-rel, future release groups; `app/ArtistEvents` (ISO times with offsets, countdowns, city folding and parsing, the cache round trip, the nearby filter, "Yakında" merging and `dateAhead`, `upcomingOf`) and `app/SongInfo` (the Genius → MusicBrainz chain, merging, caching rules, JSON round trip, keys) | offline (fixtures); `live` (read-only: the logged-out Spotify token, ten artists' overviews with their concerts and announced releases, `ArtistConcerts`, one concert's offers, six songs on Genius and MusicBrainz, MusicBrainz' future release groups and a Spotify url-rel; prints the coverage) |
+| `automix_test` | AutoMix (3.66) on synthetic music: beat grids at 90-174 BPM after silent / spoken / pad intros and before beatless outros / fade-outs (tempo, beat phase in ms against the truth, downbeats, the steady span, phrase starts; no beat for a pad, speech, silence), plans (mix points on true downbeats, bars, tempo factor, half / double tempo, every refusal), the crossover and the mixer's gains (flat sum, continuity per sample, equal power, the bass swap, release, the tempo ramp), offline renders as the engine does them (heard beat alignment of the two songs' markers, with and without anchors, the bass swap, levels, no step at the start); `engine`: the real `AudioEngine` on generated WAVs at volume 0 read back through the waveform tap (an AutoMix: switch, positions, clock rate, heard alignment; mixes cut short by a speed change, a seek, an open; a crossfade into a song shorter than the fade and into one with no audio: the regressions of 3.4) | default = offline sections (`grids plans mixer render`); `engine` (needs an audio device); `--out <dir>` writes the renders as WAVs; `songs <dir>` writes the app's listen-test songs |
 | `smartlists_test` | smart lists on synthetic histories: each list's rules and minimums, streams only, podcast / radio ids out, session-based mixes, day seeds, year lists, fresh-song blending, trim, timing with 300 000 plays | offline |
 | `stats_test` | stream rule, recording, aggregation, persistence, local time (Windows' dynamic zones, DST), heatmap, year summary, Spotify history import (both formats, the ZIP, dedupe, the imported file), an account switch (`detach` / `attach`: stored plays to the old file, the play in progress carried over), timings with 300 000 imported plays | offline |
 | `userdata_test` | user files (`core/SafeFile`, 3.14): saves keep `.old`, power cuts simulated (a file cut short, zero-filled, only the `.tmp` of a save, a `.tmp` cut short), a damaged file set aside as `.corrupt` and never saved over, reported once, a locked file left alone, tickets (an older save never lands last; 16 threads racing), `keepOld = false`; `Settings` through it; download file names (`core/FileName`: an emoji across the limit, a space / dot at 80, device names, refused and control characters); `downloads.json` records (the user's queued songs kept, the sync's not, older files, shared files, a 0.12 name cut inside an emoji found again); the exit's wait (`ThreadPool::waitIdle`) with a slow fake download holding a service pointer: cancelled, waited for, then freed (no use after free, < 0.5 s), and a task that ignores the cancel timing the wait out | offline (per-process temp folder) |
@@ -4999,6 +5099,17 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   YouTube Music (≈ 6 s for 30 on YouTube Music); about one in six is not found there and plays as the MusicBrainz
   recording, found by name. The queue-low extension was exercised in code and tests, not through a long live session.
   Artist picks found by name may land on a namesake (the exact folded name wins, else MusicBrainz' first hit).
+- **AutoMix** (3.66): the tempo match is WSOLA (`audio/TimeStretch`): fine for drums and most music within 8 %, but
+  held notes and voices can sound slightly grainy while the incoming song is stretched (the overlap and the ramp
+  after it). The analysis assumes 4/4 and phrases of 8 bars; songs in 3/4, with tempo changes or a loose (live)
+  beat get the smart crossfade or a mix point that is a bar off a phrase. A stream is analysed only once both songs
+  are fully downloaded (the job waits for it), and the analysis of 90 s of audio took 1-4 s in Debug builds (Release
+  not measured): on a slow connection a long next song may get the smart crossfade ("no plan in time"). Every track
+  played in AutoMix mode runs through its crossover's allpass (flat magnitude, a phase shift in the lows). A pause,
+  seek or skip during a mix ends it like any crossfade. Listen together: guests use the smart crossfade, so for the
+  length of the host's mix they hear the next song from its start while the host is already into it (the usual
+  correction catches up); not tried with two real clients. Verified on synthetic music (offline renders, the real
+  engine, the app in a sandbox with generated WAVs); no listening test with real songs was done during development.
 
 - **Spotify internal API.** Pathfinder GraphQL and spclient are the web player's private endpoints and can change
   without notice. Rotated hashes heal themselves (3.5), but a changed request shape (HTTP 400 naming a variable)

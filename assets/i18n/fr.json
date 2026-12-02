@@ -820,7 +820,7 @@
   "Sessiz": "Faible",
   "Normal": "Normal",
   "Yüksek sesli": "Fort",
-  "Şarkılar arası geçiş": "Fondu enchaîné",
+  "Şarkılar arası geçiş": "Transitions entre titres",
   "Şarkı bitmeden bu kadar önce sıradaki başlar ve ikisi yumuşakça karışır. Sırayla çalan bir albümün şarkıları kesintisiz geçer.": "Le titre suivant démarre ce temps avant la fin du titre en cours et les deux se mélangent en douceur. Les titres d'un album lu dans l'ordre s'enchaînent sans blanc.",
   "Ekolayzer": "Égaliseur",
   "10 bantlı ekolayzer; çalan her şeye uygulanır. Yükseltilen bantlar sesi kırpmasın diye genel seviye kendiliğinden düşürülür.": "Égaliseur 10 bandes appliqué à tout ce qui est lu. Le niveau général baisse automatiquement pour que les bandes rehaussées ne saturent pas.",
@@ -2954,5 +2954,13 @@
   "{} sanatçının türü biliniyor": {
     "one": "Genres connus pour {} artiste",
     "other": "Genres connus pour {} artistes"
-  }
+  },
+  "Crossfade": "Fondu",
+  "Akıllı": "Intelligent",
+  "Geçiş süresi": "Durée de la transition",
+  "Şarkı bitmeden bu kadar önce sıradaki başlar.": "Le titre suivant démarre ce temps avant la fin de l'actuel.",
+  "Şarkılar boşluksuz, art arda çalar.": "Les titres s'enchaînent sans blanc.",
+  "Crossfade gibi; ayrıca sessizleşen bir şarkının sonu beklenmez, sıradakinin başındaki sessizlik atlanır. Sırayla çalan bir albüm kesintisiz geçer.": "Comme le fondu, mais la fin silencieuse d'un titre n'est pas attendue et le silence au début du suivant est sauté. Un album écouté dans l'ordre reste sans blanc.",
+  "DJ gibi karıştırır: iki şarkının vuruşları ve tempoları eşlenir, geçiş bir müzik cümlesinin başında olur, baslar takas edilir. Ritmi uymayan şarkılarda akıllı geçiş yapılır; albümler ve podcast'ler kesintisiz kalır.": "Mixe comme un DJ : les temps et le tempo des deux titres sont calés, la transition tombe au début d'une phrase musicale et les basses sont échangées. Les titres dont le rythme ne colle pas ont le fondu intelligent ; albums et podcasts restent sans blanc.",
+  "AutoMix'in uzunluğu müziğe göre seçilir (4-16 ölçü); uygun bir geçiş bulunamazsa akıllı geçiş bu kadar sürer.": "AutoMix choisit la durée selon la musique (4 à 16 mesures) ; si aucune transition ne convient, le fondu intelligent dure ce temps."
 }

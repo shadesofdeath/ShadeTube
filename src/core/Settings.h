@@ -36,6 +36,10 @@ struct Settings {
     std::vector<float> eqGains;
     float eqPreampDb = 0;
     int crossfadeSec = 0;                // 0 = gapless handoff, 1..12 = crossfade between tracks
+    // How songs cross with crossfadeSec > 0: "crossfade" (plain equal-power), "smart" (silent endings hand over early,
+    // leading silence skipped) or "automix" (beat-matched DJ-style transitions; smart, over crossfadeSec, where that
+    // isn't possible).
+    std::string transition = "smart";
     std::string outputDeviceId;          // WASAPI endpoint id; "" = follow the Windows default device
     std::string outputDeviceName;        // its friendly name when it was picked (shown without enumerating devices)
     bool exclusiveAudio = false;         // WASAPI exclusive mode (the device to ourselves, tracks at their own rate)

@@ -976,16 +976,22 @@ bool hostFilter(Player::Command c, const Player::CommandArgs&) {
 }
 
 void installFilter() {
-    if (auto* p = player())
+    if (auto* p = player()) {
         p->commandFilter = [](Player::Command c, const Player::CommandArgs& a) {
             if (g.role == Role::Guest) return guestFilter(c, a);
             if (g.role == Role::Host) return hostFilter(c, a);
             return false;
         };
+        // AutoMix is the host's: a guest crosses with the smart crossfade (its song changes follow the host's).
+        p->setFollowingHost(g.role == Role::Guest);
+    }
 }
 
 void removeFilter() {
-    if (auto* p = player()) p->commandFilter = nullptr;
+    if (auto* p = player()) {
+        p->commandFilter = nullptr;
+        p->setFollowingHost(false);
+    }
 }
 
 // Both sides play at 1x for the session; the guest also follows the host's order (no shuffle / repeat of its own).

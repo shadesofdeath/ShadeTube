@@ -2954,5 +2954,13 @@
   "{} sanatçının türü biliniyor": {
     "one": "Gêneros conhecidos de {} artista",
     "other": "Gêneros conhecidos de {} artistas"
-  }
+  },
+  "Crossfade": "Crossfade",
+  "Akıllı": "Inteligente",
+  "Geçiş süresi": "Duração da transição",
+  "Şarkı bitmeden bu kadar önce sıradaki başlar.": "A próxima música começa esse tempo antes do fim da atual.",
+  "Şarkılar boşluksuz, art arda çalar.": "As músicas tocam uma após a outra, sem pausas.",
+  "Crossfade gibi; ayrıca sessizleşen bir şarkının sonu beklenmez, sıradakinin başındaki sessizlik atlanır. Sırayla çalan bir albüm kesintisiz geçer.": "Como o crossfade, mas o final silencioso de uma música não é esperado e o silêncio no início da próxima é pulado. Um álbum tocado em ordem continua sem pausas.",
+  "DJ gibi karıştırır: iki şarkının vuruşları ve tempoları eşlenir, geçiş bir müzik cümlesinin başında olur, baslar takas edilir. Ritmi uymayan şarkılarda akıllı geçiş yapılır; albümler ve podcast'ler kesintisiz kalır.": "Mixa como um DJ: as batidas e o andamento das duas músicas são sincronizados, a transição cai no início de uma frase musical e os graves são trocados. Músicas cujo ritmo não combina recebem o crossfade inteligente; álbuns e podcasts continuam sem pausas.",
+  "AutoMix'in uzunluğu müziğe göre seçilir (4-16 ölçü); uygun bir geçiş bulunamazsa akıllı geçiş bu kadar sürer.": "O AutoMix escolhe a duração conforme a música (4–16 compassos); se não achar uma transição adequada, o crossfade inteligente dura esse tempo."
 }

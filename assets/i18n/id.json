@@ -727,7 +727,7 @@
   "Sessiz": "Pelan",
   "Normal": "Normal",
   "Yüksek sesli": "Keras",
-  "Şarkılar arası geçiş": "Crossfade",
+  "Şarkılar arası geçiş": "Transisi antar lagu",
   "Şarkı bitmeden bu kadar önce sıradaki başlar ve ikisi yumuşakça karışır. Sırayla çalan bir albümün şarkıları kesintisiz geçer.": "Lagu berikutnya dimulai selama ini sebelum lagu sekarang berakhir, dan keduanya berbaur dengan halus. Lagu dari album yang diputar berurutan tetap tanpa jeda.",
   "Ekolayzer": "Equalizer",
   "10 bantlı ekolayzer; çalan her şeye uygulanır. Yükseltilen bantlar sesi kırpmasın diye genel seviye kendiliğinden düşürülür.": "Equalizer 10 band yang diterapkan ke semua yang diputar. Level keseluruhan diturunkan otomatis agar band yang dinaikkan tidak pecah.",
@@ -2676,5 +2676,13 @@
   "Yapay zekâ müziği, müstehcen içerik, türler": "Musik AI, konten eksplisit, genre",
   "{} sanatçının türü biliniyor": {
     "other": "Genre {} artis diketahui"
-  }
+  },
+  "Crossfade": "Crossfade",
+  "Akıllı": "Pintar",
+  "Geçiş süresi": "Durasi transisi",
+  "Şarkı bitmeden bu kadar önce sıradaki başlar.": "Lagu berikutnya dimulai selama ini sebelum lagu saat ini berakhir.",
+  "Şarkılar boşluksuz, art arda çalar.": "Lagu diputar berurutan tanpa jeda.",
+  "Crossfade gibi; ayrıca sessizleşen bir şarkının sonu beklenmez, sıradakinin başındaki sessizlik atlanır. Sırayla çalan bir albüm kesintisiz geçer.": "Seperti crossfade, tetapi akhir lagu yang memudar ke hening tidak ditunggu, dan hening di awal lagu berikutnya dilewati. Album yang diputar berurutan tetap tanpa jeda.",
+  "DJ gibi karıştırır: iki şarkının vuruşları ve tempoları eşlenir, geçiş bir müzik cümlesinin başında olur, baslar takas edilir. Ritmi uymayan şarkılarda akıllı geçiş yapılır; albümler ve podcast'ler kesintisiz kalır.": "Mencampur seperti DJ: ketukan dan tempo kedua lagu diselaraskan, transisi jatuh di awal frasa musik, dan bass ditukar. Lagu yang ritmenya tidak cocok mendapat crossfade pintar; album dan podcast tetap tanpa jeda.",
+  "AutoMix'in uzunluğu müziğe göre seçilir (4-16 ölçü); uygun bir geçiş bulunamazsa akıllı geçiş bu kadar sürer.": "AutoMix memilih durasinya sesuai musik (4–16 birama); jika tidak ada transisi yang cocok, crossfade pintar berlangsung selama ini."
 }

@@ -24,6 +24,7 @@ namespace {
 // The (single) player instance, for Win32 timer callbacks.
 Player* g_timerOwner = nullptr;
 constexpr int64_t kPrefetchWindowMs = 25'000;
+constexpr int64_t kAutoMixPrefetchWindowMs = 75'000;   // the next song is analysed for an AutoMix: earlier
 } // namespace
 
 audio::EngineEvents Player::makeEvents() {
@@ -760,6 +761,16 @@ int Player::crossfadeInto(int orderIndex) const {
     return sec * 1000;
 }
 
+audio::Transition Player::transitionFor(const Track& t) const {
+    const auto& s = Settings::get();
+    if (s.transition == "crossfade") return audio::Transition::Crossfade;
+    // AutoMix: songs only (an episode never mixes), and not while following a listen-together host: the host's song
+    // changes are what a guest follows, a beat-matched overlap would only stretch the drift between them.
+    if (s.transition == "automix" && s.crossfadeSec > 0 && !followingHost_ && !catalog::isPodcastId(t.id))
+        return audio::Transition::AutoMix;
+    return audio::Transition::Smart;
+}
+
 void Player::loadCurrent(int64_t startMs, bool autoplay) {
     const Track* t = current();
     if (!t) return;
@@ -910,6 +921,7 @@ void Player::startResolve(int orderIndex, int64_t startMs, bool autoplay, bool b
         status_ = Status::Buffering;
         audio::StreamSource s = localSource(localPath, tag, track.durationMs);
         s.speed = speedFor(track);
+        s.transition = transitionFor(track);
         outOpen(s, track, startMs, autoplay);
         notify();
         return;
@@ -997,6 +1009,7 @@ void Player::startResolve(int orderIndex, int64_t startMs, bool autoplay, bool b
             status_ = Status::Buffering;
             audio::StreamSource s = sourceFor(*r, tag, track.durationMs, true);
             s.speed = speedFor(track);
+            s.transition = transitionFor(track);
             outOpen(s, track, pendingSeekMs_ >= 0 ? pendingSeekMs_ : startMs, autoplay);   // a seek made meanwhile wins
             notify();
         });
@@ -1008,9 +1021,12 @@ void Player::maybePrefetch() {
     const bool preload = remote_ || Settings::get().preloadNext || Settings::get().crossfadeSec > 0;
     if (!preload || status_ != Status::Playing || prepared_ || prefetchTag_ || live_) return;
     const int64_t dur = durationMs(), posMs = positionMs();
-    if (dur <= 0 || dur - posMs > kPrefetchWindowMs) return;
+    if (dur <= 0 || dur - posMs > kAutoMixPrefetchWindowMs) return;
     const int nextPos = upcomingSlot();   // blocked items are passed over, like advance()
     if (nextPos < 0) return;
+    // AutoMix analyses both songs (once both are downloaded) and may start mixing up to ~50 s before the end.
+    const bool automix = crossfadeInto(nextPos) > 0 && transitionFor(items_[order_[nextPos]]) == audio::Transition::AutoMix;
+    if (!automix && dur - posMs > kPrefetchWindowMs) return;
     const Track track = items_[order_[nextPos]];
     if (liveStreamFor && liveStreamFor(track)) return;
     if (directStreamFor && directStreamFor(track)) return;   // an episode opens when it starts
@@ -1020,6 +1036,7 @@ void Player::maybePrefetch() {
         Prepared p{++tagCounter_, nextPos, track.id, {}};
         p.source = localSource(path, p.tag, track.durationMs);
         p.source.crossfadeMs = crossfadeInto(nextPos);
+        p.source.transition = transitionFor(track);
         p.source.speed = speedFor(track);
         prepared_ = std::move(p);
         outPreload(prepared_->source, track);
@@ -1052,6 +1069,7 @@ void Player::maybePrefetch() {
             Prepared p{tag, nextPos, track.id, r->r};
             p.source = sourceFor(*r, tag, track.durationMs, true);
             p.source.crossfadeMs = crossfadeInto(nextPos);
+            p.source.transition = transitionFor(track);
             p.source.speed = speedFor(track);
             p.cacheKey = r->cacheKey;
             prepared_ = std::move(p);

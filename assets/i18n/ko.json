@@ -727,7 +727,7 @@
   "Sessiz": "작게",
   "Normal": "보통",
   "Yüksek sesli": "크게",
-  "Şarkılar arası geçiş": "크로스페이드",
+  "Şarkılar arası geçiş": "곡 간 전환",
   "Şarkı bitmeden bu kadar önce sıradaki başlar ve ikisi yumuşakça karışır. Sırayla çalan bir albümün şarkıları kesintisiz geçer.": "현재 곡이 끝나기 이만큼 전에 다음 곡이 시작되어 두 곡이 부드럽게 섞입니다. 순서대로 재생하는 앨범의 곡은 끊김 없이 이어집니다.",
   "Ekolayzer": "이퀄라이저",
   "10 bantlı ekolayzer; çalan her şeye uygulanır. Yükseltilen bantlar sesi kırpmasın diye genel seviye kendiliğinden düşürülür.": "재생하는 모든 소리에 적용되는 10밴드 이퀄라이저입니다. 올린 대역 때문에 소리가 찢어지지 않도록 전체 레벨이 자동으로 낮아집니다.",
@@ -2676,5 +2676,13 @@
   "Yapay zekâ müziği, müstehcen içerik, türler": "AI 음악, 청소년 유해 콘텐츠, 장르",
   "{} sanatçının türü biliniyor": {
     "other": "아티스트 {}명의 장르를 알고 있습니다"
-  }
+  },
+  "Crossfade": "크로스페이드",
+  "Akıllı": "스마트",
+  "Geçiş süresi": "전환 길이",
+  "Şarkı bitmeden bu kadar önce sıradaki başlar.": "현재 곡이 끝나기 이만큼 전에 다음 곡이 시작됩니다.",
+  "Şarkılar boşluksuz, art arda çalar.": "곡이 공백 없이 이어서 재생됩니다.",
+  "Crossfade gibi; ayrıca sessizleşen bir şarkının sonu beklenmez, sıradakinin başındaki sessizlik atlanır. Sırayla çalan bir albüm kesintisiz geçer.": "크로스페이드와 같지만, 조용해지는 곡의 끝은 기다리지 않고 다음 곡 앞부분의 무음은 건너뜁니다. 순서대로 재생하는 앨범은 끊김 없이 이어집니다.",
+  "DJ gibi karıştırır: iki şarkının vuruşları ve tempoları eşlenir, geçiş bir müzik cümlesinin başında olur, baslar takas edilir. Ritmi uymayan şarkılarda akıllı geçiş yapılır; albümler ve podcast'ler kesintisiz kalır.": "DJ처럼 믹스합니다. 두 곡의 비트와 템포를 맞추고, 음악 프레이즈의 시작에서 넘어가며, 베이스를 교체합니다. 리듬이 맞지 않는 곡은 스마트 크로스페이드로 넘어가고, 앨범과 팟캐스트는 끊김 없이 이어집니다.",
+  "AutoMix'in uzunluğu müziğe göre seçilir (4-16 ölçü); uygun bir geçiş bulunamazsa akıllı geçiş bu kadar sürer.": "AutoMix의 길이는 음악에 맞춰 정해집니다(4~16마디). 맞는 믹스를 찾지 못하면 스마트 크로스페이드가 이만큼 이어집니다."
 }
