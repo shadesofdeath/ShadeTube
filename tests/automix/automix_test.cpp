@@ -15,7 +15,8 @@
 //              0, its output read back through the waveform tap: an AutoMix of two songs (events, positions, clock rate,
 //              beat alignment of the heard mix), a crossfade into a song shorter than the fade (the outgoing song keeps
 //              fading, no cliff, onEnded order) and into a song that decodes to nothing (no crossfade, onEnded(A, B)
-//              then onEnded(B, 0))
+//              then onEnded(B, 0)); mixes cut short by a speed change, a seek and an open (how soon the overlap is
+//              over, the track, position and clock rate after it, the events)
 //   automix_test [section...] [--out <dir>]     (default: every offline section; WAVs only with --out)
 //   automix_test songs <dir>                     (writes the app's listen-test songs, see main)
 #include "audio/AudioEngine.h"
@@ -1302,6 +1303,66 @@ void sectionEngine(const fs::path& dir) {
             CHECK(ended && ev.ended.size() == 2 && is(ev.ended[0], 1, 2) &&
                   is(ev.ended[1], 2, 0));
             CHECK(took > 3700);   // A's last 4 s played out (no 3 s fade cut short)
+        }
+    }
+    // 3. Mixes cut short, 1.5 s into the overlap: a speed change releases it (over within ~0.3 s; B then plays at that
+    //    speed times what is left of its tempo ramp), a seek and an open end it at once. The events stay A -> B.
+    {
+        Song a;
+        a.bpm = 124, a.firstDownbeat = 0.42, a.length = 75, a.seed = 21;
+        Song b;
+        b.bpm = 128, b.firstDownbeat = 0.18, b.length = 60, b.clickHz = 2500, b.bassBase = 49, b.seed = 22;
+        const fs::path fa = dir / L"cut-a.wav", fb = dir / L"cut-b.wav";
+        writeWav16(fa, render(a, R, 2), R, 2);
+        writeWav16(fb, render(b, R, 2), R, 2);
+        enum class Cut { Speed, Seek, Open };
+        for (Cut cut : {Cut::Speed, Cut::Seek, Cut::Open}) {
+            Events ev;
+            AudioEngine engine(eventsInto(ev));
+            engine.setVolume(0.f);
+            StreamSource first = fileSource(fa, 1, 75000);
+            first.transition = Transition::AutoMix;
+            engine.open(first, 44000);
+            StreamSource next = fileSource(fb, 2, 60000);
+            next.crossfadeMs = 6000;
+            next.transition = Transition::AutoMix;
+            waitFor([&] { return engine.state() == State::Playing; }, 5000);
+            engine.preload(next);
+            const bool mixing = waitFor([&] { return engine.automixing(); }, 40000);
+            Sleep(1500);
+            const bool still = engine.automixing();
+            const char* what = cut == Cut::Speed ? "speed 1.25x" : cut == Cut::Seek ? "seek to 20 s" : "another song opened";
+            if (cut == Cut::Speed) engine.setSpeed(1.25f);
+            else if (cut == Cut::Seek) engine.seek(20000);
+            else engine.open(fileSource(fa, 3, 75000), 10000);
+            const DWORD t0 = GetTickCount();
+            const bool over = waitFor([&] { return !engine.automixing(); }, 3000);
+            const DWORD took = GetTickCount() - t0;
+            Sleep(1500);
+            const uint64_t tag = engine.currentTag();
+            const int64_t pos = engine.positionMs();
+            const double clockRate = engine.clock().rate;
+            const State state = engine.state();
+            std::lock_guard lock(ev.m);
+            std::printf("  mix cut by %s: mixing %s, over after %lu ms, then track %llu at %lld ms, clock %.4f, onEnded",
+                        what, mixing && still ? "yes" : "no", took, static_cast<unsigned long long>(tag),
+                        static_cast<long long>(pos), clockRate);
+            for (auto& e : ev.ended) std::printf(" (%llu,%llu)", static_cast<unsigned long long>(e.first), static_cast<unsigned long long>(e.second));
+            std::printf(", %zu error(s)\n", ev.errors.size());
+            CHECK(mixing && still);
+            CHECK(over && took < 800);
+            CHECK(state == State::Playing && ev.errors.empty());
+            CHECK(ev.ended.size() == 1 && is(ev.ended[0], 1, 2));
+            if (cut == Cut::Speed) {
+                CHECK(tag == 2);
+                CHECK(clockRate > 1.25 * 124.0 / 128 - 0.005 && clockRate < 1.255);
+            } else if (cut == Cut::Seek) {
+                CHECK(tag == 2 && std::abs(pos - 21500) < 1000);
+                CHECK(std::abs(clockRate - 1.0) < 0.005);   // a fade boundary: the tempo back to 1
+            } else {
+                CHECK(tag == 3 && std::abs(pos - 11500) < 1000);
+                CHECK(std::abs(clockRate - 1.0) < 0.005);
+            }
         }
     }
 }
