@@ -525,7 +525,7 @@ private:
     void addToList() {
         if (!resolved_ || !window()) return;
         const Rect r = add_->toWindow(add_->rect());
-        ui::Menu::open(window(), {r.x, r.bottom() + 4}, addToPlaylistItems({track_}));
+        ui::Menu::open(window(), {r.x, r.bottom() + 4}, addToPlaylistItems({track_}), true);
     }
 
     void startSongRadio() {

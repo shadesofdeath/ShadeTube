@@ -53,6 +53,24 @@ All notable changes to ShadeTube, newest first.
   removed.
 - **Fixed: songs you queued for download were forgotten when ShadeTube closed.** They are now kept and continue at the
   next start, like synced downloads already did.
+  - A graphics driver update, reset or crash no longer closes ShadeTube: the window recovers wherever the GPU loss
+    shows up (resizing, starting a frame, presenting), and a frame that still fails is drawn again a moment later.
+  - Less battery while nobody looks: no drawing (the playing wave, glides, the blinking caret) while the PC is locked,
+    the display is off, the window is on another virtual desktop or completely covered by other windows. Measured
+    on a Debug build while a song plays: locked 15-16 % → 2-4.5 % of a CPU core, covered 14-25 % → 4-5 %; an idle
+    focused search field 1 % → 0.15 %.
+  - Text fields: AltGr letters type (AltGr+A no longer selects everything on a Polish keyboard), Ctrl+Z / Ctrl+Y undo
+    and redo, emoji and accented letters are one step for the caret, Backspace and Delete, the input method's window
+    sits at the caret, and the caret stops blinking after a few seconds and while the window is in the background.
+  - Covers that failed to load (no connection, a server error) are tried again — at once when the internet comes
+    back — instead of staying blank until a restart; a song's cover color no longer goes missing when its small
+    cover was already loaded.
+  - Long menus fit in the window and scroll (wheel, keys, a slim scroll bar); "Add to playlist" lists every playlist
+    again and has a filter field on top.
+  - Enter never confirms a destructive dialog ("Delete", "Uninstall"): it cancels, with or without the keyboard focus
+    ring; deleting takes a click, or Tab and Enter.
+  - Clearing the queue can be undone from the toast ("Undo").
+  - Back returns to the same scroll position also when the page was left again before it had loaded.
 
 ## 0.12.0 — 2026-11-27
 

@@ -225,7 +225,7 @@ public:
         case VK_ESCAPE: return false;   // the dialog's
         default: break;
         }
-        if (e.ctrl) {
+        if (e.ctrl && !e.alt) {   // not AltGr (Ctrl+Alt): AltGr + a letter types a character (Polish ą = AltGr+A)
             HWND hwnd = window() ? window()->hwnd() : nullptr;
             switch (e.vk) {
             case 'A':
@@ -1003,7 +1003,7 @@ public:
             return true;
         }
         if (step_ == Step::Text || !loaded_) return false;
-        if (e.ctrl && e.vk == 'Z') {
+        if (e.ctrl && !e.alt && e.vk == 'Z') {
             if (draft_.undo()) changed(true);
             return true;
         }

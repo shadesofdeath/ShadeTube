@@ -4,7 +4,10 @@
 // `<action>@<ms>[=<arg>]`, separated by ';':
 //   menu=x,y      the track menu (the playing song, else a sample one) at window DIPs x,y
 //   sleep=x,y     the sleep timer menu
+//   addmenu=x,y   the "Çalma listesine ekle" menu of a sample song (filterable)
 //   key=<combo>   posts that key to the main window (plain keys: Down, Right, Escape, S...)
+//   type=<text>   posts the text as characters (WM_CHAR): typing into the focused field
+//   clearqueue    "Sırayı temizle" with its "Geri al" toast
 //   hover=x,y     the pointer rests at window DIPs x,y (Window::simulatePointer)
 //   dialog        a delete confirmation dialog
 //   toast=<text>  a toast ("!" first = an error); toastaction=<text>: one with an action button

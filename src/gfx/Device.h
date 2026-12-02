@@ -4,8 +4,13 @@
 // shared. WindowTarget owns the per-HWND flip-model swap chain and device context (an opaque HWND swap chain, or a
 // premultiplied composition swap chain on a DirectComposition visual for a window with a system backdrop).
 //
-// Device loss: when EndDraw/Present reports D2DERR_RECREATE_TARGET / DXGI_ERROR_DEVICE_REMOVED the
-// device is recreated and `generation()` increments; caches compare generations and drop stale resources.
+// Device loss (a driver update or reset, a TDR, an external GPU unplugged): EndDraw / Present reporting
+// D2DERR_RECREATE_TARGET / DXGI_ERROR_DEVICE_REMOVED / _RESET recreates the device and `generation()` increments; caches
+// compare generations and drop stale resources. A loss seen anywhere else (ResizeBuffers, creating a swap chain or a
+// bitmap) is noted with lost() and the next WindowTarget::begin() recreates the device before drawing; begin() also
+// asks GetDeviceRemovedReason() before it creates a swap chain (a device removed while no window was drawn) and, if the
+// creation still fails on a removed device, recreates it and tries once more. Whatever is left (no device can be made
+// at all) is thrown to ui::Window::render(), which retries with a back-off: a frame never ends the app.
 //
 // Idle release: while no window is on screen the app calls release(), which drops the device and everything created
 // on it, so the driver hands back its memory (command buffers, shader and pipeline caches, swap chains, textures:
@@ -34,6 +39,21 @@ public:
 
     void init();           // factories + device (call once on the UI thread)
     void recreate();       // after device loss
+    // A failed call on the device: true when `hr` (or the device's removed reason) says the device is gone; the loss is
+    // noted and recoverIfLost() / the next WindowTarget::begin() recreates it outside of any frame.
+    bool lost(HRESULT hr);
+    // Recreates the device when a loss was noted or GetDeviceRemovedReason() reports one. True: recreated.
+    bool recoverIfLost();
+    // S_OK, or why the device is gone (GetDeviceRemovedReason; the dev hook's simulated removal too).
+    HRESULT removedReason() const;
+    static bool isLossCode(HRESULT hr);
+    // Dev (SHADETUBE_GPU_LOSS=<point>[:<n>][,...], docs/DEVELOPMENT.md 5.4): the n-th time (default the first) a point is
+    // reached, the device acts as removed from then on until it is recreated: that call and every later one on the
+    // device fail with DXGI_ERROR_DEVICE_REMOVED, removedReason() says so. Points: resize (ResizeBuffers), create (a
+    // swap chain is created: the first frame, a window shown from the tray or from behind the mini player), present.
+    enum class LossPoint { Resize, Create, Present };
+    bool simulatedLossAt(LossPoint point);
+    bool simulatedRemoved() const { return simRemoved_; }
     void release();        // idle: drop the device and every device-dependent object (release hooks)
     void ensure();         // (re)create the device after release(); no-op while it exists
     bool ready() const { return d3d_ != nullptr; }
@@ -81,6 +101,8 @@ private:
     ComPtr<ID2D1Device5> d2dDevice_;
     ComPtr<ID2D1DeviceContext5> resourceDc_;
     uint64_t generation_ = 0;
+    bool lostNoted_ = false;    // lost(): recreate before the next frame
+    bool simRemoved_ = false;   // dev hook: acts as removed until recreated
     std::vector<std::pair<int, std::function<void()>>> releaseHooks_;
     int nextHook_ = 0;
 };
@@ -112,6 +134,8 @@ public:
     // Presents (vsync; `syncInterval` > 1: the frame stays that many refreshes, ui::frame::requestNextEvery). Returns
     // false if the device was lost (caller should redraw next frame).
     bool end(UINT syncInterval = 1);
+    // A frame that threw between begin() and end(): ends the draw and drops the swap chain (the next begin() builds it).
+    void abandon();
 
     // Blocks until the swap chain can accept a new frame (low-latency pacing). Handle for MsgWait.
     HANDLE frameLatencyWaitable() const { return waitable_; }
@@ -154,6 +178,7 @@ private:
     float dpi_ = 96.f;
     uint64_t generation_ = 0;
     bool composition_ = false;
+    bool drawing_ = false;    // between begin() and end()
     DeviceHook hook_{[this] { releaseDeviceResources(); }};
 };
 

@@ -662,7 +662,9 @@ void ScrollPage::paint(Canvas& c) {
     Widget::paint(c);
 }
 
-float ScrollPage::scrollOffset() const { return scroll_->scrollTarget(); }   // where a glide in flight settles
+// Where a glide in flight settles; a restore still waiting for the content counts (left before it loaded, Back comes
+// back to the same place, not the top).
+float ScrollPage::scrollOffset() const { return pendingScroll_ > 0 ? pendingScroll_ : scroll_->scrollTarget(); }
 
 // The router calls restoreScroll() right after creating the page. A page that built its content synchronously (in
 // its constructor) has already called contentReady(), so the offset is applied now; otherwise it waits for the
@@ -695,12 +697,12 @@ void ScrollPage::contentReady() {
 
 void ScrollPage::applyPendingScroll() {
     if (pendingScroll_ <= 0) return;
-    // Layout must run first so maxScroll() is known: defer to the next frame.
-    const float y = pendingScroll_;
-    pendingScroll_ = -1;
+    // Layout must run first so maxScroll() is known: defer to the next frame. Pending until then (scrollOffset()).
     auto ref = life_.ref();
-    Dispatcher::post([this, y, ref] {
-        if (ref.expired()) return;
+    Dispatcher::post([this, ref] {
+        if (ref.expired() || pendingScroll_ <= 0) return;
+        const float y = pendingScroll_;
+        pendingScroll_ = -1;
         scroll_->layout();
         scroll_->scrollTo(y, false);
     });

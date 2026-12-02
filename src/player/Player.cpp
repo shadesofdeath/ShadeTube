@@ -453,6 +453,25 @@ void Player::clearQueue() {
     notify();
 }
 
+bool Player::restoreOrder(const std::vector<int>& order, int pos) {
+    const int n = static_cast<int>(items_.size());
+    if (pos_ < 0 || pos < 0 || pos >= static_cast<int>(order.size()) || order[pos] != order_[pos_]) return false;
+    std::vector<char> listed(static_cast<size_t>(n), 0);
+    for (int i : order) {
+        if (i < 0 || i >= n || listed[i]) return false;
+        listed[i] = 1;
+    }
+    if (filtered(Command::Move)) return false;
+    std::vector<int> restored = order;
+    for (int i : order_)
+        if (!listed[i]) restored.push_back(i);   // added after the clear
+    order_ = std::move(restored);
+    pos_ = pos;
+    dropPrepared();
+    notify();
+    return true;
+}
+
 void Player::setShuffle(bool on) {
     if (CommandArgs a{nullptr, on ? 1 : 0}; shuffle_ != on && filtered(Command::Shuffle, a)) return;
     if (shuffle_ == on) return;

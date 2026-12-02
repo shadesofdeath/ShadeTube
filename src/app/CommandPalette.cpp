@@ -240,10 +240,8 @@ std::vector<Item> staticItems() {
                                         "palette", [id = t.id] { themes::select(id); }));
     items.push_back(commandItem("cmd:new-playlist", tr(L"Yeni çalma listesi"), tr(L"Kitaplık"), "plus", [] { promptNewPlaylist(); }));
     if (ctx().player && !ctx().player->items().empty())
-        items.push_back(commandItem("cmd:clear-queue", tr(L"Çalma sırasını temizle"), tr(L"Oynatma"), "trash", [] {
-            ctx().player->clearQueue();
-            toast(tr(L"Çalma sırası temizlendi"));
-        }));
+        items.push_back(commandItem("cmd:clear-queue", tr(L"Çalma sırasını temizle"), tr(L"Oynatma"), "trash",
+                                    [] { clearQueueWithUndo(); }));
     if (!source::loggedIn() && ctx().startSpotifyLogin)
         items.push_back(commandItem("cmd:spotify-login", tr(L"Spotify ile bağlan"), L"Spotify", "spotify-link",
                                     [] { ctx().startSpotifyLogin(); }));
