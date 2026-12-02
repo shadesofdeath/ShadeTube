@@ -2,6 +2,23 @@
 
 All notable changes to ShadeTube, newest first.
 
+## 0.13.0 — unreleased
+
+- **Radio builder ("Radyo oluştur")**: make your own endless station from up to five picks — artists, songs, genres
+  and moods (Sakin, Neşeli, Hüzünlü, Parti…) — with a "Tanıdık ↔ Keşif" slider for how much of your own music (liked
+  songs, history, local files) versus new songs it plays, and an optional era (pick a decade, or two for a range).
+  New songs come from ListenBrainz' LB Radio and play from the catalog you use (Spotify, YouTube Music or
+  MusicBrainz); blocked songs and artists never come up, and the station keeps going as long as you listen. Stations
+  are saved with a name and wait on the Radyo page under "Senin istasyonların" and in the command palette
+  ("İstasyonu çal: …"); a song's menu offers "Bununla radyo oluştur…". Works signed in or out, no account needed;
+  with ListenBrainz connected the stations use its full prompt-based radio.
+- **Several queues**: keep up to ten named queues — "Çalışma", "Parti" — and switch between them from the queue
+  panel's picker or the command palette. Each queue remembers its songs, its place in the current song, what it was
+  playing from, and its own shuffle and repeat. Switching while music plays continues the other queue's song from
+  where it was left; while paused it is just shown, ready to play. "Kuyruğu yeni sıraya taşı" moves everything after
+  the current song into a new queue. Queues can be renamed and deleted, and all of them come back after a restart.
+  When you host a listen-together session, your guests follow your active queue.
+
 ## 0.12.0 — 2026-11-27
 
 - **Two editions: portable and setup**: every release now comes as the portable zip, as before, and as

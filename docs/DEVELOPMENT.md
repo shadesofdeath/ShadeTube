@@ -79,7 +79,8 @@ ShadeTube/
 │   core/        st_core         ThreadPool, Dispatcher, Async (Lifetime, Result), Http, Settings, Paths, Log,
 │                                Resources, Utf, I18n, CrashHandler
 │   catalog/     st_catalog      source-independent models (Track, Album, Artist, Playlist, Page<T>, ...), Credits
-│   musicbrainz/ st_musicbrainz  MusicBrainz, Cover Art Archive, ListenBrainz, Wikidata client (rate limit, disk cache)
+│   musicbrainz/ st_musicbrainz  MusicBrainz, Cover Art Archive, ListenBrainz, Wikidata client (rate limit, disk cache),
+│                                LB Radio (3.67)
 │   spotify/     st_spotify      Totp, Auth, SpotifyApi (Pathfinder + spclient), HashRegistry, Session, Accounts
 │   youtube/     st_youtube      MatchService (track -> video -> stream, caches), AltSource (Piped / Invidious),
 │                                VideoStreams + OfficialVideo (video mode's streams and official video search, 3.41 / 3.42)
@@ -94,8 +95,8 @@ ShadeTube/
 │                                lyrics search (3.58)
 │   recognize/   st_recognize    song recognition (3.59): Signature (Shazam-format peaks), Shazam (request / answer),
 │                                Capture (WASAPI process / endpoint loopback, microphone -> 16 kHz), Session
-│   player/      st_player       Player: queue, shuffle, repeat, prefetch, recovery, session restore; AudioCache (song
-│                                cache, 3.45)
+│   player/      st_player       Player: queue, shuffle, repeat, prefetch, recovery, session restore; Queues (several
+│                                queues, 3.66); AudioCache (song cache, 3.45)
 │   gfx/         st_gfx          Device, Canvas, Text, TextShape (display text as geometry, 3.62), Icons, ImageCache, Theme,
 │                                Types
 │   video/       st_video        video mode's picture: VideoDecoder (MF + DXVA), SyncScheduler, VideoPlayer, Fmp4Index;
@@ -421,7 +422,8 @@ request-shape change and needs a code fix in `SpotifyApi.cpp`. Keep the built-in
   or without a Spotify session; autoplay seeds from them the same way.
 - **Autoplay / endless playback** (`Settings.endlessPlayback`): when at most one playable item is left and repeat
   is off (`Player::onQueueLow`), the radio of the current Spotify track is appended (only new, unblocked tracks),
-  one fetch at a time, each seed once per queue generation and a bounded number of seeds per queue.
+  one fetch at a time, each seed once per queue generation and a bounded number of seeds per queue. A queue built by
+  the radio builder (context `station:<id>`, 3.67) is extended by its station instead, whatever the setting says.
 - **Blocklist** (`app/Blacklist`, `blacklist.json`): blocked tracks and artists are never picked by the player on its
   own (auto-advance, next/previous, shuffle, repeat wrap, prefetch) and are dropped from radio and autoplay; a row
   the user picks explicitly still plays. Matching: track id, or the same title + first artist with durations within
@@ -3919,6 +3921,108 @@ The tempo of songs, for the track tables (a column, sorting, a range filter), No
   so the worst case is a quarter of one core at below-normal priority with one song per 12 s; Release was not measured.
   `tempo_test`'s 70 s envelope: 130-360 ms, the estimate 4-8 ms.
 
+### 3.66 Several queues
+
+Up to ten named play queues ("Çalışma", "Parti"), one of them active. `player/Queues` (the set and its JSON; standalone,
+`queues_test`), the queue model's part of `player/Player` (its "Several queues" section: switching, new, move, rename,
+delete), `app/QueueSwitcher` (the picker's menu, the name dialogs, the palette entries).
+
+- **The set** (`QueueSet`): entries `{id, number, name, state}`; the active entry's state lives in the Player itself
+  (items, play order, slot, position, context, shuffle, repeat), the others in their `QueueState`. An unnamed queue is
+  "Sıra <n>" (its number, never reused while it exists); names are trimmed to 40 characters. At most `kMax` = 10:
+  "Yeni sıra" / "Kuyruğu yeni sıraya taşı" then say so in a toast.
+- **Switching** (the rule): the queue left keeps its song and position; the queue switched to continues from its own
+  slot and position: playing when something was playing (or loading to play), else shown paused like a restored
+  session (the first Play resolves it); an empty queue stops playback. A playing switch is an ordinary track change
+  (history, scrobbling and the views follow); a paused one counts as nothing played. A toast names the queue.
+- **New queue**: an empty queue becomes active and the music stops (the old queue keeps its place). **Move the
+  upcoming songs** ("Kuyruğu yeni sıraya taşı"): everything after the playing slot goes, in its play order, to a new,
+  inactive queue with the same context, shuffle and repeat; the playing song keeps playing (endless playback may refill
+  the active queue as usual). **Delete**: asks when the queue has songs; deleting the active queue switches to its
+  neighbour (the previous one, else the next) by the rule above; the last queue can't be deleted.
+- **Shuffle and repeat are per queue**: each queue keeps its own; `Settings.shuffle` / `repeat` mirror the active one
+  (they are what the player bar shows and what a restart restores).
+- **UI**: the queue panel's "Şimdi çalıyor" row (and Now Playing's *Sıradaki* tab) shows the active queue's name as a
+  dropdown (`Button::setDropdown`); its menu lists the queues (the active one checked, the song count as the hint),
+  then *Yeni sıra…*, *Kuyruğu yeni sıraya taşı…*, *Sırayı yeniden adlandır…*, *Sırayı sil*. The command palette offers
+  "Sıraya geç: <ad>" for each other queue, "Yeni sıra" and "Kuyruğu yeni sıraya taşı".
+- **Persistence** (`session.json`): the active queue stays at the top level in the old format (old files load as a
+  single queue), the others under `"queues": {"active", "nextId", "list": [{"id", "num", "name", "state"}]}`; each
+  queue saves at most 500 slots of its play order (100 behind its slot). Every saved item carries its item rank
+  (`"o"`), so a shuffled queue unshuffles to its context's order after a restart. A damaged list falls back to the
+  single active queue (unknown active id, duplicate / invalid ids skipped, at most ten kept).
+- **Listen together**: the host's active queue is the session's queue. Guests see no picker and no palette entries, and
+  the player refuses their `SwitchQueue` / `EditQueues` commands (the same toast as shuffle / repeat).
+- **Tests**: `queues_test` (the set, its JSON including damaged files, and a real Player on generated WAVs: switching
+  while playing / paused, empty queues, new, move, delete, shuffle order per queue, restore after a restart).
+  `SHADETUBE_OVERLAY_DEMO` steps `queuemenu`, `queuenew`, `queuemove`, `queuedelete` (5.4).
+
+### 3.67 Radio builder ("Radyo oluştur")
+
+Saved stations made of several picks, played as an endless queue. `musicbrainz/LbRadio` (ListenBrainz LB Radio: the
+prompt, the answers' parsing, the requests), `app/StationMix` (the station model, `stations.json`, the batch mix;
+standalone), `app/Stations` (the store, the fetching, the endless queue), `app/StationsUi` (the builder dialog, the Radyo
+page's section, the palette entries); `stations_test`.
+
+- **A station**: up to 5 picks (artists, songs, genres / tags, moods), a name (empty = the picks' names, "Massive
+  Attack, Teardrop, Trip hop +1"), the "Tanıdık ↔ Keşif" knob (0..1) and an optional era (years, either end open).
+  Moods are MusicBrainz / ListenBrainz tags with a translated name (chill = Sakin, happy, energetic, melancholic,
+  romantic, dark, uplifting, dreamy, party); the genre chips are LB tags too (the Radyo page's translated genre names).
+  Stored per account in `stations.json` (`accounts::file`, written on every change; at most 50), newest played /
+  created first.
+- **Where**: the Radyo page's "Senin istasyonların" section (the stations' tiles: a mosaic of the picks' pictures, the
+  name, the picks, the knob and era; a click plays, the pencil / the menu edits or deletes; an invitation to build one
+  while there are none), "Radyo oluştur" in its header and in the command palette, "İstasyonu çal: <ad>" for each
+  station, and "Bununla radyo oluştur…" in a song's menu (the song as the first pick).
+- **The builder** (a dialog): the name, the picks as removable chips (a click, Enter, Delete or Backspace removes;
+  Left / Right move along the row, one Tab stop), a search of the active catalog (`source::quickSearch`: four artists
+  and six songs; Down goes from the field into the hits; Enter / a click adds or removes), a pane of genre and mood chips
+  while nothing is searched, the knob (a slider; its value as "%60 keşif") and the era as decade chips (one click picks
+  a decade, a second widens it to the range between them, a third starts over, "Tümü" clears it). *Kaydet*,
+  *Kaydet ve çal*, and *Sil* when editing.
+- **Discovery: LB Radio**. ListenBrainz builds LB Radio from a troi prompt (`/1/explore/lb-radio?prompt=…&mode=…`;
+  `lbradio::prompt` makes "artist:(Massive Attack) artist:(Portishead) tag:(trip hop,chill)::or" from the picks).
+  Since 2026 that endpoint answers only with a user token (401 "you need to provide an Auth token" otherwise), so it is
+  used only while ListenBrainz is connected (Ayarlar › Bağlantılar; the token goes in that request only, never cached).
+  Otherwise, or when it fails / brings fewer than 10 songs, the station is made of LB Radio's own public blocks:
+  `/1/lb-radio/artist/<mbid>` for each artist (the artist's and similar artists' recordings in a popularity range;
+  8 / 5 / 3 similar artists for 1 / 2-3 / 4-5 artists, 4 recordings each) and `/1/lb-radio/tags?tag=…&operator=or` for
+  the genres and moods (150 recordings), interleaved, then named by `/1/metadata/recording?inc=artist+release` in
+  batches of 50 (title, artists, length, ISRCs, release group, first release year, Cover Art Archive cover). A song pick
+  counts as its artist. Artists are found by MBID: the pick's own (MusicBrainz catalog), else a MusicBrainz artist search
+  by name (the exact folded name, else the first hit), saved into the station afterwards. The knob picks troi's mode:
+  < 0.34 easy (popularity 60-100), < 0.67 medium (30-80), else hard (0-50). The blocks are cached 30 minutes (the
+  answers are random per call); a fresh fetch skips the cache.
+- **Familiar songs**: the user's own songs by the artists the station is about (its picks' and the ones LB Radio
+  brought): liked songs, the history, everything ever played (ListenStats), local files; a picked song always.
+- **The mix** (`stations::mix`, per batch of 30 when a station starts, 25 when its queue runs low): the familiar share
+  is 0.75 × (1 − knob) (so full "Tanıdık" still brings a quarter of new songs), spread evenly through the batch
+  (Bresenham), the other pool filling in when one runs dry. Left out: blocked songs (the blocklist, 3.6), songs already
+  in the queue (same id, or the same folded title + artist), songs outside the era (a discovery song needs a known
+  year in it; a familiar song without a year stays only if its artist has a discovery song in the era), duplicates (a
+  song in both pools stays familiar). One artist at most 3 times per batch and never twice in a row when it can be
+  helped. Each pool is lightly shuffled with a seed (every song moves a few places from its rank), so a station sounds
+  different every time. A station with a picked song starts with that song.
+- **The active catalog**: the batch's new songs are found in it through `app/CatalogMatch` (Spotify while signed in,
+  else YouTube Music; ISRC first, then title / artist / length); on the MusicBrainz catalog they stay recordings. A song
+  not found stays the MusicBrainz recording (the player finds it by name). Works signed in and out.
+- **Endless**: the queue's context is "station:<id>" ("<ad> radyosu"); `Radio.cpp`'s queue-low check hands such a
+  queue to `stations::queueLow` whatever `Settings.endlessPlayback` says (repeat off; at most 2 playable songs left;
+  one request at a time). The fetched discovery pool is kept for the session per station definition and fetched
+  fresh (up to 6 times) when fewer than 25 of its songs are left unqueued. A batch for a queue that was replaced
+  meanwhile (another queue generation, or the station's queue no longer active) is dropped.
+- **Tests** (`stations_test`): the prompt (reserved characters, empty terms), the knob → mode → popularity mapping, LB
+  answers from fixtures (a payload-wrapped JSPF with string / list identifiers, a track without one and a duplicate; the
+  401 body; the tag radio; the artist radio's turn-taking; recording metadata; recording → track), the mix (share,
+  extremes, determinism, blocklist, exclusions, duplicates, artist cap and spacing, the era with open ends and unknown
+  years) and `stations.json` (round trip, damaged entries, limits, names, summaries, definition keys).
+  `stations_test live`: an artist radio, a tag radio (an unknown tag gives none), metadata for 30 recordings and the
+  explore endpoint's 401 without a token. `SHADETUBE_OVERLAY_DEMO` steps `stationbuilder[=id|first]` and
+  `stationstart=<id>` (5.4).
+- **Checked live** (December 2026, a sandbox profile, signed out, YouTube Music catalog): a station of Massive Attack,
+  Portishead and "trip hop" at 60 % discovery and 1990–2009: 191 new songs from the LB blocks in 4 s, a batch of 30
+  (no familiar songs in an empty profile), 25 of 30 found in YouTube Music in 6 s, playing as "Gece yolculuğu radyosu".
+
 ## 4. Coding conventions
 
 - C++20, MSVC `/W4 /permissive- /utf-8`. Namespace `st::<module>`. Files `PascalCase.h/.cpp`.
@@ -4012,6 +4116,8 @@ Console programs under `build\<Config>\tests\<module>\`; they print each check a
 | `liveaudio_test` | live-stream parsers (MPEG / ADTS / ICY / Ogg / TS / playlists / HLS), the engine against `mock_icecast.py` (reconnects, stalls, format changes, HLS, Ogg Opus and Ogg Vorbis when ffmpeg is on PATH), the Player with live items | offline (Python on PATH); `--long`; `live [count]` (real stations, a few of every codec family incl. OGG / OPUS) |
 | `winshell_test` | jump-list commands, glyph icons, thumbnail buttons, taskbar progress states, the accent-tinted app icon (sizes, colors, the logo's color against `app.ico`, `WindowIcon` on a test window: sizes, no re-render, no leaked handles, class icon back), AUMID / Start menu identity under a test id | default; `--start-menu`; `--icons <dir> [RRGGBB…]` (writes the tinted icon as `.ico` files to look at) |
 | `smartshuffle_test` | track keys and exclusions, candidate filter, queue insertion points (spacing, window, idempotence), `interleave`, a real `Player` (insert / drop / clear recommendations, session flag) | offline; needs an audio device |
+| `queues_test` | several queues (3.66): `QueueSet` (add / rename / activate / remove, limits, numbers), its `session.json` part (round trip, damaged lists), a real `Player` on generated WAVs (switch while playing / paused, empty queues, new, move the upcoming songs, delete the active one, shuffle order and repeat per queue, restore after a restart, unshuffle by saved ranks) | offline; needs an audio device |
+| `stations_test` | radio builder (3.67): the LB Radio prompt, knob → mode → popularity, LB answers from fixtures (JSPF, the 401 body, tag / artist radio, recording metadata), the batch mix (share, era, blocklist, exclusions, duplicates, artist rules, determinism), `stations.json` (round trip, damage, limits), names and keys | offline; `live` (artist / tag radio, metadata, explore's 401 without a token) |
 | `shortcuts_test` | key combo text form, default bindings, conflicts / reset / normalize, reserved keys, palette fuzzy ranking, the zoom keys' fallbacks on US / Turkish Q / German layouts (layouts it loads are unloaded again) and the zoom steps, the Run value (in a test key) | offline |
 | `library_test` | Library views (`app/LibrarySort`): settings values, every sort key and its fallbacks, pinned items, stable ties, Turkish collation, folders (in place / first, nesting, expanded, broken chains), the filter (Turkish İ / ı, accents, short queries, creator matches), `library-recents.json` (and its newest entries, Home's hero), history recency, timing with 10 000 items | offline |
 | `library_test` | Library views (`app/LibrarySort`): settings values, every sort key and its fallbacks, pinned items, stable ties, Turkish collation, folders (in place / first, nesting, expanded, broken chains), the filter (Turkish İ / ı, accents, short queries, creator matches), `library-recents.json`, history recency, timing with 10 000 items | offline |
@@ -4156,7 +4262,7 @@ change), `--installed` / `--updated` (notice after an install or update; the set
 | `SHADETUBE_THEME_DEMO` | `<ms>:<step>,<step>…`: live theme changes the way the Ayarlar rows make them, the first after `<ms>`, then every 700 ms: a theme id, `mode:dark\|light\|system`, `corners:sharp\|default\|round`, `font:<family>` (`font:` = bundled), `accent:dynamic\|theme\|#RRGGBB` |
 | `SHADETUBE_THEME_DIALOG` | `accent`, `font`, `editor:<id>` or `new:<id>`: opens that dialog when the Görünüm rows are first built (with `--route settings:appearance`; screenshots) |
 | `SHADETUBE_THEME_IMPORT` | `<file>`: imports that theme file when the Görünüm rows are first built (the toast says why a file is refused) |
-| `SHADETUBE_OVERLAY_DEMO` | `<action>@<ms>[=<arg>];…` run `<ms>` after startup (3.36): `menu=x,y` (the track menu of the playing song, else a sample one with two artists, at window DIPs), `sleep=x,y` (the sleep timer menu), `key=<combo>` (posts a plain key to the window: `Down`, `Right`, `Escape`, `S`…; `Tab*6` that many times; with modifiers, `Alt+Down`, `Shift+Tab`, `Shift+F10`, it is sent with them set in the thread's key state), `focus=queue` (the keyboard focus and its ring on the queue panel's row cursor, for the keys after it), `hover=x,y`, `dialog` (a delete confirmation), `toast=<text>` (`!` = error), `toastaction=<text>`, `palette[=<query>]`, `credits` (the "Krediler" dialog of the playing song, else a sample one), `lyricspicker` ("Yanlış sözler mi?" for it), `lyricsync` (the lyrics synchronizer for it, 3.58; `key=Ctrl+Enter` steps on, `key=Space` stamps), `matchpicker` ("Yanlış eşleşme mi?"), `newplaylist`, `rename`, `details` (only for a playlist that exists), `blendcreate` (the consent dialog; needs listening history), `blendjoin`, `jamjoin`, `ytimport`, `stats` (logs the acrylic captures so far and the bytes held). E.g. `menu@1500=520,180;key@1900=Down;key@2000=Right` with `--screenshot 3000`; `newplaylist@3000;key@3400=Tab*2` for the focus ring in a dialog |
+| `SHADETUBE_OVERLAY_DEMO` | `<action>@<ms>[=<arg>];…` run `<ms>` after startup (3.36): `menu=x,y` (the track menu of the playing song, else a sample one with two artists, at window DIPs), `sleep=x,y` (the sleep timer menu), `key=<combo>` (posts a plain key to the window: `Down`, `Right`, `Escape`, `S`…; `Tab*6` that many times; with modifiers, `Alt+Down`, `Shift+Tab`, `Shift+F10`, it is sent with them set in the thread's key state), `focus=queue` (the keyboard focus and its ring on the queue panel's row cursor, for the keys after it), `hover=x,y`, `dialog` (a delete confirmation), `toast=<text>` (`!` = error), `toastaction=<text>`, `palette[=<query>]`, `credits` (the "Krediler" dialog of the playing song, else a sample one), `lyricspicker` ("Yanlış sözler mi?" for it), `lyricsync` (the lyrics synchronizer for it, 3.58; `key=Ctrl+Enter` steps on, `key=Space` stamps), `matchpicker` ("Yanlış eşleşme mi?"), `newplaylist`, `rename`, `details` (only for a playlist that exists), `blendcreate` (the consent dialog; needs listening history), `blendjoin`, `jamjoin`, `ytimport`, `queuemenu[=x,y]` (the queue panel picker's menu, 3.66; or at window DIPs), `queuenew`, `queuemove`, `queuedelete` (its dialogs), `stationbuilder[=<id>|first]` ("Radyo oluştur", or a saved station to edit, 3.67), `stationstart=<id>` (plays a saved station), `stats` (logs the acrylic captures so far and the bytes held). E.g. `menu@1500=520,180;key@1900=Down;key@2000=Right` with `--screenshot 3000`; `newplaylist@3000;key@3400=Tab*2` for the focus ring in a dialog |
 | `SHADETUBE_OVERLAY_DEMO` | `<action>@<ms>[=<arg>];…` run `<ms>` after startup (3.36): `menu=x,y` (the track menu of the playing song, else a sample one with two artists, at window DIPs), `sleep=x,y` (the sleep timer menu), `key=<combo>` (posts a plain key to the window: `Down`, `Right`, `Escape`, `S`…; `Tab*6` that many times; with modifiers, `Alt+Down`, `Shift+Tab`, `Shift+F10`, it is sent with them set in the thread's key state), `focus=queue` (the keyboard focus and its ring on the queue panel's row cursor, for the keys after it), `hover=x,y`, `dialog` (a delete confirmation), `toast=<text>` (`!` = error), `toastaction=<text>`, `palette[=<query>]`, `credits` (the "Krediler" dialog of the playing song, else a sample one), `lyricspicker` ("Yanlış sözler mi?" for it), `matchpicker` ("Yanlış eşleşme mi?"), `newplaylist`, `rename`, `details` (only for a playlist that exists), `blendcreate` (the consent dialog; needs listening history), `blendjoin`, `jamjoin`, `ytimport[=deezer\|apple\|tidal]` (that service's link dialog, 3.60), `importmenu=x,y` (the "İçe aktar" menu), `stats` (logs the acrylic captures so far and the bytes held). E.g. `menu@1500=520,180;key@1900=Down;key@2000=Right` with `--screenshot 3000`; `newplaylist@3000;key@3400=Tab*2` for the focus ring in a dialog |
 | `SHADETUBE_OVERLAY_DEMO` | `<action>@<ms>[=<arg>];…` run `<ms>` after startup (3.36): `menu=x,y` (the track menu of the playing song, else a sample one with two artists, at window DIPs), `sleep=x,y` (the sleep timer menu), `key=<combo>` (posts a plain key to the window: `Down`, `Right`, `Escape`, `S`…), `hover=x,y`, `dialog` (a delete confirmation), `toast=<text>` (`!` = error), `toastaction=<text>`, `palette[=<query>]`, `stats` (logs the acrylic captures so far and the bytes held). E.g. `menu@1500=520,180;key@1900=Down;key@2000=Right` with `--screenshot 3000` |
 | `SHADETUBE_ACCOUNT_DEMO` | `<action>@<ms>[=<arg>];…` after startup (3.48): `menu[=x,y]` (the account menu at window DIPs, default under the title bar's tag), `switch[=<id>]` (the next signed-in account, or that one), `signout[=<id>]` (the active one), `add` (the login window), `log` (the active account and its data folder). E.g. `switch@8000;menu@11000` with `--screenshot 12000` |
@@ -4222,6 +4328,18 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   eighths, half-time grooves); free-tempo music, speech and ambient pieces get no tempo. Only audio already on this PC
   is analysed: a song streamed but not finished (not in the song cache) or never played has none. The analysis of a
   cached Opus stream is slow in Debug builds (seconds); Release was not measured.
+- **Several queues** (3.66): an inactive queue is saved as 500 slots around its place (a longer queue loses the rest
+  at a restart, like the single queue before). An inactive queue of internet radio stations may fail to resolve its
+  stream after a restart until a station is started again from the Radyo page. Switching queues while listening
+  together as the host changes what the guests hear (they follow the host's active queue).
+- **Radio builder** (3.67): LB Radio's own prompt endpoint needs a connected ListenBrainz account (401 without a token,
+  since 2026); signed out of ListenBrainz the station is built from LB Radio's public blocks (artist and tag radio),
+  which follow the same idea without troi's ranking. LB Radio knows the artists and tags ListenBrainz users listen to
+  and tag: a little-known artist or a rare tag can give few or no songs ("Bu istasyon için şarkı bulunamadı"), and
+  moods are only as good as the community's tags. A batch of new songs costs one catalog search each on Spotify /
+  YouTube Music (≈ 6 s for 30 on YouTube Music); about one in six is not found there and plays as the MusicBrainz
+  recording, found by name. The queue-low extension was exercised in code and tests, not through a long live session.
+  Artist picks found by name may land on a namesake (the exact folded name wins, else MusicBrainz' first hit).
 
 - **Spotify internal API.** Pathfinder GraphQL and spclient are the web player's private endpoints and can change
   without notice. Rotated hashes heal themselves (3.5), but a changed request shape (HTTP 400 naming a variable)
