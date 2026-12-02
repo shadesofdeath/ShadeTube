@@ -241,6 +241,7 @@ private:
     int64_t loadAt_ = 0, ignoreStopUntil_ = 0, lastPlayRetry_ = 0;
     int64_t nextPoll_ = 0, nextVolumePoll_ = 0;
     int64_t lastPos_ = 0, dur_ = 0;
+    int64_t playingSince_ = 0;   // steadyMs() when lastPos_ was sampled with the device playing (0: it wasn't)
     int nextSupport_ = -1;   // SetNextAVTransportURI: -1 unknown, 0 refused, 1 works
     int noAnswer_ = 0;
     PlayState shown_ = PlayState::Idle;
@@ -371,6 +372,7 @@ private:
                 s.sampledMs = steadyMs();
             });
             lastPos_ = ms;
+            playingSince_ = 0;   // the next poll says where it plays from
             if (!sawPlaying_) {
                 pendingSeek_ = ms;
                 break;
@@ -406,6 +408,7 @@ private:
         wantPlay_ = autoplay;
         pendingSeek_ = startMs > 1000 && !item.live ? startMs : -1;
         lastPos_ = std::max<int64_t>(0, startMs);
+        playingSince_ = 0;
         dur_ = meta.durationMs;
         shown_ = PlayState::Loading;
         update([&](RendererStatus& s) {
@@ -506,6 +509,7 @@ private:
             ended_ = false;
             dur_ = cur_->meta.durationMs;
             lastPos_ = 0;
+            playingSince_ = 0;
             update([&](RendererStatus& s) {
                 s.tag = cur_->tag;
                 s.positionMs = std::max<int64_t>(0, rel);
@@ -534,6 +538,7 @@ private:
                     SoapAnswer a = av("Seek", {{"Unit", "REL_TIME"}, {"Target", formatUpnpTime(to)}});
                     if (!a.ok && a.upnpError == 710) av("Seek", {{"Unit", "ABS_TIME"}, {"Target", formatUpnpTime(to)}});
                     lastPos_ = to;
+                    playingSince_ = steadyMs();
                     update([&](RendererStatus& s) {
                         s.positionMs = to;
                         s.sampledMs = steadyMs();
@@ -547,6 +552,7 @@ private:
             }
             if (rel >= 0 && sawPlaying_) {
                 lastPos_ = rel;
+                playingSince_ = playing ? now : 0;
                 update([&](RendererStatus& s) {
                     s.positionMs = rel;
                     s.sampledMs = now;
@@ -570,7 +576,10 @@ private:
             return;
         }
         if (sawPlaying_) {
-            const bool nearEnd = dur_ <= 0 || lastPos_ >= dur_ - 5000;
+            // Where it had got to: the last position plus the time it played on since (a poll that came late - a slow
+            // device, a busy PC - must not turn a song's real end into a stop half way).
+            const int64_t heard = lastPos_ + (playingSince_ ? now - playingSince_ : 0);
+            const bool nearEnd = dur_ <= 0 || heard >= dur_ - 5000;
             if (nearEnd && !cur_->live) {
                 ended_ = true;
                 update([&](RendererStatus& s) {

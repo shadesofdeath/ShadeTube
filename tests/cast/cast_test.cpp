@@ -883,6 +883,7 @@ public:
     bool supportNext = true;
     std::string sink = "http-get:*:audio/mpeg:*,http-get:*:audio/mp4:*,http-get:*:audio/wav:*";
     std::string refuseMime;   // SetAVTransportURI with this type in its protocolInfo fails (714)
+    std::atomic<int> answerDelayMs{0};   // GetTransportInfo answers this late (a slow device, a busy PC)
 
     std::mutex mu;
     std::string state = "NO_MEDIA_PRESENT";
@@ -999,6 +1000,7 @@ private:
         const xml::Node* call = doc ? doc->find(action) : nullptr;
         if (!call) return {500, fault(401, "Invalid Action")};
         auto arg = [&](const char* n) { return call->childText(n); };
+        if (const int delay = answerDelayMs.load(); delay > 0 && action == "GetTransportInfo") sleepMs(delay);
         std::lock_guard lock(mu);
         tick();
         actions.push_back(action);
@@ -1226,6 +1228,22 @@ static void testUpnpMock() {
     CHECK(waitFor([&] { return rec.has("ended 2"); }, 8000));
     CHECK(r->status().state == PlayState::Ended);
     CHECK(!rec.has("ended 1"));
+
+    // A poll that comes late (a slow device, a busy PC): the song ended between two polls and the last one saw it more
+    // than 5 s from its end. Still its end (the time it played on since counts), not a stop at the device.
+    MediaItem five = one;
+    five.tag = 5;
+    five.meta.durationMs = 6000;
+    {
+        std::lock_guard lock(mock.mu);
+        mock.speed = 2.0;
+    }
+    r->load(five, 0, true);
+    CHECK(waitFor([&] { return r->status().state == PlayState::Playing && r->status().tag == 5; }, 5000));
+    mock.answerDelayMs = 2500;   // the next sample comes after the end
+    CHECK(waitFor([&] { return rec.has("ended 5"); }, 15'000));
+    CHECK(r->status().state == PlayState::Ended);
+    mock.answerDelayMs = 0;
 
     // Stopped at the device half way: paused (not ended); play starts it again where it was.
     MediaItem three = one;

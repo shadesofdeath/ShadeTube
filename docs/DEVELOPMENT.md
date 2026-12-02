@@ -4465,8 +4465,9 @@ output while a device plays.
   second (500 ms while loading), GetVolume every 5 s; the position between polls is extrapolated. Gapless: the next item
   goes out with SetNextAVTransportURI as soon as the player prepares it (not for L16, whose type is known only when it
   plays); the move is seen in TrackURI; a device that refuses it once isn't asked again, and the next item then loads
-  when the device stops at the end. STOPPED after playing near the end = ended; STOPPED earlier (the TV's remote) =
-  paused, and play continues there. Someone else's URI playing = taken over. Not playing 15 s after a load = failed;
+  when the device stops at the end. STOPPED after playing near the end (within 5 s of it, counting the time it played
+  on since the last position: a late poll, from a slow device or a busy PC, still sees an end) = ended; STOPPED earlier
+  (the TV's remote) = paused, and play continues there. Someone else's URI playing = taken over. Not playing 15 s after a load = failed;
   ERROR_OCCURRED = failed. 4 unanswered requests in a row (2 while loading) = lost.
 - **Chromecast** (`CastV2Renderer`): TLS 1.2 to port 8009 through Schannel (the device's self-signed certificate is
   not checked: devices on the LAN), CastMessage protobufs hand-encoded (fields 1-6, 4-byte big-endian length; ≤ 1 MB).
