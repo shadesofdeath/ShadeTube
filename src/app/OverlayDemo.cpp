@@ -131,6 +131,13 @@ void run(const Step& s) {
                                                     : links::Service::YouTube);
     } else if (s.action == "importmenu") {
         transfer::showImportMenu(pointArg(s.arg, {300, 200}));   // the "İçe aktar" menu at window DIPs
+    } else if (s.action == "addmenu") {
+        showAddToPlaylistMenu({sampleTrack()}, pointArg(s.arg, {600, 300}));   // "Çalma listesine ekle" (filterable)
+    } else if (s.action == "type") {
+        // Characters as typed (WM_CHAR, as TranslateMessage makes them): into the focused text field.
+        for (const wchar_t ch : toWide(s.arg)) PostMessageW(w->hwnd(), WM_CHAR, ch, 1);
+    } else if (s.action == "clearqueue") {
+        clearQueueWithUndo();                                    // "Sırayı temizle" with its "Geri al" toast
     } else if (s.action == "hover") {
         w->simulatePointer(pointArg(s.arg, {0, 0}));
     } else if (s.action == "dialog") {
