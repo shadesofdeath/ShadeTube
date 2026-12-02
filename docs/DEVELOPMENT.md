@@ -5530,8 +5530,8 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   no real headphones, Bluetooth device, call or microphone, no PipeWire and no ALSA-only system (WSL has no ALSA
   card); the "headphones" guess of the device list is the name / Bluetooth, the watcher's the port type / form factor.
   A freshly woken PulseAudio source took up to ~2 s to deliver its first samples there. `liveaudio_test`,
-  `playback_test`, `preview_test` and `audiocache_test` are not ported yet (live radio was checked with real Icecast /
-  HLS stations through `codecs_test --live` on the null backend). The Ayarlar texts that name Windows (the output
+  `playback_test` and `preview_test` are not ported yet (live radio was checked with real Icecast / HLS stations
+  through `codecs_test --live` on the null backend). The Ayarlar texts that name Windows (the output
   device's fallback, the call setting's note) still say Windows on Linux.
 - **Windows nobody can see** (3.3): the cover check looks at whole windows above ours; a window that is opaque but
   has a region (`SetWindowRgn`) or a layered one that paints opaque at full alpha counts as covering by its frame
