@@ -134,15 +134,20 @@ void Menu::replaceItems(std::vector<MenuItem> items) {
     if (closing_ || panels_.empty() || items.empty()) return;
     pendingOpen_ = pendingClose_ = {};
     // Submenus go at once (they belong to items that may be gone); the root keeps its open animation and highlight.
-    for (size_t k = 1; k < panels_.size(); ++k)
+    for (size_t k = 1; k < panels_.size(); ++k) {
         for (Widget* tip : panels_[k]->tips)
             if (tip) removeChild(tip);
+        dropFilter(*panels_[k]);
+    }
     panels_.resize(1);
     Panel& old = *panels_[0];
     const std::wstring hotLabel = old.hot >= 0 && old.hot < static_cast<int>(old.items.size()) ? old.items[old.hot].label : std::wstring();
     for (Widget* tip : old.tips)
         if (tip) removeChild(tip);
-    auto fresh = makePanel(std::move(items), nullptr, -1);
+    // A filterable root stays filterable (a fresh field: the old one goes with the old rows).
+    const bool filterable = old.filter != nullptr;
+    dropFilter(old);
+    auto fresh = makePanel(std::move(items), nullptr, -1, filterable);
     fresh->open = old.open;
     fresh->hlY = old.hlY;
     fresh->hlA = old.hlA;
