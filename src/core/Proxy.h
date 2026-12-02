@@ -21,6 +21,7 @@
 // setting (keep-alive connections would otherwise go on through the previous proxy).
 #include "core/ProxyProtocol.h"
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <mutex>
@@ -52,6 +53,7 @@ Mode mode();
 bool named();               // HTTP or SOCKS5 now
 uint64_t generation();      // changes with every configure() that changes anything
 
+#ifdef _WIN32
 // WinHTTP. A session's proxy is fixed when it is opened (WinHTTP refuses WINHTTP_OPTION_PROXY on sessions and requests
 // of the automatic kind), so each kind gets its own session: Automatic for Sistem (Windows' setting; the default proxy
 // before Windows 8.1), None for Kapalı, Bridge for HTTP / SOCKS5 (the bridge as a named proxy; an unreachable name if
@@ -87,6 +89,32 @@ uintptr_t openConnection(const std::string& host, uint16_t port, int timeoutMs, 
 // "--no-proxy-server" for Kapalı, the bridge as its HTTP proxy for HTTP / SOCKS5 (with local name resolution, DNS over
 // HTTPS and non-proxied WebRTC UDP turned off: they would go past the proxy).
 std::wstring browserArguments();
+#else
+// Linux: libcurl speaks HTTP and SOCKS5 proxies itself (CONNECT, Basic credentials, socks5h: names resolved by the
+// proxy), so there is no bridge. applyToCurl() sets a curl easy handle (CURL*) up for the setting now:
+//   Sistem   the environment's proxy (http_proxy / https_proxy / all_proxy / no_proxy, as libcurl reads them), else
+//            GNOME's (org.gnome.system.proxy, manual mode) when the desktop has one;
+//   Kapalı   no proxy at all (not even the environment's);
+//   HTTP / SOCKS5  that server with the user name / password; "Yerel adresleri atla" = local names and literals direct
+//            (CURLOPT_NOPROXY with the same rules as isLocalName); without it every target goes to the proxy.
+// A named mode without a host or port gets a proxy that cannot resolve: requests fail, never go direct. Call it for
+// every request (it picks up a change of the setting), with the request's URL (a dotless LAN name with "Yerel
+// adresleri atla" is judged from it; the suffixes and address ranges also go to CURLOPT_NOPROXY for redirects); any
+// thread.
+void applyToCurl(void* curl, std::string_view url);
+
+// A TCP connection to host:port the way the setting says (see the Windows openConnection): through the proxy (CONNECT /
+// SOCKS5; directly for a local target with "Yerel adresleri atla"), or directly. Blocking, at most `timeoutMs`;
+// `cancel` (may be null) aborts it when it becomes true. Returns a connected socket fd in blocking mode (the caller
+// closes it), or -1 with `error` set.
+int openConnection(const std::string& host, uint16_t port, int timeoutMs, const std::atomic<bool>* cancel,
+                   std::string& error);
+
+// Arguments a browser engine would need: none on Linux (WebKitGTK takes a WebKitNetworkProxySettings; see
+// proxyUrl()). The proxy as one URL for such APIs: "" = the system's, "direct" = none, else
+// "http://user:pass@host:port" / "socks5h://..." (credentials percent-encoded).
+std::string proxyUrl();
+#endif
 
 // Why a connection through the proxy failed. Unusable .. Protocol mean the proxy itself is the problem; Refused is
 // the proxy (or a bypassed target) refusing one target.
@@ -112,7 +140,9 @@ struct TestResult {
 };
 TestResult test(int timeoutMs = 15000);
 
+#ifdef _WIN32
 // Tests: the bridge's port (started if needed; 0 = it could not start).
 uint16_t bridgePort();
+#endif
 
 } // namespace st::proxy

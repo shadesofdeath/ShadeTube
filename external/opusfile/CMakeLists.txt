@@ -5,4 +5,4 @@ add_library(xiph_opusfile STATIC src/info.c src/internal.c src/opusfile.c src/st
 target_include_directories(xiph_opusfile PUBLIC include)
 target_link_libraries(xiph_opusfile PUBLIC xiph_opus xiph_ogg)
 target_compile_definitions(xiph_opusfile PRIVATE OP_DISABLE_HTTP OP_DISABLE_DOCS OP_HAVE_LRINTF)
-target_compile_options(xiph_opusfile PRIVATE /W0)
+target_compile_options(xiph_opusfile PRIVATE $<IF:$<C_COMPILER_ID:MSVC>,/W0,-w>)
