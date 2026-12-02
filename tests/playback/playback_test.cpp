@@ -14,16 +14,24 @@
 //      queue whose only playable track fails stops instead of looping, crossfade (Settings::crossfadeSec) hands over
 //      that long before the end while an album playing in order stays gapless, the session saves a window around a
 //      current track past the 500th.
+//   5. Failures around the handoff and the device (the same Player): a preloaded next track that the engine moved on to
+//      at the current one's end but that fails before it is heard (its file held by an oplock until then, then found
+//      empty: a stream that hangs and fails) is followed and skipped like any failing track instead of stopping
+//      playback; an audio device outage (audio/WasapiOutput's simulated one) shows one toast and waits on the same
+//      item at the same position (Buffering, also for an item started meanwhile, never "playing" at 0:00), no skip,
+//      and plays on once the device is back.
 //   playback_test [<audio dir>]
-// Runs in a temporary profile (SHADETUBE_DATA_DIR) and needs an audio output device for part 4.
+// Runs in a temporary profile (SHADETUBE_DATA_DIR) and needs an audio output device for parts 4 and 5.
 #include "app/Blacklist.h"
 #include "audio/Decoder.h"
 #include "audio/ProgressiveBuffer.h"
+#include "audio/WasapiOutput.h"
 #include "core/Dispatcher.h"
 #include "player/Player.h"
 #include "youtube/MatchService.h"
 
 #include <windows.h>
+#include <winioctl.h>
 
 #include <mfapi.h>
 
@@ -31,6 +39,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -343,6 +352,58 @@ bool pumpUntil(F done, DWORD timeoutMs) {
     return true;
 }
 
+// Holds a read-write-handle oplock on a file: another open of it (the engine's, inside CreateFile on its download
+// thread) waits until releaseEmptied(), which empties the file first. A preload that is still opening its file when the
+// current track ends and then fails: a stream request that hangs and is refused, made deterministic.
+class OplockedFile {
+public:
+    explicit OplockedFile(const fs::path& path) {
+        ov_.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        // An antivirus may still be reading the file it just saw written: its open refuses the oplock for a moment.
+        for (int attempt = 0; attempt < 30 && !granted_; ++attempt) {
+            if (attempt > 0) Sleep(100);
+            close();
+            h_ = CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                             nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
+            if (h_ == INVALID_HANDLE_VALUE) continue;
+            REQUEST_OPLOCK_INPUT_BUFFER in{};
+            in.StructureVersion = REQUEST_OPLOCK_CURRENT_VERSION;
+            in.StructureLength = sizeof in;
+            in.RequestedOplockLevel = OPLOCK_LEVEL_CACHE_READ | OPLOCK_LEVEL_CACHE_HANDLE | OPLOCK_LEVEL_CACHE_WRITE;
+            in.Flags = REQUEST_OPLOCK_INPUT_FLAG_REQUEST;
+            out_ = {};
+            out_.StructureVersion = REQUEST_OPLOCK_CURRENT_VERSION;
+            out_.StructureLength = sizeof out_;
+            ResetEvent(ov_.hEvent);
+            granted_ = !DeviceIoControl(h_, FSCTL_REQUEST_OPLOCK, &in, sizeof in, &out_, sizeof out_, nullptr, &ov_) &&
+                       GetLastError() == ERROR_IO_PENDING;
+        }
+    }
+    ~OplockedFile() {
+        close();
+        CloseHandle(ov_.hEvent);
+    }
+    bool granted() const { return granted_; }
+    // Someone opened the file and waits for the oplock to be given up.
+    bool breaking() const { return granted_ && WaitForSingleObject(ov_.hEvent, 0) == WAIT_OBJECT_0; }
+    void releaseEmptied() {
+        FILE_END_OF_FILE_INFO eof{};
+        SetFileInformationByHandle(h_, FileEndOfFileInfo, &eof, sizeof eof);
+        close();
+    }
+
+private:
+    void close() {
+        if (h_ != INVALID_HANDLE_VALUE) CloseHandle(h_);   // gives the oplock up (a pending request completes)
+        h_ = INVALID_HANDLE_VALUE;
+        if (granted_) WaitForSingleObject(ov_.hEvent, 2000);   // ... into out_ / ov_, before they go
+    }
+    HANDLE h_ = INVALID_HANDLE_VALUE;
+    OVERLAPPED ov_{};
+    REQUEST_OPLOCK_OUTPUT_BUFFER out_{};
+    bool granted_ = false;
+};
+
 void testPlayer(const fs::path& tmp) {
     std::printf("player: skips + endless hooks (local WAVs, volume 0)\n");
     using st::player::Status;
@@ -502,6 +563,89 @@ void testPlayer(const fs::path& tmp) {
             player.onTrackChanged = [&](const Track& t) { started.push_back(t.id); };
             player.pause();
         }
+
+        auto Tms = [&](const std::string& id, uint32_t ms) {
+            files[id] = tmp / (id + ".wav");
+            writeWav(files[id], ms);
+            Track t = T(id);
+            t.durationMs = static_cast<int>(ms);
+            return t;
+        };
+        int errors = 0;
+        player.onError = [&](const std::wstring& m) {
+            error = m;
+            ++errors;
+        };
+
+        // The next track fails after the handoff, before it is heard: "ob" is preloaded while "oa" plays, but its file
+        // is held (the engine's open waits) until "oa" has ended and the engine moved on to it; then it turns out empty.
+        // The player follows the engine there and skips it like any failing track (it used to stop dead on "oa").
+        std::printf("player: the next track fails after the handoff\n");
+        {
+            const Track oa = Tms("oa", 3000), ob = Tms("ob", 1200), oc = Tms("oc", 1200);
+            OplockedFile held(files["ob"]);
+            CHECK(held.granted());
+            bool sawPlaying = false, waitingOnA = false;
+            player.onChanged = [&] {
+                const Track* t = player.current();
+                if (!t || t->id != "oa") return;
+                if (player.status() == Status::Playing) sawPlaying = true;
+                else if (sawPlaying && player.status() == Status::Buffering) waitingOnA = true;   // ended, "ob" not ready
+            };
+            started.clear();
+            error.clear();
+            errors = 0;
+            player.playContext({oa, ob, oc}, 0, {"handoff", L"Test"});
+            CHECK(pumpUntil([&] { return held.breaking(); }, 6000));   // the preload opens "ob" and waits
+            CHECK(pumpUntil([&] { return waitingOnA; }, 8000));
+            CHECK(started.size() == 1 && player.current() && player.current()->id == "oa");
+            held.releaseEmptied();
+            CHECK(pumpUntil([&] { return started.size() >= 3; }, 8000));
+            CHECK((started == std::vector<std::string>{"oa", "ob", "oc"}));
+            CHECK(error.rfind(L"Dosya okunamadı", 0) == 0 && errors == 1);
+            CHECK(pumpUntil([&] { return player.status() == Status::Idle; }, 8000));   // "oc" played to the end
+            player.onChanged = nullptr;
+        }
+
+        // The audio device goes away (held exclusively by another app, unplugged): one toast, the item waits where it
+        // was (Buffering, the position standing still), no skip; an item started meanwhile waits too instead of showing
+        // "playing" at 0:00; once the device is back it plays on.
+        std::printf("player: an audio device outage\n");
+        {
+            const Track d1 = Tms("d1", 8000), d2 = Tms("d2", 8000);
+            started.clear();
+            error.clear();
+            errors = 0;
+            player.playContext({d1, d2}, 0, {"device", L"Test"});
+            CHECK(pumpUntil([&] { return player.status() == Status::Playing; }, 5000));
+            pumpUntil([] { return false; }, 700);
+            st::audio::WasapiOutput::simulateOutage(true);
+            CHECK(pumpUntil([&] { return errors >= 1; }, 4000));
+            CHECK(error == L"Ses aygıtı açılamadı — aygıt kullanılabilir olunca çalma sürecek");
+            CHECK(pumpUntil([&] { return player.status() == Status::Buffering; }, 3000));
+            const int64_t heldAt = player.positionMs();
+            pumpUntil([] { return false; }, 2500);
+            std::printf("        d1 held at %lld ms, %lld ms after 2.5 s\n", static_cast<long long>(heldAt),
+                        static_cast<long long>(player.positionMs()));
+            CHECK(player.status() == Status::Buffering);
+            CHECK(player.current() && player.current()->id == "d1" && started.size() == 1);
+            CHECK(heldAt > 300 && std::llabs(player.positionMs() - heldAt) < 150);
+            player.next();
+            pumpUntil([] { return false; }, 1800);
+            CHECK(player.current() && player.current()->id == "d2");
+            CHECK(player.status() == Status::Buffering);   // not "playing" at 0:00
+            CHECK(player.positionMs() < 150);
+            CHECK(errors == 1);   // one toast per outage
+            st::audio::WasapiOutput::simulateOutage(false);
+            CHECK(pumpUntil([&] { return player.status() == Status::Playing; }, 4000));
+            pumpUntil([] { return false; }, 800);
+            std::printf("        d2 at %lld ms, 0.8 s after the device came back\n", static_cast<long long>(player.positionMs()));
+            CHECK(player.positionMs() > 400);
+            CHECK((started == std::vector<std::string>{"d1", "d2"}));
+            CHECK(errors == 1);
+            player.pause();
+        }
+        player.onError = [&](const std::wstring& m) { error = m; };
 
         // Session: a window of the play order around a current track past the 500th.
         std::vector<Track> big;

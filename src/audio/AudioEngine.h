@@ -81,7 +81,9 @@ enum class ErrorKind {
     UnsupportedFormat,  // no decoder for the codec / container (another codec than Opus / Vorbis in WebM, AAC on a
                         //   Windows N without the Media Feature Pack) -> caller retries with mp4;
                         //   live: a codec / container the engine can't play (FLAC, AC-3, SAMPLE-AES...)
-    Device,             // audio device error (engine keeps retrying on device change)
+    Device,             // no output device opens (none, held exclusively by another app, unplugged): reported once per
+                        //   outage with the published tag; the engine keeps trying (every second, and on a device
+                        //   change) and publishes Loading instead of Playing until one opens, then plays on
     Other,
 };
 
@@ -90,6 +92,12 @@ struct EngineEvents {
     // Current track finished. If a preloaded track existed, playback has ALREADY continued with it
     // gaplessly and `nextTag` is its tag; otherwise nextTag == 0.
     std::function<void(uint64_t finishedTag, uint64_t nextTag)> onEnded;
+    // A track failed for good (the engine let go of it), or no device opens (ErrorKind::Device, nothing let go of). Only
+    // tracks the engine plays are reported: a preloaded track
+    // that fails while it waits is dropped without an event (open() of it starts it anew). So an error carrying the
+    // preloaded track's tag means the engine had already moved on to it at the current track's end (gapless or
+    // crossfading; onEnded comes only once it is heard) and it failed before it was heard; state and position are
+    // still published for the finished track then.
     std::function<void(ErrorKind kind, const std::string& message, uint64_t tag)> onError;
     // Live streams: the station's title (ICY StreamTitle / ID3 / Ogg comments, UTF-8, "" = cleared) changed. Fired
     // when the audio it belongs to becomes audible, not when it is received.

@@ -1253,6 +1253,7 @@ struct AudioEngine::Impl {
         case Phase::Active:
             if (!cur || !cur->formatReady()) s = State::Loading;
             else if (!wantPlay) s = State::Paused;
+            else if (deviceLost && !out->isOpen()) s = State::Loading;   // no device opens (yet): waiting, not playing
             else if (rebuffer == Rebuffer::None) s = State::Playing;
             else if (rebuffer == Rebuffer::Open || GetTickCount64() - rebufferSince >= kLoadingDelayMs) s = State::Loading;
             else s = published == State::Loading ? State::Loading : State::Playing;

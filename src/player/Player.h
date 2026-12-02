@@ -275,6 +275,9 @@ private:
     void maybePrefetch();
     void onEngineState(audio::State s, uint64_t tag, uint64_t at);   // at: GetTickCount64() on the engine thread
     void onEngineEnded(uint64_t finished, uint64_t next);
+    // The engine moved on to the prepared track by itself (a gapless handoff or crossfade at the current item's end): it
+    // becomes the current item, at its slot in the queue as it is now. False (prepared_ dropped) when it left the queue.
+    bool followPrepared();
     void onEngineError(audio::ErrorKind kind, const std::string& message, uint64_t tag);
     void onEngineTitle(const std::string& title, uint64_t tag);
     void clearLiveTitle();

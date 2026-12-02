@@ -2,6 +2,19 @@
 
 All notable changes to ShadeTube, newest first.
 
+## 0.13.0 — unreleased
+
+- **Fixes**:
+  - Playback no longer stops dead when the next song fails to load in the last seconds of the current one (a dropped
+    connection, YouTube refusing its stream, a jump to the end of a song): it is retried or skipped like any song that
+    fails.
+  - When the audio device can't be used — another app holding it exclusively, no output device, headphones unplugged
+    before Windows switches to the speakers — ShadeTube no longer skips through your queue, deletes songs from the song
+    cache or shows a song "playing" frozen at 0:00. It says once that the device couldn't be opened, waits on the same
+    song at the same spot and plays on as soon as the device is back.
+  - Seeking while a song or a podcast episode is still loading now starts it there instead of jumping back to 0:00 (this
+    also kept listen-together guests from following the host to the right spot).
+
 ## 0.12.0 — 2026-11-27
 
 - **Two editions: portable and setup**: every release now comes as the portable zip, as before, and as
