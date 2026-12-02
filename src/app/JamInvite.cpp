@@ -3,7 +3,9 @@
 
 #include "app/JamMqtt.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 #include <algorithm>
 
@@ -33,6 +35,7 @@ bool startsWithNoCase(std::string_view s, std::string_view prefix) {
     return true;
 }
 
+#ifdef _WIN32
 std::wstring wenv(const wchar_t* name) {
     wchar_t buf[1024];
     const DWORD n = GetEnvironmentVariableW(name, buf, 1024);
@@ -59,6 +62,7 @@ bool regSet(const std::wstring& sub, const wchar_t* name, const std::wstring& va
     RegCloseKey(key);
     return st == ERROR_SUCCESS;
 }
+#endif
 
 } // namespace
 
@@ -157,6 +161,7 @@ std::string blendTopicBase(const Bytes& blendId) { return "shadetube/blend/v1/" 
 
 std::string roomTag(const Bytes& roomId) { return toHex(sha256(roomId)).substr(0, 8); }
 
+#ifdef _WIN32
 // ---- A link for the running instance --------------------------------------------------------------------------------
 
 bool forwardOpenLink(const wchar_t* windowClass, std::wstring_view link) {
@@ -230,5 +235,6 @@ bool unregisterUrlProtocol(const std::wstring& keyPath) {
     const LSTATUS st = RegDeleteTreeW(HKEY_CURRENT_USER, keyPath.c_str());
     return st == ERROR_SUCCESS || st == ERROR_FILE_NOT_FOUND;
 }
+#endif
 
 } // namespace st::app::jam

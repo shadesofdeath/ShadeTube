@@ -13,6 +13,7 @@ endif()
 # sources are ported). Add yours when it builds and passes on Linux, one line each, in alphabetical order.
 set(_linux_tests
     coreport
+    jam
 )
 foreach(_dir ${_linux_tests})
     add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/${_dir})
