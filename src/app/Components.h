@@ -211,7 +211,7 @@ public:
     void setFilter(const std::wstring& text);
     // A BPM range kept besides the search (the column header's menu: presets, a custom range); 0, 0 = none.
     void setBpmRange(float lo, float hi);
-    enum class SortKey { None, Title, Album, Added, Duration, Plays, Bpm };
+    enum class SortKey { None, Title, Album, Added, Duration, Plays, Bpm, Key };   // Key: Camelot order (1A 1B 2A...)
     void setSort(SortKey key, bool descending);
     SortKey sortKey() const { return sortKey_; }
     bool sortDescending() const { return sortDesc_; }
@@ -299,6 +299,8 @@ private:
         gfx::Text title, artist, album, added, dur, num, plays, chip;   // chip: chipFor's label, "" = none
         gfx::Text bpm;            // the tempo (app/Bpm), "" = unknown; re-read when bpmRev changes
         uint64_t bpmRev = ~0ull;
+        gfx::Text key;            // the musical key ("8A" / "A min"), with the tempo; keyCamelot: the notation it used
+        bool keyCamelot = true;
         // Natural widths, measured once: a gfx::Text keeps one layout per width, so measuring at another width than
         // the one it is drawn at would lay the text out again on every frame.
         float titleW = 0, artistW = 0;
@@ -373,7 +375,7 @@ private:
     mutable uint32_t userCols_ = 0;
     mutable bool userColsRead_ = false;
     struct HeaderTexts {
-        gfx::Text num, title, album, added, plays, dur, count, bpm;
+        gfx::Text num, title, album, added, plays, dur, count, bpm, key;
         int64_t countN = -1;
         bool made = false;
     } hdr_;

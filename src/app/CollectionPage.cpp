@@ -842,7 +842,8 @@ private:
         if (label.empty()) {
             const std::wstring name = k == SK::Title ? tr(L"Başlık") : k == SK::Album ? tr(L"Albüm")
                                       : k == SK::Added ? tr(L"Eklenme tarihi") : k == SK::Plays ? tr(L"Dinlenme")
-                                      : k == SK::Duration ? tr(L"Süre") : tr(L"Özel sıra");
+                                      : k == SK::Duration ? tr(L"Süre") : k == SK::Bpm ? std::wstring(L"BPM")
+                                      : k == SK::Key ? tr(L"Ton") : tr(L"Özel sıra");
             label = k == SK::None ? name : name + (desc ? L" ↓" : L" ↑");
         }
         header_->sort_->setLabel(label);

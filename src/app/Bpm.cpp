@@ -742,6 +742,11 @@ bool loaded() { return state().loaded; }
 
 void subscribe(Lifetime::Ref owner, std::function<void()> fn) { state().listeners.emplace_back(std::move(owner), std::move(fn)); }
 
+void notifyChanged() {
+    state().memoRev = ~0ull;
+    notify();
+}
+
 void noteTag(const std::vector<std::string>& ids, const std::wstring& key, int value, uint64_t stamp) {
     auto& s = state();
     if (ids.empty()) return;
@@ -815,8 +820,7 @@ void buildSettingsRows(ui::Column* c, std::function<void()> rebuild) {
         seg->onChange = [rebuild](int i) {
             Settings::get().keyNotation = i == 0 ? "camelot" : "musical";
             Settings::get().markDirty();
-            state().memoRev = ~0ull;
-            notify();   // the track tables' "Ton" column
+            notifyChanged();   // the track tables' "Ton" column
             if (rebuild) rebuild();
         };
     }

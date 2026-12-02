@@ -55,6 +55,8 @@ uint64_t revision();
 bool loaded();   // bpm.json has been read
 // The store changed (results landed, a tag was written). Coalesced; dies with `owner`.
 void subscribe(Lifetime::Ref owner, std::function<void()> fn);
+// Announces a change by hand (Settings::keyNotation changed: the cells show the key the other way).
+void notifyChanged();
 
 // The tag editor wrote a tempo (0 = removed) into the file these ids play from (`stamp`: the file after the write).
 void noteTag(const std::vector<std::string>& ids, const std::wstring& key, int bpm, uint64_t stamp);

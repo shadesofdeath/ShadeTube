@@ -15,6 +15,7 @@
 //   rules_test
 #include "app/BpmStore.h"
 #include "app/RuleLists.h"
+#include "audio/KeyNotation.h"
 
 #include <windows.h>
 
@@ -87,6 +88,22 @@ Definition def(std::vector<Rule> rules, bool any = false) {
 Rule rule(Field f, Op o, std::string text = {}, double a = 0, double b = 0) { return {f, o, std::move(text), a, b}; }
 
 Context ctx() { return {kNow, kNow / kDay, "list"}; }
+
+// Keys, tempos and energies for a few of library()'s songs (Run 8A, Sprint 9A, Istanbul 8B, Gülpembe 3B without a tempo).
+MusicFacts music(const catalog::Track& t, const std::wstring&) {
+    MusicFacts m;
+    auto set = [&](float bpm, const char* key, float energy) {
+        m.bpm = bpm;
+        m.key = st::audio::key::parse(key);
+        m.keyConfidence = 0.8f;
+        m.energy = energy;
+    };
+    if (t.name == "Run") set(162, "8A", 0.8f);
+    if (t.name == "Sprint") set(174.6f, "9A", 0.9f);
+    if (t.name == "Istanbul") set(96, "8B", 0.3f);
+    if (t.name == "Gülpembe") set(0, "3B", 0.4f);
+    return m;
+}
 
 std::vector<std::string> names(Pool& p, const Result& r) {
     std::vector<std::string> out;
@@ -290,6 +307,23 @@ void testRules() {
     }
     CHECK(nameSet(p, def({rule(Field::Title, Op::Contains, "  ")})).size() == 7);   // no value yet: ignored
     CHECK(!valid(rule(Field::Bpm, Op::Contains)) && valid(rule(Field::Bpm, Op::Unknown)) && !valid(rule(Field::Catalog, Op::In, "mars")));
+    {   // The musical key ("Ton"): is, compatible (Camelot neighbours: the same number ±1, the other letter), known.
+        Pool q = library();
+        q.setMusic(music);
+        CHECK(nameSet(q, def({rule(Field::Key, Op::Is, "Am")})) == S{"Run"});
+        CHECK(nameSet(q, def({rule(Field::Key, Op::Is, "8A")})) == S{"Run"});
+        CHECK(nameSet(q, def({rule(Field::Key, Op::Compatible, "8A")})) == (S{"Run", "Sprint", "Istanbul"}));
+        CHECK(nameSet(q, def({rule(Field::Key, Op::Compatible, "Db")})) == S{"Gülpembe"});
+        CHECK(nameSet(q, def({rule(Field::Key, Op::Known)})).size() == 4 && nameSet(q, def({rule(Field::Key, Op::Unknown)})).size() == 3);
+        CHECK(nameSet(q, def({rule(Field::Bpm, Op::Known)})).size() == 3);   // setMusic carries the tempo too
+        CHECK(!valid(rule(Field::Key, Op::Is, "H#")) && !valid(rule(Field::Key, Op::Is)) && valid(rule(Field::Key, Op::Is, "8A")) &&
+              valid(rule(Field::Key, Op::Unknown)) && !valid(rule(Field::Key, Op::Contains, "Am")));
+        CHECK((depsOf(def({rule(Field::Key, Op::Known)})) & DepBpm) != 0);
+        Definition kd = def({rule(Field::Key, Op::Compatible, "Am")});
+        kd.sort = SortKey::Flow;
+        const auto back = fromJson(toJson(kd));
+        CHECK(back && *back == kd && toJson(kd).dump().find("\"compatible\"") != std::string::npos);
+    }
     {
         Definition d = def({});
         d.sources = LocalFiles;
@@ -355,6 +389,27 @@ void testOrder() {
         for (const auto& n : a)
             if (n == "BİR" || n == "Istanbul") filtered.push_back(n);
         CHECK(sub == filtered);
+    }
+    // The key (Camelot order, unknown last) and the flow order (deterministic; unknown last; a limit keeps the newest).
+    {
+        Pool q = library();
+        q.setMusic(music);
+        Definition k = def({});
+        k.sort = SortKey::Key;
+        k.descending = false;
+        auto kr = names(q, evaluate(k, q, ctx()));
+        CHECK(kr.size() == 7 && kr[0] == "Gülpembe" && kr[1] == "Run" && kr[2] == "Istanbul" && kr[3] == "Sprint");
+        k.descending = true;
+        kr = names(q, evaluate(k, q, ctx()));
+        CHECK(kr[0] == "Sprint" && kr[3] == "Gülpembe");
+        k.sort = SortKey::Flow;
+        const auto f1 = names(q, evaluate(k, q, ctx()));
+        CHECK(f1.size() == 7 && f1 == names(q, evaluate(k, q, ctx())));
+        CHECK(std::set<std::string>(f1.begin(), f1.begin() + 4) == (std::set<std::string>{"Run", "Sprint", "Istanbul", "Gülpembe"}));
+        k.limit = Limit::Songs;
+        k.limitValue = 3;   // the newest three: BİR (3 days), Run and Sprint (5 days); BİR knows nothing: last
+        const auto f2 = names(q, evaluate(k, q, ctx()));
+        CHECK(f2.size() == 3 && f2[2] == "BİR" && std::set<std::string>(f2.begin(), f2.begin() + 2) == (std::set<std::string>{"Run", "Sprint"}));
     }
     // Limits.
     d.sort = SortKey::Title;

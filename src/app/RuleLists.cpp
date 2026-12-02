@@ -1,5 +1,7 @@
 #include "app/RuleLists.h"
 
+#include "app/SmartOrder.h"
+#include "audio/KeyNotation.h"
 #include "core/Utf.h"
 
 #include <algorithm>
@@ -22,15 +24,15 @@ struct Named {
 constexpr Named kFields[] = {{"title", 0},       {"artist", 1},     {"album", 2},       {"year", 3},       {"plays", 4},
                              {"skips", 5},       {"duration", 6},   {"bpm", 7},         {"added", 8},      {"likedAt", 9},
                              {"lastPlayed", 10}, {"firstPlayed", 11}, {"liked", 12},     {"downloaded", 13}, {"localFile", 14},
-                             {"explicit", 15},   {"playlist", 16},  {"catalog", 17}};
+                             {"explicit", 15},   {"playlist", 16},  {"catalog", 17},     {"key", 18}};
 constexpr Named kOps[] = {{"contains", 0}, {"notContains", 1}, {"is", 2},       {"isNot", 3},     {"startsWith", 4},
                           {"eq", 5},       {"ne", 6},          {"lt", 7},       {"gt", 8},        {"between", 9},
                           {"known", 10},   {"unknown", 11},    {"inLast", 12},  {"notInLast", 13}, {"before", 14},
                           {"after", 15},   {"never", 16},      {"yes", 17},     {"no", 18},       {"in", 19},
-                          {"notIn", 20}};
+                          {"notIn", 20},   {"compatible", 21}};
 constexpr Named kSorts[] = {{"title", 0},  {"artist", 1},     {"album", 2},       {"year", 3},       {"added", 4},
                             {"likedAt", 5}, {"plays", 6},      {"skips", 7},       {"lastPlayed", 8}, {"firstPlayed", 9},
-                            {"duration", 10}, {"bpm", 11},     {"random", 12}};
+                            {"duration", 10}, {"bpm", 11},     {"random", 12},     {"key", 13},       {"flow", 14}};
 constexpr Named kSources[] = {{"liked", Liked},         {"playlists", Playlists}, {"albums", Albums},
                               {"local", LocalFiles},    {"downloads", Downloads}, {"history", History}};
 
@@ -127,6 +129,7 @@ Type typeOf(Field f) {
 }
 
 std::vector<Op> opsFor(Field f) {
+    if (f == Field::Key) return {Op::Is, Op::Compatible, Op::Known, Op::Unknown};
     switch (typeOf(f)) {
     case Type::Text: return {Op::Contains, Op::NotContains, Op::Is, Op::IsNot, Op::StartsWith};
     case Type::Number:
@@ -201,7 +204,9 @@ bool valid(const Rule& r) {
         if (r.op == Op::InLast || r.op == Op::NotInLast) return r.a >= 1;
         return r.a > 0;
     case Type::Bool: return true;
-    case Type::Set: return r.field == Field::Catalog ? catalogFromName(r.text).has_value() : !r.text.empty();
+    case Type::Set:
+        if (r.field == Field::Key) return r.op == Op::Known || r.op == Op::Unknown || audio::key::parse(r.text) >= 0;
+        return r.field == Field::Catalog ? catalogFromName(r.text).has_value() : !r.text.empty();
     }
     return false;
 }
@@ -216,7 +221,8 @@ uint32_t depsOf(const Definition& d) {
         case Field::FirstPlayed: deps |= DepPlays; break;
         case Field::Liked: deps |= DepLiked; break;
         case Field::Downloaded: deps |= DepDownloads; break;
-        case Field::Bpm: deps |= DepBpm; break;
+        case Field::Bpm:
+        case Field::Key: deps |= DepBpm; break;
         default: break;
         }
     };
@@ -230,7 +236,9 @@ uint32_t depsOf(const Definition& d) {
     case SortKey::Skips:
     case SortKey::LastPlayed:
     case SortKey::FirstPlayed: deps |= DepPlays; break;
-    case SortKey::Bpm: deps |= DepBpm; break;
+    case SortKey::Bpm:
+    case SortKey::Key:
+    case SortKey::Flow: deps |= DepBpm; break;
     case SortKey::Random: deps |= DepDay; break;
     default: break;
     }
@@ -511,12 +519,27 @@ void Pool::applyFacts(Song& s) const {
     }
     s.liked = liked;
     s.downloaded = downloaded || (s.sources & Downloads) != 0;
+    applyMusic(s);
+}
+
+// The tempo, key and energy: asked per copy until every one is known.
+void Pool::applyMusic(Song& s) const {
     s.bpm = 0;
-    if (bpm_)
-        for (uint32_t c : s.copies) {
-            const PreparedItem& p = tracks_[c].item;
-            if ((s.bpm = bpm_(p.track, p.key)) > 0) break;
+    s.key = -1;
+    s.keyConfidence = 0;
+    s.energy = -1;
+    if (!music_) return;
+    for (uint32_t c : s.copies) {
+        const PreparedItem& p = tracks_[c].item;
+        const MusicFacts m = music_(p.track, p.key);
+        if (s.bpm <= 0) s.bpm = m.bpm;
+        if (s.key < 0 && m.key >= 0) {
+            s.key = m.key;
+            s.keyConfidence = m.keyConfidence;
         }
+        if (s.energy < 0) s.energy = m.energy;
+        if (s.bpm > 0 && s.key >= 0 && s.energy >= 0) break;
+    }
 }
 
 void Pool::merge() {
@@ -627,20 +650,24 @@ void Pool::setDownloaded(std::unordered_set<std::string> ids) {
 }
 
 void Pool::setBpm(std::function<float(const catalog::Track&, const std::wstring&)> bpm) {
-    bpm_ = std::move(bpm);
+    if (!bpm) music_ = nullptr;
+    else
+        music_ = [bpm = std::move(bpm)](const catalog::Track& t, const std::wstring& key) {
+            MusicFacts m;
+            m.bpm = bpm(t, key);
+            return m;
+        };
+    refreshBpm();
+}
+
+void Pool::setMusic(std::function<MusicFacts(const catalog::Track&, const std::wstring&)> music) {
+    music_ = std::move(music);
     refreshBpm();
 }
 
 void Pool::refreshBpm() {
     if (!dirty_)
-        for (auto& s : songs_) {
-            s.bpm = 0;
-            if (bpm_)
-                for (uint32_t c : s.copies) {
-                    const PreparedItem& p = tracks_[c].item;
-                    if ((s.bpm = bpm_(p.track, p.key)) > 0) break;
-                }
-        }
+        for (auto& s : songs_) applyMusic(s);
     bump(DepBpm);
 }
 
@@ -677,6 +704,7 @@ struct Compiled {
     std::wstring text;    // folded
     int playlist = -1;
     Catalog catalog = Catalog::Other;
+    int key = -1;         // Field::Key
 };
 
 bool matchText(const Compiled& c, const std::wstring& hay) {
@@ -758,6 +786,14 @@ bool matchRule(const Compiled& c, const Song& s, const PreparedItem& it, const C
         if (c.catalog == Catalog::Local) in = in || s.local;
         return in == (r.op == Op::In);
     }
+    case Field::Key:
+        switch (r.op) {
+        case Op::Is: return s.key >= 0 && s.key == c.key;
+        case Op::Compatible: return s.key >= 0 && audio::key::compatible(s.key, c.key);
+        case Op::Known: return s.key >= 0;
+        case Op::Unknown: return s.key < 0;
+        default: return false;
+        }
     default: return false;
     }
 }
@@ -779,6 +815,7 @@ std::vector<CompiledGroup> compile(const Definition& d, Pool& pool) {
             if (typeOf(r.field) == Type::Text) c.text = fold(trimmed(r.text));
             if (r.field == Field::Playlist) c.playlist = pool.playlistIndex(r.text);
             if (r.field == Field::Catalog) c.catalog = catalogFromName(r.text).value_or(Catalog::Other);
+            if (r.field == Field::Key) c.key = audio::key::parse(r.text);
             cg.rules.push_back(std::move(c));
         }
         if (!cg.rules.empty()) out.push_back(std::move(cg));
@@ -851,6 +888,14 @@ Result evaluate(const Definition& d, Pool& pool, const Context& c) {
     case SortKey::FirstPlayed: byNumber([](const Song& s) { return s.stats.first; }); break;
     case SortKey::Duration: byNumber([&](const Song& s) { return static_cast<int64_t>(pool.item(s).track.durationMs); }); break;
     case SortKey::Bpm: byNumber([](const Song& s) { return static_cast<double>(s.bpm); }); break;
+    case SortKey::Key:   // Camelot order: 1A 1B 2A 2B ... (unknown last)
+        byNumber([](const Song& s) {
+            return s.key < 0 ? 0 : audio::key::camelotNumber(s.key) * 2 + (audio::key::isMinor(s.key) ? 0 : 1) + 1;
+        });
+        break;
+    case SortKey::Flow:   // the newest first (the limit keeps those), put in flow order below
+        std::stable_sort(hits.begin(), hits.end(), [&](uint32_t a, uint32_t b) { return songs[a].added > songs[b].added; });
+        break;
     case SortKey::Random: {
         // Seeded by the list and the local day, keyed by the song: stable all day, and a new song doesn't reshuffle
         // the others.
@@ -874,6 +919,25 @@ Result evaluate(const Definition& d, Pool& pool, const Context& c) {
         if (d.limit == Limit::Minutes && res.totalMs + len > budget) break;
         res.totalMs += len;
         res.songs.push_back(i);
+    }
+    if (d.sort == SortKey::Flow && res.songs.size() > 1) {
+        std::vector<flow::Item> items;
+        items.reserve(res.songs.size());
+        for (uint32_t i : res.songs) {
+            const Song& s = songs[i];
+            flow::Item it;
+            it.bpm = s.bpm;
+            it.key = s.key;
+            it.keyConfidence = s.keyConfidence;
+            it.energy = s.energy;
+            it.tie = fnv(1469598103934665603ull, pool.item(s).key);
+            items.push_back(it);
+        }
+        const auto order = flow::order(items).order;
+        std::vector<uint32_t> flowed;
+        flowed.reserve(order.size());
+        for (int k : order) flowed.push_back(res.songs[static_cast<size_t>(k)]);
+        res.songs = std::move(flowed);
     }
     return res;
 }
