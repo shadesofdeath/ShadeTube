@@ -1,10 +1,12 @@
 #include "app/Downloads.h"
 
 #include "app/AppContext.h"
+#include "app/Bpm.h"
 #include "app/InternetRadio.h"
 #include "app/LyricsService.h"
 #include "app/SponsorBlock.h"
 #include "audio/Downloader.h"
+#include "audio/KeyNotation.h"
 #include "catalog/TrackKind.h"
 #include "core/Http.h"
 #include "core/I18n.h"
@@ -276,6 +278,8 @@ void DownloadManager::startNext() {
     const std::wstring target = downloadTargetPath(track, mp3);
     auto cancel = cancelFlag_;
     const auto lyricsQuery = downloadLyricsQuery(track);   // nullopt: lyrics in downloads are off
+    const int musicalKey = bpm::music(track).key;           // into TKEY when known (app/Bpm)
+    const std::string keyTag = musicalKey >= 0 ? audio::key::name(musicalKey) : std::string();
 
     struct Out {
         audio::DownloadStatus status = audio::DownloadStatus::NetworkError;
@@ -288,7 +292,7 @@ void DownloadManager::startNext() {
 
     async(
         Priority::Low, life_.ref(),
-        [matcher, cache, track, kbps, mp3, trim, lowQ, target, cancel, trackId, lyricsQuery]() -> Out {
+        [matcher, cache, track, kbps, mp3, trim, lowQ, target, cancel, trackId, lyricsQuery, keyTag]() -> Out {
             Out o;
             o.path = target;
             try {
@@ -313,6 +317,7 @@ void DownloadManager::startNext() {
                 req.artist = track.artistLine();
                 req.album = track.album.name;
                 req.year = track.album.name.empty() ? std::string{} : std::string{};
+                req.key = keyTag;
                 if (const auto* img = pickImage(track.album.images, 300)) {
                     try {
                         const auto resp = http::get(img->url);

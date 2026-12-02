@@ -154,6 +154,8 @@ struct Settings {
     // Tempo (BPM) analysis of songs on this PC in the background (app/Bpm): local files, downloads, the song cache.
     // Tags are read either way; off = no audio is decoded for it.
     bool bpmAnalysis = true;
+    // How a song's musical key is shown (the "Ton" column, Akıllı sırala): "camelot" ("8A") | "musical" ("A min").
+    std::string keyNotation = "camelot";
     // Track lists' optional columns the user picked in a column header's menu (app/TrackColumns): "album", "added",
     // "plays", comma separated; "" = the default (all three, where a list has them; plays only with play counts).
     std::string trackColumns;

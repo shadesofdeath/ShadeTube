@@ -201,6 +201,31 @@ void Store::clearAnalysis() {
     ++rev_;
 }
 
+bool Store::forgetKey(const std::vector<std::string>& ids) {
+    bool changed = false;
+    for (const auto& id : ids)
+        if (const auto it = byId_.find(id); it != byId_.end() && entries_[it->second].keyFrom != KeyFrom::None) {
+            Entry& e = entries_[it->second];
+            e.keyFrom = KeyFrom::None;
+            e.musicalKey = -1;
+            e.keyConfidence = 0;
+            changed = true;
+        }
+    if (changed) ++rev_;
+    return changed;
+}
+
+bool Store::restamp(const std::vector<std::string>& ids, uint64_t stamp) {
+    bool changed = false;
+    for (const auto& id : ids)
+        if (const auto it = byId_.find(id); it != byId_.end() && entries_[it->second].stamp != 0 && entries_[it->second].stamp != stamp) {
+            entries_[it->second].stamp = stamp;
+            changed = true;
+        }
+    if (changed) ++rev_;
+    return changed;
+}
+
 bool Store::forget(const std::vector<std::string>& ids) {
     bool changed = false;
     for (const auto& id : ids)

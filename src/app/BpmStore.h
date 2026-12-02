@@ -78,6 +78,11 @@ public:
     void clearAnalysis();
     // Forgets what is known for these ids (a tag removed: the file is looked at again).
     bool forget(const std::vector<std::string>& ids);
+    // Forgets only the key of these ids' entries (a key tag removed: looked at again for it).
+    bool forgetKey(const std::vector<std::string>& ids);
+    // The file these ids play from was rewritten with the same audio (the tag editor): their entries take its new
+    // stamp and stay current.
+    bool restamp(const std::vector<std::string>& ids, uint64_t stamp);
 
     size_t size() const { return byId_.size(); }   // ids with an entry
     size_t known() const;                           // ids with a tempo

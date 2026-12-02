@@ -525,6 +525,9 @@ void testBpmStore() {
         kc.clearAnalysis();
         CHECK(kc.music("local:t", "", L"").key == 5 && kc.music("local:t", "", L"").energy < 0 && kc.music("local:k", "", L"").key == -1);
         CHECK(bpm::keyLabel(21, true) == L"8A" && bpm::keyLabel(21, false) == L"A min" && bpm::keyLabel(-1, true).empty());
+        // A rewritten file (same audio): current under its new stamp; a removed key tag: looked at again.
+        CHECK(k.restamp({"local:k"}, bpm::stampOf(5, 9)) && k.keyCurrent("local:k", bpm::stampOf(5, 9)) && !k.restamp({"local:k"}, bpm::stampOf(5, 9)));
+        CHECK(k.forgetKey({"local:t"}) && !k.keyCurrent("local:t", 0) && k.current("local:t", 0) && k.music("local:t", "", L"").bpm == 170);
     }
     // A file on disk.
     wchar_t tmp[MAX_PATH];
