@@ -6,7 +6,9 @@
 
 #include <nlohmann/json.hpp>
 
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 #include <algorithm>
 #include <fstream>
@@ -23,6 +25,10 @@ bool startsWith(std::string_view s, std::string_view prefix) { return s.size() >
 // CompareStringEx. Falls back to the folded text when Windows can't make one.
 std::string collationKey(const std::wstring& s, const std::wstring& locale) {
     if (s.empty()) return {};
+#ifndef _WIN32
+    (void)locale;   // Linux: the process locale's collation (core/Utf sortKey)
+    return sortKey(s);
+#else
     const wchar_t* loc = locale.empty() ? LOCALE_NAME_USER_DEFAULT : locale.c_str();
     for (DWORD flags : {DWORD{LCMAP_SORTKEY | LINGUISTIC_IGNORECASE | SORT_DIGITSASNUMBERS}, DWORD{LCMAP_SORTKEY | LINGUISTIC_IGNORECASE}}) {
         const int n = LCMapStringEx(loc, flags, s.c_str(), static_cast<int>(s.size()), nullptr, 0, nullptr, nullptr, 0);
@@ -33,6 +39,7 @@ std::string collationKey(const std::wstring& s, const std::wstring& locale) {
             return key;
     }
     return toUtf8(shortcuts::fold(s));
+#endif
 }
 
 std::wstring trimmed(std::wstring_view s) {

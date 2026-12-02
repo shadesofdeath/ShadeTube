@@ -8,7 +8,11 @@
 
 #include <nlohmann/json.hpp>
 
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <glib.h>
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -79,6 +83,7 @@ void civil(int64_t day, int& year, int& month, int& dayOfMonth) {
 
 namespace {
 
+#ifdef _WIN32
 // Offset (seconds) of the zone at a UTC instant, through Windows' dynamic time zone data (historic DST rules).
 int64_t zoneOffset(const DYNAMIC_TIME_ZONE_INFORMATION& zone, int64_t unixUtc) {
     const int64_t ft = (unixUtc + 11'644'473'600LL) * 10'000'000LL;   // FILETIME: 100 ns since 1601
@@ -90,20 +95,30 @@ int64_t zoneOffset(const DYNAMIC_TIME_ZONE_INFORMATION& zone, int64_t unixUtc) {
     const int64_t l = static_cast<int64_t>((static_cast<uint64_t>(lf.dwHighDateTime) << 32) | lf.dwLowDateTime);
     return l / 10'000'000LL - 11'644'473'600LL - unixUtc;
 }
+#else
+// Offset (seconds) of the zone at a UTC instant, through the system's tz database (historic DST rules).
+int64_t zoneOffset(GTimeZone* zone, int64_t unixUtc) {
+    const int interval = g_time_zone_find_interval(zone, G_TIME_TYPE_UNIVERSAL, unixUtc);
+    return interval < 0 ? 0 : g_time_zone_get_offset(zone, interval);
+}
+
+std::shared_ptr<GTimeZone> zoneRef(GTimeZone* tz) { return std::shared_ptr<GTimeZone>(tz, g_time_zone_unref); }
+#endif
 
 // Caches the offset per UTC day: both ends of a day agree on all but the (at most two) transition days a year, which
 // are resolved per hour. Plays arrive in time order, so the last day answers most lookups without hashing.
-LocalClock makeClock(DYNAMIC_TIME_ZONE_INFORMATION zone) {
+// `offsetAt(unixUtc)`: the zone's offset in seconds at that instant.
+template <class OffsetAt>
+LocalClock makeClock(OffsetAt offsetAt) {
     struct Cache {
-        DYNAMIC_TIME_ZONE_INFORMATION zone;
+        OffsetAt offsetAt;
         std::unordered_map<int64_t, int64_t> uniform;          // UTC day -> offset (the same all day)
         std::unordered_map<int64_t, int64_t> hourly;           // UTC hour -> offset (transition days)
         int64_t lastDay = std::numeric_limits<int64_t>::min();
         int64_t lastOffset = 0;
         bool lastUniform = false;
     };
-    auto cache = std::make_shared<Cache>();
-    cache->zone = zone;
+    auto cache = std::shared_ptr<Cache>(new Cache{std::move(offsetAt)});
     return [cache](int64_t utc) -> int64_t {
         Cache& c = *cache;
         const int64_t day = listen::dayNumber(utc);
@@ -115,7 +130,7 @@ LocalClock makeClock(DYNAMIC_TIME_ZONE_INFORMATION zone) {
                 c.lastUniform = true;
                 return utc + c.lastOffset;
             }
-            const int64_t a = zoneOffset(c.zone, day * 86400), b = zoneOffset(c.zone, day * 86400 + 86399);
+            const int64_t a = c.offsetAt(day * 86400), b = c.offsetAt(day * 86400 + 86399);
             c.lastUniform = a == b;
             c.lastOffset = a;
             if (c.lastUniform) {
@@ -125,25 +140,59 @@ LocalClock makeClock(DYNAMIC_TIME_ZONE_INFORMATION zone) {
         }
         const int64_t hour = utc >= 0 ? utc / 3600 : -((-utc + 3599) / 3600);
         auto [it, added] = c.hourly.try_emplace(hour, 0);
-        if (added) it->second = zoneOffset(c.zone, utc);
+        if (added) it->second = c.offsetAt(utc);
         return utc + it->second;
     };
 }
 
 } // namespace
 
+#ifdef _WIN32
 LocalClock systemLocalClock() {
     DYNAMIC_TIME_ZONE_INFORMATION zone{};
     GetDynamicTimeZoneInformation(&zone);
-    return makeClock(zone);
+    return makeClock([zone](int64_t utc) { return zoneOffset(zone, utc); });
 }
 
 LocalClock timeZoneClock(const std::wstring& windowsZoneName) {
     DYNAMIC_TIME_ZONE_INFORMATION zone{};
     for (DWORD i = 0; EnumDynamicTimeZoneInformation(i, &zone) == ERROR_SUCCESS; ++i)
-        if (windowsZoneName == zone.TimeZoneKeyName) return makeClock(zone);
+        if (windowsZoneName == zone.TimeZoneKeyName) return makeClock([zone](int64_t utc) { return zoneOffset(zone, utc); });
     return systemLocalClock();
 }
+#else
+LocalClock systemLocalClock() {
+    auto zone = zoneRef(g_time_zone_new_local());
+    return makeClock([zone](int64_t utc) { return zoneOffset(zone.get(), utc); });
+}
+
+// Linux: a Windows zone name (what the tests use) through its tz database name, or a tz name itself ("Europe/Berlin").
+LocalClock timeZoneClock(const std::wstring& windowsZoneName) {
+    static constexpr std::pair<const wchar_t*, const char*> kNames[] = {
+        {L"UTC", "UTC"},
+        {L"W. Europe Standard Time", "Europe/Berlin"},
+        {L"Turkey Standard Time", "Europe/Istanbul"},
+        {L"GMT Standard Time", "Europe/London"},
+        {L"Romance Standard Time", "Europe/Paris"},
+        {L"Russian Standard Time", "Europe/Moscow"},
+        {L"FLE Standard Time", "Europe/Kiev"},
+        {L"Eastern Standard Time", "America/New_York"},
+        {L"Central Standard Time", "America/Chicago"},
+        {L"Pacific Standard Time", "America/Los_Angeles"},
+        {L"E. South America Standard Time", "America/Sao_Paulo"},
+        {L"Tokyo Standard Time", "Asia/Tokyo"},
+        {L"Korea Standard Time", "Asia/Seoul"},
+        {L"SE Asia Standard Time", "Asia/Jakarta"},
+    };
+    std::string id = toUtf8(windowsZoneName);
+    for (const auto& [win, tz] : kNames)
+        if (windowsZoneName == win) id = tz;
+    GTimeZone* tz = g_time_zone_new_identifier(id.c_str());
+    if (!tz) return systemLocalClock();
+    auto zone = zoneRef(tz);
+    return makeClock([zone](int64_t utc) { return zoneOffset(zone.get(), utc); });
+}
+#endif
 
 namespace {
 
