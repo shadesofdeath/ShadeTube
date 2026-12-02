@@ -17,6 +17,7 @@
 #else
 extern "C" {
 #include <libavcodec/avcodec.h>
+#include <libavformat/avformat.h>
 #include <libavutil/channel_layout.h>
 }
 #endif
@@ -79,20 +80,25 @@ std::wstring tempSibling(const std::wstring& path) {
     return toWide((p.parent_path() / (p.stem().string() + ".part" + p.extension().string())).string());
 }
 
-// MP3 out on Linux: FFmpeg's libmp3lame encoder (CBR at the requested bitrate), its frames written to the file as they
-// come (an MP3 file is its frames; the ID3 tag is prepended afterwards as on Windows).
+// MP3 out on Linux: FFmpeg's libmp3lame encoder (CBR at the requested bitrate) through its MP3 muxer, which puts a
+// Xing / LAME header first: the exact length and the encoder delay / padding for gapless players (Media Foundation's
+// sink writes an iTunSMPB comment instead). No ID3 tag of its own: ours is prepended afterwards as on Windows.
 class Mp3Writer {
 public:
     ~Mp3Writer() {
-        if (file_) std::fclose(file_);
+        if (fmt_) {
+            if (fmt_->pb) avio_closep(&fmt_->pb);
+            avformat_free_context(fmt_);
+        }
         av_frame_free(&frame_);
         av_packet_free(&packet_);
         avcodec_free_context(&codec_);
     }
 
     bool create(const std::wstring& path) {
-        file_ = plat::openFile(plat::fsPath(path), "wb");
-        return file_ != nullptr;
+        path_ = plat::fsPath(path).string();
+        if (avformat_alloc_output_context2(&fmt_, nullptr, "mp3", path_.c_str()) < 0 || !fmt_) return false;
+        return avio_open(&fmt_->pb, path_.c_str(), AVIO_FLAG_WRITE) >= 0;
     }
 
     bool open(uint32_t rate, uint32_t channels, int kbps) {
@@ -109,10 +115,20 @@ public:
         av_channel_layout_default(&codec_->ch_layout, static_cast<int>(channels));
         codec_->sample_fmt = AV_SAMPLE_FMT_S16P;
         codec_->bit_rate = static_cast<int64_t>(kbps) * 1000;
+        codec_->time_base = {1, static_cast<int>(rate)};
         if (avcodec_open2(codec_, codec, nullptr) < 0) return false;
+        stream_ = avformat_new_stream(fmt_, nullptr);
+        if (!stream_ || avcodec_parameters_from_context(stream_->codecpar, codec_) < 0) return false;
+        stream_->time_base = codec_->time_base;
+        AVDictionary* opts = nullptr;
+        av_dict_set(&opts, "id3v2_version", "0", 0);   // no tag: ours comes in front later
+        av_dict_set(&opts, "write_id3v1", "0", 0);
+        av_dict_set(&opts, "write_xing", "1", 0);
+        const bool ok = avformat_write_header(fmt_, &opts) >= 0;
+        av_dict_free(&opts);
         channels_ = channels;
         frameSize_ = codec_->frame_size > 0 ? codec_->frame_size : 1152;
-        return true;
+        return ok;
     }
 
     // Interleaved 16-bit frames.
@@ -127,8 +143,8 @@ public:
         if (!pending_.empty() && !encode(static_cast<int>(pending_.size() / channels_))) return false;
         if (avcodec_send_frame(codec_, nullptr) < 0) return false;
         if (!drain()) return false;
-        const bool ok = std::fflush(file_) == 0 && !std::ferror(file_);
-        return std::fclose(std::exchange(file_, nullptr)) == 0 && ok;
+        const bool ok = av_write_trailer(fmt_) >= 0;   // fills in the Xing / LAME header
+        return avio_closep(&fmt_->pb) >= 0 && ok;
     }
 
 private:
@@ -154,13 +170,15 @@ private:
             const int r = avcodec_receive_packet(codec_, packet_);
             if (r == AVERROR(EAGAIN) || r == AVERROR_EOF) return true;
             if (r < 0) return false;
-            const bool ok = std::fwrite(packet_->data, 1, static_cast<size_t>(packet_->size), file_) == static_cast<size_t>(packet_->size);
-            av_packet_unref(packet_);
-            if (!ok) return false;
+            av_packet_rescale_ts(packet_, codec_->time_base, stream_->time_base);
+            packet_->stream_index = stream_->index;
+            if (av_write_frame(fmt_, packet_) < 0) return false;   // takes the packet's data (and unrefs it)
         }
     }
 
-    FILE* file_ = nullptr;
+    std::string path_;
+    AVFormatContext* fmt_ = nullptr;
+    AVStream* stream_ = nullptr;
     AVCodecContext* codec_ = nullptr;
     AVFrame* frame_ = nullptr;
     AVPacket* packet_ = nullptr;
@@ -235,9 +253,18 @@ void apicFrame(std::vector<uint8_t>& frames, const std::vector<uint8_t>& jpeg) {
 void utf16Bom(std::vector<uint8_t>& data, const std::string& utf8, bool terminate) {
     data.push_back(0xFF);
     data.push_back(0xFE);
+    auto unit = [&](uint32_t u) {
+        data.push_back(static_cast<uint8_t>(u & 0xFF));
+        data.push_back(static_cast<uint8_t>((u >> 8) & 0xFF));
+    };
     for (wchar_t ch : toWide(utf8)) {
-        data.push_back(static_cast<uint8_t>(ch & 0xFF));
-        data.push_back(static_cast<uint8_t>((ch >> 8) & 0xFF));
+        const auto c = static_cast<uint32_t>(ch);
+        if (c > 0xFFFF) {   // Linux (UTF-32 wchar_t): a surrogate pair
+            unit(0xD800 + ((c - 0x10000) >> 10));
+            unit(0xDC00 + ((c - 0x10000) & 0x3FF));
+        } else {
+            unit(c);
+        }
     }
     if (terminate) {
         data.push_back(0);

@@ -53,7 +53,7 @@ if(WIN32)
 else()
     # FFmpeg (system libraries, LGPL, linked dynamically): demuxing + decoding (Decoder, LiveDecoder), resampling to
     # the device rate, MP3 encoding for downloads (libmp3lame inside libavcodec), AES-128 for HLS (libavutil).
-    pkg_check_modules(ST_FFMPEG REQUIRED IMPORTED_TARGET libavformat libavcodec libswresample libavutil)
+    pkg_check_modules(ST_FFMPEG REQUIRED IMPORTED_TARGET GLOBAL libavformat libavcodec libswresample libavutil)
     add_subdirectory(${PROJECT_SOURCE_DIR}/external/miniaudio ${CMAKE_BINARY_DIR}/external/miniaudio EXCLUDE_FROM_ALL)
     target_sources(st_audio PRIVATE
         Platform_linux.cpp                      # eventfd events, CLOCK_MONOTONIC, SIGBUS-guarded copies

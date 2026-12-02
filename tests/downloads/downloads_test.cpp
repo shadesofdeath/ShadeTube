@@ -2,7 +2,7 @@
 //   1. writes a 20 s 44.1 kHz stereo WAV: a quiet 440 Hz sine (amplitude 0.3) everywhere EXCEPT inside the two
 //      ranges that will be cut, which hold a loud 500 Hz square wave (amplitude 0.9);
 //   2. runs audio::downloadTrack on it (localPath source) with and without the cuts -> MP3 320;
-//   3. verifies with Media Foundation: duration (MF_PD_DURATION) = original - cut (within 50 ms), ONE ID3 tag,
+//   3. verifies with Media Foundation (Linux: FFmpeg): duration (MF_PD_DURATION) = original - cut (within 50 ms), ONE ID3 tag,
 //      no loud (cut) audio left in the output (10 ms RMS windows), no click at the splices (the 1st splice joins
 //      a zero crossing to a sine peak: a hard cut would jump by ~0.3 in one sample), DownloadStats;
 //   4. edge cases: a range reaching past the end / starting before 0, and the "would leave < 10 s" guard.
@@ -11,6 +11,7 @@
 #include "audio/Downloader.h"
 #include "audio/ReplayGain.h"
 
+#ifdef _WIN32
 #include <windows.h>
 
 #include <mfapi.h>
@@ -18,6 +19,16 @@
 #include <mfidl.h>
 #include <mfreadwrite.h>
 #include <wrl/client.h>
+#else
+#define ST_TEST_WMAIN
+#include "../common/TestPlatform.h"
+extern "C" {
+#include <libavcodec/avcodec.h>
+#include <libavformat/avformat.h>
+#include <libavutil/channel_layout.h>
+#include <libswresample/swresample.h>
+}
+#endif
 
 #include <atomic>
 #include <cmath>
@@ -28,7 +39,9 @@
 #include <string>
 #include <vector>
 
+#ifdef _WIN32
 using Microsoft::WRL::ComPtr;
+#endif
 namespace fs = std::filesystem;
 namespace audio = st::audio;
 
@@ -97,6 +110,7 @@ bool writeWav(const fs::path& path) {
     return static_cast<bool>(f);
 }
 
+#ifdef _WIN32
 // MF_PD_DURATION of a media file in ms (-1 on failure).
 int64_t mfDurationMs(const fs::path& path) {
     ComPtr<IMFSourceReader> reader;
@@ -148,6 +162,61 @@ bool decodeAll(const fs::path& path, std::vector<float>& out, uint32_t& rate, ui
     }
     return true;
 }
+#else
+// Linux: FFmpeg reads the result (independently of the app's Decoder). The container's duration in ms (-1 on failure).
+int64_t mfDurationMs(const fs::path& path) {
+    AVFormatContext* fmt = nullptr;
+    if (avformat_open_input(&fmt, path.c_str(), nullptr, nullptr) < 0) return -1;
+    int64_t ms = -1;
+    if (avformat_find_stream_info(fmt, nullptr) >= 0 && fmt->duration > 0) ms = fmt->duration / 1000;
+    avformat_close_input(&fmt);
+    return ms;
+}
+
+// Decodes a file to interleaved float PCM (first audio stream).
+bool decodeAll(const fs::path& path, std::vector<float>& out, uint32_t& rate, uint32_t& channels) {
+    out.clear();
+    AVFormatContext* fmt = nullptr;
+    if (avformat_open_input(&fmt, path.c_str(), nullptr, nullptr) < 0) return false;
+    const AVCodec* codec = nullptr;
+    const int si = avformat_find_stream_info(fmt, nullptr) >= 0 ? av_find_best_stream(fmt, AVMEDIA_TYPE_AUDIO, -1, -1, &codec, 0) : -1;
+    AVCodecContext* c = si >= 0 ? avcodec_alloc_context3(codec) : nullptr;
+    bool ok = c && avcodec_parameters_to_context(c, fmt->streams[si]->codecpar) >= 0 && avcodec_open2(c, codec, nullptr) >= 0;
+    SwrContext* swr = nullptr;
+    AVPacket* pkt = av_packet_alloc();
+    AVFrame* frame = av_frame_alloc();
+    if (ok) {
+        rate = static_cast<uint32_t>(c->sample_rate);
+        channels = static_cast<uint32_t>(c->ch_layout.nb_channels);
+        ok = swr_alloc_set_opts2(&swr, &c->ch_layout, AV_SAMPLE_FMT_FLT, c->sample_rate, &c->ch_layout, c->sample_fmt, c->sample_rate, 0,
+                                 nullptr) >= 0 &&
+             swr_init(swr) >= 0;
+    }
+    auto receive = [&] {
+        while (avcodec_receive_frame(c, frame) == 0) {
+            const size_t old = out.size();
+            out.resize(old + size_t(frame->nb_samples) * channels);
+            auto* dst = reinterpret_cast<uint8_t*>(out.data() + old);
+            const int n = swr_convert(swr, &dst, frame->nb_samples, const_cast<const uint8_t**>(frame->extended_data), frame->nb_samples);
+            out.resize(old + size_t(std::max(n, 0)) * channels);
+        }
+    };
+    while (ok && av_read_frame(fmt, pkt) >= 0) {
+        if (pkt->stream_index == si && avcodec_send_packet(c, pkt) >= 0) receive();
+        av_packet_unref(pkt);
+    }
+    if (ok) {
+        avcodec_send_packet(c, nullptr);
+        receive();
+    }
+    av_frame_free(&frame);
+    av_packet_free(&pkt);
+    swr_free(&swr);
+    avcodec_free_context(&c);
+    avformat_close_input(&fmt);
+    return ok && rate && channels;
+}
+#endif
 
 // Largest RMS over 10 ms windows of channel 0.
 double maxWindowRms(const std::vector<float>& pcm, uint32_t rate, uint32_t channels) {
@@ -187,9 +256,21 @@ bool contains(const std::vector<uint8_t>& hay, const std::string& needle, size_t
 
 // ID3v2.3 text frames are UTF-16LE with a BOM (encoding 1): the bytes of a UTF-8 string as they appear in the tag.
 std::string utf16le(const std::string& utf8) {
+#ifdef _WIN32
     const int n = MultiByteToWideChar(CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), nullptr, 0);
     std::wstring w(static_cast<size_t>(n), L'\0');
     MultiByteToWideChar(CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), w.data(), n);
+#else
+    std::wstring w;   // UTF-32 -> UTF-16 code units
+    for (const wchar_t c : st::toWide(utf8)) {
+        if (static_cast<uint32_t>(c) > 0xFFFF) {
+            w.push_back(static_cast<wchar_t>(0xD800 + ((static_cast<uint32_t>(c) - 0x10000) >> 10)));
+            w.push_back(static_cast<wchar_t>(0xDC00 + ((static_cast<uint32_t>(c) - 0x10000) & 0x3FF)));
+        } else {
+            w.push_back(c);
+        }
+    }
+#endif
     std::string out;
     for (wchar_t c : w) {
         out.push_back(static_cast<char>(c & 0xFF));
@@ -230,15 +311,17 @@ void testNormalize() {
 int wmain(int argc, wchar_t** argv) {
     SetConsoleOutputCP(CP_UTF8);
     const bool keep = argc > 1 && std::wstring(argv[1]) == L"--keep";
+#ifdef _WIN32
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     if (FAILED(MFStartup(MF_VERSION))) {
         std::printf("MFStartup failed\n");
         return 2;
     }
+#endif
 
     testNormalize();
 
-    const fs::path dir = fs::temp_directory_path() / L"shadetube_downloads_test";
+    const fs::path dir = fs::temp_directory_path() / (L"shadetube_downloads_test_" + std::to_wstring(GetCurrentProcessId()));
     std::error_code ec;
     fs::create_directories(dir, ec);
     const fs::path wav = dir / L"source.wav";
@@ -287,7 +370,12 @@ int wmain(int argc, wchar_t** argv) {
     CHECK(contains(bytes, "TIT2", tagSize));
     CHECK(contains(bytes, "\x01\xFF\xFE" + utf16le("Deneme Şarkısı"), tagSize));   // encoding 1 + BOM + text
     CHECK(contains(bytes, "TALB", tagSize) && contains(bytes, utf16le("Kesim Albümü"), tagSize));
+#ifdef _WIN32
     CHECK(contains(bytes, "iTunSMPB", tagSize));   // the MF sink's gapless info, merged into our tag
+#else
+    // FFmpeg's MP3 muxer: a Xing ("Info" for CBR) frame with the LAME extension (delay / padding) right after our tag.
+    CHECK(contains(std::vector<uint8_t>(bytes.begin() + std::ptrdiff_t(std::min(tagSize, bytes.size())), bytes.end()), "Info", 512));
+#endif
     const auto gain = audio::replaygain::readTrackGainDb(cut);   // what the player reads back for normalisation
     CHECK(gain && std::fabs(*gain + 3.25f) < 0.01f);
     CHECK(tagSize + 4 < bytes.size() && bytes[tagSize] == 0xFF && (bytes[tagSize + 1] & 0xE0) == 0xE0);   // one tag, then audio
@@ -356,12 +444,14 @@ int wmain(int argc, wchar_t** argv) {
     }
 
     if (keep) {
-        std::printf("files kept in %ls\n", dir.c_str());
+        std::printf("files kept in %s\n", reinterpret_cast<const char*>(dir.u8string().c_str()));
     } else {
         fs::remove_all(dir, ec);
     }
+#ifdef _WIN32
     MFShutdown();
     CoUninitialize();
+#endif
     std::printf(g_failures ? "\n%d FAILURE(S)\n" : "\nALL PASSED\n", g_failures);
     return g_failures ? 1 : 0;
 }

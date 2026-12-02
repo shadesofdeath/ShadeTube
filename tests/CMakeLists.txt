@@ -14,7 +14,9 @@ endif()
 set(_linux_tests
     audiodsp
     automix
+    codecs
     coreport
+    downloads
     key
     tempo
     visualizer
