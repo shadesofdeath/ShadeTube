@@ -2,7 +2,7 @@
 
 All notable changes to ShadeTube, newest first.
 
-## 0.13.0 — unreleased
+## 0.13.0 — 2026-12-03
 
 - **Cast to a device**: play your music on a Chromecast, a Google / Nest speaker or an Android TV, a DLNA smart TV, AV
   receiver or network speaker, or a Sonos speaker. The new cast button next to the volume (or "Play on a device…" in
