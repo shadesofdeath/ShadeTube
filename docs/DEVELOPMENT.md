@@ -91,7 +91,7 @@ ShadeTube/
 │                                Tempo (BPM estimate of audio, 3.65)
 │   lyrics/      st_lyrics       LRCLIB client, LRC / Spotify / ID3 lyrics parsers, local lyrics, offsets, translation,
 │                                romanization (Romanize, 3.63); the synchronizer's draft, LRCLIB publishing, Genius'
-│                                lyrics search (3.58)
+│                                lyrics search (3.58), SongFacts (Genius' song page: description + related songs, 3.67)
 │   recognize/   st_recognize    song recognition (3.59): Signature (Shazam-format peaks), Shazam (request / answer),
 │                                Capture (WASAPI process / endpoint loopback, microphone -> 16 kHz), Session
 │   player/      st_player       Player: queue, shuffle, repeat, prefetch, recovery, session restore; AudioCache (song
@@ -133,13 +133,15 @@ ShadeTube/
 │                                JamCrypto, JamInvite, JamProtocol, JamSync), Blend + Blends + BlendPage (Blend, 3.50),
 │                                Recognition + RecognizeUi (Şarkıyı tanı, 3.59),
 │                                RuleLists + RuleListsPage + RuleSources (Kurallı listeler, 3.64), Bpm + BpmStore (tempo, 3.65),
+│                                ArtistEvents + ArtistEventsUi (concerts and announced releases, 3.66),
+│                                SongInfo + SongInfoUi (Şarkı hakkında, 3.67),
 │                                MemDemo (SHADETUBE_MEM_DEMO) + MemProfile (ST_MEMPROFILE builds): memory measurements
 │                st_install      Installer + Updater + Autostart (defined in app/CMakeLists.txt, sources in app/): the
 │                                app and the setup link it
 │   setup/       ShadeTubeSetup.exe  the setup (3.57): st_setup_core (Payload, SetupArgs, SetupEngine), setup_pack (the
 │                                build-host packer), SetupUi + main
 └─ tests/                        console test programs (not shipped, see 5.2): accounts, altsource, audio, audiocache,
-                                 audiodsp, blend, browse, codecs, collections, credits, downloads, headers, history,
+                                 artistinfo, audiodsp, blend, browse, codecs, collections, credits, downloads, headers, history,
                                  icons, jam, library, links, lists, liveaudio, localfiles, lyrics, lyricsview, memory, micro,
                                  miniplayer, musicbrainz, newreleases, nowplaying, pagetx, playback, podcasts, popups,
                                  preview, radio, recognize, remote, review, rules, scrobble, scroll, services, setup,
@@ -3919,6 +3921,106 @@ The tempo of songs, for the track tables (a column, sorting, a range filter), No
   so the worst case is a quarter of one core at below-normal priority with one song per 12 s; Release was not measured.
   `tempo_test`'s 70 s envelope: 130-360 ms, the estimate 4-8 ms.
 
+### 3.66 Concerts and upcoming releases
+
+Concert dates and announced (not yet released) albums of the artists the user plays and follows: a "Konserler" section
+and a "Yakında" card on artist pages, the "Yakınındaki konserler" and "Yakında" shelves on Home. `spotify/Concerts.cpp`
+(the requests and parsers), `app/ArtistEvents` (the model: cache, filters, dates; standalone), `app/ArtistEventsUi` (the
+scan, the shelves, the artist page's parts, the settings rows); `artistinfo_test`.
+
+- **Source: Spotify's public artist pages**, no account. The other concert sources need a key: Bandsintown refuses app
+  ids it didn't issue (tried 2026-12-02), Songkick and Ticketmaster's Discovery API want an API key, setlist.fm a key
+  (and lists past shows); MusicBrainz' event data is sparse. Spotify's web player answers its logged-out token
+  (`fetchAnonymousToken`: `get_access_token?reason=init` without a cookie; `Api::query` then sends no `Cookie`) for
+  artist overviews and concerts, each concert with its ticket sellers. Logged in, the session's Api is used instead. Requests (Pathfinder, 3.5): `queryArtistOverview` now asks `preReleaseV2: true` and
+  carries `goods.concerts` (the first ten, soonest first, with venue and city, and `totalCount`) and `preReleaseV2.data`
+  (the countdown album: name, type, cover, `preReleaseEndDateTime`; the older `preRelease` shape is read too) →
+  `ArtistPage::concerts / concertsTotal (0 = all shown) / upcoming / upcomingAt`; `ArtistConcerts` (`{artistUri, geoHash:
+  null, includeNearby}`: every concert, city only, and the place Spotify locates the connection in); `concert` (`{uri,
+  authenticated: false}`: the ticket offers, provider + URL + sold out). Both hashes are in the registry and heal like
+  the others.
+- **Scan** (`ArtistEventsUi.cpp`, housekeeping tick, Low priority): one minute after start, then at most every 12 h; up
+  to 30 artists — the most played (`topArtists(20)`), then the followed ones (Spotify's when logged in, else the local
+  library's) — one overview each with 1.5 s between them; an artist answered in the last 12 h (an artist page opened
+  meanwhile) is skipped. A non-Spotify artist (MusicBrainz / YouTube Music) becomes a Spotify artist by MusicBrainz'
+  `open.spotify.com/artist` url-rel, else an artist search whose result has exactly the same folded name (kept 30 days,
+  a miss too). After the artists: `ArtistConcerts` of the first one for the location's name. A 429 stops the scan until
+  Retry-After (at least 30 min), a scan that got nothing waits 45 min; any error is silent (the shelves keep the last
+  answers). The cache (`cache\artist-events.json`, write-then-rename, up to 80 artists) is read at start; Exit cancels a
+  running scan.
+- **Yakınındaki konserler** (Home, after "Yeni çıkanlar"; shelf id `concerts`): the cached artists' concerts that haven't
+  begun (3 h grace) in the cities of *Ayarlar › Bağlantılar › Konserler › Konser şehirleri* (commas or semicolons;
+  compared folded: case, accents, Turkish ı / İ, punctuation), else in the city Spotify places the connection in (the
+  logged-out token: by IP; shown in the setting's description and as the shelf's meta). Spotify's `nearby` list is not
+  used for the filter: for the logged-out token it returned every concert of the artist (any country), so the app
+  filters by city itself. A country can't be set: Spotify's concert data names the city only. Cards: the artist's
+  picture, the date as the badge ("20 ARA"), "Pazar 21:00 · Volkswagen Arena" (weekday and time in the venue's own
+  time zone, as Spotify lists them); open = the tickets (below), the context menu "Sanatçıya git". Up to 20, soonest
+  first, one card per concert.
+- **Yakında** (Home, after it; shelf id `upcoming`): Spotify's announced albums of the cached artists whose release time
+  is ahead, then MusicBrainz' future-dated release groups of the played / followed MusicBrainz artists (one search per 15
+  artist ids, `firstreleasedate:[<tomorrow> TO 2100-12-31]`; MusicBrainz also matches bare years there, so only dates
+  after today count: a full date after today, a month after this month, a year after this year). Same album and artist
+  from both: Spotify's. Badge: the countdown ("8 GÜN KALDI", "3 SA 12 DK KALDI") when Spotify gives the exact time and
+  it is under 14 days away, else the date. Open: a Spotify pre-release album has no playable page yet, so it opens
+  `open.spotify.com/album/<id>` in the browser (its pre-save page); a MusicBrainz one opens the album page.
+- **Artist pages**: the features column gets a "YAKINDA · 10 ARA 2026" card first (Spotify's countdown album, else the
+  nearest future-dated album / single of the discography; "Albüm · 8 gün kaldı"), and "Son çıkan" no longer picks a
+  release dated after today (`browse::newestRelease(page, today)`). "Konserler" (before the discography; header meta
+  "13 KONSER", "Tümünü gör" opens `open.spotify.com/artist/<id>/concerts` when Spotify has more than shown): up to five
+  rows — a hairline date box (the month in the accent), the venue (else the title), "Cumartesi 19:00 · İzmir ·
+  <festival name>", a "YAKININDA" badge when the city is one of the active cities, "FESTİVAL" outlined for festivals —
+  focusable, Enter / click = tickets; "Bilgiler: Spotify" under them. A Spotify artist's page fills it from its own
+  overview (and refreshes the cache); a MusicBrainz / YouTube Music artist's page asks Spotify's overview of the same
+  artist (its url-rel, the cached name lookup or an exact-name search) in the background and shows the section only when
+  there are concerts. Nothing is shown when there are none or the request fails.
+- **Tickets**: `concert` is asked when a concert is opened. One offer opens its URL in the browser; several open a menu
+  (provider, "TÜKENDİ" for sold-out ones, last) with "Spotify'da gör" under a separator; none (or a failure) opens the
+  concert's Spotify page (`open.spotify.com/concert/<id>`), which lists the sellers too.
+- **Settings**: *Ayarlar › Bağlantılar › Konserler*: "Konserler ve yakında çıkacaklar" (`Settings.artistEvents`, on;
+  off = no scan, no shelves, no artist page parts) and "Konser şehirleri" (`Settings.concertCities`; saved on Enter with
+  a toast, applied to the shelf at once). The description says what Spotify sees: which artists are looked up.
+- **Notification**: none of its own. The new-release notification of followed Spotify artists (3.34, `NewReleases`)
+  already fires on release day.
+- **Dev**: an `artist-events.json` in the `SHADETUBE_SPOTIFY_DEMO` folder stands in for the cache (shown, never scanned
+  or saved); with that folder's `artist.json` the artist page shows the overview's concerts / countdown (5.4).
+
+### 3.67 About the song ("Şarkı hakkında")
+
+What a song is about and the songs it is connected to: Genius' description, the songs it samples / is sampled in,
+interpolates / is interpolated by, covers / is covered by, remixes / is remixed by, live versions; each related song
+playable from the active catalog. `lyrics/SongFacts` (Genius' search + song page), `musicbrainz` (`songRelations`),
+`app/SongInfo` (the provider chain and cache; standalone), `app/SongInfoUi` (the dialog); `artistinfo_test`.
+
+- **Where**: the track menu's "Şarkı hakkında" (after "Krediler"; songs with a title and an artist, not radio stations
+  or podcast episodes) and a "Şarkı hakkında ↗" link beside "Tüm krediler" in Now Playing's *Hakkında* (under it when
+  the column is narrow; also when the song has no credits).
+- **Genius** (no key: the site's own JSON, as the lyrics search of 3.58): `genius.com/api/search/song?q=<title> <main
+  artist>&per_page=10`, the hit that is the same song by one of the track's artists (`lyrics::sameSong`; translations
+  and Genius' own pages skipped), then `/api/songs/<id>?text_format=plain`: `description.plain` (Genius' "?" placeholder
+  and bare links dropped) and `song_relationships` (`samples`, `sampled_in`, `interpolates`, `interpolated_by`,
+  `cover_of`, `covered_by`, `remix_of`, `remixed_by`, `live_version_of`, `performed_live_as`; translations out, each
+  song once, at most 12 per kind) with title, artist, year and cover.
+- **MusicBrainz** when Genius names no related song (unknown song, or a description only): the recording found by
+  title + artist (+ length; the credits' ranking, 3.46), looked up with `recording-rels+work-rels`: "samples material"
+  forward = samples, backward = sampled in; "remix" forward = remix of, backward = remixed by; its work (the
+  "performance" relation) looked up with `recording-rels`: a cover recording gets the original (the first non-cover,
+  non-live recording by another artist), an original gets the covers (one per artist, medleys and partial ones out).
+  Genius' description stays when MusicBrainz adds the relations ("Bilgiler: Genius · MusicBrainz").
+- **Cache**: `cache\songinfo\<track id or a hash of title|artist>.json`, 30 days for an answer, 3 days for "nothing
+  known"; a failure (offline) is not cached; 32 answers in memory.
+- **Dialog** (600 DIPs, `ui::Dialog`): "<title> · <artists>" under the heading; skeleton lines while loading; the
+  description's paragraphs; one group per relation kind ("ÖRNEKLEDİĞİ ŞARKILAR · 2") of 56 DIP rows (cover, title,
+  "artist · year"); a scroll bar always shown for long answers; "Genius'ta aç" (leading) when Genius knows the song.
+  States: "Bu şarkı hakkında bilgi yok." (Genius and MusicBrainz know nothing), a note when there is a description but
+  no related song, "Şarkı bilgisi yüklenemedi. Bağlantını kontrol et." when offline (opening it again retries).
+- **Playing a related song**: a row looks the song up in the active catalog (`lyricsearch::findInCatalog`: Spotify's
+  track search logged in, else YouTube Music's or MusicBrainz' song search; the first playable hit that is the same
+  song) and plays it (context "Şarkı hakkında"), closing the dialog. Not found: the row says "Bu katalogda yok · aramak
+  için seç" and a second activation opens Search for "<artist> <title>". Rows are focusable (Tab, Enter).
+- **Dev**: `SHADETUBE_OVERLAY_DEMO=songinfo@3000[=Artist - Title]` opens the dialog for the playing song, a sample one,
+  or that song (5.4).
+
 ## 4. Coding conventions
 
 - C++20, MSVC `/W4 /permissive- /utf-8`. Namespace `st::<module>`. Files `PascalCase.h/.cpp`.
@@ -3987,6 +4089,7 @@ Console programs under `build\<Config>\tests\<module>\`; they print each check a
 | `podcasts_test` | XML reader, RSS / directory parsing, dates, durations, episode model, download names, `podcasts.json` store, Spotify show → directory matching and the kept links | offline; `live` (Apple search / charts / lookup, a real feed, redirects, partial + resumed and full downloads, `findFeed` and its request spacing) |
 | `rules_test` | rule-based playlists (`app/RuleLists`, 3.64) and the BPM store (`app/BpmStore`, 3.65): definitions round-trip through JSON exactly, hostile / foreign / newer files (unknown fields and operators dropped and counted, limits clamped, the rule cap), de-duplication by id and by song identity across slices and the copy that plays, merged facts, every field and operator (Turkish İ / ı, several artists, unknown values, "never played", playlists, catalogs, BPM), all / any and groups, unfinished rows ignored, sources, every sort key with unknown values last, random orders per day and per song, limits by count and minutes, incremental updates (an identical slice, one slice replaced = one merge, play / liked / downloaded / BPM facts without a merge, revisions, `depsOf`), the BPM store (ids, video, song key, tag over analysis, stamps, forgetting, the file), timings with 5 000 and 50 000 songs | offline; one section by name (`json pool rules order incremental bpm timing`) |
 | `tempo_test` | the tempo estimator (`audio/Tempo`, 3.65) on synthetic audio at known tempos: click tracks 60-200 BPM and odd tempos, drum loops (rock, four-on-the-floor, ballads, 70-180 BPM), triplet swing, half-time / drum'n'bass / loud sixteenths traps (the tempo or its octave), noise / silence / a held tone (no tempo), a noise floor, 44.1 kHz, a 1 % drift, sub-integer precision, a generated WAV through `analyzeFile` (decoder, seek, downmix), timing; prints every signal's estimate and the accuracy | offline; `file <path…>` (real files: estimate, decode and analysis time) |
+| `artistinfo_test` | concerts, upcoming releases and "Şarkı hakkında" (3.66, 3.67) on captured answers: Spotify's overview concerts + pre-release (and the older `preRelease` shape), `ArtistConcerts`, a concert's offers, Genius' search pick + song page (description cleaning, relation groups, translations out, caps), MusicBrainz recording / work relations (samples / remixes by direction, covers and originals), the Spotify url-rel, future release groups; `app/ArtistEvents` (ISO times with offsets, countdowns, city folding and parsing, the cache round trip, the nearby filter, "Yakında" merging and `dateAhead`, `upcomingOf`) and `app/SongInfo` (the Genius → MusicBrainz chain, merging, caching rules, JSON round trip, keys) | offline (fixtures); `live` (read-only: the logged-out Spotify token, ten artists' overviews with their concerts and announced releases, `ArtistConcerts`, one concert's offers, six songs on Genius and MusicBrainz, MusicBrainz' future release groups and a Spotify url-rel; prints the coverage) |
 | `smartlists_test` | smart lists on synthetic histories: each list's rules and minimums, streams only, podcast / radio ids out, session-based mixes, day seeds, year lists, fresh-song blending, trim, timing with 300 000 plays | offline |
 | `stats_test` | stream rule, recording, aggregation, persistence, local time (Windows' dynamic zones, DST), heatmap, year summary, Spotify history import (both formats, the ZIP, dedupe, the imported file), an account switch (`detach` / `attach`: stored plays to the old file, the play in progress carried over), timings with 300 000 imported plays | offline |
 | `sync_test` | download sync: `sync.json` store, downloadable filter, plan (retries, blocked, storage cap), drops, progress, scheduling / backoff, excluded songs (store, filter, include again, old files), Spotify rules bound to their account (listable only with it, the `"acct"` round trip, old files) | offline |
@@ -4150,13 +4253,13 @@ change), `--installed` / `--updated` (notice after an install or update; the set
 | `SHADETUBE_HOVER_AT` | `x,y[@ms]`: after `ms` (default 2000) the main window acts as if the pointer rested at window DIPs x,y, until the real pointer moves over it (hover looks for `--screenshot`, e.g. `1412,20` = the close button of a 1440 DIP window) |
 | `SHADETUBE_CLIENT_ANIM` | `0` / `1`: Windows' animation effects off / on for the micro-interactions (3.32), instead of `SPI_GETCLIENTAREAANIMATION` |
 | `SHADETUBE_HOME_DEMO` | `scroll:<DIPs>`, `shelf:<pages>[@<n>]` (comma separated): once Home has its content it scrolls down that far and glides the n-th scrollable shelf (0 = the first) by that many pages, as its arrows do (screenshots) |
-| `SHADETUBE_SPOTIFY_DEMO` | `<folder>`: friend activity and new releases without a session from `buddylist.json` / `whatsnew.json` there (app/Social.h); a `home.json` gives the logged-out Home Spotify's shelves (3.34); an `artist.json` (a raw `queryArtistOverview` answer) stands in for any `artist:spotify:artist:<id>` route while logged out (3.47); `search.json` (a searchV2 answer) + `search_users.json` answer every search (the Spotify kinds: playlists, podcasts, profiles), `profile.json` + `profile_playlists.json` any `profile:` route, `library_shows.json` the followed shows (Podcastler's Spotify section and `podcasts:spotify`); the files of `tests/spotify/fixtures` fit |
+| `SHADETUBE_SPOTIFY_DEMO` | `<folder>`: friend activity and new releases without a session from `buddylist.json` / `whatsnew.json` there (app/Social.h); a `home.json` gives the logged-out Home Spotify's shelves (3.34); an `artist.json` (a raw `queryArtistOverview` answer) stands in for any `artist:spotify:artist:<id>` route while logged out (3.47); `search.json` (a searchV2 answer) + `search_users.json` answer every search (the Spotify kinds: playlists, podcasts, profiles), `profile.json` + `profile_playlists.json` any `profile:` route, `library_shows.json` the followed shows (Podcastler's Spotify section and `podcasts:spotify`); `artist-events.json` stands in for the concerts / announced releases cache (Home's "Yakınındaki konserler" / "Yakında", the artist pages; never scanned or saved, 3.66); the files of `tests/spotify/fixtures` fit |
 | `SHADETUBE_FOCUS_LOG` | `1`: every keyboard focus change is logged (`focus` lines: the widget's class, window rect and tooltip); with `SHADETUBE_OVERLAY_DEMO`'s `key=Tab` steps it checks a page's Tab order (3.47 Lists) |
 | `SHADETUBE_THEME_PRESET` | `<theme id>` (`nord`, `pastel`, `user:<file>`...): that theme for this run, whatever the mode; nothing is saved (3.35) |
 | `SHADETUBE_THEME_DEMO` | `<ms>:<step>,<step>…`: live theme changes the way the Ayarlar rows make them, the first after `<ms>`, then every 700 ms: a theme id, `mode:dark\|light\|system`, `corners:sharp\|default\|round`, `font:<family>` (`font:` = bundled), `accent:dynamic\|theme\|#RRGGBB` |
 | `SHADETUBE_THEME_DIALOG` | `accent`, `font`, `editor:<id>` or `new:<id>`: opens that dialog when the Görünüm rows are first built (with `--route settings:appearance`; screenshots) |
 | `SHADETUBE_THEME_IMPORT` | `<file>`: imports that theme file when the Görünüm rows are first built (the toast says why a file is refused) |
-| `SHADETUBE_OVERLAY_DEMO` | `<action>@<ms>[=<arg>];…` run `<ms>` after startup (3.36): `menu=x,y` (the track menu of the playing song, else a sample one with two artists, at window DIPs), `sleep=x,y` (the sleep timer menu), `key=<combo>` (posts a plain key to the window: `Down`, `Right`, `Escape`, `S`…; `Tab*6` that many times; with modifiers, `Alt+Down`, `Shift+Tab`, `Shift+F10`, it is sent with them set in the thread's key state), `focus=queue` (the keyboard focus and its ring on the queue panel's row cursor, for the keys after it), `hover=x,y`, `dialog` (a delete confirmation), `toast=<text>` (`!` = error), `toastaction=<text>`, `palette[=<query>]`, `credits` (the "Krediler" dialog of the playing song, else a sample one), `lyricspicker` ("Yanlış sözler mi?" for it), `lyricsync` (the lyrics synchronizer for it, 3.58; `key=Ctrl+Enter` steps on, `key=Space` stamps), `matchpicker` ("Yanlış eşleşme mi?"), `newplaylist`, `rename`, `details` (only for a playlist that exists), `blendcreate` (the consent dialog; needs listening history), `blendjoin`, `jamjoin`, `ytimport`, `stats` (logs the acrylic captures so far and the bytes held). E.g. `menu@1500=520,180;key@1900=Down;key@2000=Right` with `--screenshot 3000`; `newplaylist@3000;key@3400=Tab*2` for the focus ring in a dialog |
+| `SHADETUBE_OVERLAY_DEMO` | `<action>@<ms>[=<arg>];…` run `<ms>` after startup (3.36): `menu=x,y` (the track menu of the playing song, else a sample one with two artists, at window DIPs), `sleep=x,y` (the sleep timer menu), `key=<combo>` (posts a plain key to the window: `Down`, `Right`, `Escape`, `S`…; `Tab*6` that many times; with modifiers, `Alt+Down`, `Shift+Tab`, `Shift+F10`, it is sent with them set in the thread's key state), `focus=queue` (the keyboard focus and its ring on the queue panel's row cursor, for the keys after it), `hover=x,y`, `dialog` (a delete confirmation), `toast=<text>` (`!` = error), `toastaction=<text>`, `palette[=<query>]`, `credits` (the "Krediler" dialog of the playing song, else a sample one), `lyricspicker` ("Yanlış sözler mi?" for it), `lyricsync` (the lyrics synchronizer for it, 3.58; `key=Ctrl+Enter` steps on, `key=Space` stamps), `songinfo[=<Artist - Title>]` ("Şarkı hakkında" for the playing song, else a sample one, or that song, 3.67), `matchpicker` ("Yanlış eşleşme mi?"), `newplaylist`, `rename`, `details` (only for a playlist that exists), `blendcreate` (the consent dialog; needs listening history), `blendjoin`, `jamjoin`, `ytimport`, `stats` (logs the acrylic captures so far and the bytes held). E.g. `menu@1500=520,180;key@1900=Down;key@2000=Right` with `--screenshot 3000`; `newplaylist@3000;key@3400=Tab*2` for the focus ring in a dialog |
 | `SHADETUBE_OVERLAY_DEMO` | `<action>@<ms>[=<arg>];…` run `<ms>` after startup (3.36): `menu=x,y` (the track menu of the playing song, else a sample one with two artists, at window DIPs), `sleep=x,y` (the sleep timer menu), `key=<combo>` (posts a plain key to the window: `Down`, `Right`, `Escape`, `S`…; `Tab*6` that many times; with modifiers, `Alt+Down`, `Shift+Tab`, `Shift+F10`, it is sent with them set in the thread's key state), `focus=queue` (the keyboard focus and its ring on the queue panel's row cursor, for the keys after it), `hover=x,y`, `dialog` (a delete confirmation), `toast=<text>` (`!` = error), `toastaction=<text>`, `palette[=<query>]`, `credits` (the "Krediler" dialog of the playing song, else a sample one), `lyricspicker` ("Yanlış sözler mi?" for it), `matchpicker` ("Yanlış eşleşme mi?"), `newplaylist`, `rename`, `details` (only for a playlist that exists), `blendcreate` (the consent dialog; needs listening history), `blendjoin`, `jamjoin`, `ytimport[=deezer\|apple\|tidal]` (that service's link dialog, 3.60), `importmenu=x,y` (the "İçe aktar" menu), `stats` (logs the acrylic captures so far and the bytes held). E.g. `menu@1500=520,180;key@1900=Down;key@2000=Right` with `--screenshot 3000`; `newplaylist@3000;key@3400=Tab*2` for the focus ring in a dialog |
 | `SHADETUBE_OVERLAY_DEMO` | `<action>@<ms>[=<arg>];…` run `<ms>` after startup (3.36): `menu=x,y` (the track menu of the playing song, else a sample one with two artists, at window DIPs), `sleep=x,y` (the sleep timer menu), `key=<combo>` (posts a plain key to the window: `Down`, `Right`, `Escape`, `S`…), `hover=x,y`, `dialog` (a delete confirmation), `toast=<text>` (`!` = error), `toastaction=<text>`, `palette[=<query>]`, `stats` (logs the acrylic captures so far and the bytes held). E.g. `menu@1500=520,180;key@1900=Down;key@2000=Right` with `--screenshot 3000` |
 | `SHADETUBE_ACCOUNT_DEMO` | `<action>@<ms>[=<arg>];…` after startup (3.48): `menu[=x,y]` (the account menu at window DIPs, default under the title bar's tag), `switch[=<id>]` (the next signed-in account, or that one), `signout[=<id>]` (the active one), `add` (the login window), `log` (the active account and its data folder). E.g. `switch@8000;menu@11000` with `--screenshot 12000` |
@@ -4222,6 +4325,23 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   eighths, half-time grooves); free-tempo music, speech and ambient pieces get no tempo. Only audio already on this PC
   is analysed: a song streamed but not finished (not in the song cache) or never played has none. The analysis of a
   cached Opus stream is slow in Debug builds (seconds); Release was not measured.
+- **Concerts and upcoming releases** (3.66): everything comes from Spotify's web player endpoints with the logged-out
+  token, which Spotify can change or close at any time (the feature then shows nothing). Only the overview's first ten
+  concerts per artist are kept (with their venues): a city whose dates are further down an artist's tour isn't seen
+  ("Tümünü gör" opens Spotify's full list). The location filter works by city name only (Spotify names no country or
+  region), and the automatic place is Spotify's IP guess. Open-catalog artists are matched to Spotify by their
+  MusicBrainz link or by exact name, so a namesake on Spotify can lend an artist someone else's concerts; Spotify's own
+  listings can mix up namesakes too (seen live: "Mor ve Ötesi" listed with five US club dates, not verified). A Spotify
+  pre-release opens in the browser (no playable page before release day); there is no notification of its own.
+  Open-catalog artist pages show MusicBrainz' future-dated releases only, which are rare (none ahead among the test
+  artists). Verified with the logged-out token and fixtures only: the logged-in path (the
+  session's Api, the account's concert location) ran in no live session (no logged-in Spotify sandbox was available),
+  and a concert with several ticket sellers (the menu) was not seen live (the one asked had one seller).
+- **Şarkı hakkında** (3.67): Genius' JSON is the site's own, undocumented, and may change or start a bot check (then
+  only MusicBrainz answers); its search is matched by title and artist, so a song Genius names differently is unknown.
+  MusicBrainz' sample / cover / remix relationships are community data and thin outside well-known songs (none for the
+  two lesser-known Turkish songs tried). A related song is played only when the active catalog has the same song;
+  otherwise the row offers a search.
 
 - **Spotify internal API.** Pathfinder GraphQL and spclient are the web player's private endpoints and can change
   without notice. Rotated hashes heal themselves (3.5), but a changed request shape (HTTP 400 naming a variable)

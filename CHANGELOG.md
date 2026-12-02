@@ -2,6 +2,21 @@
 
 All notable changes to ShadeTube, newest first.
 
+## 0.13.0 — unreleased
+
+- **Concerts**: artist pages now list the artist's upcoming concerts — date, time, venue and city, festivals marked —
+  and opening one takes you to its tickets (a choice when several sellers have them, sold-out ones marked). Home gets
+  "Yakınındaki konserler": the concerts of the artists you play most and follow in the cities you set in Settings ›
+  Connections, or in the city Spotify guesses from your connection. It works without a Spotify account, for every
+  catalog, and checks at most twice a day.
+- **Yakında (coming soon)**: announced albums that aren't out yet show up on the artist's page with a countdown
+  ("8 days left") and in a new "Yakında" shelf on Home for the artists you play and follow, from Spotify's pre-releases
+  and MusicBrainz' future release dates. "Latest release" no longer shows an album that isn't out yet.
+- **Şarkı hakkında (about the song)**: a new item in every song's menu and a link next to the credits in Now Playing
+  open what Genius says about the song, plus the songs it samples, is sampled in, interpolates, covers, remixes or is
+  remixed into — with MusicBrainz' relationships when Genius has none. Click a related song to play it from your
+  catalog (or search for it when the catalog doesn't have it).
+
 ## 0.12.0 — 2026-11-27
 
 - **Two editions: portable and setup**: every release now comes as the portable zip, as before, and as
