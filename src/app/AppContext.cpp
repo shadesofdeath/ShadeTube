@@ -13,6 +13,7 @@
 #include "app/Shell.h"
 #include "app/SmartShuffle.h"
 #include "app/Source.h"
+#include "app/Stations.h"
 #include "app/Preview.h"
 #include "app/TagEditor.h"
 #include "catalog/TrackKind.h"
@@ -1029,6 +1030,9 @@ void showTrackMenu(const std::vector<Track>& picked, gfx::Point windowPos, const
         // has no seed).
         if (radioAvailable() && (track.id.rfind("spotify:track:", 0) == 0 || ytm::isTrackId(track.id)) && !radioSeed(track.id).empty())
             items.push_back({tr(L"Şarkı radyosu"), "wifi", L"", [track] { startRadio(track.id, toWide(track.name)); }});
+        // The radio builder (app/Stations) with this song as its first pick.
+        if (stations::canSeed(track))
+            items.push_back({tr(L"Bununla radyo oluştur…"), "radio", L"", [track] { stations::openBuilder({}, stations::seedOf(track)); }});
         // Who made it (app/CreditsUi): performers, writers, producers and the label.
         if (auto credits = creditsMenuItem(track)) items.push_back(std::move(*credits));
         items.push_back(ui::MenuItem::sep());

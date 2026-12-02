@@ -11,6 +11,7 @@
 #include "app/QueueSwitcher.h"
 #include "app/Shell.h"
 #include "app/Shortcuts.h"
+#include "app/Stations.h"
 #include "app/Together.h"
 #include "core/I18n.h"
 #include "core/Log.h"
@@ -170,6 +171,13 @@ void run(const Step& s) {
         queues::promptMoveUpcoming();                     // "Kuyruğu yeni sıraya taşı"
     } else if (s.action == "queuedelete") {
         if (ctx().player) queues::confirmDelete(ctx().player->queues().active());   // "… sırası silinsin mi?"
+    } else if (s.action == "stationbuilder") {
+        // Radio builder: "Radyo oluştur" (empty), or the saved station with this id / the first one ("first").
+        const auto& list = stations::all();
+        if (s.arg == "first" && !list.empty()) stations::openBuilder(list.front().id);
+        else stations::openBuilder(s.arg == "first" ? std::string() : s.arg);
+    } else if (s.action == "stationstart") {
+        stations::start(s.arg);   // plays a saved station (LB Radio, the active catalog): the engine end to end
     } else if (s.action == "stats") {
         ST_LOG_INFO("overlaydemo", "acrylic captures {}, bytes held {}", ui::Acrylic::captureCount(), ui::Acrylic::liveBytes());
     } else {

@@ -11,6 +11,8 @@
 //   palette[=q]   the command palette
 //   queuemenu[=x,y] the queue panel picker's menu under the picker (several queues), or at window DIPs x,y;
 //                 queuenew / queuemove / queuedelete: its dialogs
+//   stationbuilder[=id|first] the radio builder's dialog: a new station, or the saved one to edit
+//   stationstart=<id> plays that saved station
 //   stats         logs the acrylic captures made so far and the bytes held
 namespace st::app::overlaydemo {
 
