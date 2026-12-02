@@ -70,6 +70,9 @@ AIRUNTIME_SHA=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
 FFMPEG_VER=7.1.6
 FFMPEG_SHA=d1406dea139dba8b99409d78222272fe25fe30cc5dad7e11c70874f45e4ed17f
 FFMPEG_KEY=FCF986EA15E6E293A5644F10B4322F04D67658D8   # FFmpeg release signing key <ffmpeg-devel@ffmpeg.org>
+FFMPEG_CONF=2   # bump when build_ffmpeg's configuration changes (the cached build is keyed by it)
+LAME_VER=3.100
+LAME_SHA=ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e
 
 configure() {   # configure <build dir> [extra cmake args...]
     local dir="$1"; shift
@@ -106,16 +109,25 @@ fi
 
 # ---- AppImage ------------------------------------------------------------------------------------------------------
 # What is inside: the app (assets are embedded) and a small FFmpeg of its own (decoders and demuxers for the audio and
-# video formats the app plays, no external codec libraries, sonames renamed by --build-suffix so they never clash with
-# the system's FFmpeg). What comes from the system: glibc, GTK 4 (4.14+) with GLib, cairo, Pango, librsvg, libcurl,
+# video formats the app plays, the MP3 muxer + LAME encoder for MP3 downloads - LAME linked in statically, LGPL like
+# FFmpeg - sonames renamed by --build-suffix so they never clash with the system's FFmpeg). What comes from the system: glibc, GTK 4 (4.14+) with GLib, cairo, Pango, librsvg, libcurl,
 # OpenSSL, libsecret and, for the Spotify login, WebKitGTK 6.0 - the libraries every current GNOME / KDE desktop has.
 # Bundling GTK (linuxdeploy-plugin-gtk) is deliberately not done: a bundled GTK older than the system's breaks the
 # system's WebKitGTK (the login window), input methods and themes, and WebKitGTK itself cannot be relocated into an
 # AppImage (its helper processes are found through a compiled-in path).
 build_ffmpeg() {
-    FFPREFIX="$TOOLS/ffmpeg-$FFMPEG_VER-st"
+    FFPREFIX="$TOOLS/ffmpeg-$FFMPEG_VER-st-$FFMPEG_CONF"
     [ -f "$FFPREFIX/.done" ] && return 0
-    log "FFmpeg $FFMPEG_VER (decoders only, LGPL) -> $FFPREFIX"
+    log "FFmpeg $FFMPEG_VER + LAME $LAME_VER (LGPL) -> $FFPREFIX"
+    # LAME, static and position-independent, linked into libavcodec-st (MP3 downloads use libmp3lame).
+    local lametar="$TOOLS/lame-$LAME_VER.tar.gz" lame="$TOOLS/lame-$LAME_VER-pic"
+    fetch "https://downloads.sourceforge.net/project/lame/lame/$LAME_VER/lame-$LAME_VER.tar.gz" "$LAME_SHA" "$lametar"
+    rm -rf "$lame" "$lame-src"; mkdir -p "$lame-src"
+    tar -xzf "$lametar" -C "$lame-src" --strip-components=1
+    (cd "$lame-src" && ./configure --prefix="$lame" --enable-static --disable-shared --with-pic --disable-frontend \
+        --disable-decoder --disable-gtktest >/dev/null)
+    make -C "$lame-src" -j "$JOBS" >/dev/null
+    make -C "$lame-src" install >/dev/null
     local tar="$TOOLS/ffmpeg-$FFMPEG_VER.tar.xz"
     fetch "https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VER.tar.xz" "$FFMPEG_SHA" "$tar"
     if command -v gpg >/dev/null; then
@@ -137,12 +149,15 @@ build_ffmpeg() {
         --enable-decoder=aac,aac_latm,aac_fixed,mp1,mp1float,mp2,mp2float,mp3,mp3float,mp3adu,mp3on4,flac,alac,opus,vorbis,wmav1,wmav2,wmapro,wmalossless,ape,wavpack,tta,mpc7,mpc8,dsd_lsbf,dsd_msbf,dsd_lsbf_planar,dsd_msbf_planar,amrnb,amrwb,ac3,eac3,'pcm_*',h264,hevc,vp8,vp9,mjpeg,png \
         --enable-parser=aac,aac_latm,mpegaudio,flac,opus,vorbis,ac3,h264,hevc,vp8,vp9,mjpeg,png \
         --enable-bsf=aac_adtstoasc,h264_mp4toannexb,vp9_superframe_split \
+        --enable-muxer=mp3 --enable-libmp3lame --enable-encoder=libmp3lame \
+        --extra-cflags="-I$lame/include" --extra-ldflags="-L$lame/lib" \
         --enable-swresample --enable-swscale)
     make -C "$src" -j "$JOBS"
     make -C "$src" install
     # .pc files are named after the libraries (libavcodec-st.pc): add the plain names the app's CMake looks for.
     for pc in "$FFPREFIX"/lib/pkgconfig/*-st.pc; do ln -sf "$(basename "$pc")" "${pc%-st.pc}.pc"; done
     cp "$src/COPYING.LGPLv2.1" "$FFPREFIX/COPYING.LGPLv2.1"
+    cp "$lame-src/COPYING" "$FFPREFIX/LAME-COPYING"
     touch "$FFPREFIX/.done"
 }
 
@@ -170,7 +185,10 @@ if want appimage; then
     done
     patchelf --set-rpath '$ORIGIN/../lib' "$APPDIR/usr/bin/shadetube"
     install -Dm644 "$FFPREFIX/COPYING.LGPLv2.1" "$APPDIR/usr/share/doc/shadetube/FFmpeg-COPYING.LGPLv2.1"
-    echo "FFmpeg $FFMPEG_VER, https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VER.tar.xz, built by tools/package-linux.sh" \
+    install -Dm644 "$FFPREFIX/LAME-COPYING" "$APPDIR/usr/share/doc/shadetube/LAME-COPYING"
+    printf '%s\n' "FFmpeg $FFMPEG_VER: https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VER.tar.xz (sha256 $FFMPEG_SHA)" \
+        "LAME $LAME_VER, linked into libavcodec-st: https://downloads.sourceforge.net/project/lame/lame/$LAME_VER/lame-$LAME_VER.tar.gz (sha256 $LAME_SHA)" \
+        "Both unmodified, LGPL; built by tools/package-linux.sh (build_ffmpeg) of this ShadeTube version." \
         > "$APPDIR/usr/share/doc/shadetube/FFmpeg-SOURCE.txt"
     LD="$TOOLS/linuxdeploy-x86_64.AppImage"
     AIT="$TOOLS/appimagetool-x86_64.AppImage"

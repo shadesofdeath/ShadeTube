@@ -5079,7 +5079,7 @@ desktop file, the metainfo, the icons, the Flatpak, the GTK application id; the 
 - **`tools/package-linux.sh`** `--deb --rpm --appimage --flatpak | --all` `[--build-dir D] [--out dist]
   [--skip-build] [--jobs 8]`: a Release build with `-DST_BUILD_TESTS=OFF`, then the packages in `dist/` with a `.sha256`
   each and a `sha256: <hex>  <file>` line per file (as `package.ps1`). Tools it downloads (linuxdeploy, appimagetool,
-  the AppImage runtime, the FFmpeg source) are pinned by version **and SHA-256** (the FFmpeg tarball's GPG signature
+  the AppImage runtime, the FFmpeg and LAME sources) are pinned by version **and SHA-256** (the FFmpeg tarball's GPG signature
   is checked too) and cached in `~/.cache/shadetube-packaging`.
 - **.deb** (CPack, `dpkg-shlibdeps` fills `Depends`): FFmpeg's sonames change between Ubuntu releases (24.04
   libavformat60, 26.04 libavformat62), so **one .deb per Ubuntu LTS**, built on that release; the revision says which
@@ -5098,8 +5098,10 @@ desktop file, the metainfo, the icons, the Flatpak, the GTK application id; the 
   from the system** (every distribution from 2024 on; WebKitGTK is linked, so without it the AppImage does not start:
   loading it with `dlopen` only for the login would lift that) and carries only what varies: its own minimal **FFmpeg
   7.1** (`--build-suffix=-st`, so `libavcodec-st.so.61` can never clash with the system's FFmpeg; decoders, demuxers
-  and parsers for what the app plays, no network, no external codec libraries: LGPL-2.1+, its license and source
-  note under `usr/share/doc/ffmpeg`). RUNPATH `$ORIGIN/../lib` (binary) and `$ORIGIN` (the libraries) are set with
+  and parsers for what the app plays, plus the MP3 muxer and LAME 3.100 linked in statically for MP3 downloads; no
+  network, no other external library, no AV1 decoder (video mode then picks VP9 / H.264): LGPL, the licenses and a
+  source note with both tarballs' SHA-256 under `usr/share/doc/shadetube`; `FFMPEG_CONF` in the script keys the cached
+  build, bump it when the configuration changes). RUNPATH `$ORIGIN/../lib` (binary) and `$ORIGIN` (the libraries) are set with
   `patchelf`; linuxdeploy runs with `--exclude-library '*'` so nothing else is pulled in; appimagetool 1.9.1 with the
   pinned type-2 runtime (static, no libfuse2 needed; `fusermount3` must exist, or run it with
   `--appimage-extract-and-run`). Size: ~4 MB plus the app. No update information is embedded (no zsync channel).
@@ -5122,8 +5124,9 @@ desktop file, the metainfo, the icons, the Flatpak, the GTK application id; the 
   `flatpak`, each uploading its files as a workflow artifact (attach them to the release by hand, see 6). The Windows
   build is not in CI (it never was). `actionlint` passes.
 - **Tests on Linux**: `tools/run-linux-tests.sh [build-dir]` runs the programs named in `tests/CMakeLists.txt`'s
-  `_linux_tests`, each with a fresh `SHADETUBE_DATA_DIR`, the null audio backend and offline arguments; its exit code
-  is the number of failures.
+  `_linux_tests`, each with a fresh `SHADETUBE_DATA_DIR`, the null audio backend and offline arguments; programs that
+  need the network and have no offline mode (`audio`: real YouTube streams) are skipped unless `ST_TESTS_ONLINE=1`
+  (CI runners are often refused by YouTube). Its exit code is the number of failures.
 - **Verified** in a MelloraOS 1.0 VM (Ubuntu 26.04, GNOME 50 on Wayland, GTK 4.22, booted from a copy of its ISO
   under QEMU/KVM, QMP screenshots; the harness is a development aid outside the repository): the 26.04 .deb installs
   with apt (it pulls the FFmpeg 62 libraries) and starts; the AppImage (built on 24.04) starts from the user's home
