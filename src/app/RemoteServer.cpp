@@ -9,19 +9,13 @@
 #include <windows.h>
 #else
 // POSIX sockets under Winsock's names (the server loop is the same on both): poll(), errno, close().
-#include <arpa/inet.h>
-#include <cerrno>
-#include <fcntl.h>
+#include "app/SocketCompat_linux.h"
+
 #include <fstream>
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <net/if_arp.h>
-#include <netinet/in.h>
-#include <netinet/tcp.h>
-#include <poll.h>
 #include <pthread.h>
-#include <sys/socket.h>
-#include <unistd.h>
 #endif
 
 #include <algorithm>
@@ -35,27 +29,9 @@ namespace {
 constexpr const char* kTag = "remote";
 
 #ifndef _WIN32
-using SOCKET = int;
-constexpr SOCKET INVALID_SOCKET = -1;
-constexpr int SOCKET_ERROR = -1;
-constexpr int WSAEWOULDBLOCK = EWOULDBLOCK;
-constexpr int WSAEADDRINUSE = EADDRINUSE;
-constexpr int WSAEACCES = EACCES;
-using WSAPOLLFD = pollfd;
-int closesocket(SOCKET s) { return ::close(s); }
-int WSAGetLastError() { return errno; }
-int WSAPoll(pollfd* fds, size_t n, int timeoutMs) { return ::poll(fds, n, timeoutMs); }
 // IANA ifType values (what GetAdaptersAddresses reports on Windows; lanAddresses() maps Linux interfaces onto them).
 constexpr unsigned long IF_TYPE_OTHER = 1, IF_TYPE_ETHERNET_CSMACD = 6, IF_TYPE_PPP = 23, IF_TYPE_PROP_VIRTUAL = 53,
                         IF_TYPE_IEEE80211 = 71, IF_TYPE_TUNNEL = 131;
-using SHORT = short;
-using INT = int;
-using ULONG = unsigned long;
-using BOOL = int;
-constexpr BOOL TRUE = 1;
-using SockLen = socklen_t;
-constexpr int SD_SEND = SHUT_WR;
-void Sleep(unsigned ms) { usleep(ms * 1000u); }
 constexpr int kSendFlags = MSG_NOSIGNAL;   // a phone that went away must not raise SIGPIPE
 #else
 using SockLen = int;
