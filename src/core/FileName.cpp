@@ -2,11 +2,13 @@
 
 #include "core/Utf.h"
 
+#include <cstdint>
 #include <cwchar>
 #include <cwctype>
 
 namespace st {
 
+#ifdef _WIN32
 namespace {
 
 bool isHigh(wchar_t c) { return c >= 0xD800 && c <= 0xDBFF; }
@@ -28,7 +30,39 @@ bool reservedBase(std::wstring_view name) {
 }
 
 } // namespace
+#endif
 
+#ifndef _WIN32
+// Linux: only "/" and NUL are refused by the file system. Control characters still become "_" (tabs / line breaks a
+// space), runs of spaces one space, leading / trailing spaces go; a leading "." becomes "_" (it would hide the file or
+// folder), "." and ".." are never a name. Cut to `maxChars` code points (wchar_t is UTF-32 here: an emoji is one), then
+// to 200 UTF-8 bytes (NAME_MAX is 255 bytes; the rest is room for an extension or a ".part" suffix).
+std::wstring sanitizeFileName(std::wstring_view name, size_t maxChars) {
+    std::wstring w;
+    w.reserve(name.size());
+    for (wchar_t c : name) {
+        if (c == L'\t' || c == L'\n' || c == L'\r' || c == L'\v' || c == L'\f') c = L' ';
+        else if (c < 32 || c == 127 || c == L'/' || (c >= 0xD800 && c <= 0xDFFF) || static_cast<uint32_t>(c) > 0x10FFFF) c = L'_';
+        if (c == L' ' && (w.empty() || w.back() == L' ')) continue;   // no leading / repeated spaces
+        w += c;
+    }
+    if (maxChars < 1) maxChars = 1;
+    if (w.size() > maxChars) w.resize(maxChars);
+    const auto utf8Bytes = [](wchar_t c) { return c < 0x80 ? 1u : c < 0x800 ? 2u : c < 0x10000 ? 3u : 4u; };
+    size_t bytes = 0;
+    for (size_t i = 0; i < w.size(); ++i) {
+        bytes += utf8Bytes(w[i]);
+        if (bytes > 200) {
+            w.resize(i);
+            break;
+        }
+    }
+    while (!w.empty() && w.back() == L' ') w.pop_back();
+    if (!w.empty() && w.front() == L'.') w.front() = L'_';
+    if (w.empty()) w = L"_";
+    return w;
+}
+#else
 std::wstring sanitizeFileName(std::wstring_view name, size_t maxChars) {
     std::wstring w;
     w.reserve(name.size());
@@ -63,6 +97,7 @@ std::wstring sanitizeFileName(std::wstring_view name, size_t maxChars) {
     if (w.empty()) w = L"_";
     return w;
 }
+#endif
 
 std::wstring sanitizeFileName(std::string_view utf8, size_t maxChars) { return sanitizeFileName(toWide(utf8), maxChars); }
 
