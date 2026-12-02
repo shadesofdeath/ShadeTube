@@ -5156,7 +5156,7 @@ desktop file, the metainfo, the icons, the Flatpak, the GTK application id; the 
 `cmake/LinuxPackaging.cmake`; the Windows exe keeps its name), name "ShadeTube".
 
 - **Install layout** (`cmake --install`, prefix `/usr` in packages): `bin/shadetube`,
-  `share/applications/io.github.shadesofdeath.ShadeTube.desktop` (`Exec=shadetube %u`, `MimeType=
+  `share/applications/io.github.shadesofdeath.ShadeTube.desktop` (`Exec=shadetube %U`, `MimeType=
   x-scheme-handler/shadetube;` so `shadetube:` links open the app like the Windows URL protocol), `share/metainfo/
   ….metainfo.xml` (AppStream: description, screenshots from `site/img`, releases, OARS), `share/icons/hicolor/
   {16…512, scalable}/apps/….png|svg` (rendered by `tools/linux-icons.sh` from `assets/logo/app-icon.svg`; commit the
@@ -5199,7 +5199,8 @@ desktop file, the metainfo, the icons, the Flatpak, the GTK application id; the 
   with a `git` source pinned to the release tag and commit). Permissions and why: `wayland` + `fallback-x11`, `ipc`,
   `dri` (the window), `pulseaudio` (output, PipeWire's Pulse socket included), `network`, `xdg-music` (downloads in
   ~/Music/ShadeTube and the local library), `org.freedesktop.secrets` (the session in the keyring), `org.freedesktop.
-  Notifications`, own `org.mpris.MediaPlayer2.ShadeTube` (+ `.ShadeTube.*` for the per-instance fallback), and
+  Notifications`, own `org.mpris.MediaPlayer2.ShadeTube` (+ `.ShadeTube.*` for the per-instance fallback),
+  `org.kde.StatusNotifierWatcher` (the tray icon), and
   Discord's IPC socket (`xdg-run/discord-ipc-0`, `xdg-run/app/com.discordapp.Discord` for Flatpak Discord) for the
   Discord status. Inside the sandbox the profile is `~/.var/app/io.github.shadesofdeath.ShadeTube/{data,config,
   cache}/ShadeTube`. `--flatpak` builds with `flatpak-builder --user` (needs `org.gnome.Sdk//51` and `eu-strip` from

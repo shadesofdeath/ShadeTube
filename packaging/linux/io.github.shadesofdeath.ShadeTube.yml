@@ -30,6 +30,8 @@ finish-args:
   - --talk-name=org.freedesktop.Notifications
   - --own-name=org.mpris.MediaPlayer2.ShadeTube
   - --own-name=org.mpris.MediaPlayer2.ShadeTube.*
+  # the tray icon (StatusNotifierItem: KDE, GNOME with the AppIndicator extension)
+  - --talk-name=org.kde.StatusNotifierWatcher
   # Discord rich presence: the native Discord's socket and the Discord Flatpak's
   - --filesystem=xdg-run/discord-ipc-0
   - --filesystem=xdg-run/app/com.discordapp.Discord:create
