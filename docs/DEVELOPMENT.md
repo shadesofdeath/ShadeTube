@@ -5119,7 +5119,9 @@ pass their offline tests on Linux; Windows builds exactly as before.
   derived (HKDF-SHA256) from `/etc/machine-id`, the user id and a random 0600 `secret.salt` in the profile: that only
   stops the files from working on another machine or for another user; anything running as the user can read them.
   The blob header says which key sealed it. Empty secrets are refused on both (DPAPI takes no empty data).
-  `SHADETUBE_SECRET_BACKEND=file` (and `secret::useDerivedKeyOnly` in tests) never touches the keyring.
+  A sandbox profile (`SHADETUBE_DATA_DIR`), `SHADETUBE_SECRET_BACKEND=file` and `secret::useDerivedKeyOnly` (tests)
+  never touch the user's keyring (`SHADETUBE_SECRET_BACKEND=keyring` tries it anyway, e.g. under a private
+  `dbus-run-session`).
 - **Files**: `SafeFile` writes with fsync + rename + a directory fsync, mode 0600. `sanitizeFileName` on Linux replaces
   only `/`, NUL and control characters, keeps names within 200 UTF-8 bytes and turns a leading dot into `_` (no hidden
   files). `envVar()` (`core/Env`) reads the environment the same way on both (Windows: `GetEnvironmentVariableW`, which

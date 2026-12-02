@@ -252,7 +252,8 @@ int main(int argc, char** argv) {
     }
     // `coreport_test secret-default`: the default backend (Linux: the Secret Service if one answers, else the derived
     // key) round trip; prints the key kind and the time. Run it under `dbus-run-session` (a private, empty bus) with a
-    // scratch SHADETUBE_DATA_DIR: never against the user's own keyring.
+    // scratch SHADETUBE_DATA_DIR and SHADETUBE_SECRET_BACKEND=keyring (a sandbox profile alone keeps to the derived
+    // key): never against the user's own keyring.
     if (argc > 1 && std::string_view(argv[1]) == "secret-default") {
         const auto t0 = std::chrono::steady_clock::now();
         const auto blob = secret::protect("value", L"coreport");

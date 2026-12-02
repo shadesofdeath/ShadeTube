@@ -32,11 +32,17 @@ using Key = std::array<unsigned char, kKey>;
 
 std::atomic<bool> g_derivedOnly{false};
 
+// The derived key only: tests, SHADETUBE_SECRET_BACKEND=file, and sandbox profiles (SHADETUBE_DATA_DIR: dev runs and
+// test programs never touch the user's keyring) unless SHADETUBE_SECRET_BACKEND=keyring asks for it.
 bool derivedOnly() {
     if (g_derivedOnly) return true;
     static const bool env = [] {
-        const char* v = std::getenv("SHADETUBE_SECRET_BACKEND");
-        return v && std::string_view(v) == "file";
+        const char* backend = std::getenv("SHADETUBE_SECRET_BACKEND");
+        const std::string_view b = backend ? backend : "";
+        if (b == "file") return true;
+        if (b == "keyring") return false;
+        const char* dir = std::getenv("SHADETUBE_DATA_DIR");
+        return dir && *dir;
     }();
     return env;
 }
