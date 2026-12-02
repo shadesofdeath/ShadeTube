@@ -27,7 +27,11 @@
 #include "ui/Window.h"
 #include "ytmusic/YtMusic.h"
 
+#ifdef _WIN32
 #include <shellapi.h>
+#else
+#include "app/WinCompat_linux.h"
+#endif
 
 #include <algorithm>
 #include <cmath>

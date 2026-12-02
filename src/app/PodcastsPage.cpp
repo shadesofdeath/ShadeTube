@@ -29,7 +29,11 @@
 #include "ui/TextBox.h"
 #include "ui/Window.h"
 
+#ifdef _WIN32
 #include <shellapi.h>
+#else
+#include "app/WinCompat_linux.h"
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -80,8 +84,13 @@ bool allowLocal(const std::string& feedUrl) {
 
 int yearOf(int64_t unix) {
     tm t{};
+#ifdef _WIN32
     const __time64_t tt = unix;
     if (_localtime64_s(&t, &tt) != 0) return 0;
+#else
+    const time_t tt = static_cast<time_t>(unix);
+    if (!localtime_r(&tt, &t)) return 0;
+#endif
     return t.tm_year + 1900;
 }
 
@@ -1893,7 +1902,11 @@ void devPlayEpisode(const std::string& spec) {
         const std::string digits = url.substr(at + 1);
         if (!std::all_of(digits.begin(), digits.end(), [](char ch) { return ch >= '0' && ch <= '9'; })) return -1;
         url.resize(at);
+#ifdef _WIN32
         return _atoi64(digits.c_str());
+#else
+        return std::strtoll(digits.c_str(), nullptr, 10);
+#endif
     };
     const int64_t seekSec = takeNumber('@');
     const int64_t index = std::max<int64_t>(0, takeNumber('#'));

@@ -15,6 +15,10 @@
 #include "ui/Popups.h"
 #include "ui/Window.h"
 
+#ifndef _WIN32
+#include <gio/gio.h>   // g_application_quit
+#endif
+
 #include <cstdio>
 #include <memory>
 
@@ -98,7 +102,11 @@ void refreshUpdateRow() {
 // Quits like the tray's "Çıkış" (App::quit also saves the window placement); WM_QUIT when the hook is not set.
 void quitApp() {
     if (const auto quit = ctx().quitApp) quit();
+#ifdef _WIN32
     else PostQuitMessage(0);
+#else
+    else if (GApplication* app = g_application_get_default()) g_application_quit(app);
+#endif
 }
 
 std::wstring megabytes(int64_t bytes, bool unit = true) {
@@ -114,15 +122,8 @@ std::wstring releaseDate(const std::string& iso) {
     int y = 0, m = 0, d = 0;
     if (std::sscanf(iso.c_str(), "%d-%d-%d", &y, &m, &d) != 3 || y < 1601 || y > 9999 || m < 1 || m > 12 || d < 1 || d > 31)
         return {};
-    SYSTEMTIME t{};
-    t.wYear = static_cast<WORD>(y);
-    t.wMonth = static_cast<WORD>(m);
-    t.wDay = static_cast<WORD>(d);
-    const bool source = i18n::isSource();
-    wchar_t buf[128];
-    if (!GetDateFormatEx(i18n::localeName(), source ? 0 : DATE_LONGDATE, &t, source ? L"d MMMM yyyy" : nullptr, buf, 128, nullptr))
-        return {};
-    return buf;
+    // GetDateFormatEx on Windows (core/I18n), the same pictures from Windows' data on Linux.
+    return i18n::isSource() ? i18n::formatDate(L"d MMMM yyyy", y, m, d) : i18n::longDate(y, m, d);
 }
 
 // ---- Rows ------------------------------------------------------------------------------------------------------

@@ -19,10 +19,12 @@
 #ifdef _WIN32
 #include <windows.h>
 #else
-#include <string.h>   // explicit_bzero
+#include <string.h>    // explicit_bzero
+#include <strings.h>   // strncasecmp
 #endif
 
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -167,7 +169,11 @@ struct Draft {
         while (!h.empty() && (h.back() == ' ' || h.back() == '\t' || h.back() == '/')) h.pop_back();
         // A pasted URL: its scheme goes ("socks5://host:1080").
         for (const char* scheme : {"http://", "https://", "socks5h://", "socks5://", "socks://"})
+#ifdef _WIN32
             if (const size_t n = std::strlen(scheme); h.size() > n && _strnicmp(h.c_str(), scheme, n) == 0) {
+#else
+            if (const size_t n = std::strlen(scheme); h.size() > n && strncasecmp(h.c_str(), scheme, n) == 0) {
+#endif
                 h.erase(0, n);
                 break;
             }
@@ -327,10 +333,11 @@ void installNotices() {
         const proxy::Problem problem = r.problem;
         Dispatcher::post([problem] {
             // One toast for a run of failures (every request fails the same way while the proxy is down).
-            static ULONGLONG lastAt = 0;
+            static int64_t lastAt = 0;
             static proxy::Problem last = proxy::Problem::None;
-            const ULONGLONG now = GetTickCount64();
-            if (lastAt && now - lastAt < (problem == last ? 60'000u : 8'000u)) return;
+            const int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                    std::chrono::steady_clock::now().time_since_epoch()).count();
+            if (lastAt && now - lastAt < (problem == last ? 60'000 : 8'000)) return;
             lastAt = now;
             last = problem;
             if (!ctx().window) return;
