@@ -11,6 +11,7 @@ Reklam yok. Premium yok. Electron yok. Sıfırdan C++ ile yazılmış, yaklaşı
 [![İndirme](https://img.shields.io/github/downloads/shadesofdeath/ShadeTube/total?style=flat-square&color=DDFF47&labelColor=0F0D0B&label=indirme)](https://github.com/shadesofdeath/ShadeTube/releases)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-DDFF47?style=flat-square&labelColor=0F0D0B)](#-indir)
 [![Lisans](https://img.shields.io/badge/lisans-BSD--4--Clause-DDFF47?style=flat-square&labelColor=0F0D0B)](LICENSE)
+[![Bir kahve ısmarla](https://img.shields.io/badge/Bir%20kahve%20%C4%B1smarla-destek%20ol-DDFF47?style=flat-square&logo=buymeacoffee&logoColor=DDFF47&labelColor=0F0D0B)](https://buymeacoffee.com/berkayay)
 
 [**Web sitesi**](https://shadesofdeath.github.io/ShadeTube/?lang=tr) ·
 [**İndir**](https://github.com/shadesofdeath/ShadeTube/releases/latest) ·
@@ -43,6 +44,9 @@ kalır.
   başlatmada sürer.
 - 📱 **Telefondan kumanda** — QR kodu tara, aynı Wi-Fi'daki telefonunun tarayıcısından ShadeTube'u yönet: çalma, ses,
   sıra, arama, kitaplığın. Hiçbir şey yüklemen gerekmez.
+- 📺 **Cihaza yayınla** — Chromecast'te, Google / Nest hoparlörde, Android TV'de, DLNA TV ya da alıcıda veya Sonos
+  hoparlörde çal; ShadeTube kumanda olarak kalır (kuyruk, ileri sarma, ses, sözler), "Bu bilgisayar" çalmayı aynı
+  saniyeden geri getirir.
 - 🎵 **YouTube Music kataloğu** — Spotify hesabın yok mu? YouTube Music'i gez: arama, albümler, tam diskografisiyle
   sanatçılar, çalma listeleri, mood'lar ve ana sayfa akışı; her şarkı tam o kayda sabitlenir.
 - 🔎 **Her şeyi ara** — şarkı, albüm, sanatçı, çalma listesi, podcast ve profil; "en iyi sonuç" kartı ve yazarken
@@ -52,6 +56,9 @@ kalır.
 - 🤝 **Blend** — senin ve bir arkadaşının zevkinden ortak liste ve uyum yüzdesi; sunucu da Spotify hesabı da gerekmez,
   gönderilmeden önce neyin paylaşıldığını görürsün.
 - 📝 **Krediler** — her şarkının icracıları, yazarları, prodüktörleri ve plak şirketi; Şimdi Çalıyor'da ve şarkı menüsünde.
+- 🎟️ **Konserler ve yakında çıkacaklar** — sanatçı sayfalarında bilet bağlantılı yaklaşan konserler ve geri sayımlı
+  duyurulmuş albümler; Ana sayfada dinlediğin sanatçılar için "Yakınındaki konserler" ve "Yakında". "Şarkı
+  hakkında" Genius'un şarkı hakkında anlattıklarını ve örneklediği, cover'ladığı ya da remiks edildiği şarkıları gösterir.
 - 🖱️ **Sürükle bırak** — şarkıları bir listeye, Beğenilen Şarkılar'a ya da sıraya sürükle; Explorer'dan müzik
   dosyası ve klasör bırak, hemen çalsın.
 - 🔄 **Liste içe / dışa aktarma** — her listeyi, Beğenilen Şarkılar'ı, bir albümü ya da sırayı M3U8, CSV (Excel),
@@ -63,13 +70,25 @@ kalır.
   karıştırır, Geliştir onları çalma listesinin arasına ekler; beğendiğini tek tıkla listeye kat.
 - 📻 **Radyo ve sonsuz çalma** — şarkıdan, sanatçıdan, albümden ya da listeden radyo başlat; sıra bitince benzer
   şarkılarla devam eder.
+- 🛠️ **Radyo oluştur ve birden fazla kuyruk** — beşe kadar sanatçı, şarkı, tür ve ruh halinden kendi sonsuz
+  istasyonunu kur; "Tanıdık ↔ Keşif" ayarı ve dönem seçimiyle, adını verip kaydet. On adlandırılmış kuyruğa kadar tut;
+  her biri kendi yerini, karıştırmasını ve tekrarını hatırlar.
 - 📡 **İnternet radyosu** — radio-browser.info'dan türe, ülkeye ya da ada göre binlerce canlı istasyon; favoriler ve o
   an çalan şarkı.
 - 🎚️ **Ses** — hazır ayarlı 10 bantlı ekolayzer, akıllı şarkı geçişi (albümler kesintisiz kalır, sessiz bitişler
   atlanır), her şarkıyı aynı seviyede çalan ses dengeleme, tonu bozmadan çalma hızı ve çıkış aygıtı seçimi.
   YouTube'un en iyi sesini (Opus) ShadeTube kendisi çözer; isteğe bağlı WASAPI özel modu her şarkıyı kendi örnekleme
   hızında çalar.
+- 🔀 **AutoMix** — şarkılar bir DJ miksi gibi birbirine akar: vuruşlar, ölçüler ve cümleler bulunur, sonraki
+  şarkının temposu perdesi değişmeden eşlenir, bas hatları güçlü vuruşta yer değiştirir.
+- 🎧 **Kulaklık düzeltmesi** — kulaklığını AutoEq veritabanından (binlerce model) seç ya da ParametricEQ / Equalizer
+  APO dosyası içe aktar; her çıkış cihazı kendi profilini tutar.
 - ⛔ **Kara liste** — engellediğin şarkı ve sanatçılar kendiliğinden hiç çalmaz.
+- 🧹 **İçerik filtreleri ve türler** — yapay zekâ müziğini işaretle ya da gizle (yaklaşık 11 000 yapay zekâ
+  sanatçısından oluşan topluluk listesi), müstehcen şarkıları atla, bir şarkıyı 30 gün ertele, her listeyi türe göre
+  süz (`tür:rock`).
+- 🙈 **Gizli oturum ve kulaklık** — gizli oturum hiçbir şey kaydetmez (geçmiş, istatistik, scrobble, Discord);
+  kulaklık ya da Bluetooth kulaklık ayrılınca müzik durur, aramalarda ses kısılabilir ya da duraklatılabilir.
 - ⬇️ **Gerçek MP3 indirme** — etiketli ve kapaklı 320 kbps MP3 (ya da orijinal m4a), Sanatçı/Albüm klasörlerine;
   videodaki müzik dışı bölümler SponsorBlock ile kesilir. İndirilenler çevrimdışı çalar; dinlediğin şarkılar boyutu sınırlı bir
   önbellekte tutulur ve anında (çevrimdışıyken de) başlar; Beğenilen Şarkılar,
@@ -79,6 +98,8 @@ kalır.
 - 🎙️ **Podcastler** — Apple Podcasts dizininde ara ya da herhangi bir RSS beslemesini ekle; abone ol, yeni bölümleri
   gör, kaldığın yerden devam et, bölüm notlarını oku ve bölümleri çevrimdışı dinlemek için indir. Spotify'da takip ettiğin
   programlar açık beslemeleri üzerinden içe aktarılabilir.
+- 📑 **Bölümler ve dökümler** — podcast bölümleri ilerleme çubuğunda ve kendi sekmesinde, konuşmacı adlarıyla senkron
+  dökümler; sohbet programları için "Sessizliği kısalt" ve "Ses netleştirme", istersen programa özel.
 - 🎬 **Video modu** — şarkının klibini Şimdi Çalıyor'da ya da her zaman üstte duran kendi penceresinde izle; görüntü
   ShadeTube'un kendi sesine uyar (ekolayzer, geçiş ve hız çalışmaya devam eder). Yalnızca ses olarak yüklenmiş
   şarkılarda resmi klip bulunur ve sese hizalanır.
@@ -88,6 +109,8 @@ kalır.
   satıra tıkla, oraya atla, zamanlama kaymışsa düzelt ya da sözleri söylendikçe dolduran tam ekran karaoke
   görünümünü aç. İndirilenlerin etiketine sözler yazılır, yanlarına `.lrc` kaydedilir. Birkaç satırı
   kapaklı bir görsel kart olarak paylaş. Sözler yanlışsa başka bir sonuç seç, dosyadan yükle ya da o şarkı için kapat.
+- 🔤 **Kelime kelime şarkı sözleri** — sözler kelime kelime (kaynakta varsa hece hece) dolar; Apple Music, KuGou,
+  NetEase, LRCLIB ve Spotify'dan, düetler ve arka vokallerle; kaynakları istediğin sıraya koy.
 - 📊 **İstatistikler** — gerçek dinleme süren; son 7 gün, 30 gün ya da tüm zamanların en çok dinlenenleri,
   yıl özeti, dinleme saatlerin (ısı haritası) ve Spotify'ın veri indirmesinden, Last.fm'den
   ya da ListenBrainz'den içe aktarılan geçmişin.
@@ -101,12 +124,15 @@ kalır.
   seçici, köşe stili ve yüklü her yazı tipi; temalar dışa / içe aktarılır); vurgu rengi kapağa uyar (başlık çubuğu, görev çubuğu ve tepsi ikonları da); genişliği
   ayarlanan ya da ikon şeridine daralan kenar çubuğu (Ctrl+B), %80–150 arayüz ölçeği (Ctrl + / −), sıkı şarkı
   listeleri, her yerde akıcı kaydırma ve isteğe bağlı Windows 11 Mica arka planı.
+- 🏠 **Ana sayfayı düzenle** — Ana sayfanın raflarını sırala ve gizle; albüm, liste ya da sanatçıları en üste sabitle.
 - ⌨️ **Klavyeyle her şey** — her şeye ulaşan komut paleti (Ctrl+K), tam klavye desteği, değiştirilebilir kısayollar
   ve uygulama arka plandayken de çalışan isteğe bağlı genel kısayollar.
 - 🔗 **Scrobble ve durum** — Last.fm, ListenBrainz ve Discord'da "dinliyor" (isteğe bağlı).
 - 📋 **Bağlantı yapıştır** — Ara'ya (ya da her yerde Ctrl+V ile) yapıştırdığın Spotify, YouTube veya MusicBrainz
   bağlantısı albümü, listeyi ya da sanatçıyı açar; şarkıyı veya videoyu çalar.
 - 🛟 **Yedek ses kaynağı** — YouTube çalışmazsa Piped / Invidious sunucuları, sonra SoundCloud (varsayılan olarak kapalı).
+- 🌐 **Proxy** — ShadeTube'un tüm trafiğini bir HTTP ya da SOCKS5 proxy üzerinden gönder (kullanıcı adı ve
+  parolayla) ya da sistem proxy'sini yok say; değişiklikler hemen uygulanır, "Bağlantıyı test et" çalışıp çalışmadığını söyler.
 - 🌍 **11 dil** — Türkçe, English, Deutsch, Español, Français, Português (BR), Русский, Українська,
   Bahasa Indonesia, 日本語, 한국어.
 - 🎧 **Şarkıyı tanı** — ShadeTube bilgisayarında (bir video, bir oyun) ya da odada çalan şarkıyı birkaç saniye dinler
@@ -116,6 +142,8 @@ kalır.
 - 🧩 **Kurallı listeler** — "beğenilmiş, 10'dan az dinlenmiş, 150–175 BPM": kurallarından kendiliğinden dolan ve güncel
   kalan listeler.
 - 🥁 **BPM** — şarkılarının temposu sütun olarak; sıralama ve filtre için. Etiketten okunur ya da bilgisayarında ölçülür.
+- 🎼 **Ton ve Akıllı sırala** — şarkılarının tonu (Camelot "8A" ya da "A min") sütun ve kural alanı olarak;
+  "Akıllı sırala" bir listeyi ya da kuyruğu ton, tempo ve enerji akacak şekilde dizer, önizleme ve geri almayla.
 - 🌈 **Görselleştirici** — kapağın renklerinde tam ekran görünüm: spektrum, halka, dalga ya da aurora (V tuşu).
 - ⚡ **Hafif ve kendini güncelleyen** — yaklaşık 17 MB'lık bir exe; kurmadan çalışan taşınabilir zip'i ya da kullanıcına
   kuran kurulumu seç (yönetici izni gerekmez). Yeni sürümler uygulama içinden güncellenir.
@@ -208,6 +236,15 @@ ShadeTube bağımsız bir projedir; Spotify, YouTube, Google ya da bağlandığ�
 yoktur ve onlar tarafından desteklenmez. Tüm markalar sahiplerine aittir. Spotify'ın web oynatıcı uç noktalarını
 resmî olmayan yoldan kullanır — kullanım sorumluluğu sana aittir; kullandığın servislerin koşullarına ve
 sanatçıların haklarına saygı göster.
+
+## ☕ ShadeTube'u destekle
+
+ShadeTube ücretsiz, reklamsız ve hiçbir veri toplamıyor; tek bir kişi boş zamanında geliştiriyor. Her gün
+kullandığın oynatıcı olduysa bana bir kahve ısmarlayabilirsin — güncellemelerin sürmesine yardım eder. Teşekkürler!
+
+<a href="https://buymeacoffee.com/berkayay"><img src="https://img.shields.io/badge/Bir%20kahve%20%C4%B1smarla-buymeacoffee.com%2Fberkayay-DDFF47?style=for-the-badge&logo=buymeacoffee&logoColor=0F0D0B&labelColor=DDFF47&color=0F0D0B" alt="Bir kahve ısmarla" /></a>
+
+Aynı bağlantı uygulamada da var: Ana sayfada (kapatılabilen küçük bir kart), Ayarlar › Hakkında'da ve tepsi menüsünde.
 
 ## 🙏 Teşekkürler
 

@@ -11,6 +11,7 @@ No ads. No Premium. No Electron. One ~17 MB exe, written from scratch in C++.
 [![Downloads](https://img.shields.io/github/downloads/shadesofdeath/ShadeTube/total?style=flat-square&color=DDFF47&labelColor=0F0D0B)](https://github.com/shadesofdeath/ShadeTube/releases)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-DDFF47?style=flat-square&labelColor=0F0D0B)](#-download)
 [![License](https://img.shields.io/badge/license-BSD--4--Clause-DDFF47?style=flat-square&labelColor=0F0D0B)](LICENSE)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-support-DDFF47?style=flat-square&logo=buymeacoffee&logoColor=DDFF47&labelColor=0F0D0B)](https://buymeacoffee.com/berkayay)
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-DDFF47?style=flat-square&labelColor=0F0D0B)](docs/DEVELOPMENT.md)
 
 [**Website**](https://shadesofdeath.github.io/ShadeTube/) ·
@@ -43,6 +44,9 @@ starts instantly and stays light.
   controls playback. Podcast episodes and radio stations are shared too, and a session survives a restart.
 - 📱 **Phone remote** — scan a QR code and control ShadeTube from your phone's browser on the same Wi-Fi: playback,
   volume, queue, search, your library. Nothing to install.
+- 📺 **Cast to a device** — play on a Chromecast, a Google / Nest speaker, an Android TV, a DLNA TV or receiver,
+  or a Sonos speaker; ShadeTube stays the remote (queue, seeking, volume, lyrics), and "This computer" brings
+  playback back at the same second.
 - 🎵 **YouTube Music catalog** — no Spotify account? Browse YouTube Music instead: search, albums, artists with their
   whole discography, playlists, moods and a home feed, with every song pinned to its exact recording.
 - 🔎 **Search everything** — songs, albums, artists, playlists, podcasts and profiles, with a top result card and
@@ -52,6 +56,9 @@ starts instantly and stays light.
 - 🤝 **Blend** — a shared playlist from your and a friend's taste, with a taste-match score; no server and no Spotify
   account needed, and you see exactly what is shared before it is sent.
 - 📝 **Credits** — performers, writers, producers and the label of any song, in Now Playing and the song menu.
+- 🎟️ **Concerts & coming soon** — artist pages list upcoming concerts with tickets and announced albums with a
+  countdown; Home gets "Concerts near you" and "Coming soon" for the artists you play. "About the song" shows what
+  Genius says about a song, plus the songs it samples, covers or remixes.
 - 🖱️ **Drag and drop** — drag songs onto a playlist, Liked Songs or into the queue; drop music files and folders
   from Explorer to play them.
 - 🔄 **Import & export playlists** — save any playlist, Liked Songs, an album or the queue as M3U8, CSV (Excel),
@@ -63,13 +70,24 @@ starts instantly and stays light.
   the queue, Enhance mixes them into a playlist; add one for real with a click.
 - 📻 **Radio & autoplay** — start a radio from a song, artist, album or playlist; when the queue ends, similar songs
   keep playing.
+- 🛠️ **Radio builder & several queues** — build your own endless station from up to five artists, songs, genres and
+  moods, with a familiar ↔ discovery slider and an era; save it by name. Keep up to ten named queues, each with its
+  own place, shuffle and repeat, and switch between them.
 - 📡 **Internet radio** — thousands of live stations from radio-browser.info by genre, country or name, with
   favorites and the song that's on air.
 - 🎚️ **Sound** — a 10-band equalizer with presets, smart crossfade between songs (albums stay gapless, silent endings
   are skipped), volume normalization so every song plays at the same level, playback speed without a pitch change and
   a choice of output device. YouTube's best audio (Opus) is decoded by ShadeTube itself, and an optional WASAPI
   exclusive mode plays each song at its own sample rate.
+- 🔀 **AutoMix** — songs flow into each other like a DJ mix: beats, bars and phrases are found, the next song's
+  tempo is matched without a pitch change, and the basslines swap on a downbeat.
+- 🎧 **Headphone correction** — pick your headphones from the AutoEq database (thousands of models) or import a
+  ParametricEQ / Equalizer APO file; each output device keeps its own profile.
 - ⛔ **Blocklist** — block songs or artists and they are never picked automatically.
+- 🧹 **Content filters & genres** — mark or hide AI-generated music (a community list of about 11 000 AI artists),
+  skip explicit songs, snooze a song for 30 days, and filter any list by genre (`tür:rock`).
+- 🙈 **Private session & headphones** — a private session records nothing (history, stats, scrobbles, Discord);
+  unplugging headphones or a Bluetooth headset pauses the music, and calls can lower the volume or pause it.
 - ⬇️ **Real MP3 downloads** — 320 kbps MP3 (or the original m4a) with tags and cover art, sorted into
   Artist/Album folders; non-music parts of the video are cut out with SponsorBlock. Downloads play offline, songs you played are kept in a size-limited cache so they start at once (also offline), and
   Liked Songs, playlists and albums can be kept offline and in sync automatically, minus the songs you exclude.
@@ -78,6 +96,8 @@ starts instantly and stays light.
 - 🎙️ **Podcasts** — search Apple's podcast directory or add any RSS feed; subscribe, get new episodes, continue
   where you left off, read the show notes and download episodes for offline listening. The shows you follow on
   Spotify can be imported through their public feeds.
+- 📑 **Chapters & transcripts** — podcast chapters on the seek bar and in their own tab, synced transcripts with
+  speaker names, and "Trim silence" and "Voice boost" for talk shows, per show if you like.
 - 🎬 **Video mode** — watch the song's music video in Now Playing or in its own always-on-top window, in sync with
   ShadeTube's own audio (equalizer, crossfade and speed keep working). Songs that play from an audio-only upload get the
   official music video, aligned to the audio.
@@ -87,6 +107,8 @@ starts instantly and stays light.
   nudge the timing if it's off, or open the full-screen karaoke view that fills each line as it's sung. Downloads
   get the lyrics in their tags and a `.lrc` next to them. Share a few lines as an image card with the cover. Wrong lyrics?
   Pick another result, load a file or turn them off for that song.
+- 🔤 **Word-by-word lyrics** — lyrics fill in word by word (syllable by syllable where the source has them) from
+  Apple Music, KuGou, NetEase, LRCLIB and Spotify, with duets and background vocals; put the sources in your order.
 - 📊 **Listening stats** — real listening time, top songs, artists and albums for 7 days, 30 days or all time,
   a Wrapped-style year in review story with shareable cards, a heatmap of your listening hours, and your history imported from Spotify's data
   download, Last.fm or ListenBrainz.
@@ -100,12 +122,15 @@ starts instantly and stays light.
   picker, corner style and any installed font; themes can be exported and imported); the accent color follows the album art (title bar, taskbar and tray icons too), a sidebar
   you can resize or fold into an icon rail (Ctrl+B), interface scale from 80 to 150 % (Ctrl + / −), compact song lists,
   smooth scrolling everywhere and an optional Windows 11 Mica background.
+- 🏠 **Customize Home** — reorder and hide Home's shelves and pin albums, playlists or artists to the top.
 - ⌨️ **Keyboard first** — a command palette (Ctrl+K) for everything, full keyboard navigation, shortcuts you can
   change and optional global hotkeys that work in the background.
 - 🔗 **Scrobbling & presence** — Last.fm, ListenBrainz and Discord "Listening to" (optional).
 - 📋 **Paste a link** — a Spotify, YouTube or MusicBrainz link in Search (or Ctrl+V anywhere) opens the album,
   playlist or artist, or plays the song or video.
 - 🛟 **Backup audio source** — Piped / Invidious servers, then SoundCloud, when YouTube itself fails (off by default).
+- 🌐 **Proxy** — send all of ShadeTube's traffic through an HTTP or SOCKS5 proxy (with a user name and password),
+  or ignore the system proxy; changes apply at once and "Test connection" tells you if it works.
 - 🌍 **11 languages** — Türkçe, English, Deutsch, Español, Français, Português (BR), Русский, Українська,
   Bahasa Indonesia, 日本語, 한국어.
 - 🎧 **Recognize a song** — ShadeTube listens for a few seconds to what plays on this PC (a video, a game) or in
@@ -115,6 +140,8 @@ starts instantly and stays light.
 - 🧩 **Rule-based playlists** — "liked, played fewer than 10 times, 150–175 BPM": lists that fill themselves from your
   rules and stay up to date.
 - 🥁 **BPM** — the tempo of your songs as a column, for sorting and filtering; read from tags or measured on your PC.
+- 🎼 **Key & smart order** — the musical key of your songs (Camelot "8A" or "A min") as a column and a rule field;
+  "Smart order" sorts a playlist or the queue so keys, tempos and energy flow, with a preview and undo.
 - 🌈 **Visualizer** — a full-screen view in the cover's colours: spectrum, ring, wave or aurora (press V).
 - ⚡ **Light and self-updating** — a ~17 MB exe; take the portable zip that runs without installing, or the setup
   that installs it for your user (no admin). New versions update in place.
@@ -209,6 +236,15 @@ ShadeTube is an independent project. It is not affiliated with, endorsed by or s
 Google or any other service it connects to; all trademarks belong to their owners. It uses Spotify's web-player
 endpoints unofficially — use it at your own risk and respect the terms of the services you use and the rights of
 the artists.
+
+## ☕ Support ShadeTube
+
+ShadeTube is free, has no ads and collects nothing, and it is made by one person in their spare time. If it has
+become your everyday player, you can buy me a coffee — it keeps the updates coming. Thank you!
+
+<a href="https://buymeacoffee.com/berkayay"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-buymeacoffee.com%2Fberkayay-DDFF47?style=for-the-badge&logo=buymeacoffee&logoColor=0F0D0B&labelColor=DDFF47&color=0F0D0B" alt="Buy me a coffee" /></a>
+
+The app has the same link on Home (a small card you can close), in Settings › About and in the tray menu.
 
 ## 🙏 Acknowledgements
 
