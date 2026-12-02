@@ -527,6 +527,12 @@ void Player::setSpeed(float speed) {
     notify();
 }
 
+void Player::refreshSpeech() {
+    const Track* t = current();
+    if (!t || live_ || !currentTag_) return;
+    engine_->setSpeech(currentTag_, speechOf(*t));
+}
+
 void Player::togglePause() {
     if (filtered(Command::TogglePause)) return;
     if (status_ == Status::Playing || status_ == Status::Buffering) pause();
@@ -874,6 +880,7 @@ void Player::startResolve(int orderIndex, int64_t startMs, bool autoplay, bool b
         status_ = Status::Buffering;
         audio::StreamSource s = localSource(localPath, tag, track.durationMs);
         s.speed = speedFor(track);
+        s.speech = speechOf(track);
         engine_->open(s, startMs, autoplay);
         notify();
         return;
@@ -885,7 +892,8 @@ void Player::startResolve(int orderIndex, int64_t startMs, bool autoplay, bool b
         match_.reset();
         stream_ = {};
         loadVia_ = "feed";
-        auto open = [this, tag, startMs, autoplay, durationMs = track.durationMs, speed = speedFor(track)](const DirectStream& d) {
+        auto open = [this, tag, startMs, autoplay, durationMs = track.durationMs, speed = speedFor(track),
+                     speech = speechOf(track)](const DirectStream& d) {
             status_ = Status::Buffering;
             audio::StreamSource s;
             s.url = d.url;
@@ -894,6 +902,7 @@ void Player::startResolve(int orderIndex, int64_t startMs, bool autoplay, bool b
             s.durationMsHint = durationMs;
             s.tag = tag;
             s.speed = speed;
+            s.speech = speech;
             engine_->open(s, startMs, autoplay);
             notify();
         };
@@ -984,6 +993,7 @@ void Player::maybePrefetch() {
         p.source = localSource(path, p.tag, track.durationMs);
         p.source.crossfadeMs = crossfadeInto(nextPos);
         p.source.speed = speedFor(track);
+        p.source.speech = speechOf(track);
         prepared_ = std::move(p);
         engine_->preload(prepared_->source);
         return;

@@ -67,6 +67,14 @@ public:
     // own (Settings::musicSpeed / podcastSpeed). Applies at once; live radio always plays at 1.
     void setSpeed(float speed);
     float speed() const;
+    // Headphone correction per output device (endpoint id -> profile; app/AutoEq): the engine applies the open device's.
+    void setDeviceEq(std::map<std::wstring, audio::PeqProfile> profiles) { engine_->setDeviceEq(std::move(profiles)); }
+    // Speech processing (silence trimming, voice boost) of an item, asked when it is opened (UI thread; podcast
+    // episodes). refreshSpeech() asks again for the current item and applies the answer at once.
+    std::function<audio::SpeechDsp(const Track&)> speechFor;
+    void refreshSpeech();
+    // Listener time silence trimming has saved since the start (ms; app/PodcastsPage attributes it to shows).
+    int64_t silenceTrimmedMs() const { return engine_->silenceTrimmedMs(); }
     void setShuffle(bool on);
     void setRepeat(RepeatMode mode);
     void cycleRepeat();
@@ -296,6 +304,7 @@ private:
     audio::StreamSource localSource(const std::wstring& path, uint64_t tag, int64_t durationHint) const;
     int crossfadeInto(int orderIndex) const;   // crossfade length (ms) from the current item into that slot, 0 = gapless
     static float speedFor(const Track& t);     // the remembered speed of its kind
+    audio::SpeechDsp speechOf(const Track& t) const { return speechFor ? speechFor(t) : audio::SpeechDsp{}; }
 
     youtube::MatchService& matcher_;
     std::unique_ptr<audio::AudioEngine> engine_;

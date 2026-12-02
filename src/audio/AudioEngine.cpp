@@ -26,8 +26,11 @@
 // curves until it ends; positions and the transition event follow the incoming track from the first mixed block. A
 // pause / seek / open / stop during the mix captures both into the tail and drops the outgoing track.
 //
-// DSP order per block: crossfade mix -> equalizer -> spectrum -> volume / fades / loudness gain; then the whole device
-// block through the look-ahead limiter (audio/Limiter: -0.3 dBFS ceiling, 5 ms late) instead of hard clipping.
+// DSP order per block: [time stretch -> silence trimming] -> crossfade mix -> [voice boost] -> equalizer -> headphone
+// correction -> spectrum -> volume / fades / loudness gain; then the whole device block through the look-ahead limiter
+// (audio/Limiter: -0.3 dBFS ceiling, 5 ms late) instead of hard clipping. Silence trimming and the voice boost run only
+// for a track whose speech settings ask for them (podcast episodes); the headphone correction is the open device's
+// profile (setDeviceEq).
 //
 // Live tracks: (re)starting waits for a jitter margin (kLivePrebufferMs, more after a stall) instead of 0.25 s;
 // pause / play tell the track (it keeps only the newest audio while paused and flushes what went stale), seek is
@@ -105,7 +108,7 @@ float dbToGain(float db) { return db == 0.f ? 1.f : std::pow(10.f, std::clamp(db
 struct Command {
     enum class Type {
         Open, Preload, ClearPreload, Play, Pause, Toggle, Stop, Seek, SetDevice, SetSpeed, OpenPreview, StopPreview,
-        SetExclusive
+        SetExclusive, SetSpeech
     } type;
     StreamSource source;
     int64_t ms = 0;
@@ -138,6 +141,10 @@ struct Voice {
     Equalizer eq;
     uint32_t eqApplied = 0, eqRate = 0, eqChannels = 0;
     bool eqSynced = false;
+    ParametricEq peq;                 // the device's headphone correction (its own filter state)
+    uint32_t peqApplied = 0, peqRate = 0, peqChannels = 0;
+    std::wstring peqDevice;
+    bool peqSynced = false;
 };
 
 } // namespace
@@ -183,6 +190,10 @@ struct AudioEngine::Impl {
     std::mutex eqMutex;
     EqSettings eqPending;                // guarded by eqMutex; eqVersion bumps on every change
     std::atomic<uint32_t> eqVersion{0};
+    std::mutex peqMutex;
+    std::map<std::wstring, PeqProfile> peqPending;   // guarded by peqMutex; peqVersion bumps on every change
+    std::atomic<uint32_t> peqVersion{0};
+    std::atomic<int64_t> trimmedUs{0};   // silence trimming's saved time (silenceTrimmedMs)
     mutable std::mutex bufferMutex;
     std::shared_ptr<ProgressiveBuffer> audibleBuffer;
     std::shared_ptr<LiveStream> audibleLive;
@@ -207,6 +218,13 @@ struct AudioEngine::Impl {
 
     Equalizer eq;
     uint32_t eqApplied = 0, eqRate = 0, eqChannels = 0;
+    ParametricEq peq;                 // headphone correction of the open device (setDeviceEq)
+    uint32_t peqApplied = 0, peqRate = 0, peqChannels = 0;
+    std::wstring peqDevice;
+    SilenceTrimmer trim;              // speech: silence trimming of cur (see readCur)
+    VoiceBoost voice;                 // speech: voice boost of cur
+    uint64_t speechTag = 0;           // setSpeech(): the track whose speech settings were changed, and to what
+    SpeechDsp speechSet;
     Limiter limiter;
     TimeStretch stretch;              // playback speed of cur (see readCur)
     float curSpeed = 1;               // cur's speed: its StreamSource::speed, then setSpeed()
@@ -358,6 +376,10 @@ struct AudioEngine::Impl {
             case Command::Type::OpenPreview: cmdOpenPreview(c.source, c.ms, c.autoplay); break;
             case Command::Type::StopPreview: cmdStopPreview(); break;
             case Command::Type::SetExclusive: cmdSetExclusive(c.autoplay); break;
+            case Command::Type::SetSpeech:
+                speechTag = c.source.tag;
+                speechSet = c.source.speech;
+                break;
             }
         }
     }
@@ -389,6 +411,9 @@ struct AudioEngine::Impl {
         i.bits = i.open ? o.bits : 0;
         i.validBits = i.open ? o.validBits : 0;
         i.floatFormat = i.open && o.floatFormat;
+        i.deviceId = out->deviceId();
+        i.deviceName = out->deviceName();
+        i.headphones = out->deviceHeadphones();
         std::lock_guard lock(infoMutex);
         outInfo = i;
     }
@@ -433,6 +458,7 @@ struct AudioEngine::Impl {
         silentRun = 0;
         stretch.clear();
         curSpeed = cur->live() ? 1.f : std::clamp(cur->source().speed, 0.5f, 3.f);
+        clearSpeech();
         beginRebuffer(Rebuffer::Open);
         publishTrack(s.tag, std::max<int64_t>(0, startMs), cur->durationMs(), cur.get());
     }
@@ -463,6 +489,7 @@ struct AudioEngine::Impl {
         captureTail();
         endCrossfade();
         stretch.clear();
+        clearSpeech();
         ++serial;
         retire(cur);
         retire(next);
@@ -485,6 +512,7 @@ struct AudioEngine::Impl {
         curEndFrame = -1;
         silentRun = 0;
         stretch.clear();
+        clearSpeech();
         phase = Phase::Active;
         endPending = false;
         beginRebuffer(Rebuffer::Seek);
@@ -626,6 +654,7 @@ struct AudioEngine::Impl {
         retire(cur);
         cur = std::move(next);
         stretch.clear();   // the finished track's input has all been played (readCur flushed it)
+        clearSpeech();
         curSpeed = std::clamp(cur->source().speed, 0.5f, 3.f);
         pendingFinishedTag = finished;
         if (cur->formatReady() && formatMatches(*cur)) return true;  // gapless, same format
@@ -774,7 +803,9 @@ struct AudioEngine::Impl {
             gain = duckGain();
         }
         syncEq();
+        processSpeech(tail.data(), got, ch, out->sampleRate());
         eq.process(tail.data(), got);
+        peq.process(tail.data(), got);
         for (size_t i = 0; i < got; ++i) {
             const float g = fade * gain * (1.f - static_cast<float>(i + 1) / static_cast<float>(got));
             for (uint32_t c = 0; c < ch; ++c) tail[i * ch + c] *= g;
@@ -822,9 +853,42 @@ struct AudioEngine::Impl {
     // cur plays through the time-stretcher: at another speed than 1, or while it still holds audio after a change back.
     bool stretching() const { return cur && !cur->live() && (curSpeed != 1.f || !stretch.empty()); }
 
+    // The speech settings of a track: its StreamSource's, or what setSpeech() said for it since.
+    SpeechDsp speechOf(const Track& t) const {
+        if (t.live()) return {};
+        return speechTag != 0 && t.tag() == speechTag ? speechSet : t.source().speech;
+    }
+    void clearSpeech() {
+        trim.clear();
+        voice.reset();
+    }
+    // The voice boost on cur's frames when its speech settings ask for it.
+    void processSpeech(float* p, size_t frames, uint32_t ch, uint32_t rate) {
+        if (!cur || !speechOf(*cur).voiceBoost) return;
+        voice.configure(rate, ch);
+        voice.process(p, frames);
+    }
+
+    // Reads cur's next frames: at its speed (readStretched), then with long pauses shortened when its speech settings
+    // ask for it. The trimmer hands out blocks that are contiguous in the track (a cut ends a block), so positions stay
+    // exact; switched off, it first hands out what it still holds.
+    size_t readCur(float* dst, size_t n, int64_t& pos, uint32_t ch, uint32_t rate) {
+        if (cur->live() || (!speechOf(*cur).trimSilence && trim.empty())) return readStretched(dst, n, pos, ch, rate);
+        trim.configure(rate, ch);
+        const bool on = speechOf(*cur).trimSilence;
+        const double step = stretching() ? curSpeed : 1.0;
+        const size_t got = trim.process(
+            dst, n, pos, step,
+            [this, ch, rate, on](float* d, size_t k, int64_t& fp) -> size_t { return on ? readStretched(d, k, fp, ch, rate) : 0; },
+            [this, on] { return !on || (cur->ended() && stretch.empty()); });
+        if (const uint64_t dropped = trim.takeDropped(); dropped > 0 && rate > 0)
+            trimmedUs.fetch_add(static_cast<int64_t>(dropped * 1'000'000 / rate), std::memory_order_relaxed);
+        return got;
+    }
+
     // Reads cur's next frames, at its speed. Back at 1x the stretcher first hands out what it still holds, then reads go
     // straight to the track again (seamless: the stretcher only ever buffers the track's next frames).
-    size_t readCur(float* dst, size_t n, int64_t& pos, uint32_t ch, uint32_t rate) {
+    size_t readStretched(float* dst, size_t n, int64_t& pos, uint32_t ch, uint32_t rate) {
         Track* t = cur.get();
         if (!stretching()) return t->read(dst, n, pos, ch, rate);
         stretch.configure(rate, ch);
@@ -844,9 +908,28 @@ struct AudioEngine::Impl {
         return got;
     }
 
+    // The headphone correction for the open device: picked up when the profiles, the device or the format change.
+    void syncPeq() {
+        const uint32_t v = peqVersion.load(std::memory_order_acquire);
+        if (v == peqApplied && out->sampleRate() == peqRate && out->channels() == peqChannels && out->deviceId() == peqDevice) return;
+        PeqProfile p;
+        {
+            std::lock_guard lock(peqMutex);
+            if (auto it = peqPending.find(out->deviceId()); it != peqPending.end()) p = it->second;
+        }
+        if (out->deviceId() != peqDevice || v != peqApplied)
+            ST_LOG_INFO("audio", "headphone correction: {} filters on this device", p.active() ? p.filters.size() : 0);
+        peq.configure(p, out->sampleRate(), out->channels());
+        peqApplied = v;
+        peqRate = out->sampleRate();
+        peqChannels = out->channels();
+        peqDevice = out->deviceId();
+    }
+
     // Picks up equalizer changes and output format changes (engine thread, before processing a block).
     void syncEq() {
         if (!out->isOpen()) return;
+        syncPeq();
         const uint32_t v = eqVersion.load(std::memory_order_acquire);
         if (v == eqApplied && out->sampleRate() == eqRate && out->channels() == eqChannels) return;
         EqSettings s;
@@ -973,7 +1056,9 @@ struct AudioEngine::Impl {
                     mixCrossfade(p, got, ch, rate);
                     gain = 1.f;
                 }
+                processSpeech(p, got, ch, rate);
                 eq.process(p, got);
+                peq.process(p, got);
                 spectrum.push(p, got, ch);
                 applyGain(p, got, ch, rate, volTarget, true, gain);
                 if (duck < 1.f || duckTarget < 1.f) applyDuck(p, got, ch, rate);
@@ -984,7 +1069,7 @@ struct AudioEngine::Impl {
                 maybeHoldMain();
                 continue;
             }
-            if (t.ended() && stretch.empty()) {
+            if (t.ended() && stretch.empty() && trim.empty()) {
                 if (advance()) continue;
                 break;
             }
@@ -1175,6 +1260,21 @@ struct AudioEngine::Impl {
             v.eqSynced = true;
         }
         v.eq.process(pvMix.data(), got);
+        const uint32_t pver = peqVersion.load(std::memory_order_acquire);
+        if (!v.peqSynced || v.peqApplied != pver || v.peqRate != rate || v.peqChannels != ch || v.peqDevice != out->deviceId()) {
+            PeqProfile p;
+            {
+                std::lock_guard lock(peqMutex);
+                if (auto it = peqPending.find(out->deviceId()); it != peqPending.end()) p = it->second;
+            }
+            v.peq.configure(p, rate, ch);
+            v.peqApplied = pver;
+            v.peqRate = rate;
+            v.peqChannels = ch;
+            v.peqDevice = out->deviceId();
+            v.peqSynced = true;
+        }
+        v.peq.process(pvMix.data(), got);
         const float inStep = 1.f / (kPreviewInSeconds * static_cast<float>(rate));
         const float outStep = 1.f / (kPreviewOutSeconds * static_cast<float>(rate));
         const float volStep = 1.f / (kVolumeRampSeconds * static_cast<float>(rate));
@@ -1298,6 +1398,24 @@ void AudioEngine::setEqualizer(const EqSettings& eq) {
     SetEvent(impl_->wake);
 }
 
+void AudioEngine::setDeviceEq(std::map<std::wstring, PeqProfile> profiles) {
+    {
+        std::lock_guard lock(impl_->peqMutex);
+        impl_->peqPending = std::move(profiles);
+    }
+    impl_->peqVersion.fetch_add(1, std::memory_order_release);
+    SetEvent(impl_->wake);
+}
+
+void AudioEngine::setSpeech(uint64_t tag, SpeechDsp speech) {
+    Command c{Command::Type::SetSpeech, {}};
+    c.source.tag = tag;
+    c.source.speech = speech;
+    impl_->post(std::move(c));
+}
+
+int64_t AudioEngine::silenceTrimmedMs() const { return impl_->trimmedUs.load(std::memory_order_relaxed) / 1000; }
+
 void AudioEngine::setSpeed(float speed) {
     Command c{Command::Type::SetSpeed, {}};
     c.speed = speed;
@@ -1331,7 +1449,7 @@ void AudioEngine::setOutputDevice(const std::wstring& id) {
 std::vector<OutputDevice> AudioEngine::outputDevices() {
     std::wstring defaultId;
     std::vector<OutputDevice> devices;
-    for (auto& e : WasapiOutput::endpoints(defaultId)) devices.push_back({e.id, e.name, e.id == defaultId});
+    for (auto& e : WasapiOutput::endpoints(defaultId)) devices.push_back({e.id, e.name, e.id == defaultId, e.headphones});
     return devices;
 }
 

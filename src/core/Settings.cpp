@@ -125,6 +125,8 @@ void Settings::load() {
     read(j, "exclusiveAudio", exclusiveAudio);
     read(j, "musicSpeed", musicSpeed);
     read(j, "podcastSpeed", podcastSpeed);
+    read(j, "podcastTrimSilence", podcastTrimSilence);
+    read(j, "podcastVoiceBoost", podcastVoiceBoost);
     musicSpeed = std::clamp(musicSpeed, 0.5f, 3.f);
     podcastSpeed = std::clamp(podcastSpeed, 0.5f, 3.f);
     read(j, "startWithWindows", startWithWindows);
@@ -241,6 +243,8 @@ void Settings::save() const {
         {"exclusiveAudio", exclusiveAudio},
         {"musicSpeed", musicSpeed},
         {"podcastSpeed", podcastSpeed},
+        {"podcastTrimSilence", podcastTrimSilence},
+        {"podcastVoiceBoost", podcastVoiceBoost},
         {"startWithWindows", startWithWindows},
         {"startInTray", startInTray},
         {"shortcuts", shortcuts},

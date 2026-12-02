@@ -41,6 +41,8 @@ struct Settings {
     bool exclusiveAudio = false;         // WASAPI exclusive mode (the device to ourselves, tracks at their own rate)
     float musicSpeed = 1.f;              // playback speed of songs (0.5 .. 3, pitch kept)
     float podcastSpeed = 1.f;            // ... and of podcast episodes (remembered separately)
+    bool podcastTrimSilence = false;     // podcast episodes: shorten long pauses ("Sessizliği kısalt"; a show can override)
+    bool podcastVoiceBoost = false;      // ... and the voice boost ("Ses netleştirme": speech EQ + gentle compressor)
 
     // Appearance
     AccentMode accentMode = AccentMode::Dynamic;

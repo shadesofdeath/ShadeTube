@@ -16,6 +16,12 @@
 // exclusive mode is tried again at the next open. Equalizer, normalisation, limiter, crossfade, speed and the preview
 // voice work as in shared mode.
 //
+// Headphone correction (setDeviceEq): a parametric equalizer (audio/ParametricEq, AutoEq / Equalizer APO profiles) after
+// the 10-band one, per output device: the engine applies the profile of the endpoint it has open and switches with it.
+//
+// Speech processing (StreamSource::speech, setSpeech; podcast episodes): silence trimming between the time stretcher and
+// the rest of the chain, and the voice boost before the equalizers (audio/SpeechDsp). Positions stay in track time.
+//
 // Threading: the engine owns one decode/render thread. All public methods are thread-safe and
 // non-blocking (commands are queued to the engine thread). Events are raised ON THE ENGINE THREAD;
 // the app marshals them to the UI thread with st::Dispatcher::post.
@@ -44,9 +50,12 @@
 // throughout: open / pause / seek / stop of it work as usual (a track opened meanwhile stays held as long as the
 // preview plays). One preview at a time: a new one replaces the last (an audible one fades out under it).
 #include "audio/Equalizer.h"
+#include "audio/ParametricEq.h"
+#include "audio/SpeechDsp.h"
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -65,6 +74,7 @@ struct StreamSource {
     float maxBoostDb = 8;         // replayGain: the most the sum may raise the level
     int crossfadeMs = 0;          // as a preloaded next track: crossfade into it over this long (0 = gapless)
     float speed = 1;              // playback speed, pitch kept (audio/TimeStretch, 0.5 .. 3); live streams play at 1
+    SpeechDsp speech;             // podcast episodes: silence trimming / voice boost (audio/SpeechDsp); not live streams
     uint64_t tag = 0;             // opaque caller id, echoed back in events
     bool live = false;            // endless internet-radio stream (url = station / playlist / HLS URL)
     bool allowLocalNetwork = false;   // live: may reach this machine / its network (a test server); else public only
@@ -104,6 +114,7 @@ struct OutputDevice {
     std::wstring id;              // WASAPI endpoint id (StreamSource-independent; persisted by the caller)
     std::wstring name;            // friendly name ("Hoparlör (Realtek(R) Audio)")
     bool isDefault = false;       // the Windows default (console) render device
+    bool headphones = false;      // its form factor is headphones or a headset
 };
 
 // What the output does now (Ayarlar > Ses shows it).
@@ -116,6 +127,9 @@ struct OutputInfo {
     uint32_t sampleRate = 0, channels = 0;
     uint32_t bits = 0, validBits = 0;     // the device format in exclusive mode (shared: 32-bit float to the mixer)
     bool floatFormat = false;
+    // The endpoint the output uses (the last one opened; "" before the first open): its id, name and form factor.
+    std::wstring deviceId, deviceName;
+    bool headphones = false;
 };
 
 // What the engine knows about the live stream being played (all empty / 0 while nothing live plays).
@@ -168,6 +182,13 @@ public:
 
     // Equalizer for everything played (applied within ~10 ms, no restart).
     void setEqualizer(const EqSettings& eq);
+    // Headphone correction per output device (endpoint id -> profile): whatever plays goes through the profile of the
+    // device the engine has open (none = no correction), from the next block on and again whenever the device changes.
+    void setDeviceEq(std::map<std::wstring, PeqProfile> profiles);
+    // Speech processing of the track with this tag (the current one: from now on; a preloaded one: when it starts).
+    void setSpeech(uint64_t tag, SpeechDsp speech);
+    // Listener time silence trimming has saved since the engine started (ms of audio left out). Any thread.
+    int64_t silenceTrimmedMs() const;
     // Render device: a WASAPI endpoint id, or "" to follow the Windows default. A device that is missing (unplugged)
     // falls back to the default and is taken again when it comes back.
     void setOutputDevice(const std::wstring& id);
