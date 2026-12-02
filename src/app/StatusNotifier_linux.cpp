@@ -165,6 +165,8 @@ GVariant* pixmapsVariant(const std::vector<Pixmap>& list) {
 
 struct Item::Impl {
     Item* owner = nullptr;
+    std::shared_ptr<int> life = std::make_shared<int>(0);   // idle callbacks hold a weak_ptr: dropped with the item
+    GCancellable* cancel = g_cancellable_new();               // the watcher calls in flight (their replies hold `this`)
     GDBusConnection* bus = nullptr;
     GDBusNodeInfo* node = nullptr;
     guint itemId = 0, menuId = 0, ownId = 0, watchId = 0;
@@ -177,6 +179,8 @@ struct Item::Impl {
     MenuState shown;                // the state the layout was built from
 
     ~Impl() {
+        g_cancellable_cancel(cancel);
+        g_object_unref(cancel);
         if (watchId) g_bus_unwatch_name(watchId);
         if (ownId) g_bus_unown_name(ownId);
         if (bus) {
@@ -278,16 +282,22 @@ struct Item::Impl {
         }
         if ((c == Command::TogglePlay || c == Command::Next || c == Command::Previous) && !shown.hasTrack) return;
         // Outside the D-Bus handler (Quit tears everything down).
-        auto* fn = new std::function<void()>([o = owner, c] {
+        later([o = owner, c] {
             if (o->onCommand) o->onCommand(c);
         });
+    }
+
+    // Runs `fn` from the main loop soon, unless the item is gone by then.
+    void later(std::function<void()> fn) {
+        auto* job = new std::pair<std::weak_ptr<int>, std::function<void()>>(life, std::move(fn));
         g_idle_add_full(
             G_PRIORITY_DEFAULT,
             [](gpointer p) -> gboolean {
-                (*static_cast<std::function<void()>*>(p))();
+                auto* j = static_cast<std::pair<std::weak_ptr<int>, std::function<void()>>*>(p);
+                if (j->first.lock()) j->second();
                 return G_SOURCE_REMOVE;
             },
-            fn, [](gpointer p) { delete static_cast<std::function<void()>*>(p); });
+            job, [](gpointer p) { delete static_cast<std::pair<std::weak_ptr<int>, std::function<void()>>*>(p); });
     }
 
     void menuCall(const std::string_view m, GVariant* params, GDBusMethodInvocation* inv) {
@@ -403,18 +413,10 @@ struct Item::Impl {
         auto* self = static_cast<Impl*>(p);
         const std::string_view m = method;
         if (std::string_view(iface) == kMenuIface) return self->menuCall(m, params, inv);
-        if (m == "Activate" || m == "SecondaryActivate") {
-            auto* fn = new std::function<void()>([o = self->owner] {
+        if (m == "Activate" || m == "SecondaryActivate")
+            self->later([o = self->owner] {
                 if (o->onActivate) o->onActivate();
             });
-            g_idle_add_full(
-                G_PRIORITY_DEFAULT,
-                [](gpointer q) -> gboolean {
-                    (*static_cast<std::function<void()>*>(q))();
-                    return G_SOURCE_REMOVE;
-                },
-                fn, [](gpointer q) { delete static_cast<std::function<void()>*>(q); });
-        }
         // ContextMenu: hosts show the dbusmenu themselves. Scroll: nothing.
         g_dbus_method_invocation_return_value(inv, nullptr);
     }
@@ -431,12 +433,13 @@ struct Item::Impl {
     void registerWithWatcher() {
         g_dbus_connection_call(
             bus, kWatcher, "/StatusNotifierWatcher", kWatcher, "RegisterStatusNotifierItem",
-            g_variant_new("(s)", service.c_str()), nullptr, G_DBUS_CALL_FLAGS_NONE, 5000, nullptr,
+            g_variant_new("(s)", service.c_str()), nullptr, G_DBUS_CALL_FLAGS_NONE, 5000, cancel,
             [](GObject* src, GAsyncResult* res, gpointer p) {
                 GError* err = nullptr;
                 GVariant* r = g_dbus_connection_call_finish(G_DBUS_CONNECTION(src), res, &err);
                 if (!r) {
-                    ST_LOG_INFO(kTag, "StatusNotifierWatcher refused the item: {}", err ? err->message : "?");
+                    if (!g_error_matches(err, G_IO_ERROR, G_IO_ERROR_CANCELLED))
+                        ST_LOG_INFO(kTag, "StatusNotifierWatcher refused the item: {}", err ? err->message : "?");
                     if (err) g_error_free(err);
                     return;
                 }
@@ -451,10 +454,14 @@ struct Item::Impl {
         g_dbus_connection_call(
             bus, kWatcher, "/StatusNotifierWatcher", "org.freedesktop.DBus.Properties", "Get",
             g_variant_new("(ss)", kWatcher, "IsStatusNotifierHostRegistered"), G_VARIANT_TYPE("(v)"),
-            G_DBUS_CALL_FLAGS_NONE, 5000, nullptr,
+            G_DBUS_CALL_FLAGS_NONE, 5000, cancel,
             [](GObject* src, GAsyncResult* res, gpointer p) {
                 GError* err = nullptr;
                 GVariant* r = g_dbus_connection_call_finish(G_DBUS_CONNECTION(src), res, &err);
+                if (g_error_matches(err, G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
+                    g_error_free(err);
+                    return;   // the item is gone
+                }
                 bool host = true;   // a watcher that can't say: assume it shows items
                 if (r) {
                     GVariant* v = nullptr;

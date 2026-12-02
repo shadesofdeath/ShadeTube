@@ -38,6 +38,12 @@ void logResult(GObject* src, GAsyncResult* res, const char* what,
 
 void launchUri(const std::string& uri) {
     if (uri.empty()) return;
+    // Windows' Settings pages (ms-settings:sound...) have no Linux counterpart: the UI hides their links, any left
+    // over are dropped here instead of reaching an "unknown scheme" dialog.
+    if (g_ascii_strncasecmp(uri.c_str(), "ms-settings:", 12) == 0) {
+        ST_LOG_INFO(kTag, "{} not opened (a Windows settings page)", uri);
+        return;
+    }
     if (!gdk_display_get_default()) {   // no GTK display (yet): GIO's default handler
         GError* err = nullptr;
         if (!g_app_info_launch_default_for_uri(uri.c_str(), nullptr, &err)) {

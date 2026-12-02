@@ -13,7 +13,9 @@ endif()
 # sources are ported). Add yours when it builds and passes on Linux, one line each, in alphabetical order.
 set(_linux_tests
     coreport
+    desktop
     jam
+    login
     remote
     smtc
 )
