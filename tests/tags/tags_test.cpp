@@ -665,12 +665,14 @@ tags::Edit fullEdit() {
     e.year = 1985;
     e.genre = "Anadolu Rock";
     e.bpm = 128;
+    e.key = "F#m";
     return e;
 }
 
 bool fullEditApplied(const tags::Tags& t) {
     return t.title == kTitleTr && t.artist == kArtistsOut && t.album == kAlbumJa && t.albumArtist == kAlbumArtistTr &&
-           t.track == 3 && t.disc == 1 && t.year == 1985 && t.genre == "Anadolu Rock" && t.bpm == 128;
+           t.track == 3 && t.disc == 1 && t.year == 1985 && t.genre == "Anadolu Rock" && t.bpm == 128 &&
+           t.key == "F#m";
 }
 
 tags::Edit coverEdit(const Bytes& data, const char* mime) {
@@ -753,6 +755,16 @@ void testMp3(const fs::path& wav, const Images& img) {
         b.bpm = 128;
         w = tags::write(mp3, b);   // (w: the file as it is now, for the checks below)
         CHECK(w.status == tags::Status::Ok && tags::payloadHash(mp3) == pay0);
+    }
+    {   // the musical key alone (TKEY): changed, then removed, then back
+        tags::Edit k;
+        k.key = "8A";
+        CHECK(tags::write(mp3, k).status == tags::Status::Ok && tags::read(mp3).tags.key == "8A" && tags::read(mp3).tags.bpm == 128);
+        k.key = "";
+        CHECK(tags::write(mp3, k).status == tags::Status::Ok && tags::read(mp3).tags.key.empty() && id3Frames(readAll(mp3)).count("TKEY") == 0);
+        k.key = "F#m";
+        w = tags::write(mp3, k);
+        CHECK(w.status == tags::Status::Ok && tags::read(mp3).tags.key == "F#m" && tags::payloadHash(mp3) == pay0);
     }
     const auto gain = st::audio::replaygain::readTrackGainDb(mp3);
     CHECK(gain && std::fabs(*gain + 4.5f) < 0.01f);
@@ -1196,6 +1208,14 @@ void mp4Checks(const char* label, const fs::path& source, const Images& img, boo
             r = tags::read(p);
             CHECK(r.tags.title == "İkinci düzenleme" && r.tags.album == kAlbumJa && r.tags.cover && r.tags.cover->data == img.jpeg);
             CHECK(tags::payloadHash(p) == pay);
+            CHECK(sameAudio(source, p));
+            // The key's own freeform item (----:com.apple.iTunes:initialkey) changes; the other freeform items stay.
+            tags::Edit k;
+            k.key = "Ebm";
+            CHECK(tags::write(p, k).status == tags::Status::Ok);
+            const Bytes fk = readAll(p);
+            CHECK(containsBytes(fk, rg) && containsBytes(fk, lyr) && containsBytes(fk, freeform("initialkey", "Ebm")));
+            CHECK(!containsBytes(fk, freeform("initialkey", "F#m")) && tags::read(p).tags.key == "Ebm");
             CHECK(sameAudio(source, p));
         }
     }
