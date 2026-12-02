@@ -76,8 +76,8 @@ void ListRow::paint(Canvas& c) {
 
 Tile::Tile(std::wstring label, std::wstring title, Color color, std::vector<catalog::Image> images, bool hero)
     : label_(label, type::monoLabel),
-      labelShort_(label.substr(0, std::min(label.find(L" · "), label.size())), type::monoLabel),
       title_(std::move(title), hero ? type::displayS.withSize(30) : type::body.withSize(15).withWeight(800)),
+      labelShort_(label.substr(0, std::min(label.find(L" · "), label.size())), type::monoLabel),
       color_(color),
       images_(std::move(images)),
       hero_(hero) {

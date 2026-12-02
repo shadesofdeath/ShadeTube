@@ -4,6 +4,7 @@ add_library(st_ui STATIC
     Clipboard.h
     Controls.cpp Controls.h
     FileDialog.h
+    NativeMenu.h
     HoldGesture.cpp HoldGesture.h
     Layout.cpp Layout.h
     PageMotion.cpp PageMotion.h
@@ -24,6 +25,6 @@ else()
     # GTK 4: the window (GtkDrawingArea showing cairo frames), the clipboard, file dialogs, the desktop's settings.
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(ST_UI_GTK REQUIRED IMPORTED_TARGET gtk4)
-    target_sources(st_ui PRIVATE Clipboard_gtk.cpp FileDialog_gtk.cpp Platform_gtk.cpp Window_gtk.cpp)
+    target_sources(st_ui PRIVATE Clipboard_gtk.cpp FileDialog_gtk.cpp NativeMenu_gtk.cpp Platform_gtk.cpp Window_gtk.cpp)
     target_link_libraries(st_ui PUBLIC PkgConfig::ST_UI_GTK)
 endif()

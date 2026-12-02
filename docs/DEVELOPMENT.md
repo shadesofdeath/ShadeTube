@@ -5142,6 +5142,57 @@ pass their offline tests on Linux; Windows builds exactly as before.
   and `audiocache_test` (run with `SHADETUBE_AUDIO_BACKEND=null`). `smartshuffle`, `playback` and `preview` compile app
   sources and Media Foundation code and wait for those ports.
 
+### 3.84 Linux port — ui
+
+The drawing (`st_gfx`), the widget toolkit (`st_ui`) and the app's pages draw the same pixels on Linux as on Windows:
+the same widgets, layout, themes, fonts, icons and animations, on cairo + Pango inside a GTK 4 window. Windows keeps
+Direct2D / DirectWrite / D3D11 unchanged.
+
+- **gfx**: `Canvas_cairo.cpp` (cairo's image backend: Linux draws on the CPU, so `Device` has nothing to create, lose or
+  recreate; its release hooks still drop baked pictures when the window has been hidden a while), `Text_pango.cpp`
+  (Pango + HarfBuzz with the bundled variable fonts registered in fontconfig; every line placed by the code itself to
+  match DirectWrite's uniform line spacing, wrapping and "…" trimming, weight / optical size through the variable axes,
+  Turkish casing), `Icons_rsvg.cpp` (the same SVGs through librsvg: tinted icons as 8-bit alpha masks per pixel size),
+  `ImageDecode_linux.cpp` (libjpeg-turbo / libpng / libwebp, gdk-pixbuf for the rest), `Bitmap_cairo.cpp`. The app
+  sees one API: `gfx::Matrix`, `gfx::Bitmap` / `BitmapPtr`, `gfx::TextLayout`, `Offscreen` (draw into a picture, read
+  its pixels back: the share card, the cover palette, blurred backdrops), `encodePng`. A few Linux-only helpers stand in
+  for Direct2D effects (`fillLinearGradient` with stops, `textGradient`).
+- **ui::Window** (`Window_gtk.cpp`): one GtkDrawingArea in a GtkWindow with client-side decorations and an empty title
+  bar (the app draws its own, as on Windows). A press on a drag region moves the window (`gdk_toplevel_begin_move`;
+  double click maximizes, right click the window menu, unless `onDragRegionDoubleClick` / `onDragRegionMenu` are set);
+  an 8 px band inside the edges resizes it. Frames on demand: a GLib source looks at every window before the loop
+  sleeps and queues a draw for one that needs a frame, painted at the frame clock's tick; an idle window costs no CPU.
+  Keys arrive as `KeyEvent`s with Windows' virtual-key codes (`ui/Platform.h` keeps the Win32 names on Linux), text
+  through GTK's input method. `resizeClient()` resizes around a content size (the desktop keeps the position).
+  `ui::sys`: key / button state, the layout's character of a key (`keyChar`, shortcut labels), the desktop's
+  animation switch.
+- **Platform glue** (`st_ui`, Linux only): `ui/Clipboard` (GdkClipboard; reading another app's text completes in a
+  callback), `ui/FileDialog` (GtkFileDialog run modally: save / open / folder, filters, a default extension),
+  `ui/NativeMenu` (a GtkPopoverMenu for windows too small for the drawn menus: the mini player). Files dropped from the
+  file manager arrive through a GtkDropTarget (`onFilesDragOver` with the paths once GTK has them, `onFilesDropped`);
+  `app/DragDrop` turns them into the same drag as Explorer's (the ghost, the targets' highlight, play / queue / import).
+- **App** (`App.cpp`): the UI thread runs GLib's default main context; `App::run` lets everything ready run (GTK input,
+  the frame pump, `Dispatcher` posts and timers), does the app's timed work (housekeeping, the media controls'
+  timeline, SponsorBlock, the dev switches) and sleeps in the main context until the next. "Sistem" theme: the
+  desktop's `color-scheme` (`org.gnome.desktop.interface`), else GTK's dark preference or a `-dark` theme name, followed
+  live. The main window's size and maximized state are saved; the desktop places windows (Wayland lets no app position
+  itself). `--screenshot` renders through `Window::renderToPng` (cairo, the same layers as a frame), so captures work
+  under WSLg too. `app/WinCompat_linux.h` keeps the pages' Win32 dev switches (`GetEnvironmentVariableW`, `SetTimer` on a
+  GLib timeout, `_wtoi`, …) compiling unchanged.
+- **Mini player on Linux**: no position of its own (no snapping, remembered place or anchored corner): a mode switch
+  resizes the window while the content cross-fades, the square grows from its right / bottom edges, the saved place
+  keeps the size. The menu is native (`ui/NativeMenu`), a double click on the surface goes back to the main window.
+  GTK 4 has no "always on top": the menu entry and the `mini-on-top` action are left out.
+- **Gated on Linux** (no dead buttons): video mode (`video::kAvailable` false; `VideoMode_linux_stub.cpp` answers "not
+  offered", so the player bar, Now Playing, the palette and Ayarlar › OYNATMA show no way into it, and the
+  `video-mode` / `video-window` actions are left out of the shortcut table), the dev demos that inject Win32 messages
+  (`SHADETUBE_OVERLAY_DEMO`, `SHADETUBE_MEM_DEMO`, the pointer steps of `SHADETUBE_PREVIEW_DEMO`), Windows' touch
+  press-and-hold switch.
+- **Packages**: `libgtk-4-dev librsvg2-dev libpango1.0-dev libcairo2-dev libharfbuzz-dev libfontconfig-dev
+  libjpeg-turbo8-dev libpng-dev libwebp-dev` (most come with GTK). Tests on both: `uiport_test` (text layouts of the
+  bundled fonts and hit testing, caret stops over clusters, an `Offscreen` render read back, and a gallery window in
+  both themes with a menu, a toast and a dialog over it; `SHADETUBE_UIPORT_SHOTS` keeps the PNGs to compare the two
+  platforms side by side).
 ### 3.85 Linux port — audio
 
 The playback engine, its DSP and everything around it run on Linux with the same code; what touches the system is
@@ -5604,6 +5655,13 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   backtrace, not a minidump. Without a Secret Service, secrets fall back to the derived key (3.83): weaker than
   DPAPI against other programs of the same user. The app's other DPAPI users (`app/JamCrypto`, `ProxySettings`,
   `RemoteAuth`, `Scrobbler`) still call DPAPI directly and move to `core/Secret` with the app's port.
+- **Linux port — ui** (3.84): video mode is not offered on Linux until st_video has a decoder there. The mini player
+  cannot place itself (Wayland: no snapping, no remembered position, a mode switch resizes from where the desktop
+  keeps the window) and cannot stay on top (GTK 4 has no such request). Text is drawn unhinted with grayscale
+  antialiasing (no subpixel ClearType look); the Mica window backdrop is Windows-only (the menus' and dialogs' own
+  acrylic is drawn on both). The dev demos that
+  inject Win32 messages (`SHADETUBE_OVERLAY_DEMO`, `SHADETUBE_MEM_DEMO`, the pointer steps of `SHADETUBE_PREVIEW_DEMO`)
+  only log on Linux.
 - **Linux port — audio** (3.85): no exclusive mode; video mode is not available (`st_video` needs Media Foundation and
   D3D11; an FFmpeg decoder drawing through the Linux renderer is open); the system sound that song recognition hears
   includes ShadeTube's own playback (no per-process exclusion on PulseAudio), and a default device changed during a
