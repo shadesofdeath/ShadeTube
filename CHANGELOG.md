@@ -2,6 +2,27 @@
 
 All notable changes to ShadeTube, newest first.
 
+## 0.13.0 — unreleased
+
+- **AutoMix**: songs can now flow into each other like a DJ mixes them. Pick "AutoMix" under Settings › Sound ›
+  Song transitions (next to Off, Crossfade and Smart, each explained in one line). ShadeTube listens to the end of the
+  playing song and the start of the next one, finds their beats, bars and phrases, and starts the next song on a
+  downbeat at the start of a phrase — past a silent, spoken or beatless intro — while the current one leaves at the
+  start of one of its last phrases, before a fade-out. The next song's tempo is matched to the current one's (up to
+  8 % apart, or at half / double tempo) without changing its pitch, and eases back to its own tempo afterwards; the
+  beats stay locked over the 4 to 16 bars of the mix, the highs cross smoothly and the basslines swap on the middle
+  downbeat, so two kick drums never pile up. "AUTOMIX" shows next to the artist in the player bar while it mixes.
+  Songs that have no steady beat or whose tempos are too far apart get the smart crossfade instead; albums played in
+  order stay gapless, and podcasts and radio are never mixed. During Listen Together the host mixes and guests follow
+  with the smart crossfade.
+
+**Fixes**:
+
+- A crossfade into a song shorter than the fade no longer cuts the outgoing song off with a click: it keeps fading
+  out under the song after it.
+- A crossfade into a song that turned out to have no audio no longer cut the playing song short and opened the empty
+  one again: the playing song now finishes and the empty one is passed over.
+
 ## 0.12.0 — 2026-11-27
 
 - **Two editions: portable and setup**: every release now comes as the portable zip, as before, and as
