@@ -5119,7 +5119,8 @@ desktop file, the metainfo, the icons, the Flatpak, the GTK application id; the 
   fetches the runtime).
 - **CI** (`.github/workflows/linux.yml`; paths-filtered to code / packaging changes so site and docs commits don't run
   it): `build` on ubuntu-24.04 (Debug build, `tools/run-linux-tests.sh` under `xvfb-run` + `dbus-run-session`, the
-  desktop file and metainfo validated, an install into a staging dir); on `v*` tags and manual runs also
+  desktop file and metainfo validated, an install into a staging dir) and `build-resolute`, the same build and tests in
+  an `ubuntu:26.04` container (GCC 15, FFmpeg 8, GTK 4.22: what the 26.04 .deb and, nearly, the Flatpak use); on `v*` tags and manual runs also
   `packages-noble` (.deb + .rpm + AppImage), `packages-resolute` (an `ubuntu:26.04` container: the 26.04 .deb) and
   `flatpak`, each uploading its files as a workflow artifact (attach them to the release by hand, see 6). The Windows
   build is not in CI (it never was). `actionlint` passes.
