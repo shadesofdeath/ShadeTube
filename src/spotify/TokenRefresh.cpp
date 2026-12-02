@@ -5,6 +5,7 @@
 #include <YoutubeExplode/Exceptions.hpp>
 
 #include <algorithm>
+#include <utility>
 
 namespace st::spotify {
 
@@ -42,6 +43,7 @@ void TokenRefresher::reset(std::string spDc, TokenBundle token) {
 void TokenRefresher::retryNow() {
     std::lock_guard lock(mutex_);
     backoff_.reset();
+    if (busy_) retryAfterFetch_ = true;   // the fetch under way may have been sent before the network came back
 }
 
 TokenRefresher::Status TokenRefresher::status() const {
@@ -114,6 +116,7 @@ TokenRefresher::Outcome TokenRefresher::renew(const std::string& stale, const CT
     }
     lock.lock();
     busy_ = false;
+    const bool again = std::exchange(retryAfterFetch_, false);
     if (generation != generation_) {   // the account changed meanwhile: this answer belongs to nobody
         done_.notify_all();
         if (cancelled) std::rethrow_exception(cancelled);
@@ -145,8 +148,13 @@ TokenRefresher::Outcome TokenRefresher::renew(const std::string& stale, const CT
         break;
     default: {
         lastError_ = o.error;
-        const auto wait = backoff_.failed();
         ++failures_;
+        if (again) {   // retryNow() came while this one was out: its failure says nothing about now, no wait
+            ST_LOG_WARN("spotify", "token refresh failed ({} in a row): {}; the network changed meanwhile: next try now",
+                        failures_, o.error);
+            break;
+        }
+        const auto wait = backoff_.failed();
         ST_LOG_WARN("spotify", "token refresh failed ({} in a row): {}; next try in {} s", failures_, o.error,
                     (wait.count() + 999) / 1000);
         break;

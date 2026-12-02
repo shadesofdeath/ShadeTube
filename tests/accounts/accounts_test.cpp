@@ -12,7 +12,8 @@
 //   7. connection trouble (fake connect, fake token fetch, a fake Spotify that answers 401): no network at startup keeps
 //      the session Connecting and the cookie, tries back off and go at once when the network comes back; a refused
 //      cookie marks the account expired once and sends nothing more until a new login; failing renewals back off; eight
-//      requests that get 401 together share one renewal; a refused renewal expires the account.
+//      requests that get 401 together share one renewal; a refused renewal expires the account; a connect / renewal
+//      under way when the network comes back that then fails is tried again at once, not after a new wait.
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -539,10 +540,18 @@ static void testOfflineStart() {
     const fs::path root = profileWith("offline-start", "c-alice", &alice);
     Session s(root);
     s.setRetryTiming(Ms(60), Ms(240), 0);
+    std::mutex triesMutex;   // the connector runs on workers
     std::vector<Clock::time_point> tries;
-    bool networkUp = false;
+    const auto count = [&] {
+        std::lock_guard lock(triesMutex);
+        return tries.size();
+    };
+    std::atomic<bool> networkUp{false};
     s.connector = [&](const std::string& spDc) {
-        tries.push_back(Clock::now());
+        {
+            std::lock_guard lock(triesMutex);
+            tries.push_back(Clock::now());
+        }
         if (!networkUp) throw AuthError("token request failed: WinHTTP 12007 (name not resolved)", false, 0);
         return fakeConnect(spDc);
     };
@@ -556,23 +565,107 @@ static void testOfflineStart() {
     CHECK(savedCookie(root, alice) == "c-alice");
     // Tries back off: 60, 120, 240, 240... ms apart, not one per tick.
     tickFor(s, 900);
-    std::printf("  %zu connect tries in 900 ms\n", tries.size());
-    CHECK(tries.size() >= 4 && tries.size() <= 7);
-    for (size_t i = 1; i < tries.size(); ++i) {
-        const auto gap = std::chrono::duration_cast<Ms>(tries[i] - tries[i - 1]).count();
-        const long long want = std::min<long long>(240, 60LL << std::min<size_t>(i - 1, 4));
-        CHECK(gap >= want - 5);
+    {
+        std::lock_guard lock(triesMutex);
+        std::printf("  %zu connect tries in 900 ms\n", tries.size());
+        CHECK(tries.size() >= 4 && tries.size() <= 7);
+        for (size_t i = 1; i < tries.size(); ++i) {
+            const auto gap = std::chrono::duration_cast<Ms>(tries[i] - tries[i - 1]).count();
+            const long long want = std::min<long long>(240, 60LL << std::min<size_t>(i - 1, 4));
+            CHECK(gap >= want - 5);
+        }
     }
     CHECK(s.state() == SessionState::Connecting && s.offline() && !s.expired() && expiredCalls == 0);
-    // The network comes back: tried at once (not after the next wait), and it connects.
-    s.setRetryTiming(Ms(60000), Ms(60000), 0);   // a long wait now: only networkChanged() can make the next try soon
+    // The network comes back while nothing is under way: tried at once (not after the next wait), and it connects.
+    // (Coming back while a try is under way: testNetworkBackMidAttempt.) From the next failure on the wait is 60 s:
+    // only networkChanged() can make a try soon. The try the old timing still has due (at most 240 ms away) is let
+    // happen and fail first, so none is under way when the network comes back.
+    s.setRetryTiming(Ms(60000), Ms(60000), 0);
+    const size_t due = count();
+    tickUntil(s, [&] { return count() > due; }, 1000);
     tickFor(s, 100);
-    const size_t before = tries.size();
+    const size_t before = count();
     networkUp = true;
     s.networkChanged();
     CHECK(pumpUntil([&] { return s.loggedIn(); }, 2000));
-    CHECK(tries.size() == before + 1);
+    CHECK(count() == before + 1);
     CHECK(!s.offline() && s.profile().name == "Alice" && s.activeAccountId() == alice);
+}
+
+// The network comes back while a try is under way that was sent before (it fails a moment later): the next try must
+// go at once, not after a fresh backoff wait (up to 5 minutes in the app). The connect at startup, then a renewal.
+static void testNetworkBackMidAttempt() {
+    std::printf("connection trouble: the network comes back while a try is under way:\n");
+    // Held tries: the connector / token fetch sees the network down, then waits until released.
+    std::atomic<bool> networkUp{false}, hold{false}, held{false};
+    const auto attempt = [&]() -> bool {
+        const bool up = networkUp;
+        if (hold) {
+            held = true;
+            while (hold) Sleep(1);
+            held = false;
+        }
+        return up;
+    };
+    {
+        std::string alice;
+        const fs::path root = profileWith("mid-attempt-connect", "c-alice", &alice);
+        Session s(root);
+        s.setRetryTiming(Ms(60000), Ms(60000), 0);   // only networkChanged() / retryNow() make a try soon
+        std::atomic<int> tries{0};
+        s.connector = [&](const std::string& spDc) {
+            ++tries;
+            if (!attempt()) throw AuthError("token request failed: WinHTTP 12007 (name not resolved)", false, 0);
+            return fakeConnect(spDc);
+        };
+        s.loadAccounts(kPerAccount);
+        s.restore();
+        CHECK(pumpUntil([&] { return s.offline(); }));   // try 1 failed: the next in 60 s
+        hold = true;
+        s.retryNow();                                     // try 2 goes out (the network still down) and is held
+        CHECK(pumpUntil([&] { return held.load(); }));
+        networkUp = true;
+        s.networkChanged();   // while try 2 is under way
+        hold = false;         // try 2 fails
+        CHECK(tickUntil(s, [&] { return s.loggedIn(); }, 2000));   // try 3 at once
+        CHECK(tries == 3);
+        CHECK(!s.offline() && s.activeAccountId() == alice);
+    }
+    networkUp = false;
+    {
+        std::string alice;
+        const fs::path root = profileWith("mid-attempt-renewal", "c-alice", &alice);
+        Session s(root);
+        s.setRetryTiming(Ms(60000), Ms(60000), 0);
+        s.connector = [](const std::string& spDc) {
+            auto c = fakeConnect(spDc);
+            c.token.accessToken = "first";
+            c.token.expiresAtMs = 1;   // long expired: the first tick renews it
+            return c;
+        };
+        std::atomic<int> fetches{0};
+        s.setTokenFetch([&](const std::string&) -> TokenBundle {
+            const int n = ++fetches;
+            if (!attempt()) throw AuthError("token request failed: no network", false, 0);
+            TokenBundle t;
+            t.accessToken = "fresh-" + std::to_string(n);
+            t.expiresAtMs = 0;
+            return t;
+        });
+        s.loadAccounts(kPerAccount);
+        s.restore();
+        CHECK(pumpUntil([&] { return s.loggedIn(); }));
+        CHECK(tickUntil(s, [&] { return s.offline(); }, 2000));   // renewal 1 failed: the next in 60 s
+        hold = true;
+        s.retryNow();                                              // renewal 2 goes out and is held
+        CHECK(pumpUntil([&] { return held.load(); }));
+        networkUp = true;
+        s.networkChanged();   // while renewal 2 is under way
+        hold = false;         // renewal 2 fails
+        CHECK(tickUntil(s, [&] { return !s.offline(); }, 2000));  // renewal 3 at the next tick
+        CHECK(fetches == 3);
+        CHECK(s.tokens().status().token.accessToken == "fresh-3");
+    }
 }
 
 static void testRefusedStart() {
@@ -667,9 +760,12 @@ static void testTokenRenewal() {
     std::printf("  %d renewals in 1000 ms\n", fetches.load());
     CHECK(fetches >= 3 && fetches <= 6);
     CHECK(s.offline() && s.loggedIn() && !s.expired());
-    // The network comes back: at once.
+    // The network comes back while nothing is under way: at once. (The renewal the old timing still has due, at most
+    // 320 ms away, is let happen and fail first; from then on the wait is 60 s.)
     s.setRetryTiming(Ms(60000), Ms(60000), 0);
-    tickFor(s, 50);
+    const int due = fetches;
+    tickUntil(s, [&] { return fetches > due; }, 1000);
+    tickFor(s, 100);
     const int before = fetches;
     mode = 1;
     s.networkChanged();
@@ -744,6 +840,7 @@ int main() {
     testIdsAndNames();
     testSession();
     testOfflineStart();
+    testNetworkBackMidAttempt();
     testRefusedStart();
     testTokenRenewal();
 
