@@ -366,7 +366,7 @@ private:
                 first = std::stoll(head.substr(r + 13));
                 const auto dash = head.find('-', r + 13);
                 if (dash != std::string::npos && dash + 1 < head.size() && isdigit(static_cast<unsigned char>(head[dash + 1])))
-                    last = std::min(total - 1, std::stoll(head.substr(dash + 1)));
+                    last = std::min<int64_t>(total - 1, std::stoll(head.substr(dash + 1)));
             }
             std::string resp = ranged ? "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes " + std::to_string(first) + "-" +
                                             std::to_string(last) + "/" + std::to_string(total) + "\r\n"
