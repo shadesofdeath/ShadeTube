@@ -20,6 +20,7 @@ set(_linux_tests
     coreport
     downloads
     key
+    tags
     tempo
     visualizer
 )
