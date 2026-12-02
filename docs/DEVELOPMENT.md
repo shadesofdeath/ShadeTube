@@ -949,7 +949,10 @@ user follows there, search results) are resolved to their public feeds (3.54), n
   show notes; the first tab is the episode's transcript, *Döküm*, 3.67), scrobbling, the play history, listening stats, the song downloads, likes and radio / autoplay seeds.
 - **Playback**: `Player::directStreamFor` hands the player the enclosure URL; its `resolve` step (worker) follows the
   analytics redirects once with a two-byte range request, so the progressive buffer talks straight to the audio
-  host and knows the length and type. `Player::startPositionFor` resumes an episode 3 s before where it was left.
+  host and knows the length and type. The stream sends the podcast client's User-Agent, as downloads do
+  (`DirectStream::userAgent` → `StreamSource::userAgent` → `ProgressiveBuffer::setUserAgent`, also for a cast
+  device's feed): Buzzsprout's CDN answers 403 to the engine's browser-like default (episodes failed to stream before
+  0.13.0). `Player::startPositionFor` resumes an episode 3 s before where it was left.
   The position is recorded on every player change and housekeeping tick; an episode heard to 95 % or into its last
   30 s is *played* (and starts from the beginning next time).
 - **Downloads**: one at a time in the background to `<downloads folder>\Podcasts\<show>\<yyyy-mm-dd> <title>.<ext>`,
@@ -5272,9 +5275,7 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
 - **Podcast extras** (3.67): QuickTime chapter text tracks (most M4A chapters from Apple tools) and an MP4 `moov` at
   the end of a streamed file are not read (a downloaded file is read whole). Transcripts without times show
   unsynced. Silence trimming judges by level only: a quiet music bed under a pause keeps it, very quiet speech can
-  be cut short. Buzzsprout's CDN answers 403 to the stream requests of `audio/ProgressiveBuffer` (its browser-like
-  User-Agent), so streamed Buzzsprout episodes fail while the podcast client (downloads, chapters, transcripts)
-  gets through; a downloaded episode plays. Found while verifying 3.67, not changed here.
+  be cut short.
 - **Content filters** (3.66): the AI list is a community list: it misses new AI artists and may name a real one by
   mistake ("Yapay zekâ değil" fixes that locally). It holds Spotify ids; on YouTube Music, MusicBrainz and local files
   an artist is matched by name only when the name is distinctive, and then only automatic picks leave it out (no badge,

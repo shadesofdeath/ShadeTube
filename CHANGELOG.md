@@ -20,6 +20,8 @@ All notable changes to ShadeTube, newest first.
   Settings › Sound, and each show can have its own setting from its page's menu. ShadeTube tells you how much time
   the silence trimming saved you, overall and per show.
 - **Fixes**:
+  - Podcast episodes from Buzzsprout (and other hosts that refuse browser-like requests) play again when streamed;
+    before, they failed at once and only downloaded episodes played.
   - Playback no longer stops dead when the next song fails to load in the last seconds of the current one (a dropped
     connection, YouTube refusing its stream, a jump to the end of a song): it is retried or skipped like any song that
     fails.

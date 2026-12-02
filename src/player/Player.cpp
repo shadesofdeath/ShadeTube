@@ -951,6 +951,7 @@ void Player::startResolve(int orderIndex, int64_t startMs, bool autoplay, bool b
             s.tag = tag;
             s.speed = speed;
             s.speech = speech;
+            s.userAgent = d.userAgent;
             // A seek made while it resolved (seek() keeps it in pendingSeekMs_) wins over the position it started for.
             outOpen(s, track, pendingSeekMs_ >= 0 ? pendingSeekMs_ : startMs, autoplay);
             notify();

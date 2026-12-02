@@ -1939,8 +1939,10 @@ void initPodcasts() {
             };
             return d;
         }
+        // Streamed with the podcast client's User-Agent, like downloads (Buzzsprout's CDN refuses browser-like ones).
         d.url = e->url;
         d.mimeType = podcast::mimeFor(*e);
+        d.userAgent = podcast::Client::shared().userAgent();
         d.resolve = [url = e->url, mime = d.mimeType, local = allowLocal(e->feedUrl)](const YoutubeExplode::CancellationToken& ct) {
             const auto m = podcast::Client::shared().resolveMedia(url, local, ct);
             player::Player::DirectStream out;
@@ -1950,6 +1952,7 @@ void initPodcasts() {
             probe.url = m.url;
             out.mimeType = mime.empty() ? podcast::mimeFor(probe) : mime;
             out.contentLength = m.length;
+            out.userAgent = podcast::Client::shared().userAgent();
             return out;
         };
         return d;

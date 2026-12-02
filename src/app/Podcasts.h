@@ -186,6 +186,7 @@ public:
 
     // "ShadeTube/0.5.0 (+https://github.com/shadesofdeath/ShadeTube)"; set once at startup.
     void setUserAgent(std::string userAgent);
+    std::string userAgent() const;   // also what episode streams send (Player::DirectStream::userAgent)
     // Where parsed feeds are kept ("" = nowhere). Created on demand.
     void setCacheDir(std::filesystem::path dir);
     // Tests: which URLs a call without `allowLocal` may send requests to, the URL and each redirect hop (unset = the

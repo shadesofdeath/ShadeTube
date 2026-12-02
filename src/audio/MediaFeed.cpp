@@ -104,6 +104,7 @@ std::shared_ptr<ProgressiveBuffer> MediaFeed::buffer() {
         buffer_ = std::make_shared<ProgressiveBuffer>(source_.localPath.empty() ? source_.url : std::string{}, source_.localPath,
                                                       source_.contentLength, nullptr);
         if (source_.localPath.empty() && source_.onComplete) buffer_->setOnComplete(source_.onComplete);
+        if (source_.localPath.empty() && !source_.userAgent.empty()) buffer_->setUserAgent(source_.userAgent);
         buffer_->start();
     }
     return buffer_;

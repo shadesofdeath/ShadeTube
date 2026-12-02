@@ -194,6 +194,7 @@ public:
         std::string url;
         std::string mimeType;          // "" = let Media Foundation sniff
         int64_t contentLength = 0;     // 0 = probed by the first request
+        std::string userAgent;         // the stream's User-Agent (StreamSource::userAgent); "" = the engine's default
         std::function<DirectStream(const YoutubeExplode::CancellationToken&)> resolve;
     };
     std::function<std::optional<DirectStream>(const Track&)> directStreamFor;

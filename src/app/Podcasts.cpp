@@ -1558,6 +1558,11 @@ void Client::setUserAgent(std::string userAgent) {
     impl_->userAgent = std::move(userAgent);
 }
 
+std::string Client::userAgent() const {
+    std::lock_guard lock(impl_->mu);
+    return impl_->userAgent;
+}
+
 void Client::setCacheDir(fs::path dir) {
     std::lock_guard lock(impl_->mu);
     impl_->cacheDir = std::move(dir);
