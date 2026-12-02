@@ -33,6 +33,7 @@
 
 #ifdef _WIN32
 #include <process.h>
+#include <windows.h>
 #define getpid _getpid
 #else
 #include <sys/stat.h>
@@ -147,6 +148,18 @@ static void safefileTest(const fs::path& dir) {
     const auto incidents = safefile::takeIncidents();
     CHECK(incidents.size() == 1 && incidents[0].restored);
     CHECK(!fs::exists(fs::path(f).concat(L".tmp")));
+    // replace(): over an existing file; move(): never over one
+    const fs::path a = dir / L"a.txt", b = dir / L"b.txt", c = dir / L"c.txt";
+    { std::ofstream(a, std::ios::binary) << "A"; }
+    { std::ofstream(b, std::ios::binary) << "B"; }
+    CHECK(safefile::replace(a, b));
+    CHECK(!fs::exists(a) && fs::file_size(b) == 1);
+    { std::ofstream(a, std::ios::binary) << "AA"; }
+    CHECK(!safefile::move(a, b));
+    CHECK(safefile::lastError() != 0);
+    CHECK(fs::exists(a) && fs::file_size(b) == 1);
+    CHECK(safefile::move(a, c));
+    CHECK(!fs::exists(a) && fs::file_size(c) == 2);
 }
 
 static void i18nData() {
@@ -160,9 +173,22 @@ static void i18nData() {
     CHECK(i18n::monthName(9) == L"September");
     CHECK(i18n::number(-1234) == L"-1,234");
     CHECK(i18n::weekdayName(0) == L"Sunday");
+    CHECK(i18n::dayAbbrev(4) == L"Thu");
+    CHECK(i18n::longDate(2026, 9, 3) == L"Thursday, September 3, 2026");
+    CHECK(i18n::formatDate(i18n::monthDayPattern(), 2026, 9, 3) == L"September 3");
+    CHECK(i18n::formatDate(L"dd.MM.yy ddd 'o''clock'", 2024, 2, 29) == L"29.02.24 Thu o'clock");
+    CHECK(i18n::formatDate(L"d MMMM", 2026, 2, 30).empty());
     i18n::init("de");
     CHECK(i18n::monthAbbrev(3) == L"Mrz");
+    CHECK(i18n::longDate(2026, 9, 3) == L"Donnerstag, 3. September 2026");
+    i18n::init("ru");
+    CHECK(i18n::formatDate(L"d MMMM", 2026, 9, 3) == L"3 сентября");   // a day: the genitive
+    CHECK(i18n::formatDate(L"MMMM yyyy", 2026, 9, 3) == L"Сентябрь 2026");
+    i18n::init("es");
+    CHECK(i18n::longDate(2026, 9, 3) == L"jueves, 3 de septiembre de 2026");
     i18n::init("tr");
+    CHECK(i18n::longDate(2026, 9, 3) == L"3 Eylül 2026 Perşembe");
+    CHECK(i18n::dayAbbrev(0) == L"Paz");
 }
 
 static void secretTest(const fs::path& dir) {
@@ -241,6 +267,23 @@ static void dumpLocale() {
         out += " |";
         for (int d = 0; d < 7; ++d) out += " " + toUtf8(i18n::weekdayName(d));
         out += " | " + toUtf8(i18n::number(1234567)) + " | " + toUtf8(std::wstring(1, i18n::decimalSeparator())) + "\n";
+        // dates: day abbreviations (Sunday first) | MMMM next to a day | LOCALE_SMONTHDAY | LOCALE_SLONGDATE as a
+        // formatted sample (Thursday 3 September 2026), from which core/I18nDates.inc's picture is checked
+        out += std::string(lang.code) + " dates:";
+        for (int d = 0; d < 7; ++d) out += " " + toUtf8(i18n::dayAbbrev(d));
+        out += " |";
+        for (int m = 1; m <= 12; ++m) {
+            const std::wstring g = i18n::formatDate(L"d MMMM", 2026, m, 1);
+            const size_t sp = g.find(L' ');
+            out += " " + toUtf8(sp == std::wstring::npos ? g : g.substr(sp + 1));
+        }
+        out += " | " + toUtf8(i18n::monthDayPattern()) + " | " + toUtf8(i18n::longDate(2026, 9, 3));
+#ifdef _WIN32
+        wchar_t longPicture[80] = L"";
+        GetLocaleInfoEx(i18n::localeName(), LOCALE_SLONGDATE, longPicture, 80);
+        out += " | " + toUtf8(longPicture);
+#endif
+        out += "\n";
     }
     std::fwrite(out.data(), 1, out.size(), stdout);
 }
