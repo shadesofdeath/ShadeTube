@@ -277,8 +277,12 @@ static void testLocal() {
     CHECK(s.has_value() && s->synced && s->source == lyrics::kSourceFile && s->lines.size() == 2 && s->lines[1].text == "Dünya");
 
     // UTF-16 LE sidecar.
-    std::wstring wide = L"\xFEFF[00:03.00]Ünlü";
-    std::string u16(reinterpret_cast<const char*>(wide.data()), wide.size() * 2);
+    const std::u16string wide = u"\xFEFF[00:03.00]Ünlü";   // (not wchar_t: 32-bit on Linux)
+    std::string u16;
+    for (const char16_t c : wide) {
+        u16 += static_cast<char>(c & 0xFF);
+        u16 += static_cast<char>(c >> 8);
+    }
     CHECK(lyrics::decodeText(u16) == "[00:03.00]\xC3\x9Cnl\xC3\xBC");
     // ANSI (not UTF-8) decodes through the code page: only check it turns into valid UTF-8 text.
     const std::string ansi = "Caf\xE9";

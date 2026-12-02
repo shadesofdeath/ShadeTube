@@ -2,6 +2,7 @@
 // Small portable helpers for the test programs (Windows / Linux): a UTF-8 console, the process id and temp folder,
 // environment variables, the executable's folder, the UI thread's queue, files with wide paths. Include it instead of
 // <windows.h> (on Windows it includes that, so a test's remaining Windows-only parts still compile).
+#include <chrono>
 #include <cstdio>
 #include <filesystem>
 #include <string>
@@ -92,6 +93,12 @@ inline void pumpUi() {
     while (g_main_context_iteration(nullptr, FALSE)) {
     }
 #endif
+}
+
+// Milliseconds of a monotonic clock (GetTickCount64's stand-in).
+inline unsigned long long tickMs() {
+    return static_cast<unsigned long long>(
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
 }
 
 inline void sleepMs(unsigned ms) {

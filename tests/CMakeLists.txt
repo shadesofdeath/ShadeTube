@@ -17,6 +17,7 @@ set(_linux_tests
     accounts
     altsource
     audio
+    audiocache
     audiodsp
     autoeq
     automix
@@ -30,6 +31,8 @@ set(_linux_tests
     matching
     musicbrainz
     proxy
+    queues
+    queueundo
     recognize
     tags
     tempo
