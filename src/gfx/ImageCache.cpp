@@ -15,6 +15,7 @@
 #include <list>
 #include <memory>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace st::gfx {
@@ -79,13 +80,26 @@ bool imageContentType(std::string_view type) {
            t.find("mpegurl") == std::string::npos && t != "application/json";
 }
 
+// A load that failed, and whether trying again later may help (no connection, a timeout, HTTP 5xx) or not (HTTP 404).
+struct LoadError : std::runtime_error {
+    bool permanent;
+    LoadError(const std::string& what, bool permanent) : std::runtime_error(what), permanent(permanent) {}
+};
+
+bool permanentStatus(int status) {
+    return status >= 400 && status < 500 && status != 408 && status != 425 && status != 429;
+}
+
+uint64_t (*g_clock)() = nullptr;   // setClockForTests
+uint64_t clockNow() { return g_clock ? g_clock() : GetTickCount64(); }
+
 std::string loadBytes(const std::string& url) {
     // Local artwork (covers of the user's own music files, app/LocalLibrary): read in place, never copied into the
     // disk cache.
     if (const std::wstring local = localFilePath(url); !local.empty()) {
         std::ifstream f(fs::path(local), std::ios::binary);
         std::string data((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-        if (data.empty()) throw std::runtime_error("local image unreadable");
+        if (data.empty()) throw LoadError("local image unreadable", false);   // a drive that comes back, a file being written
         return data;
     }
     const auto file = paths::imageCacheDir() / hashName(url);
@@ -101,10 +115,19 @@ std::string loadBytes(const std::string& url) {
         }
     }
     // Never into the user's own network (a logo URL like http://192.168.1.1/...); names are not resolved here.
-    if (http::isLocalUrl(url, false)) throw std::runtime_error("local network address");
-    auto resp = http::getLimited(url, {kMaxDownloadBytes, kDownloadTimeout, imageContentType});
+    if (http::isLocalUrl(url, false)) throw LoadError("local network address", true);
+    http::HttpResponse resp;
+    try {
+        resp = http::getLimited(url, {kMaxDownloadBytes, kDownloadTimeout, imageContentType});
+    } catch (const std::runtime_error& e) {
+        // The limits refuse what the server sends (not a picture, too large): asking again gets the same answer.
+        // Everything else (connect, send, receive, timeouts) may work later.
+        const std::string_view what = e.what();
+        throw LoadError(e.what(), what.starts_with("unexpected content type") || what == "response too large" ||
+                                      what == "invalid URL");
+    }
     if (!resp.isSuccessStatusCode() || resp.body.empty())
-        throw std::runtime_error("image HTTP " + std::to_string(resp.statusCode));
+        throw LoadError("image HTTP " + std::to_string(resp.statusCode), permanentStatus(resp.statusCode));
     std::ofstream(file, std::ios::binary).write(resp.body.data(), static_cast<std::streamsize>(resp.body.size()));
     return std::move(resp.body);
 }
@@ -169,12 +192,21 @@ struct ImageCache::Impl {
         std::shared_ptr<std::atomic<uint64_t>> stamp = std::make_shared<std::atomic<uint64_t>>(0);
         std::list<std::string>::iterator lruIt;
         bool inLru = false;
+        // Failed: request() loads it again from retryAt on (clockNow()); failures in a row set the backoff.
+        uint64_t retryAt = 0;
+        int failures = 0;
+        bool permanent = false;
     };
 
     std::unordered_map<std::string, Entry> entries;
     std::list<std::string> lru;   // front = most recently used (Ready entries only)
     std::unordered_map<std::string, Color> accents;
+    std::unordered_set<std::string> noAccent;   // decoded, and no vivid color in it
     std::unordered_map<std::string, std::vector<std::function<void(std::optional<Color>)>>> accentWaiters;
+    UINT_PTR retryTimer = 0;   // repaints when the earliest failure that may pass is due
+    uint64_t retryTimerAt = 0;
+    HANDLE connectivity = nullptr;   // NotifyNetworkConnectivityHintChange
+    std::atomic<int> connectivityLevel{-1};
     std::shared_ptr<std::atomic<uint64_t>> frame = std::make_shared<std::atomic<uint64_t>>(0);
     // Enough for the covers on screen plus a page or two of scroll-back at 150 % scaling (a 512 px bucket is 1 MB).
     // On an integrated GPU these bitmaps are system memory charged to the process.
@@ -191,6 +223,63 @@ struct ImageCache::Impl {
             lru.clear();
             used = 0;
         });
+        watchConnectivity();
+    }
+
+    ~Impl() {
+        if (connectivity)
+            if (auto cancel = reinterpret_cast<ULONG(WINAPI*)(HANDLE)>(
+                    GetProcAddress(GetModuleHandleW(L"iphlpapi.dll"), "CancelMibChangeNotify2")))
+                cancel(connectivity);
+    }
+
+    // The connection coming back (Windows 10 2004+: the connectivity hint; older systems rely on the retry times).
+    // NL_NETWORK_CONNECTIVITY_HINT, declared here to keep winsock out of this file.
+    struct ConnectivityHint {
+        int level;   // NL_NETWORK_CONNECTIVITY_LEVEL_HINT: 3 internet access, 4 constrained internet access
+        int cost;
+        BOOLEAN approachingDataLimit, overDataLimit, roaming;
+    };
+    static void WINAPI connectivityChanged(void* context, ConnectivityHint hint) {
+        auto* self = static_cast<Impl*>(context);
+        const bool online = hint.level == 3 || hint.level == 4;
+        const int before = self->connectivityLevel.exchange(hint.level);
+        const bool wasOnline = before == 3 || before == 4;
+        if (online && !wasOnline && before != -1) {   // not the first report (the state at registration)
+            ST_LOG_INFO("images", "connection back: failed covers are tried again");
+            Dispatcher::post([] { ImageCache::get().retryFailed(); });
+        }
+    }
+    void watchConnectivity() {
+        HMODULE lib = LoadLibraryExW(L"iphlpapi.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        using Notify = ULONG(WINAPI*)(void (WINAPI*)(void*, ConnectivityHint), void*, BOOLEAN, HANDLE*);
+        if (auto notify = lib ? reinterpret_cast<Notify>(GetProcAddress(lib, "NotifyNetworkConnectivityHintChange")) : nullptr)
+            if (notify(&Impl::connectivityChanged, this, TRUE, &connectivity) != NO_ERROR) connectivity = nullptr;
+    }
+
+    void fail(Entry& e, bool permanent) {
+        e.state = State::Failed;
+        e.permanent = permanent;
+        const int n = std::min(e.failures++, 10);
+        const uint64_t delay = permanent ? std::min(kPermanentRetryCapMs, kPermanentRetryMs << n)
+                                         : std::min(kRetryCapMs, kRetryMs << n);
+        e.retryAt = clockNow() + delay;
+        if (!permanent) wakeIn(delay);
+    }
+
+    // A window that waits for a failed cover may be idle: repaint it when the retry is due (request() then loads).
+    static void CALLBACK retryTick(HWND, UINT, UINT_PTR id, DWORD) {
+        auto& im = ImageCache::get().impl();
+        KillTimer(nullptr, id);
+        if (id == im.retryTimer) im.retryTimer = 0;
+        if (auto& cb = ImageCache::get().onLoaded) cb();
+    }
+    void wakeIn(uint64_t delay) {
+        const uint64_t at = GetTickCount64() + delay;
+        if (retryTimer && retryTimerAt <= at) return;
+        if (retryTimer) KillTimer(nullptr, retryTimer);
+        retryTimer = SetTimer(nullptr, 0, static_cast<UINT>(std::min<uint64_t>(delay + 50, 0x7FFFFFFF)), &Impl::retryTick);
+        retryTimerAt = at;
     }
 
     void touch(const std::string& key, Entry& e) {
@@ -219,8 +308,10 @@ struct ImageCache::Impl {
         }
     }
 
-    void finishAccent(const std::string& url, std::optional<Color> c) {
+    // decoded: the picture was read (no color then means it has none), not a failure.
+    void finishAccent(const std::string& url, std::optional<Color> c, bool decoded) {
         if (c) accents[url] = *c;
+        else if (decoded) noAccent.insert(url);
         if (auto it = accentWaiters.find(url); it != accentWaiters.end()) {
             auto waiters = std::move(it->second);
             accentWaiters.erase(it);
@@ -234,27 +325,56 @@ struct ImageCache::Impl {
         ThreadPool::shared().post(
             [this, key, url, bucket, stamp, frameNow] {
                 if (static_cast<int64_t>(frameNow->load() - stamp->load()) > static_cast<int64_t>(kStaleFrames)) {
-                    Dispatcher::post([this, key] { entries.erase(key); });   // re-requested later if visible again
+                    Dispatcher::post([this, key, url, bucket] {
+                        // Someone still waits for its color (fetchAccent on an entry a page requested): load it anyway.
+                        if (accentWaiters.contains(url)) {
+                            entries[key].stamp->store(frame->load() + 1'000'000);
+                            load(key, url, bucket, Priority::High);
+                            return;
+                        }
+                        entries.erase(key);   // re-requested later if visible again
+                    });
                     return;
                 }
                 std::shared_ptr<Decoded> decoded;
+                bool permanent = false;
+                std::string bytes;
                 try {
-                    decoded = std::make_shared<Decoded>(decode(loadBytes(url), bucket));
+                    bytes = loadBytes(url);
+                } catch (const LoadError& e) {
+                    permanent = e.permanent;
+                    ST_LOG_DEBUG("images", "load failed {}: {}", url, e.what());
                 } catch (const std::exception& e) {
                     ST_LOG_DEBUG("images", "load failed {}: {}", url, e.what());
                 }
-                Dispatcher::post([this, key, url, decoded] {
+                if (!bytes.empty()) {
+                    try {
+                        decoded = std::make_shared<Decoded>(decode(bytes, bucket));
+                    } catch (const std::exception& e) {
+                        // The picture itself is bad: the same bytes never decode. The next try downloads it again.
+                        permanent = true;
+                        ST_LOG_DEBUG("images", "decode failed {}: {}", url, e.what());
+                        if (localFilePath(url).empty()) {
+                            std::error_code ec;
+                            fs::remove(paths::imageCacheDir() / hashName(url), ec);
+                        }
+                    }
+                }
+                Dispatcher::post([this, key, url, decoded, permanent] {
                     auto it = entries.find(key);
-                    if (it == entries.end()) return;
+                    if (it == entries.end()) {   // cleared meanwhile: still answer the color
+                        finishAccent(url, decoded ? decoded->accent : std::nullopt, decoded != nullptr);
+                        return;
+                    }
                     auto& e = it->second;
                     if (!decoded) {
-                        e.state = State::Failed;
-                        finishAccent(url, std::nullopt);
+                        fail(e, permanent);
+                        finishAccent(url, std::nullopt, false);
                         return;
                     }
                     if (!Device::get().ready()) {   // nothing on screen: re-requested when painted again
                         entries.erase(it);
-                        finishAccent(url, decoded->accent);
+                        finishAccent(url, decoded->accent, true);
                         return;
                     }
                     const auto props = D2D1::BitmapProperties1(
@@ -263,16 +383,18 @@ struct ImageCache::Impl {
                     auto* dc = Device::get().resourceContext();
                     if (FAILED(dc->CreateBitmap(D2D1::SizeU(decoded->width, decoded->height), decoded->pixels.data(),
                                                 decoded->stride, &props, &e.bitmap))) {
-                        e.state = State::Failed;
+                        fail(e, false);
+                        finishAccent(url, decoded->accent, true);
                         return;
                     }
                     e.state = State::Ready;
+                    e.failures = 0;
                     e.generation = Device::get().generation();
                     e.paintedAt = std::max(e.paintedAt, GetTickCount64());   // its grace period starts when it is ready
                     e.bytes = decoded->pixels.size();
                     used += e.bytes;
                     touch(key, e);
-                    finishAccent(url, decoded->accent);
+                    finishAccent(url, decoded->accent, true);
                     evictTo(budget);
                     if (auto& cb = ImageCache::get().onLoaded) cb();
                 });
@@ -340,6 +462,11 @@ ID2D1Bitmap1* ImageCache::request(const std::string& url, int px, Priority prior
     e.stamp->store(im.frame->load());
     e.scope = im.scope;
     e.paintedAt = im.tick;
+    if (e.state == Impl::State::Failed && clockNow() >= e.retryAt) {   // its retry time has come
+        e.state = Impl::State::Pending;
+        im.load(key, url, bucket, priority);
+        return nullptr;
+    }
     if (e.state != Impl::State::Ready) return nullptr;
     if (e.generation != Device::get().generation()) {   // device lost: reload
         im.used -= e.bytes;
@@ -369,18 +496,39 @@ void ImageCache::fetchAccent(const std::string& url, std::function<void(std::opt
         done(c);
         return;
     }
-    im.accentWaiters[url].push_back(std::move(done));
     // A small bucket is enough for color extraction and shares the player-bar thumbnail.
     const std::string key = url + "#128";
     auto it = im.entries.find(key);
-    if (it == im.entries.end()) {
+    // Known to have no vivid color (decoded before, or loaded right now: its color would be in accents), or failed and
+    // not to be tried again yet: answer now rather than wait for a load that never comes.
+    if (im.noAccent.contains(url) || (it != im.entries.end() && it->second.state == Impl::State::Ready) ||
+        (it != im.entries.end() && it->second.state == Impl::State::Failed && clockNow() < it->second.retryAt)) {
+        done(std::nullopt);
+        return;
+    }
+    im.accentWaiters[url].push_back(std::move(done));
+    if (it == im.entries.end() || it->second.state == Impl::State::Failed) {
         // Stamped in the future: an accent fetch is never considered stale.
-        im.entries[key].stamp->store(im.frame->load() + 1'000'000);
+        auto& e = im.entries[key];
+        e.state = Impl::State::Pending;
+        e.stamp->store(im.frame->load() + 1'000'000);
         im.load(key, url, 128, Priority::High);
-    } else if (it->second.state == Impl::State::Failed) {
-        im.finishAccent(url, std::nullopt);
     }
 }
+
+void ImageCache::retryFailed() {
+    auto& im = impl();
+    const uint64_t now = clockNow();
+    bool any = false;
+    for (auto& [key, e] : im.entries)
+        if (e.state == Impl::State::Failed && !e.permanent && e.retryAt > now) {
+            e.retryAt = now;
+            any = true;
+        }
+    if (any && onLoaded) onLoaded();
+}
+
+void ImageCache::setClockForTests(uint64_t (*now)()) { g_clock = now; }
 
 void ImageCache::setBudget(size_t bytes) {
     impl().budget = bytes;
