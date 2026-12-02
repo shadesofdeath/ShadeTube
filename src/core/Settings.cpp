@@ -106,6 +106,8 @@ void Settings::load() {
     read(j, "jamName", jamName);
     read(j, "jamBroker", jamBroker);
     read(j, "newReleaseNotifications", newReleaseNotifications);
+    read(j, "artistEvents", artistEvents);
+    read(j, "concertCities", concertCities);
     read(j, "remoteEnabled", remoteEnabled);
     read(j, "remotePort", remotePort);
     read(j, "remoteAddress", remoteAddress);
@@ -225,6 +227,8 @@ void Settings::save() const {
         {"jamName", jamName},
         {"jamBroker", jamBroker},
         {"newReleaseNotifications", newReleaseNotifications},
+        {"artistEvents", artistEvents},
+        {"concertCities", concertCities},
         {"remoteEnabled", remoteEnabled},
         {"remotePort", remotePort},
         {"remoteAddress", remoteAddress},

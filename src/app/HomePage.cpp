@@ -6,6 +6,7 @@
 // MusicBrainz / ListenBrainz (trending this week + fresh releases, artists similar to what you play most, popular
 // artists, more albums) or YouTube Music (artists related to the one played most, then its home feed, new albums &
 // singles, trending songs, charts and top artists, titled as YouTube Music titles them).
+#include "app/ArtistEventsUi.h"
 #include "app/HomeWidgets.h"
 #include "app/InternetRadio.h"
 #include "app/LibraryView.h"
@@ -694,6 +695,8 @@ public:
         subscribeNewReleases(life_.ref(), [this] {
             if (source::loggedIn()) buildSpotify();
         });
+        // ...and when the concerts / announced releases change (app/ArtistEventsUi: a scan, the cities).
+        subscribeArtistEvents(life_.ref(), [this] { reload(); });
         reload();
     }
 
@@ -800,6 +803,9 @@ private:
 
         // --- Yeni çıkanlar: new releases of followed artists from the last two weeks (when there are any).
         addNewReleasesShelf(c, home::shelfRow);
+        // --- Yakınındaki konserler ("concerts") and Yakında ("upcoming"): app/ArtistEventsUi.
+        addNearbyConcertsShelf(c, home::shelfRow);
+        addUpcomingShelf(c, home::shelfRow);
 
         // --- Spotify's personalized shelves (placeholders while the first fetch runs).
         if (haveShelves) {
@@ -875,6 +881,9 @@ private:
 
         // --- Dev (SHADETUBE_SPOTIFY_DEMO): the social shelf and Spotify's shelves from the fixtures.
         addNewReleasesShelf(c, home::shelfRow);
+        // --- Yakınındaki konserler ("concerts") and Yakında ("upcoming"): app/ArtistEventsUi.
+        addNearbyConcertsShelf(c, home::shelfRow);
+        addUpcomingShelf(c, home::shelfRow);
         for (const auto& shelf : demoShelves())
             if (!duplicatesLibrarySection(shelf)) addSpotifyShelf(c, shelf);
 

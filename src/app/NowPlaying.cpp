@@ -4,6 +4,7 @@
 #include "app/Commands.h"
 #include "app/Credits.h"
 #include "app/CreditsUi.h"
+#include "app/SongInfoUi.h"
 #include "app/InternetRadio.h"
 #include "app/LyricsFullscreen.h"
 #include "app/LyricsPicker.h"
@@ -1355,6 +1356,10 @@ float NowPlayingView::paintAboutCredits(Canvas& c, float x, float y, float w) {
         c.text(!cr ? tr(L"Krediler yüklenemedi. Bağlantını kontrol et.") : tr(L"Bu şarkı için kredi bilgisi yok."), type::caption,
                {x, y, w, 18}, col.fgSecondary.mulAlpha(fade), gfx::TextAlign::Leading, gfx::VAlign::Center);
         y += 26;
+        if (const auto cur = ctx().player->current(); cur && songInfoAvailable(*cur)) {   // app/SongInfoUi
+            paintLink(c, tr(L"Şarkı hakkında"), x, y, [track = catalog::Track(*cur)] { showSongInfo(track); });
+            y += 28;
+        }
     } else {
         for (size_t i = 0; i < about_.summary.size() && i < creditTexts_.size(); ++i) {
             const auto& p = about_.summary[i];
@@ -1368,7 +1373,12 @@ float NowPlayingView::paintAboutCredits(Canvas& c, float x, float y, float w) {
             y += 46;
         }
         const catalog::Track track = *ctx().player->current();
-        paintLink(c, tr(L"Tüm krediler"), x, y, [track] { showCredits(track); });
+        const float lw = paintLink(c, tr(L"Tüm krediler"), x, y, [track] { showCredits(track); });
+        if (songInfoAvailable(track)) {   // "Şarkı hakkında" (app/SongInfoUi) beside it, else under it
+            const bool beside = lw + 20 + 150 <= w;
+            if (!beside) y += 28;
+            paintLink(c, tr(L"Şarkı hakkında"), beside ? x + lw + 20 : x, y, [track] { showSongInfo(track); });
+        }
         y += 28;
     }
     if (cr && !cr->sources.empty()) {

@@ -171,6 +171,10 @@ add_executable(ShadeTube WIN32
     FriendActivity.cpp Social.h
     NewReleases.cpp NewReleases.h
     NewReleasesPage.cpp
+    ArtistEvents.cpp ArtistEvents.h
+    ArtistEventsUi.cpp ArtistEventsUi.h
+    SongInfo.cpp SongInfo.h
+    SongInfoUi.cpp SongInfoUi.h
     VideoMode.cpp VideoMode.h
     VideoView.cpp VideoView.h
     VideoWindow.cpp VideoWindow.h

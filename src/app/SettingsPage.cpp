@@ -290,6 +290,7 @@ private:
 
         c = card("connections", "link", tr(L"Bağlantılar"), tr(L"Last.fm ve ListenBrainz scrobble, Discord durumu"));
         buildConnections(c);
+        buildArtistEventsRows(c, rebuilder());   // concerts and upcoming releases (app/ArtistEventsUi)
 
         c = card("playback", "play", tr(L"Oynatma"), tr(L"Ses kalitesi, şarkı sözleri, sonsuz çalma, yedek kaynak"));
         {

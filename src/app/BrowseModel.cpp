@@ -314,12 +314,14 @@ void sortReleases(std::vector<Album>& releases, Order order) {
     });
 }
 
-std::optional<Album> newestRelease(const ArtistPage& p) {
-    if (!p.latest.id.empty() && !p.latest.name.empty()) return p.latest;
+std::optional<Album> newestRelease(const ArtistPage& p, const std::string& today) {
+    auto ahead = [&](const Album& a) { return !today.empty() && compareDates(a.firstReleaseDate, today) > 0; };
+    if (!p.latest.id.empty() && !p.latest.name.empty() && !ahead(p.latest)) return p.latest;
     const Album* best = nullptr;
     for (const auto* list : {&p.albums, &p.singles})
         for (const auto& a : *list)
-            if (!a.firstReleaseDate.empty() && (!best || compareDates(a.firstReleaseDate, best->firstReleaseDate) > 0))
+            if (!a.firstReleaseDate.empty() && !ahead(a) &&
+                (!best || compareDates(a.firstReleaseDate, best->firstReleaseDate) > 0))
                 best = &a;
     if (best) return *best;
     return std::nullopt;
