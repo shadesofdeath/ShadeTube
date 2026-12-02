@@ -3023,5 +3023,22 @@
   "Gizli oturum kapandı": "Приватный сеанс выключен",
   "Çaldıkların geçmişe, istatistiklere, Last.fm / ListenBrainz'e ve Discord'a yazılmaz.": "Прослушивания не попадают в историю, статистику, Last.fm / ListenBrainz и Discord.",
   "Açıkken çaldıkların geçmişe, istatistiklere, önerilere, Last.fm / ListenBrainz'e ve Discord'a yazılmaz. Hesap menüsünden, tepsiden ya da komut paletinden açılır.": "Пока он включён, прослушивания не попадают в историю, статистику, рекомендации, Last.fm / ListenBrainz и Discord. Включается из меню аккаунта, значка в трее или палитры команд.",
-  "6 saat sonra biter": "Заканчивается через 6 часов"
+  "6 saat sonra biter": "Заканчивается через 6 часов",
+  "Cihazda çal": "Воспроизвести на устройстве",
+  "Cihazda çal…": "Воспроизвести на устройстве…",
+  "Cihazda çal: {}": "Воспроизвести на {}",
+  "Cihazda çalıyor: {}": "Воспроизводится на {}",
+  "Bağlanıyor: {}": "Подключение к {}",
+  "Bu bilgisayar": "Этот компьютер",
+  "Bu bilgisayarda çal": "Воспроизвести на этом компьютере",
+  "Bu bilgisayarda çalıyor": "Воспроизводится на этом компьютере",
+  "Cihazlar aranıyor…": "Поиск устройств…",
+  "Cihaz bulunamadı": "Устройства не найдены",
+  "Aynı ağdaki Chromecast, DLNA ve Sonos cihazları burada listelenir": "Здесь появляются устройства Chromecast, DLNA и Sonos из той же сети",
+  "Yeniden ara": "Искать снова",
+  "Cihaza bağlanılamadı: {}": "Не удалось подключиться к {}",
+  "Cihaz bağlantısı kesildi: {} — bu bilgisayarda duraklatıldı": "Связь с {} потеряна — пауза на этом компьютере",
+  "Bu cihaza ağdan ulaşılamıyor: {}": "{} недоступно по сети",
+  "Medya sunucusu başlatılamadı": "Не удалось запустить медиасервер",
+  "{} şarkıyı bu bilgisayardan alamadı: Windows Güvenlik Duvarı'nda ShadeTube'a izin ver": "{} не удалось получить песню с этого компьютера: разрешите ShadeTube в брандмауэре Windows"
 }

@@ -2787,5 +2787,22 @@
   "Gizli oturum kapandı": "Private session off",
   "Çaldıkların geçmişe, istatistiklere, Last.fm / ListenBrainz'e ve Discord'a yazılmaz.": "Your plays aren't saved to history, stats, Last.fm / ListenBrainz or Discord.",
   "Açıkken çaldıkların geçmişe, istatistiklere, önerilere, Last.fm / ListenBrainz'e ve Discord'a yazılmaz. Hesap menüsünden, tepsiden ya da komut paletinden açılır.": "While it's on, your plays aren't saved to history, stats, recommendations, Last.fm / ListenBrainz or Discord. Turn it on from the account menu, the tray or the command palette.",
-  "6 saat sonra biter": "Ends after 6 hours"
+  "6 saat sonra biter": "Ends after 6 hours",
+  "Cihazda çal": "Play on a device",
+  "Cihazda çal…": "Play on a device…",
+  "Cihazda çal: {}": "Play on {}",
+  "Cihazda çalıyor: {}": "Playing on {}",
+  "Bağlanıyor: {}": "Connecting to {}",
+  "Bu bilgisayar": "This computer",
+  "Bu bilgisayarda çal": "Play on this computer",
+  "Bu bilgisayarda çalıyor": "Playing on this computer",
+  "Cihazlar aranıyor…": "Looking for devices…",
+  "Cihaz bulunamadı": "No devices found",
+  "Aynı ağdaki Chromecast, DLNA ve Sonos cihazları burada listelenir": "Chromecast, DLNA and Sonos devices on the same network are listed here",
+  "Yeniden ara": "Search again",
+  "Cihaza bağlanılamadı: {}": "Couldn't connect to {}",
+  "Cihaz bağlantısı kesildi: {} — bu bilgisayarda duraklatıldı": "Lost the connection to {} — paused on this computer",
+  "Bu cihaza ağdan ulaşılamıyor: {}": "Can't reach {} over the network",
+  "Medya sunucusu başlatılamadı": "Couldn't start the media server",
+  "{} şarkıyı bu bilgisayardan alamadı: Windows Güvenlik Duvarı'nda ShadeTube'a izin ver": "{} couldn't get the song from this computer: allow ShadeTube in Windows Firewall"
 }

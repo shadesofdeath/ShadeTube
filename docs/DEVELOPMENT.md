@@ -88,14 +88,15 @@ ShadeTube/
 │                                VisualAnalysis (the visualizer's bands / beats / waveform, 3.61),
 │                                Track, Downloader (MP3 transcode + trimming), TagWriter (tag editor core),
 │                                XiphDecoder + XiphCodecs + Matroska + Resampler + XiphTags (built-in Opus / Vorbis, 3.52),
-│                                Tempo (BPM estimate of audio, 3.65)
+│                                Tempo (BPM estimate of audio, 3.65), MediaFeed (what a cast device fetches: the
+│                                stream's bytes or decoded PCM as WAV / L16, 3.66)
 │   lyrics/      st_lyrics       LRCLIB client, LRC / Spotify / ID3 lyrics parsers, local lyrics, offsets, translation,
 │                                romanization (Romanize, 3.63); the synchronizer's draft, LRCLIB publishing, Genius'
 │                                lyrics search (3.58)
 │   recognize/   st_recognize    song recognition (3.59): Signature (Shazam-format peaks), Shazam (request / answer),
 │                                Capture (WASAPI process / endpoint loopback, microphone -> 16 kHz), Session
 │   player/      st_player       Player: queue, shuffle, repeat, prefetch, recovery, session restore; AudioCache (song
-│                                cache, 3.45)
+│                                cache, 3.45); RemoteOutput (the output while a cast device plays, 3.66)
 │   gfx/         st_gfx          Device, Canvas, Text, TextShape (display text as geometry, 3.62), Icons, ImageCache, Theme,
 │                                Types
 │   video/       st_video        video mode's picture: VideoDecoder (MF + DXVA), SyncScheduler, VideoPlayer, Fmp4Index;
@@ -136,6 +137,8 @@ ShadeTube/
 │                                HomeLayout + HomeCustomize (Ana sayfayı düzenle, the support card; 3.66, 3.70),
 │                                AudioFocus + AudioFocusUi (headphones, calls; 3.67), Snooze (3.68),
 │                                PrivateSession + PrivateSessionUi (Gizli oturum, 3.69),
+│                                Casting (cast to device, 3.66) on the standalone Cast* core (CastProtocol, CastNet,
+│                                CastDiscovery, CastMedia, CastRenderer),
 │                                MemDemo (SHADETUBE_MEM_DEMO) + MemProfile (ST_MEMPROFILE builds): memory measurements
 │                st_install      Installer + Updater + Autostart (defined in app/CMakeLists.txt, sources in app/): the
 │                                app and the setup link it
@@ -144,6 +147,8 @@ ShadeTube/
 └─ tests/                        console test programs (not shipped, see 5.2): accounts, altsource, audio, audiocache,
                                  audiodsp, blend, browse, codecs, collections, credits, downloads, headers, history,
                                  homecontrols, icons, jam, library, links, lists, liveaudio, localfiles, lyrics, lyricsview, memory, micro,
+                                 audiodsp, blend, browse, cast, codecs, collections, credits, downloads, headers, history,
+                                 icons, jam, library, links, lists, liveaudio, localfiles, lyrics, lyricsview, memory, micro,
                                  miniplayer, musicbrainz, newreleases, nowplaying, pagetx, playback, podcasts, popups,
                                  preview, radio, recognize, remote, review, rules, scrobble, scroll, services, setup,
                                  shortcuts, smartlists, smartshuffle, smtc, songnotify, sponsorblock, spotify, stats, sync,
@@ -4192,6 +4197,106 @@ A quiet way to support the developer: `https://buymeacoffee.com/berkayay`. `app/
   menu.
 - The link opens in the default browser (`ShellExecuteW`); every open is logged (`support opening <url>`), and
   `SHADETUBE_NO_BROWSER=1` (5.4) only logs it (tests).
+### 3.66 Cast to device
+
+Songs, episodes and stations play on a Chromecast / Google or Nest speaker / Android TV (CASTV2), a DLNA media renderer
+(smart TVs, AV receivers, network speakers) or a Sonos speaker (UPnP); not Spotify Connect. ShadeTube stays the
+controller: the queue, next / previous, seeking, likes, lyrics, Now Playing, the phone remote, the media keys and
+scrobbling keep working on the device's position. The standalone core is `app/Cast*` (no app dependencies; `cast_test`
+compiles it): `CastProtocol` (pure: the XML reader, SSDP / mDNS / UPnP description / SOAP / DIDL-Lite / protocolInfo,
+CASTV2 protobuf messages and framing), `CastNet` (WinSock helpers, a small HTTP/1.1 client, the Schannel TLS client,
+the adapters), `CastDiscovery`, `CastMedia` (the media server), `CastRenderer` (`UpnpRenderer`, `CastV2Renderer`).
+`app/Casting` is the app side; `audio/MediaFeed` makes what the device fetches; `player/RemoteOutput` is the player's
+output while a device plays.
+
+- **Discovery** (`cast::discover`, read-only, ~3 s on a worker): from every IPv4 adapter that is up (UDP sockets bound
+  to the adapter, `IP_MULTICAST_IF`, TTL 2), three rounds 1 s apart of SSDP `M-SEARCH` for
+  `urn:schemas-upnp-org:device:MediaRenderer:1` and `…:ZonePlayer:1` and one mDNS question (PTR
+  `_googlecast._tcp.local`, the unicast-response bit, sent from the ephemeral port: answers come back unicast, RFC 6762
+  6.7, so nothing listens on 5353). A UPnP answer's description is fetched (≤ 256 KB, 3 s, up to 32 at once): a device
+  with an AVTransport service, the root or an embedded MediaRenderer (Sonos: the ZonePlayer's, named by its
+  `roomName`), `URLBase` and relative control URLs resolved. Cast answers: TXT `fn` (the name), `md`, `id`, `ca` (bit 1
+  video = a TV icon; groups, "Google Cast Group", are listed as such), SRV port (groups have their own), A record (else
+  the sender's address). Devices are merged by id (`upnp:<uuid>`, `cast:<id>`) as they arrive; the picker updates live.
+  A search starts when the picker opens and the list is older than 30 s, and with *Yeniden ara*. Nothing connects at
+  startup: the last device (`Settings.castDevice*`: id, name, kind, `ip:port` or the description URL) is listed first
+  even before a search found it (a UPnP one is described again when picked).
+- **UI**: the player bar's `cast` icon beside the volume (lit in the accent while a device plays, its tooltip names the
+  device) opens the picker (`ui::Menu`): *Bu bilgisayar* (`laptop`; checked when nothing casts), the devices (`tv` /
+  `speaker` icon, the hint "DLNA" / "Chromecast" / "Sonos" or *Bağlanıyor…*, the one in use checked), *Cihazlar
+  aranıyor…* / *Cihaz bulunamadı*, *Yeniden ara* (`MenuItem::keepOpen`: the menu stays and its rows are replaced as
+  devices come, `Menu::replaceItems`). While a device plays, a pill with its name follows the title in the player bar
+  where there is room, Now Playing's title bar reads "ŞİMDİ ÇALIYOR · <LİSTE> · SALON TV" with the device in the accent,
+  its cast icon beside the knob is lit, and the phone remote's label says it (`device` in the state JSON). The command
+  palette has *Cihazda çal…* (the picker), *Cihazda çal: <device>* for each known device and *Bu bilgisayarda çal*.
+  Toasts: *Cihazda çalıyor: …*, *Bu bilgisayarda çalıyor*, *Cihaz bağlantısı kesildi: … — bu bilgisayarda
+  duraklatıldı*, *Cihaza bağlanılamadı: …*, the firewall hint below. Icons `cast`, `tv`, `speaker`, `laptop` (3.43).
+- **The player** (`Player::setRemoteOutput`): the current item is opened again on the output at the same position
+  (playing on if it played; the resolve is the normal one, so YouTube / cache / file choices don't change), the local
+  engine stops; back to this PC the same way. Every engine call the player makes for the playing item goes through the
+  `out*` helpers: open / preload / play / pause / seek / stop, the tag, the position, the duration and the clock (lyrics,
+  the seek bar and SMTC extrapolate it like the engine's). The output reports through the engine's `EngineEvents`
+  (state, ended with the gapless next tag, errors), so the player's advancing, recovery and error handling are the same
+  code. While casting: the volume knob and the volume keys are the device's volume (the saved local volume is
+  untouched), speed is 1 (the speed control does nothing), the spectrum / waveform / visualizer have no data, the
+  buffer bar is empty, crossfade and previews are off, and the equalizer, loudness normalization and the limiter don't
+  apply (the device gets the stream or plain decoded PCM).
+- **Media** (`CastMedia::MediaServer`, only while a device is connected): an HTTP/1.1 server on this PC's address that
+  routes to the device (`localAddressFor`: a UDP `connect` + `getsockname`; `SHADETUBE_CAST_BIND` overrides), an
+  ephemeral port, every path `/<128-bit random token>/<n>.<ext>`; GET / HEAD / OPTIONS, one byte range (`a-b`, `a-`,
+  `-n`; 416 past the end), keep-alive, `transferMode.dlna.org: Streaming`, `contentFeatures.dlna.org`, CORS for the Cast
+  receiver, at most 24 connections, 64 KB writes (a paused device that stops reading is dropped after 5 min). Only the
+  current item, the prepared next one and their covers are published (`retainOnly`). What an item is
+  (`audio/MediaFeed`): when the device plays the format (Cast: AAC / MP4, WebM / Opus, MP3, FLAC, Ogg, WAV; DLNA /
+  Sonos: the MIME types of its ConnectionManager sink, with aliases like `audio/x-m4a` = `audio/mp4`; a renderer that
+  lists nothing gets MP3 only) the stream's own bytes (YouTube's download through the same `ProgressiveBuffer` as local
+  playback, so the song cache fills as usual; a local file or download read from disk); otherwise the track decoded to
+  16-bit stereo PCM, as WAV (`audio/wav` with a 44-byte header) or, for a renderer that lists `audio/L16` and not WAV,
+  big-endian `audio/L16;rate=…;channels=2` (the type needs the rate: the decoder opens first). PCM is decoded where
+  the device reads (a seek / a new range far from the decoded position seeks the decoder; gaps are silence), at the
+  length the duration gives. A refused original (DLNA 714 / 715 / 716, Cast `LOAD_FAILED` / an ERROR before playing)
+  is tried once more as PCM. Stations go by their own URL (Cast also takes HLS; `.pls` / `.m3u` playlists and non-HTTP
+  URLs can't be handed over: an error, the player moves on). Covers: Cast fetches web (`http(s)`) pictures itself; local and
+  DLNA covers are served (read or fetched on the first request, ≤ 8 MB). DIDL-Lite: `musicTrack` (or `audioBroadcast`),
+  title, artist / creator, album, `albumArtURI`, `res` with protocolInfo (DLNA.ORG_PN for MP3 / AAC_ISO / LPCM,
+  OP=01 seekable by bytes, CI=1 for decoded, the streaming flags) and the duration.
+- **DLNA / Sonos** (`UpnpRenderer`, one worker thread): connect = GetTransportInfo, GetProtocolInfo, GetVolume. Load =
+  SetAVTransportURI with the DIDL-Lite (once more after a Stop when the device says 701 / 705), Play, and a Seek
+  (REL_TIME, else ABS_TIME on 710) once it plays when it starts mid-song. Polls GetTransportInfo + GetPositionInfo every
+  second (500 ms while loading), GetVolume every 5 s; the position between polls is extrapolated. Gapless: the next item
+  goes out with SetNextAVTransportURI as soon as the player prepares it (not for L16, whose type is known only when it
+  plays); the move is seen in TrackURI; a device that refuses it once isn't asked again, and the next item then loads
+  when the device stops at the end. STOPPED after playing near the end = ended; STOPPED earlier (the TV's remote) =
+  paused, and play continues there. Someone else's URI playing = taken over. Not playing 15 s after a load = failed;
+  ERROR_OCCURRED = failed. 4 unanswered requests in a row (2 while loading) = lost.
+- **Chromecast** (`CastV2Renderer`): TLS 1.2 to port 8009 through Schannel (the device's self-signed certificate is
+  not checked: devices on the LAN), CastMessage protobufs hand-encoded (fields 1-6, 4-byte big-endian length; ≤ 1 MB).
+  CONNECT + GET_STATUS to `receiver-0`; LAUNCH of the Default Media Receiver (`CC1AD845`) on the first load, then CONNECT
+  to its transport and media LOAD (contentId / contentUrl, BUFFERED or LIVE, the duration, metadataType 3 with title /
+  artist / albumName / images, autoplay, currentTime). PLAY / PAUSE / SEEK / STOP on the media session, SET_VOLUME on the
+  receiver; a PING every 5 s, the media status asked every 5 s (and pushed by the device); 20 s without a byte = lost;
+  a RECEIVER_STATUS without our session (another sender / app) = taken over. IDLE FINISHED = ended; IDLE CANCELLED (stopped at
+  the device / by another sender) = paused (play loads it again there). No queue on the device: the next item loads after FINISHED (a short
+  gap). Close = receiver STOP (when stopping) + CLOSE, then an orderly TLS end.
+- **Falling back**: lost (the device stops answering, closes the connection or is taken over) = the player goes back to
+  this PC paused where the device was, with a toast; connecting fails = a toast, nothing changes. A device that never
+  fetched anything from the media server when an item fails (after the PCM try) can't reach this PC: it is stopped, the
+  player goes back to this PC paused, and the toast says to allow ShadeTube in Windows Firewall. An expired YouTube URL
+  under the device = the player's usual re-resolve. *Bu bilgisayarda çal* (the picker, the palette) = back here at the
+  device's position, playing on; the device stops. Picking another device = the same, then that device. Leaving the
+  app stops the device (`persistHooks`, at most 2.5 s).
+- **Firewall**: like the phone remote (3.23), the media server's first `listen` on a LAN address makes Windows Firewall
+  ask; *Allow* on private networks is what the devices need (on a network Windows marks Public, the default answer
+  blocks them: the firewall toast above). Discovery needs no rule (its answers are replies to its own queries). Testing
+  with `SHADETUBE_CAST_BIND=127.0.0.1` and local mocks asks nothing.
+- **Dev**: `SHADETUBE_CAST_DEVICES` replaces discovery with given devices (`dlna:<description URL>` /
+  `cast:<ip>[:port][=Name]`), `SHADETUBE_CAST_BIND`, `SHADETUBE_CAST_DEMO` (5.4). The test mocks used for this feature
+  (not in the repository): a Python UPnP renderer (description, AVTransport / RenderingControl / ConnectionManager SOAP,
+  a playback clock with SetNext, and a fetch of every URI it gets, its DIDL-Lite and cover) and a Python CASTV2 receiver
+  (TLS with a self-signed certificate, the framing, receiver / media namespaces, LOAD with a fetch, FINISHED, refusals).
+  Measured against them on 127.0.0.1 (Debug): connect 10-130 ms; an L16 item waits ~260 ms for the decoder before its
+  load goes out; Cast's next item plays ~120 ms after FINISHED, UPnP moves on gaplessly (SetNext); a renderer that
+  disappears is noticed in ~9 s (4 failed polls; refused connections on 127.0.0.1 take ~2 s each).
 
 ## 4. Coding conventions
 
@@ -4309,6 +4414,8 @@ Console programs under `build\<Config>\tests\<module>\`; they print each check a
 | `video_test` | video mode: picture stream choice on manifest fixtures (cap, H.264 first, VP9 / AV1 only with a decoder, fps, upscales, portrait, muxed fallback), the still-picture check, the sidx / edit-list index on made-up boxes, the A/V scheduler on a fake clock with a fake decoder (1× / 0.5× / 2× / 3× in sync to a frame, pause, seeks both ways, a decoder that can't keep up, the video ending first), a generated H.264 MP4 decoded in software and with DXVA + the video processor (every frame's colors, seeks, 2×, the idle release); the official video (3.42): the alignment on synthetic songs (an intro, another master, a 0.3 % speed difference, an insert, a cut, repeated choruses, a silent start, another song, two live takes, a reordered edit, too short), the time map, YouTube Music search fixtures and the ranking, the decision cache | offline; `official` (only the official video's checks); `live [<id>…]` (the picture streams and still-picture verdicts of songs as MatchService matches them, one stream played on the GPU against a real-time clock, a seek); `play <id>`; `fetch <id> <file>`; `file <path> [<start s>]`; `mfurl <path>` (MF's own source on a file); `officiallive <artist> <title> <upload id> [codec]` (the whole lookup on YouTube, with the waveform reference); `soundtrack <id> <file> [codec]` (12 kHz mono f32); `alignraw <a.raw> <b.raw>` (`VIDEO_TEST_WINDOWS=1` lists every window) |
 | `remote_test` | phone remote: HTTP parser (partial / pipelined input, limits, malformed requests), SSE framing, tokens / SHA-256 / base64url, User-Agent names, the DPAPI device store (pairing, good / bad / rotated / revoked tokens, persistence, device limit), the throttle, routes (assets, ETags, Host check, auth, 429, validation), theme.css, state / queue JSON, adapter ranking, a live server on 127.0.0.1 (WinHTTP + raw sockets: keep-alive, pipelining, 408 / 413 / 431, event stream, ticks, heartbeats, revocation, ports in use, stop) | offline; `http` / `sse` / `auth` / `router` / `state` / `lan` / `live` runs one part |
 | `audiocache_test` | song cache (`player/AudioCache`, 3.45): profiles / formats / offline fallbacks, what is not cacheable, the index across runs (match, loudness, tracks, SponsorBlock data); `.part` leftovers, orphans, gone / short files, damaged head / tail / sampled block / truncation dropped at lookup; LRU under a small limit, a lower limit, the quarter rule, off, a nearly full disk (free-space probe); `ProgressiveBuffer`'s completion hook against an in-process ranged HTTP server (exact bytes once, after a far seek, never when cancelled); the engine storing a streamed WAV and playing the file; a real `Player` with `SHADETUBE_OFFLINE` (cached songs with their match, a gapless preload from the cache, crossfade, a preview, another quality once resolving fails, a seek made while a song or a podcast episode resolves, a simulated device outage keeping the song and its cache file, a damaged file dropped) | offline (own temp profile); needs an audio device |
+| `cast_test` | cast to device (3.66; `app/Cast*`, `audio/MediaFeed`): the XML reader (entities, CDATA, BOM, malformed / too deep documents) and escaping; SSDP M-SEARCH bytes and answers (USN uuid, non-answers); the mDNS PTR query's bytes and answers with name compression (PTR / TXT / SRV / A) -> Cast devices (TV / speaker / group, the sender's address without an A record; compression loops, pointers past the end, truncation); device descriptions (a TV, a Sonos ZonePlayer with its embedded MediaRenderer and roomName, URLBase, relative control URLs, a NAS without AVTransport), URL resolution, SOAP envelopes with DIDL-Lite escaped twice, answers and UPnP faults, DIDL-Lite (musicTrack / audioBroadcast, res protocolInfo and duration), UPnP times, sink protocol lists and their MIME aliases, protocolInfo / DLNA flags; CASTV2 CastMessage bytes (a known PING), decoding (long / binary payloads, unknown fields, wire type errors), frames fed byte by byte / two at once / oversized / malformed; the media server on 127.0.0.1 (GET / HEAD / OPTIONS / POST, ranges `a-b`, `a-`, `-n`, past the end, 416, unknown units, keep-alive, the DLNA and CORS headers, wrong tokens, unpublish / retainOnly, stop); MediaFeed on a generated WAV (the original bytes, decoded WAV with its header and L16 big-endian, seeks forward / back / mid-frame, the end, cancel, a file that isn't audio); `UpnpRenderer` against an in-process mock renderer that fetches what it is given (connect: sink list and volume; load + play with metadata, SetNextAVTransportURI and the gapless advance, seek, pause without extrapolation, volume, the end, a stop at the device = paused and resumed where it was, a 714 refusal = a format failure, a device without SetNext, close = Stop and no loss, a mock that goes away = lost, a device that isn't there) | offline; `xml` / `ssdp` / `mdns` / `upnp` / `castv2frames` / `server` / `feed` / `upnpmock` runs one part; `discover [ms]` (live, read-only: the interfaces and what answers SSDP / mDNS on this network); `castv2 <ip:port>` drives `CastV2Renderer` against an external CASTV2 mock (TLS): connect, launch, load at a position with metadata, pause / seek / play, volume, the end, a LOAD_FAILED, close = receiver STOP |
+| `audiocache_test` | song cache (`player/AudioCache`, 3.45): profiles / formats / offline fallbacks, what is not cacheable, the index across runs (match, loudness, tracks, SponsorBlock data); `.part` leftovers, orphans, gone / short files, damaged head / tail / sampled block / truncation dropped at lookup; LRU under a small limit, a lower limit, the quarter rule, off, a nearly full disk (free-space probe); `ProgressiveBuffer`'s completion hook against an in-process ranged HTTP server (exact bytes once, after a far seek, never when cancelled); the engine storing a streamed WAV and playing the file; a real `Player` with `SHADETUBE_OFFLINE` (cached songs with their match, a gapless preload from the cache, crossfade, a preview, another quality once resolving fails, a damaged file dropped) | offline (own temp profile); needs an audio device |
 | `lists_test` | list geometry (3.47): the track table's columns at every width 300-1600 DIP in both densities (fixed right end, order, no overlap, the title minimum, columns only ever dropping in the documented order, the queue action last), `Settings::trackColumns` parsing, selection runs, the queue's sections (runs, header rows, positions, hit tests on rows and headers, drop slots, 5 000 slots), the skeleton band | offline |
 | `memory_test` | memory housekeeping (3.2) on the real graphics device: `ImageCache` buckets (a 300 px request decodes at 384, never above the picture's own size), expiry (kept when painted in the last frames, on the current or the previous page scope or within the idle time; dropped otherwise, bytes given back, loaded again when painted), failed loads tried again with a fake clock (30 s doubling to 5 min; 404 and undecodable pictures 10 min doubling to 1 h; the connectivity hint makes the passing ones due at once), accent requests answered for an entry loaded without a vivid color and for one already known, `Icons::drawColored` above 96 px painting from the document with no bitmap per size, `Device::trimPool` (released bitmaps come back only through it; numbers printed), `MemoryStats::detailedReport`, `ListenStats::readFile` leaving no capacity slack | offline (own temp folder and profile) |
 | `micro_test` | micro-interactions (`ui/Micro`, 3.32): the gate (reduce motion, Windows' animation effects), `HoverFade` (fade in ~120 ms, the row left fades out from where it was, going back resumes, instant without micro, no frames once settled), the equalizer clock (1:1 while playing, slows to a stop within 240 ms and stays frozen without asking for frames, resumes, 100 ms gap cap, one advance per frame), bar levels (range, never flat, moving; a still pose without micro), `HeartPop` (pop ≤ 116 %, fill grows, burst, settled after 220 ms; unlike dip), the card lift | offline (busy-waits ~2 s for the real-time fades) |
@@ -4402,6 +4509,10 @@ change), `--installed` / `--updated` (notice after an install or update; the set
 | `SHADETUBE_MEM_DEMO` | `<action>@<ms>[=<arg>];…` or the path of a file of such steps (`;` or new lines, `#` comments), each run `<ms>` after startup (app/MemDemo.h): `route=<r>` (the `--route` forms), `back`, `forward`, `wheel=<n>` (n notches down, negative up), `np`, `npclose`, `next`, `tray`, `show`, `minimize`, `restore`, `mini`, `miniclose`, `trim` (App::trimMemory), `gputrim` (`Device::trimPool`), `gpuclear` (Direct2D's `ClearResources`), `d2dcache=<MB>`, `report[=<label>]` (a categorized report appended to `logs\memreport.txt`, 3.2), `frames=<label>` (only the frame times since the last report), `quit`. E.g. `route@4000=local:songs;wheel@5000=40;report@20000=songs;quit@21000` |
 | `SHADETUBE_MEMPROFILE=1` | in a `-DST_MEMPROFILE=ON` build only: tallies the live `operator new` bytes by call stack; `report` steps then list them by allocating function and stack (3.2). Absolute numbers of such a run are inflated (headers, the table, DbgHelp's symbols after the first report) |
 | `SHADETUBE_BACKDROP=force` | Mica (3.3) also with transparency effects off or high contrast on (Windows 11 22H2+, the setting still on): DWM then draws Mica's solid fallback color, which still shows the translucent rendering. With Mica on, `--screenshot` PNGs carry the translucent alpha |
+| `SHADETUBE_CAST_DEVICES` | `dlna:<description URL>;cast:<ip>[:port][=Name];…`: these devices instead of discovery (mock renderers: nothing on the network is searched or touched; 3.66). A DLNA entry is described at the search, a Cast entry is taken as given |
+| `SHADETUBE_CAST_BIND` | the cast media server listens on (and announces) this IPv4 address instead of the one that routes to the device (`127.0.0.1` with local mocks: no Windows Firewall prompt) |
+| `SHADETUBE_CAST_DEMO` | `<step>@<ms>[=<arg>];…` run `<ms>` after startup (3.66): `picker` (opens the device picker), `scan`, `connect=<index or name>` (of the devices found), `local` (back to this PC), `play`, `pause`, `next`, `seek=<ms>`, `volume=<0..100>`, `status` (logs the player's state, position, volume and the link), `quit`. E.g. `scan@1500;connect@3000=0;seek@8000=20000;local@30000;quit@35000` with `SHADETUBE_CAST_DEVICES` and `SHADETUBE_PLAY_FILES` |
+| `SHADETUBE_CAST_SCAN_MS` | how long a device search listens (default 3000) |
 | `SHADETUBE_REMOTE_BIND` | the phone remote listens on this IPv4 address only (e.g. `127.0.0.1`: no Windows Firewall prompt while testing) and the QR code points at it |
 | `SHADETUBE_TAG_EDITOR` | `<n>` or `<first>,<n>`: opens the tag editor for n Yerel dosyalar songs (from index `first`) once the library has loaded (screenshots) |
 | `SHADETUBE_JAM_HOST=1` | starts a listen-together session at startup (3.24) |
@@ -4518,6 +4629,19 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
 - **Private session** (3.69): plays are never reported to Spotify by ShadeTube in any case, so there is nothing to stop
   there; a song started on another Spotify device is that device's business.
 
+- **Cast to device** (3.66): built and tested against mock renderers only (a Python UPnP renderer and a Python CASTV2
+  receiver over TLS on 127.0.0.1, driven by the app in a sandbox and by `cast_test`): no real Chromecast, Nest, Android
+  TV, DLNA TV / receiver or Sonos was played to, so device quirks (Samsung / LG DLNA dialects, Sonos' own URI schemes,
+  real Cast receivers' format checks, the TLS handshake with a real device certificate) are unverified; the one live
+  discovery run found no device on its network (a Python probe got no SSDP / mDNS answer there either). No firewall
+  path was tested (no admin rights; the mocks ran on 127.0.0.1). Known gaps: Cast has no gapless (the next item loads
+  after the end); L16 items are never queued with SetNextAVTransportURI; the equalizer, normalization, crossfade and
+  speed don't apply on a device; decoded PCM costs ~1.4 Mbit/s on the LAN and the decoder runs on this PC; a seek on a
+  PCM item depends on the device asking for a byte range (most do); Sonos groups, stereo pairs and satellites are what
+  the ZonePlayer offers (no grouping UI); stations behind `.pls` / `.m3u` playlists, and HLS on DLNA, can't be handed
+  over; an HTTPS station on an old DLNA renderer may not play; a device on another subnet or a guest Wi-Fi isn't found
+  (multicast doesn't cross it); videos don't go to a TV (audio only); the phone remote names the device but has no
+  picker of its own.
 - **Rule-based playlists** (3.64): a release year is known only for local files and saved albums' tracks (catalog
   tracks carry none), so "year" rules over Spotify / YouTube Music likes and playlists match nothing but "unknown".
   Spotify collections are read from the collection cache, fetched in the background while a list needs them: a new

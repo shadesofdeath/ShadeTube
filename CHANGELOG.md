@@ -91,6 +91,16 @@ All notable changes to ShadeTube, newest first.
   (Settings › Connections). Listen together keeps working.
 - **Support ShadeTube**: a small, closable card on Home — and "Destek ol" in Settings › About, the command palette and
   the tray menu — lets you buy the developer a coffee (buymeacoffee.com/berkayay). Closing the card hides it for 60 days.
+- **Cast to a device**: play your music on a Chromecast, a Google / Nest speaker or an Android TV, a DLNA smart TV, AV
+  receiver or network speaker, or a Sonos speaker. The new cast button next to the volume (or "Play on a device…" in
+  the command palette) lists the devices on your network, the last one used first; pick one and the song carries on
+  there from the same second. ShadeTube stays the remote: the queue, next / previous, seeking, likes, lyrics and Now
+  Playing follow the device, the volume knob sets the device's volume, the phone remote and media keys keep working,
+  and DLNA / Sonos devices that support it go from song to song without a gap. The device gets the original stream when
+  it plays that format, otherwise a decoded version (the equalizer and loudness normalization don't apply there).
+  "This computer" in the same list brings playback back at the same position; if the device goes away, playback comes
+  back here paused, and closing ShadeTube stops the device. The first time, Windows Firewall asks: allow private
+  networks so the device can fetch the music.
 
 ## 0.12.0 — 2026-11-27
 

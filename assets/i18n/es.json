@@ -2787,5 +2787,22 @@
   "Gizli oturum kapandı": "Sesión privada desactivada",
   "Çaldıkların geçmişe, istatistiklere, Last.fm / ListenBrainz'e ve Discord'a yazılmaz.": "Lo que escuchas no se guarda en el historial, las estadísticas, Last.fm / ListenBrainz ni Discord.",
   "Açıkken çaldıkların geçmişe, istatistiklere, önerilere, Last.fm / ListenBrainz'e ve Discord'a yazılmaz. Hesap menüsünden, tepsiden ya da komut paletinden açılır.": "Mientras está activada, lo que escuchas no se guarda en el historial, las estadísticas, las recomendaciones, Last.fm / ListenBrainz ni Discord. Se activa desde el menú de la cuenta, la bandeja o la paleta de comandos.",
-  "6 saat sonra biter": "Termina a las 6 horas"
+  "6 saat sonra biter": "Termina a las 6 horas",
+  "Cihazda çal": "Reproducir en un dispositivo",
+  "Cihazda çal…": "Reproducir en un dispositivo…",
+  "Cihazda çal: {}": "Reproducir en {}",
+  "Cihazda çalıyor: {}": "Reproduciendo en {}",
+  "Bağlanıyor: {}": "Conectando con {}",
+  "Bu bilgisayar": "Este equipo",
+  "Bu bilgisayarda çal": "Reproducir en este equipo",
+  "Bu bilgisayarda çalıyor": "Reproduciendo en este equipo",
+  "Cihazlar aranıyor…": "Buscando dispositivos…",
+  "Cihaz bulunamadı": "No se encontraron dispositivos",
+  "Aynı ağdaki Chromecast, DLNA ve Sonos cihazları burada listelenir": "Aquí aparecen los dispositivos Chromecast, DLNA y Sonos de la misma red",
+  "Yeniden ara": "Buscar de nuevo",
+  "Cihaza bağlanılamadı: {}": "No se pudo conectar con {}",
+  "Cihaz bağlantısı kesildi: {} — bu bilgisayarda duraklatıldı": "Se perdió la conexión con {}: en pausa en este equipo",
+  "Bu cihaza ağdan ulaşılamıyor: {}": "No se puede acceder a {} por la red",
+  "Medya sunucusu başlatılamadı": "No se pudo iniciar el servidor multimedia",
+  "{} şarkıyı bu bilgisayardan alamadı: Windows Güvenlik Duvarı'nda ShadeTube'a izin ver": "{} no pudo obtener la canción de este equipo: permite ShadeTube en el Firewall de Windows"
 }

@@ -603,7 +603,7 @@
     n.np.hidden = !tr;
     renderMini();
     if (!tr) return;
-    n.label.textContent = t('nowLabel') + (state.context ? ' · ' + state.context : '');
+    n.label.textContent = t('nowLabel') + (state.context ? ' · ' + state.context : '') + (state.device ? ' · ' + state.device : '');
     if (n.art.dataset.url !== (tr.cover || '')) {
       n.art.dataset.url = tr.cover || '';
       setCover(n.art, tr.cover, state.live ? 'radio' : state.podcast ? 'podcast' : 'music-note');

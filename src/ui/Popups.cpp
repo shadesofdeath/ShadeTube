@@ -126,7 +126,42 @@ Menu::Menu(std::vector<MenuItem> items, Point anchor, bool filterable) : anchor_
     panels_.back()->open.to(1, overlay::duration(kOpenMs), Ease::Decelerate);
 }
 
-Menu::~Menu() = default;
+Menu::~Menu() {
+    if (!closing_ && onClosed) onClosed();
+}
+
+void Menu::replaceItems(std::vector<MenuItem> items) {
+    if (closing_ || panels_.empty() || items.empty()) return;
+    pendingOpen_ = pendingClose_ = {};
+    // Submenus go at once (they belong to items that may be gone); the root keeps its open animation and highlight.
+    for (size_t k = 1; k < panels_.size(); ++k)
+        for (Widget* tip : panels_[k]->tips)
+            if (tip) removeChild(tip);
+    panels_.resize(1);
+    Panel& old = *panels_[0];
+    const std::wstring hotLabel = old.hot >= 0 && old.hot < static_cast<int>(old.items.size()) ? old.items[old.hot].label : std::wstring();
+    for (Widget* tip : old.tips)
+        if (tip) removeChild(tip);
+    auto fresh = makePanel(std::move(items), nullptr, -1);
+    fresh->open = old.open;
+    fresh->hlY = old.hlY;
+    fresh->hlA = old.hlA;
+    panels_[0] = std::move(fresh);
+    Panel& p = *panels_[0];
+    layoutPanel(p);
+    int hot = -1;
+    if (!hotLabel.empty())
+        for (int i = 0; i < static_cast<int>(p.items.size()); ++i)
+            if (usable(p, i) && p.items[i].label == hotLabel) hot = i;
+    p.hot = -1;
+    if (hot >= 0) {
+        p.hlY.snap(itemRectOf(p, hot).y);
+        p.hot = hot;
+    } else {
+        p.hlA.snap(0);
+    }
+    invalidate();
+}
 
 std::unique_ptr<Menu::Panel> Menu::makePanel(std::vector<MenuItem> items, Panel* parent, int parentItem, bool filterable) {
     auto p = std::make_unique<Panel>();
@@ -443,6 +478,10 @@ void Menu::activate(Panel& p, int i) {
         return;
     }
     auto action = p.items[i].action;
+    if (p.items[i].keepOpen) {   // may replace the items (and so p) itself
+        if (action) action();
+        return;
+    }
     close();
     if (action) action();
 }
@@ -613,6 +652,7 @@ void Menu::close() {
     pendingOpen_ = pendingClose_ = {};
     exit_.snap(1);
     exit_.to(0, overlay::duration(kCloseMs), Ease::Accelerate);
+    if (onClosed) onClosed();
     if (auto* w = window()) w->removeOverlay(this);
 }
 

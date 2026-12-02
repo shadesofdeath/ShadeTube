@@ -115,6 +115,12 @@ struct Settings {
     bool remoteEnabled = false;
     int remotePort = 48484;              // the first port tried (the next free ones follow)
     std::string remoteAddress;           // the adapter IPv4 the QR code points at; "" = picked automatically
+    // Cast to device (app/Casting): the device played on last (its id, name and how to reach it without a search:
+    // a UPnP description URL / a Cast "ip:port"), listed first in the picker. Never connected to by itself.
+    std::string castDevice;
+    std::string castDeviceName;
+    std::string castDeviceAddress;
+    std::string castDeviceKind;          // "cast" / "dlna" / "sonos"
     // Updates (GitHub releases): check at startup at most once a day; a version the user dismissed stays quiet.
     bool updateCheck = true;
     int64_t lastUpdateCheck = 0;         // unix seconds

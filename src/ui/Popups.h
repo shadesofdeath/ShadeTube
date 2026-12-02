@@ -35,6 +35,8 @@ struct MenuItem {
     bool filterable = false;
     // Stays listed while the panel is filtered ("Yeni çalma listesi…").
     bool pinned = false;
+    // Picking it runs `action` and leaves the menu open (a list that refreshes itself: "Yeniden ara").
+    bool keepOpen = false;
 
     static MenuItem sep() {
         MenuItem m;
@@ -88,6 +90,11 @@ public:
     bool exiting() const override;
 
     void close();
+    // Replaces the items of the open menu (its submenus close) where it stands: a list that fills in while it is open
+    // (the cast picker's devices). The highlight stays on the item with the same label.
+    void replaceItems(std::vector<MenuItem> items);
+    // Fired once when the menu starts closing (an item picked, a click outside, Esc) or is destroyed open.
+    std::function<void()> onClosed;
     // Dev / tests: open panels (1 = no submenu), the highlighted item of one (-1 = none), geometry in window DIPs (an
     // item scrolled out of view keeps its place outside the panel; filtered out: empty), the scroll offset, the filter
     // field (nullptr = none) and the items it leaves listed.

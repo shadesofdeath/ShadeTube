@@ -1,5 +1,6 @@
 #include "app/NowPlaying.h"
 #include "app/Bpm.h"
+#include "app/Casting.h"
 
 #include "app/Commands.h"
 #include "app/Credits.h"
@@ -284,6 +285,19 @@ NowPlayingView::NowPlayingView()
     jamLabel_->setTooltip(tr(L"Birlikte dinle"));
     jamLabel_->onClick = [] { commands::run("listen-together"); };
     jamLabel_->setVisible(false);
+    // Cast to device (app/Casting): the picker beside the volume; while a device plays, a pill with its name.
+    cast_ = add<Button>(ButtonKind::Icon, L"", "cast");
+    cast_->setTooltip(tr(L"Cihazda çal"));
+    cast_->onClick = [this] {
+        const Rect br = cast_->toWindow(cast_->rect());
+        cast::showPicker(ctx().window, {br.x, br.y - 6});
+    };
+    castLabel_ = add<Button>(ButtonKind::Ghost, L"", "tv");
+    castLabel_->onClick = [this] {
+        const Rect br = castLabel_->toWindow(castLabel_->rect());
+        cast::showPicker(ctx().window, {br.x, br.y - 6});
+    };
+    castLabel_->setVisible(false);
     knob_ = add<ui::Knob>();
     knob_->setValue(Settings::get().volume);
     knob_->onChange = [](float v) { ctx().player->setVolume(v); };
@@ -597,6 +611,15 @@ void NowPlayingView::syncControls() {
         shuffle_->setEnabled(true);
         repeat_->setEnabled(true);
     }
+    cast_->setActive(cast::active());
+    cast_->setTooltip(cast::tooltip());
+    if (const std::wstring label = cast::pillLabel(); label != castText_) {
+        castText_ = label;
+        castLabel_->setLabel(label);
+    }
+    castLabel_->setIcon(cast::deviceIcon());
+    castLabel_->setActive(cast::active());
+    castLabel_->setTooltip(cast::tooltip());
     if (p) knob_->setValue(p->volume());
     const int64_t durMs = p ? p->durationMs() : 0;
     seek_->keyStep = durMs > 0 ? std::clamp(5000.f / static_cast<float>(durMs), 0.001f, 0.25f) : 0.f;
@@ -763,7 +786,7 @@ void NowPlayingView::layout() {
         seekRow = {ix, y, iw, kSeekH};
         y += kSeekH + kTransGap;
         const float transportW = 4 * transport + playSize + 4 * gapT;
-        const float utilW = 32 + 6 + 32 + 6 + 32 + 6 + 64 + 6 + 32 + 16 + 36 + 6 + 32;   // sleep, video, viz, speed, jam | knob, mini
+        const float utilW = 32 + 6 + 32 + 6 + 32 + 6 + 64 + 6 + 32 + 16 + 32 + 6 + 36 + 6 + 32;   // sleep, video, viz, speed, jam | cast, knob, mini
         if (iw >= transportW + 24 + utilW) {   // one row: transport on the left, the utilities on the right
             transRow = {ix, y, transportW, playSize};
             utilRow = {ix + transportW + 24, y + (playSize - kUtilH) * 0.5f, iw - transportW - 24, kUtilH};
@@ -804,7 +827,9 @@ void NowPlayingView::layout() {
         mini_->setRect({rx - 32, cy - 16, 32, 32});
         rx -= 32 + 8;
         knob_->setRect({rx - 36, cy - 18, 36, 36});
-        rx -= 36 + 16;
+        rx -= 36 + 6;
+        cast_->setRect({rx - 32, cy - 16, 32, 32});
+        rx -= 32 + 16;
         float lx = wide_ ? utilRow.x - 4 : utilRow.x;
         sleep_->setRect({lx, cy - 16, 32, 32});
         lx += 32 + 6;
@@ -825,6 +850,12 @@ void NowPlayingView::layout() {
         jam_->setVisible(!pill);
         if (pill) jamLabel_->setRect({lx, cy - 16, pillW, 32});
         else jam_->setRect({lx, cy - 16, 32, 32});
+        lx += (pill ? pillW : 32) + 6;
+        // The cast device's name after them, where it fits (a long name trimmed with "…").
+        const float castW = std::min({200.f, std::ceil(castLabel_->naturalWidth()), rx - lx});
+        const bool castPill = cast::active() && castW >= 96;
+        castLabel_->setVisible(castPill);
+        if (castPill) castLabel_->setRect({lx, cy - 16, castW, 32});
     }
     // The tab column: the tab row, its toolbar, the content below.
     const float tabsW = std::min(columnRect_.w, tabs_->naturalWidth());

@@ -204,6 +204,7 @@ void initRuleLists();          // app/RuleListsPage.cpp  (Kurallı listeler: rul
 void initHomeLayout();         // app/HomeCustomize.cpp  (Ana sayfayı düzenle: the Home layout of each account)
 void initAudioFocus();         // app/AudioFocusUi.cpp   (headphones / Bluetooth gone: pause; calls: duck / pause)
 void initPrivateSession();     // app/PrivateSessionUi.cpp (Gizli oturum: plays are not recorded)
+void initCast();               // app/Casting.cpp        (cast to device: Chromecast, DLNA, Sonos)
 inline void initFeatures() {
     initListenStats();
     initPlaybackFeatures();
@@ -232,6 +233,7 @@ inline void initFeatures() {
     initHomeLayout();
     initAudioFocus();
     initPrivateSession();
+    initCast();
 }
 
 // Gizli oturum (app/PrivateSessionUi.cpp): on / off (Settings::privateSessionEnds says when it ends by itself), and the

@@ -107,6 +107,10 @@ void Settings::load() {
     read(j, "remoteEnabled", remoteEnabled);
     read(j, "remotePort", remotePort);
     read(j, "remoteAddress", remoteAddress);
+    read(j, "castDevice", castDevice);
+    read(j, "castDeviceName", castDeviceName);
+    read(j, "castDeviceAddress", castDeviceAddress);
+    read(j, "castDeviceKind", castDeviceKind);
     if (remotePort < 1024 || remotePort > 65535) remotePort = 48484;
     read(j, "updateCheck", updateCheck);
     read(j, "lastUpdateCheck", lastUpdateCheck);
@@ -232,6 +236,10 @@ void Settings::save() const {
         {"remoteEnabled", remoteEnabled},
         {"remotePort", remotePort},
         {"remoteAddress", remoteAddress},
+        {"castDevice", castDevice},
+        {"castDeviceName", castDeviceName},
+        {"castDeviceAddress", castDeviceAddress},
+        {"castDeviceKind", castDeviceKind},
         {"updateCheck", updateCheck},
         {"lastUpdateCheck", lastUpdateCheck},
         {"skippedVersion", skippedVersion},

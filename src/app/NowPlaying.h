@@ -113,6 +113,7 @@ private:
     ui::Button *shuffle_, *prev_, *next_, *repeat_, *heart_;
     ui::PlayButton* play_;
     ui::Button *sleep_, *speed_, *jam_, *jamLabel_, *mini_;
+    ui::Button *cast_, *castLabel_;      // cast to device (app/Casting): the picker; the device's name while one plays
     ui::Button* videoBtn_;               // video mode's toggle (songs only), beside the sleep timer
     ui::Button* vizBtn_;                 // the full-screen visualizer (app/Visualizer), after it
     VideoView* video_;                   // video mode's picture over the cover (app/VideoView)
@@ -135,6 +136,7 @@ private:
     bool toolbarBelow_ = false;          // no room beside the tabs: on the label row below them
     float toolbarLeft_ = 0;              // its left edge (the label row's text stops there)
     std::wstring speedLabel_, jamText_, offsetText_;   // what the buttons show (labels are set only on a change)
+    std::wstring castText_;              // the cast pill's label as last set
     std::string likedId_;                // the track the heart showed at the last sync and whether it was liked: a
     bool likedWas_ = false;              // change of the same track plays the like feedback
 

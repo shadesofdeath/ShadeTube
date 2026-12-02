@@ -3,6 +3,7 @@
 #include "app/Accounts.h"
 #include "app/Blacklist.h"
 #include "app/Snooze.h"
+#include "app/Casting.h"
 #include "app/Commands.h"
 #include "app/ConnectScreen.h"
 #include "app/DownloadSync.h"
@@ -129,8 +130,15 @@ void TitleBar::paint(Canvas& c) {
         if (auto* p = ctx().player; p && !p->context().name.empty()) label += L" · " + toUpperTr(p->context().name);
         // After "Küçült" (its width follows the language: "Einklappen", "Свернуть"), up to the caption buttons.
         const float lx = std::max(108.f, collapse_->rect().right() + 16);
-        c.text(label, type::monoLabel, {r.x + lx, r.y, std::max(0.f, std::min(500.f, r.w - 8 - 120 - 16 - lx)), r.h},
-               col.fgTertiary, gfx::TextAlign::Leading, gfx::VAlign::Center);
+        const float lw = std::max(0.f, std::min(500.f, r.w - 8 - 120 - 16 - lx));
+        c.text(label, type::monoLabel, {r.x + lx, r.y, lw, r.h}, col.fgTertiary, gfx::TextAlign::Leading, gfx::VAlign::Center);
+        // Cast to device: "· SALON TV" after it in the accent while a device plays.
+        if (cast::active()) {
+            const float used = std::ceil(gfx::Text(label, type::monoLabel).measure().w);
+            if (used + 60 < lw)
+                c.text(L" · " + toUpperTr(cast::pillLabel()), type::monoLabel, {r.x + lx + used, r.y, lw - used, r.h}, accent().base,
+                       gfx::TextAlign::Leading, gfx::VAlign::Center);
+        }
     }
     if (!ctx().window || !ctx().window->isActive()) c.fillRect(r, col.bgBase.withAlpha(0.0f));
     paintChildren(c);
@@ -1056,6 +1064,19 @@ PlayerBar::PlayerBar()
         const Rect br = sleep_->toWindow(sleep_->rect());
         showSleepTimerMenu({br.x, br.y - 6});   // Menu flips upward/leftward to stay on screen
     };
+    // Cast to device (app/Casting): the picker beside the volume; while a device plays, a pill with its name too.
+    cast_ = add<Button>(ButtonKind::Icon, L"", "cast");
+    cast_->setTooltip(tr(L"Cihazda çal"));
+    cast_->onClick = [this] {
+        const Rect br = cast_->toWindow(cast_->rect());
+        cast::showPicker(ctx().window, {br.x, br.y - 6});
+    };
+    castLabel_ = add<Button>(ButtonKind::Ghost, L"", "tv");
+    castLabel_->onClick = [this] {
+        const Rect br = castLabel_->toWindow(castLabel_->rect());
+        cast::showPicker(ctx().window, {br.x, br.y - 6});
+    };
+    castLabel_->setVisible(false);
     for (auto* b : {shuffle_, prev_, next_, repeat_}) b->setIconSize(18);
     // Tooltips name the key of the action where there is one (commands::keyTip), as the menus do.
     shuffle_->setTooltip(commands::keyTip(tr(L"Karıştır"), "shuffle"));
@@ -1191,6 +1212,13 @@ void PlayerBar::sync() {
             repeat_->setEnabled(true);
         }
     }
+    // Cast to device: the icon lights up, the pill names the device (the knob is the device's volume then).
+    cast_->setActive(cast::active());
+    cast_->setTooltip(cast::tooltip());
+    castLabel_->setLabel(cast::pillLabel());
+    castLabel_->setIcon(cast::deviceIcon());
+    castLabel_->setActive(cast::active());
+    castLabel_->setTooltip(cast::tooltip());
     if (p) knob_->setValue(p->volume());   // volume / mute shortcuts
     // Keyboard-focused seek bar: arrows step 5 s like the global shortcuts (0 = the slider's 2 % default).
     const int64_t durMs = p ? p->durationMs() : 0;
@@ -1212,6 +1240,7 @@ void PlayerBar::layout() {
     place(expand_, 32, 6);
     place(mini_, 32, 12);
     place(knob_, 36, 12);
+    place(cast_, 32, 6);
     place(queue_, 32, 6);
     place(lyrics_, 32, 6);
     // The visualizer's button only where it costs the center column nothing it needs: shown while the column keeps its
@@ -1280,6 +1309,16 @@ void PlayerBar::layout() {
     // No heart for a track that can't be liked (logged in: only Spotify tracks).
     const auto* cur = ctx().player ? ctx().player->current() : nullptr;
     heart_->setVisible(!nowPlaying_ && cur && (radio::isStationId(cur->id) || ctx().library.canLike(cur->id)));
+    // Cast to device: while a device plays, its name as a pill after the title (a long name trimmed with "…"; without
+    // room the lit cast icon beside the volume says it).
+    {
+        const float infoEnd = std::max(heart_->visible() ? heartX + 32 : textX + tw, textX + std::min(maxW, std::ceil(artist_.measure().w)));
+        const float x = infoEnd + 10;
+        const float pillW = std::min({200.f, std::ceil(castLabel_->naturalWidth()), colX - 24 - x});
+        const bool pill = cast::active() && !nowPlaying_ && pillW >= 96;
+        castLabel_->setVisible(pill);
+        if (pill) castLabel_->setRect({x, cy - 16, pillW, 32});
+    }
 }
 
 bool PlayerBar::onMouseDown(const ui::MouseEvent& e) {

@@ -28,6 +28,7 @@ add_library(st_audio STATIC
     LiveParsers.cpp LiveParsers.h               # MPEG / ADTS / Ogg framing, ICY, playlists, HLS, TS, fMP4
     LiveDecoder.cpp LiveDecoder.h               # decoder MFT fed one compressed frame at a time
     HttpStream.cpp HttpStream.h                 # sequential WinHTTP reader (+ socket for "ICY 200 OK")
+    MediaFeed.cpp MediaFeed.h                   # cast to device: a track's bytes as served (original / WAV / L16)
 )
 target_link_libraries(st_audio
     PUBLIC st_core
