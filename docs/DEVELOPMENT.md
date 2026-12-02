@@ -194,7 +194,14 @@ gets `src/<module>/CMakeLists.txt`, links only what it uses and is added to this
   (`ImageCache::beginScope()`), and while a window is on screen every housekeeping tick calls `expire(20 s)`, which
   drops the bitmaps painted neither in the last frames, nor on the current or the previous page, nor in the last 20 s:
   Back stays instant, the covers of pages further back and of a closed Now Playing go instead of staying for the rest
-  of the session (scrolling back within a page is the budget's job, as before). D2D's texture cache is capped at
+  of the session (scrolling back within a page is the budget's job, as before). **Failed loads** are tried again
+  (0.13.0; they used to stay failed for the session): a request after the entry's retry time loads it again, 30 s
+  doubling to 5 min for failures that may pass (no connection, timeouts, HTTP 5xx / 408 / 429, an unreadable local
+  file), 10 min doubling to 1 h for those that will not (other 4xx, an undecodable picture, whose disk-cache copy is
+  deleted). Windows' connectivity hint (`NotifyNetworkConnectivityHintChange`, internet back) makes the passing ones
+  due at once, and a thread timer repaints an idle window when one is due. `fetchAccent` always answers: at once when
+  the color is known (also "none"), else after the load, also when the entry was decoded without a vivid color.
+  D2D's texture cache is capped at
   24 MB. Requests from widgets that went off-screen are skipped.
 - Icons: one mask per pixel size up to 96 px (a 24 px icon is 2.3 KB). Larger multi-color artwork (the cover
   placeholders at card or Now Playing size, a placeholder in a cover's flight) is drawn from the parsed SVG document
@@ -218,7 +225,9 @@ gets `src/<module>/CMakeLists.txt`, links only what it uses and is added to this
   `ClearResources` (`Device::trim()`) is never used on screen except once, 6 s after startup (7 MB of commit and 5 MB
   of GPU memory on Home): it drops the glyph cache, and re-rasterizing a full Songs list took 78 ms and then frames of
   up to 370 ms.
-- Pages are destroyed on navigation; history keeps the route and scroll offset, never widgets. Now Playing drops its
+- Pages are destroyed on navigation; history keeps the route and scroll offset, never widgets. A page restores its
+  offset once its content is built (`ScrollPage::contentReady()`); left before that, it reports the offset still
+  pending (`ScrollPage::scrollOffset()`), so the next Back lands at the same place, not at the top. Now Playing drops its
   backdrop field, lyrics, details and display-size text layouts when it closes (3.40).
 - When no one sees the main window (minimized, in the tray, mini player), `App::trimMemory()` trims the image cache
   to 25 %, clears icon masks, calls `Device::trim()` (`ClearResources`, then the flush and `Trim` of `trimPool()`:
@@ -256,9 +265,27 @@ gets `src/<module>/CMakeLists.txt`, links only what it uses and is added to this
 ### 3.3 Rendering, theme and keyboard focus
 
 - `gfx::Device`: D3D11 device → DXGI flip-model swap chain (`FLIP_DISCARD`, waitable) → `ID2D1DeviceContext`.
-  Device loss (`D2DERR_RECREATE_TARGET`) recreates all device resources.
+  Device loss recreates all device resources, wherever it shows: `D2DERR_RECREATE_TARGET` from `EndDraw`,
+  `DXGI_ERROR_DEVICE_REMOVED` / `_RESET` / `_HUNG` / `DRIVER_INTERNAL_ERROR` from `Present`, `ResizeBuffers`,
+  `CreateSwapChain*` or the composition objects (`Device::lost()` notes it, `Device::recoverIfLost()` recreates the
+  device before the next frame; the log has `GetDeviceRemovedReason`). `WindowTarget::resize()` never throws (a
+  failed `ResizeBuffers` drops the swap chain; the next frame makes a new one) and `begin()` retries once on a new
+  device. A frame that still throws is dropped, not fatal: `Window::render()` abandons the half-drawn target, keeps
+  the window dirty and tries again after 50 ms, doubling up to 2 s while it keeps failing (`Window::failedFrames()`;
+  the log has the first three failures, then every 50th). Dev: `SHADETUBE_GPU_LOSS` simulates a removed device
+  (5.4); `gpuloss_test` covers it.
 - Invalidation-driven frames: vsync while animating, otherwise the loop sleeps in `MsgWaitForMultipleObjects`
-  (0 % CPU when idle); hidden windows never render. `frame::requestNextEvery(n)` asks for every n-th refresh instead
+  (0 % CPU when idle); hidden windows never render. Neither do windows nobody can see, and animations and the caret
+  blink stop there (no wave, no glides): a locked session (`WM_WTSSESSION_CHANGE`), the display turned off
+  (`GUID_CONSOLE_DISPLAY_STATE`), a cloaked window (another virtual desktop; `EVENT_OBJECT_CLOAKED` hook) and a window
+  covered completely by other windows. DXGI never reports a windowed flip-model swap chain as occluded, so
+  `Window::coveredByOthers()` looks at the windows above it in z-order (their `DWMWA_EXTENDED_FRAME_BOUNDS`
+  subtracted from the window's on-screen part; transparent, layered-translucent, tool and popup windows other than
+  the taskbar, cloaked and minimized ones don't cover), at most once a second while drawing and every 250 ms while
+  covered; activation, a click, a move or a resize ends it at once. The last frame stays on the screen, `dirty_` is
+  kept, and the window draws the current state the moment it shows again. Measured (Debug, a near-silent WAV playing,
+  % of one core, before → after): locked 15.2-16.4 → 1.9-4.5, covered by a topmost window 14.4-24.6 → 4.1-5; visible
+  23-26 both (the wave); the search field focused and idle 1.09 → 0.16, in an inactive window 0.91 → 0.13. `frame::requestNextEvery(n)` asks for every n-th refresh instead
   (the frame is presented with sync interval n; the visualizer on fast displays, 3.61); a plain `requestNext()` wins.
   An open overlay whose `OverlayLayer::coversWindow()` is true (a full-window view, faded in) is painted alone: the
   tree and the overlays below it are skipped. Everything is in DIPs (Per-Monitor V2 DPI aware); the main
@@ -304,6 +331,14 @@ gets `src/<module>/CMakeLists.txt`, links only what it uses and is added to this
 - Keyboard focus is drawn by the `Window`, never by widgets: a 2 px accent ring above the tree and overlays, shown
   only after keyboard use ("focus visible"). Tab / Shift+Tab follow tree order, modal overlays trap focus and give it
   back when they close, focus survives page rebuilds and the focused widget is scrolled into view.
+- Text fields (`ui/TextBox`, editing core `ui/TextEdit`; 0.13.0): Ctrl shortcuts are Ctrl without Alt (AltGr is
+  Ctrl+Alt to Windows: AltGr+A types ą instead of selecting all; also in the lyrics editor and the track list).
+  Undo / redo (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z) with steps grouped like an editor's: a word, a run of Backspaces or
+  Deletes, a paste, a cut, the clear button. The caret, Backspace, Delete and Shift+arrows stop on grapheme clusters
+  (Windows' `icu.dll` when present, built-in rules otherwise: emoji with modifiers / ZWJ, flags, combining marks,
+  Hangul jamo; never inside a surrogate pair). The caret blinks for Windows' caret timeout after the last input, then
+  stays on, and is hidden while the window is inactive. The IME composition and candidate windows sit at the caret
+  (`Widget::caretRect()`, `WM_IME_STARTCOMPOSITION` / `WM_IME_COMPOSITION`).
 
 ### 3.4 Playback pipeline
 
@@ -1665,6 +1700,22 @@ zoom badge use the same surface without the backdrop.
   *Sanatçıyı engelle* (several artists) and the Yerel dosyalar folder menu's *Çalma listesine ekle* are submenus
   (they used to replace the menu with a second one at the same spot); the track menu shows the `like` key
   (`commands::shortcutHint()`) on the playing song's like item.
+- **Long menus** (0.13.0): a panel is at most the window's height minus 8 DIP at each edge (the root menu opens below
+  its anchor, else above it, else on the side with more room, else covering the window; a submenu slides up to stay
+  inside). What doesn't fit scrolls with the shared smooth-scroll engine (3.28): the wheel over a panel scrolls that
+  panel, the keyboard (arrows, Home / End, type-ahead) glides the lit item into view, the highlight follows a resting
+  pointer, and a slim thumb (3 DIP, `fg.tertiary` at 45 %) at the right edge shows where the list is. Items outside the
+  view are clipped, never painted over the padding. Nothing is cut off any more: *Çalma listesine ekle* lists every
+  playlist (it used to keep as many as fit in the window and drop the rest silently).
+- **Filter field**: a menu opened as filterable (`Menu::open(..., filterable = true)`, or `MenuItem::filterable` on the
+  item that opens a submenu) with more than `Menu::kFilterAt` (10) entries gets a search-look `TextBox` ("Ara") on top
+  that takes the keyboard focus when the panel opens. Typing narrows the list to the items whose label contains the
+  text (invariant locale, case and accents ignored, `FindNLSStringEx`), separators go, `MenuItem::pinned` items stay
+  (*Yeni çalma listesi…*), the first real match is lit and Enter runs it; "Sonuç yok" when nothing matches. Up / Down
+  move through the matches; characters, Space, Home / End and the editing keys stay with the field; Escape closes the
+  panel (only the submenu, the focus going back to its parent). The panel keeps its size while filtering. In the app:
+  *Çalma listesine ekle* (the track menu's submenu, the Yerel dosyalar menu's, the menu of the collection, smart list
+  and Blend pages' button, song recognition).
 - **Toasts**: up to three, the newest at the bottom; a fourth sends the oldest out (animated). The text wraps to three
   lines and the toast grows (min 56 DIP).
 - **Tooltips** are painted in `--screenshot` captures too (`SHADETUBE_HOVER_AT`).
@@ -1677,11 +1728,15 @@ zoom badge use the same surface without the backdrop.
     order: the dismissal (Ghost *Vazgeç* / *Kapat*), then the action (Primary; a destructive one is a Secondary with
     `Button::setDestructive`: the error color's outline and label, as menus color destructive items;
     `Dialog::confirm(..., destructive)` does it). One Primary at most; Enter presses it, Esc and the scrim cancel.
+    Enter never presses a destructive button: a destructive confirm's Enter dismisses it (the Ghost button), with and
+    without the focus ring, and destroying takes a click or Tab to the button and Enter (0.13.0; before, Enter pressed
+    *Sil* unless the focus ring was showing, and then the focused first button, the dismissal).
     `addLeadingButton` puts an alternative route to the same goal (*Dosyadan…*, *Otomatik seçime dön*, *Video
     gösterme*) or a side destructive action (the theme editor's *Sil*) at the footer's left end (a Ghost's label on
     the text column); it is never the Enter default. A dialog with one field lets its title name it (a placeholder
     only); with two or more each field gets a `caption` label in fg.secondary above it (Ad, Açıklama, the tag editor,
-    Last.fm's user and key). Focus starts on the first field, else the first button; Tab cycles inside.
+    Last.fm's user and key). Focus starts on the first field, else the default button (`OverlayLayer::initialFocus`;
+    the dismissal of a destructive confirm); Tab cycles inside.
   - *Menu*: as above (items 34, padX 12, icon column 16 + 10). Action items carry an icon; a radio group (the open
     catalog, speed, sleep timer) may go without and lets the check mark speak. The hint column shows the key wherever
     the action has one, also the keys of the list the menu came from (the queue's row menu: *Şimdi çal* Enter,
@@ -2552,6 +2607,13 @@ Dev: `SHADETUBE_OVERLAY_DEMO` steps `credits` and `lyricspicker` open the two di
   the left, "SIRALA <sort>" and `ViewToggle` (two icon segments, the Settings `Segmented` look with a sliding pill) on
   the right. List rows follow the density (64 / 48 DIP, covers 48 / 36), the synced mark is the badge disc, empty tabs
   get an empty state with one action (*Albüm ara* / *Sanatçı ara*), a search with no result the compact state.
+- **Clearing the queue** (0.13.0): *Sırayı temizle* (the panel's trash button, its menu, the command palette's
+  *Çalma sırasını temizle*) clears at once, without a confirmation, and the toast *Çalma sırası temizlendi* offers
+  *Geri al* (`clearQueueWithUndo()` in `app/AppContext`): `Player::restoreOrder(order, pos)` puts the order from
+  before back with the same slot playing, songs queued since after it. It refuses (and says *Sıra değişti, geri
+  alınamadı*) once another queue plays (`queueGeneration()`), the playing song changed or the command filter takes
+  it; a clear the command filter takes (listen together, 3.24) changes nothing here and shows no toast.
+  `queueundo_test` covers it.
 - **Queue panel**: *Sıradaki* with *Kuyruğu kaydet* and *Sırayı temizle* as icon buttons; "ŞİMDİ ÇALIYOR" above a
   tinted block (48 DIP cover, accent title, bars) with a 2 DIP progress line; then the upcoming slots in sections
   (`queuelist::Sections`): runs of songs the user queued (`Track::queued`, set by `Player::playNext / enqueue /
@@ -4023,13 +4085,16 @@ Console programs under `build\<Config>\tests\<module>\`; they print each check a
 | `scroll_test` | smooth scrolling (`ui/ScrollPhysics`) stepped with explicit times: a notch glides monotonically without overshoot (95 % in 120-250 ms), retargeting keeps position and velocity, slow notches add up exactly and fast ones accelerate gently (capped), reversing starts from the current position, spinning into the end never passes it, overshoot after a change of feel stops hard at the bound, shrinking bounds clamp, touchpad deltas move 1:1 with ~1 frame of lag, the same input at 60 / 144 Hz / uneven frames gives the same positions, key repeat, feel order, reduce motion, `SmoothScroll` requests frames only while moving, `wheel::step` follows the system setting | offline |
 | `nowplaying_test` | Now Playing's backdrop colors (`app/CoverGradient`): palettes of two / three-color covers (largest first, a vivid 4 % speck kept), one-color and grayscale covers padded, the dark / light tokens' contrast band (fg.primary 7:1, fg.secondary 4.5:1) and a custom palette never made stricter than its base, every texel of 7 200 fields from random palettes (white, black, primaries, mid cross-fade) inside the band, fg.tertiary lifted to 3:1, 83 ms of drift moving no texel more than 2 levels, timing of a 144 × 90 field and a palette | offline |
 | `pagetx_test` | page transitions (`ui/PageMotion`) stepped with explicit times: durations 180..240 ms, Push (outgoing fades / shifts out, incoming slides in, both monotonic and exact at the end), Back mirrored, shared / Replace without offsets, the cover's flight (lands exactly, even on a moving target, no overshoot, radius morph), the hand-over, holding for an image (no frames; image / scroll / timeout end it), fading when the target goes, 60 / 144 Hz give the same positions | offline |
-| `popups_test` | the overlay family (3.36) on a hidden window over a red / blue page: menu keys (wrap over disabled items and separators, Home / End, Tab, Enter, Escape), separator tidying, submenus by key (Right / Enter / Left / Escape, parent item lit) and by pointer (200 ms open, 300 ms close, click), type-ahead (accents, cycling), one acrylic capture per opening and one per settled change behind (never per frame), the material showing the page while `fg.secondary` keeps ≥ 4.5:1 (dark and light), close animations (painted without input, then deleted, backdrop freed; none with reduce motion), toast stacking, dialogs (Enter, Escape); `SHADETUBE_ACRYLIC=off` in a child process (no capture, even surface) | offline; `opaque` (the child's mode) |
+| `popups_test` | the overlay family (3.36) on a hidden window over a red / blue page: menu keys (wrap over disabled items and separators, Home / End, Tab, Enter, Escape), separator tidying, submenus by key (Right / Enter / Left / Escape, parent item lit) and by pointer (200 ms open, 300 ms close, click), type-ahead (accents, cycling), long menus (inside the window, End / Home / Down glide the lit item into view, the wheel scrolls the panel; a filterable one: the field has the focus, queued keys type into it, accents ignored, the pinned item stays, Space types, Enter runs the first match; as a submenu the focus goes back on Escape), one acrylic capture per opening and one per settled change behind (never per frame), the material showing the page while `fg.secondary` keeps ≥ 4.5:1 (dark and light), close animations (painted without input, then deleted, backdrop freed; none with reduce motion), toast stacking, dialogs (Enter, Escape; a destructive confirm's Enter dismisses, Tab and Enter destroys); `SHADETUBE_ACRYLIC=off` in a child process (no capture, even surface) | offline; `opaque` (the child's mode) |
+| `textedit_test` | text editing (`ui/TextEdit`, `ui/TextBox`): grapheme clusters with Windows' ICU and with the built-in rules (emoji with skin tones / ZWJ, flags, combining marks, Hangul jamo, never inside a surrogate pair), Backspace, word moves, the undo history (typing grouped into words, a run of Backspaces, caret and selection restored, redo dropped by a new edit, the step limit), a `TextBox` on a hidden window (a surrogate pair typed as one character, Ctrl+Z / Ctrl+Y, AltGr+A types instead of selecting all), `caretRect` for the input method | offline |
+| `gpuloss_test` | GPU device loss (3.3) with `SHADETUBE_GPU_LOSS=create:1,resize:1,present:3` on a hidden window: the device is recreated (generation counted) at each point and nothing throws; a widget that throws while painting drops its frames without ending the program (`Window::failedFrames()`) and the window draws again once it stops | offline (needs a D3D11 device) |
+| `queueundo_test` | undoing *Sırayı temizle* (`Player::restoreOrder`, 3.47) on a real `Player` with generated silent WAVs at volume 0: the old order back with the same slot playing, songs added since after it; refused for a bad order, a command filter that takes it and a new queue | offline; needs an audio device |
 | `review_test` | year in review (`app/YearReview`) on fixed synthetic histories: periods (a year, the last 12 months, a running year), time / streams / tops and their order, months, weekdays, hours (a play across midnight split), dayparts, 7-day blocks, streak, busiest day, discoveries, first stream, local days on another time zone, genre shares / coverage / minimum, which periods qualify, timing with 300 000 plays | offline |
 | `video_test` | video mode: picture stream choice on manifest fixtures (cap, H.264 first, VP9 / AV1 only with a decoder, fps, upscales, portrait, muxed fallback), the still-picture check, the sidx / edit-list index on made-up boxes, the A/V scheduler on a fake clock with a fake decoder (1× / 0.5× / 2× / 3× in sync to a frame, pause, seeks both ways, a decoder that can't keep up, the video ending first), a generated H.264 MP4 decoded in software and with DXVA + the video processor (every frame's colors, seeks, 2×, the idle release); the official video (3.42): the alignment on synthetic songs (an intro, another master, a 0.3 % speed difference, an insert, a cut, repeated choruses, a silent start, another song, two live takes, a reordered edit, too short), the time map, YouTube Music search fixtures and the ranking, the decision cache | offline; `official` (only the official video's checks); `live [<id>…]` (the picture streams and still-picture verdicts of songs as MatchService matches them, one stream played on the GPU against a real-time clock, a seek); `play <id>`; `fetch <id> <file>`; `file <path> [<start s>]`; `mfurl <path>` (MF's own source on a file); `officiallive <artist> <title> <upload id> [codec]` (the whole lookup on YouTube, with the waveform reference); `soundtrack <id> <file> [codec]` (12 kHz mono f32); `alignraw <a.raw> <b.raw>` (`VIDEO_TEST_WINDOWS=1` lists every window) |
 | `remote_test` | phone remote: HTTP parser (partial / pipelined input, limits, malformed requests), SSE framing, tokens / SHA-256 / base64url, User-Agent names, the DPAPI device store (pairing, good / bad / rotated / revoked tokens, persistence, device limit), the throttle, routes (assets, ETags, Host check, auth, 429, validation), theme.css, state / queue JSON, adapter ranking, a live server on 127.0.0.1 (WinHTTP + raw sockets: keep-alive, pipelining, 408 / 413 / 431, event stream, ticks, heartbeats, revocation, ports in use, stop) | offline; `http` / `sse` / `auth` / `router` / `state` / `lan` / `live` runs one part |
 | `audiocache_test` | song cache (`player/AudioCache`, 3.45): profiles / formats / offline fallbacks, what is not cacheable, the index across runs (match, loudness, tracks, SponsorBlock data); `.part` leftovers, orphans, gone / short files, damaged head / tail / sampled block / truncation dropped at lookup; LRU under a small limit, a lower limit, the quarter rule, off, a nearly full disk (free-space probe); `ProgressiveBuffer`'s completion hook against an in-process ranged HTTP server (exact bytes once, after a far seek, never when cancelled); the engine storing a streamed WAV and playing the file; a real `Player` with `SHADETUBE_OFFLINE` (cached songs with their match, a gapless preload from the cache, crossfade, a preview, another quality once resolving fails, a damaged file dropped) | offline (own temp profile); needs an audio device |
 | `lists_test` | list geometry (3.47): the track table's columns at every width 300-1600 DIP in both densities (fixed right end, order, no overlap, the title minimum, columns only ever dropping in the documented order, the queue action last), `Settings::trackColumns` parsing, selection runs, the queue's sections (runs, header rows, positions, hit tests on rows and headers, drop slots, 5 000 slots), the skeleton band | offline |
-| `memory_test` | memory housekeeping (3.2) on the real graphics device: `ImageCache` buckets (a 300 px request decodes at 384, never above the picture's own size), expiry (kept when painted in the last frames, on the current or the previous page scope or within the idle time; dropped otherwise, bytes given back, loaded again when painted), `Icons::drawColored` above 96 px painting from the document with no bitmap per size, `Device::trimPool` (released bitmaps come back only through it; numbers printed), `MemoryStats::detailedReport`, `ListenStats::readFile` leaving no capacity slack | offline (own temp folder and profile) |
+| `memory_test` | memory housekeeping (3.2) on the real graphics device: `ImageCache` buckets (a 300 px request decodes at 384, never above the picture's own size), expiry (kept when painted in the last frames, on the current or the previous page scope or within the idle time; dropped otherwise, bytes given back, loaded again when painted), failed loads tried again with a fake clock (30 s doubling to 5 min; 404 and undecodable pictures 10 min doubling to 1 h; the connectivity hint makes the passing ones due at once), accent requests answered for an entry loaded without a vivid color and for one already known, `Icons::drawColored` above 96 px painting from the document with no bitmap per size, `Device::trimPool` (released bitmaps come back only through it; numbers printed), `MemoryStats::detailedReport`, `ListenStats::readFile` leaving no capacity slack | offline (own temp folder and profile) |
 | `micro_test` | micro-interactions (`ui/Micro`, 3.32): the gate (reduce motion, Windows' animation effects), `HoverFade` (fade in ~120 ms, the row left fades out from where it was, going back resumes, instant without micro, no frames once settled), the equalizer clock (1:1 while playing, slows to a stop within 240 ms and stays frozen without asking for frames, resumes, 100 ms gap cap, one advance per frame), bar levels (range, never flat, moving; a still pose without micro), `HeartPop` (pop ≤ 116 %, fill grows, burst, settled after 220 ms; unlike dip), the card lift | offline (busy-waits ~2 s for the real-time fades) |
 | `recognize_test` | song recognition (3.59): base64 / CRC-32, the signature of a synthetic signal with known peaks (bands, frequencies, times, levels, feeding patterns, silence), the binary format (header fields, the pass escape, padding, damaged bytes, the `synthetic.uri` fixture), recorded service answers and odd shapes, the request body, the session on test audio with a fake service (silence, the 4 / 7 / 11 s schedule, a match, an unsure answer confirmed / standing alone, 429, no network, `stop()` with a request out), catalog matching (folding, artist credits, prefixes), the `recognized.json` store | offline (own temp folder); `live <file> [start] [s]`, `yt "Artist - Title" [start] [s] [--wav out]`, `songs [--short] [--snr dB] "…"…` (requests 20 s apart, `RECOGNIZE_GAP`), `noise`, `dump <file\|query\|noise> <out.json>`, `capture <system\|mic> [s]` (a real session), `level <system\|mic> [s]` (the capture alone, nothing sent) |
 | `visualizer_test` | the visualizer's analysis (`audio/VisualAnalysis`, 3.61): band edges (contiguous, increasing, the interpolated ones only at the low end, at 44.1 / 48 / 96 kHz), a sine at each band's centre in that band or its neighbour, levels in dB, `sampleAt`, a 60 Hz → 12 kHz sweep moving the loudest band only up, beats on synthetic music (drums, bass, chords, arpeggio) at 90 / 120 / 140 BPM read at 60 / 144 / 240 frames/s, with 10 and 20 ms engine blocks and at 44.1 kHz (every kick once, 0-90 ms late, nothing else, the same beats at every rate), no beats in an intro without drums, a held chord, a sine or silence (white noise: at most one stray beat in 7 s), the beat pulse's decay, settling when paused (peaks hold, then fall; at rest within 1.5 s), the oscilloscope's trigger (a tone stands still) and gain, timing | offline; `wav <file> [s]` writes the synthetic song (48 kHz stereo) for the app |
@@ -4151,13 +4216,14 @@ change), `--installed` / `--updated` (notice after an install or update; the set
 | `SHADETUBE_CLIENT_ANIM` | `0` / `1`: Windows' animation effects off / on for the micro-interactions (3.32), instead of `SPI_GETCLIENTAREAANIMATION` |
 | `SHADETUBE_HOME_DEMO` | `scroll:<DIPs>`, `shelf:<pages>[@<n>]` (comma separated): once Home has its content it scrolls down that far and glides the n-th scrollable shelf (0 = the first) by that many pages, as its arrows do (screenshots) |
 | `SHADETUBE_SPOTIFY_DEMO` | `<folder>`: friend activity and new releases without a session from `buddylist.json` / `whatsnew.json` there (app/Social.h); a `home.json` gives the logged-out Home Spotify's shelves (3.34); an `artist.json` (a raw `queryArtistOverview` answer) stands in for any `artist:spotify:artist:<id>` route while logged out (3.47); `search.json` (a searchV2 answer) + `search_users.json` answer every search (the Spotify kinds: playlists, podcasts, profiles), `profile.json` + `profile_playlists.json` any `profile:` route, `library_shows.json` the followed shows (Podcastler's Spotify section and `podcasts:spotify`); the files of `tests/spotify/fixtures` fit |
+| `SHADETUBE_GPU_LOSS` | `<point>[:<n>][,…]` with `resize`, `create`, `present`: the n-th `ResizeBuffers` / swap-chain creation / `Present` (default the first) acts as if the GPU device were removed (`DXGI_ERROR_DEVICE_REMOVED`), once per entry; the log shows the simulated loss and the new device (3.3). E.g. `present:60,create:3` |
 | `SHADETUBE_FOCUS_LOG` | `1`: every keyboard focus change is logged (`focus` lines: the widget's class, window rect and tooltip); with `SHADETUBE_OVERLAY_DEMO`'s `key=Tab` steps it checks a page's Tab order (3.47 Lists) |
 | `SHADETUBE_THEME_PRESET` | `<theme id>` (`nord`, `pastel`, `user:<file>`...): that theme for this run, whatever the mode; nothing is saved (3.35) |
 | `SHADETUBE_THEME_DEMO` | `<ms>:<step>,<step>…`: live theme changes the way the Ayarlar rows make them, the first after `<ms>`, then every 700 ms: a theme id, `mode:dark\|light\|system`, `corners:sharp\|default\|round`, `font:<family>` (`font:` = bundled), `accent:dynamic\|theme\|#RRGGBB` |
 | `SHADETUBE_THEME_DIALOG` | `accent`, `font`, `editor:<id>` or `new:<id>`: opens that dialog when the Görünüm rows are first built (with `--route settings:appearance`; screenshots) |
 | `SHADETUBE_THEME_IMPORT` | `<file>`: imports that theme file when the Görünüm rows are first built (the toast says why a file is refused) |
 | `SHADETUBE_OVERLAY_DEMO` | `<action>@<ms>[=<arg>];…` run `<ms>` after startup (3.36): `menu=x,y` (the track menu of the playing song, else a sample one with two artists, at window DIPs), `sleep=x,y` (the sleep timer menu), `key=<combo>` (posts a plain key to the window: `Down`, `Right`, `Escape`, `S`…; `Tab*6` that many times; with modifiers, `Alt+Down`, `Shift+Tab`, `Shift+F10`, it is sent with them set in the thread's key state), `focus=queue` (the keyboard focus and its ring on the queue panel's row cursor, for the keys after it), `hover=x,y`, `dialog` (a delete confirmation), `toast=<text>` (`!` = error), `toastaction=<text>`, `palette[=<query>]`, `credits` (the "Krediler" dialog of the playing song, else a sample one), `lyricspicker` ("Yanlış sözler mi?" for it), `lyricsync` (the lyrics synchronizer for it, 3.58; `key=Ctrl+Enter` steps on, `key=Space` stamps), `matchpicker` ("Yanlış eşleşme mi?"), `newplaylist`, `rename`, `details` (only for a playlist that exists), `blendcreate` (the consent dialog; needs listening history), `blendjoin`, `jamjoin`, `ytimport`, `stats` (logs the acrylic captures so far and the bytes held). E.g. `menu@1500=520,180;key@1900=Down;key@2000=Right` with `--screenshot 3000`; `newplaylist@3000;key@3400=Tab*2` for the focus ring in a dialog |
-| `SHADETUBE_OVERLAY_DEMO` | `<action>@<ms>[=<arg>];…` run `<ms>` after startup (3.36): `menu=x,y` (the track menu of the playing song, else a sample one with two artists, at window DIPs), `sleep=x,y` (the sleep timer menu), `key=<combo>` (posts a plain key to the window: `Down`, `Right`, `Escape`, `S`…; `Tab*6` that many times; with modifiers, `Alt+Down`, `Shift+Tab`, `Shift+F10`, it is sent with them set in the thread's key state), `focus=queue` (the keyboard focus and its ring on the queue panel's row cursor, for the keys after it), `hover=x,y`, `dialog` (a delete confirmation), `toast=<text>` (`!` = error), `toastaction=<text>`, `palette[=<query>]`, `credits` (the "Krediler" dialog of the playing song, else a sample one), `lyricspicker` ("Yanlış sözler mi?" for it), `matchpicker` ("Yanlış eşleşme mi?"), `newplaylist`, `rename`, `details` (only for a playlist that exists), `blendcreate` (the consent dialog; needs listening history), `blendjoin`, `jamjoin`, `ytimport[=deezer\|apple\|tidal]` (that service's link dialog, 3.60), `importmenu=x,y` (the "İçe aktar" menu), `stats` (logs the acrylic captures so far and the bytes held). E.g. `menu@1500=520,180;key@1900=Down;key@2000=Right` with `--screenshot 3000`; `newplaylist@3000;key@3400=Tab*2` for the focus ring in a dialog |
+| `SHADETUBE_OVERLAY_DEMO` | `<action>@<ms>[=<arg>];…` run `<ms>` after startup (3.36): `menu=x,y` (the track menu of the playing song, else a sample one with two artists, at window DIPs), `sleep=x,y` (the sleep timer menu), `key=<combo>` (posts a plain key to the window: `Down`, `Right`, `Escape`, `S`…; `Tab*6` that many times; with modifiers, `Alt+Down`, `Shift+Tab`, `Shift+F10`, it is sent with them set in the thread's key state), `focus=queue` (the keyboard focus and its ring on the queue panel's row cursor, for the keys after it), `hover=x,y`, `dialog` (a delete confirmation), `toast=<text>` (`!` = error), `toastaction=<text>`, `palette[=<query>]`, `credits` (the "Krediler" dialog of the playing song, else a sample one), `lyricspicker` ("Yanlış sözler mi?" for it), `matchpicker` ("Yanlış eşleşme mi?"), `newplaylist`, `rename`, `details` (only for a playlist that exists), `blendcreate` (the consent dialog; needs listening history), `blendjoin`, `jamjoin`, `ytimport[=deezer\|apple\|tidal]` (that service's link dialog, 3.60), `importmenu=x,y` (the "İçe aktar" menu), `addmenu=x,y` (*Çalma listesine ekle* for a sample song: the filterable menu), `type=<text>` (posts the text as characters: typing into the focused field, e.g. a menu's filter), `clearqueue` (*Sırayı temizle* with its *Geri al* toast), `stats` (logs the acrylic captures so far and the bytes held). E.g. `menu@1500=520,180;key@1900=Down;key@2000=Right` with `--screenshot 3000`; `newplaylist@3000;key@3400=Tab*2` for the focus ring in a dialog |
 | `SHADETUBE_OVERLAY_DEMO` | `<action>@<ms>[=<arg>];…` run `<ms>` after startup (3.36): `menu=x,y` (the track menu of the playing song, else a sample one with two artists, at window DIPs), `sleep=x,y` (the sleep timer menu), `key=<combo>` (posts a plain key to the window: `Down`, `Right`, `Escape`, `S`…), `hover=x,y`, `dialog` (a delete confirmation), `toast=<text>` (`!` = error), `toastaction=<text>`, `palette[=<query>]`, `stats` (logs the acrylic captures so far and the bytes held). E.g. `menu@1500=520,180;key@1900=Down;key@2000=Right` with `--screenshot 3000` |
 | `SHADETUBE_ACCOUNT_DEMO` | `<action>@<ms>[=<arg>];…` after startup (3.48): `menu[=x,y]` (the account menu at window DIPs, default under the title bar's tag), `switch[=<id>]` (the next signed-in account, or that one), `signout[=<id>]` (the active one), `add` (the login window), `log` (the active account and its data folder). E.g. `switch@8000;menu@11000` with `--screenshot 12000` |
 | `SHADETUBE_RECOGNIZE_DEMO` | `<action>@<ms>[=<arg>];…` after startup (3.59): `open[=system\|mic]` (the dialog, listening for real), `state=<listening\|identifying\|result[:<cover url>]\|notfound\|silent\|failed:<access\|busy\|device\|network\|rate\|service>>` (a state without listening; `result` resolves a sample song against the catalog), `history=<n>` (sample entries, not saved until a real one is), `act=<play\|like\|radio\|add>` (the result card's buttons), `close`. E.g. with `SHADETUBE_PLAY_FILES` and `open@3500` for ShadeTube's own playback |
@@ -4209,6 +4275,19 @@ The in-app updater rejects a release whose tag differs from the exe's `ProductVe
 differs from GitHub's asset digest or from the `sha256:` line in the notes.
 
 ## 7. Known limitations and open items
+
+- **Windows nobody can see** (3.3): the cover check looks at whole windows above ours; a window that is opaque but
+  has a region (`SetWindowRgn`) or a layered one that paints opaque at full alpha counts as covering by its frame
+  bounds, and a translucent one never covers. A covered window is checked every 250 ms, so a covering window that
+  goes away without activating ours shows its frame up to 250 ms late. `SHADETUBE_MEM_DEMO`'s frame statistics count
+  the skipped frames of a covered window as frames (its mean then reads high). Real GPU removal (a driver update or a
+  TDR) was not produced: device loss was checked with `SHADETUBE_GPU_LOSS` only.
+- **Frame clock on several monitors** (3.3): `DwmGetCompositionTimingInfo` takes no window since Windows 8.1, so the
+  refresh grid is DWM's (the primary monitor's) even when the window is on a monitor with another refresh rate. Not
+  seen on the single-monitor development machine and left as it is; the effect would be uneven glide steps there, not
+  wrong positions.
+- **Menu filter**: the field takes over Home / End and Left / Right while it has the focus (they edit the text); Up /
+  Down move through the matches. A long menu that is not filterable has no field (type-ahead jumps by first letters).
 
 - **Rule-based playlists** (3.64): a release year is known only for local files and saved albums' tracks (catalog
   tracks carry none), so "year" rules over Spotify / YouTube Music likes and playlists match nothing but "unknown".
