@@ -10,8 +10,10 @@
 #include "app/LyricSearch.h"
 #include "app/PrivateSession.h"
 #include "app/LyricsSync.h"
+#include "app/QueueSwitcher.h"
 #include "app/Router.h"
 #include "app/Shortcuts.h"
+#include "app/Stations.h"
 #include "app/SmartListsPage.h"
 #include "app/Social.h"
 #include "app/Source.h"
@@ -245,6 +247,10 @@ std::vector<Item> staticItems() {
     if (ctx().player && !ctx().player->items().empty())
         items.push_back(commandItem("cmd:clear-queue", tr(L"Çalma sırasını temizle"), tr(L"Oynatma"), "trash",
                                     [] { clearQueueWithUndo(); }));
+    for (auto& qc : queues::paletteCommands())   // several queues: switch to each other one, new, move the upcoming songs
+        items.push_back(commandItem(qc.key, qc.title, tr(L"Çalma sırası"), qc.icon, std::move(qc.run)));
+    for (auto& sc : stations::paletteCommands())   // radio builder: "Radyo oluştur", then each saved station
+        items.push_back(commandItem(sc.key, sc.title, sc.subtitle, sc.icon, std::move(sc.run)));
     if (!source::loggedIn() && ctx().startSpotifyLogin)
         items.push_back(commandItem("cmd:spotify-login", tr(L"Spotify ile bağlan"), L"Spotify", "spotify-link",
                                     [] { ctx().startSpotifyLogin(); }));

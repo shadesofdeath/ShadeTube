@@ -110,6 +110,7 @@ add_executable(ShadeTube WIN32
     Pages.h
     PlaybackSettings.cpp
     Preview.cpp Preview.h
+    QueueSwitcher.cpp QueueSwitcher.h   # several queues: the queue panel's picker, its dialogs, palette entries
     PreviewSession.cpp PreviewSession.h
     PlaylistDetails.cpp
     PlaylistEditing.cpp PlaylistEditing.h
@@ -158,6 +159,9 @@ add_executable(ShadeTube WIN32
     SmartMix.cpp SmartMix.h
     SongNotification.cpp SongNotification.h
     SongNotifier.cpp
+    StationMix.cpp StationMix.h        # radio builder: stations, stations.json, the batch mix
+    Stations.cpp Stations.h            # radio builder: the store, LB Radio fetching, the endless queue
+    StationsUi.cpp                     # radio builder: the builder dialog, the Radyo page's section, palette
     SmartShuffle.cpp SmartShuffle.h
     SmartLists.cpp SmartLists.h
     RuleLists.cpp RuleLists.h

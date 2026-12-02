@@ -1,0 +1,151 @@
+{
+ "payload": {
+  "feedback": [],
+  "jspf": {
+   "playlist": {
+    "title": "LB Radio for tag trip hop",
+    "annotation": "troi test fixture",
+    "creator": "listenbrainz",
+    "track": [
+     {
+      "album": "eMOTIVe",
+      "creator": "A Perfect Circle",
+      "duration": 296000,
+      "extension": {
+       "https://musicbrainz.org/doc/jspf#track": {
+        "additional_metadata": {
+         "artists": [
+          {
+           "artist_credit_name": "A Perfect Circle",
+           "artist_mbid": "078a9376-3c04-4280-b7d7-b20e158f345d",
+           "join_phrase": ""
+          }
+         ],
+         "caa_id": 30588851352,
+         "caa_release_mbid": "fda302fc-fbcb-49f1-bcec-6d911a4a63e2"
+        },
+        "artist_identifiers": [
+         "https://musicbrainz.org/artist/078a9376-3c04-4280-b7d7-b20e158f345d"
+        ]
+       }
+      },
+      "identifier": "https://musicbrainz.org/recording/f99c04dc-9f75-4af8-bdf8-465c40c18822",
+      "title": "Imagine"
+     },
+     {
+      "album": "An Awesome Wave",
+      "creator": "alt‐J",
+      "duration": 157813,
+      "extension": {
+       "https://musicbrainz.org/doc/jspf#track": {
+        "additional_metadata": {
+         "artists": [
+          {
+           "artist_credit_name": "alt‐J",
+           "artist_mbid": "fc7bbf00-fbaa-4736-986b-b3ac0266ca9b",
+           "join_phrase": ""
+          }
+         ],
+         "caa_id": 28074141914,
+         "caa_release_mbid": "064fb15d-a667-48e5-9eaa-c8e9b8efcb8c"
+        },
+        "artist_identifiers": [
+         "https://musicbrainz.org/artist/fc7bbf00-fbaa-4736-986b-b3ac0266ca9b"
+        ]
+       }
+      },
+      "identifier": [
+       "https://musicbrainz.org/recording/1915a499-6e16-4fe3-93db-01dca52ce0e6"
+      ],
+      "title": "Intro"
+     },
+     {
+      "album": "God’s Favorite Band",
+      "creator": "Asylum Street Spankers",
+      "duration": 162280,
+      "extension": {
+       "https://musicbrainz.org/doc/jspf#track": {
+        "additional_metadata": {
+         "artists": [
+          {
+           "artist_credit_name": "Asylum Street Spankers",
+           "artist_mbid": "be9f392d-0475-4c8a-a3b9-f4b476942b40",
+           "join_phrase": ""
+          }
+         ],
+         "caa_id": 7144084676,
+         "caa_release_mbid": "f8643263-770e-4e43-b22d-75fb0b23974b"
+        },
+        "artist_identifiers": [
+         "https://musicbrainz.org/artist/be9f392d-0475-4c8a-a3b9-f4b476942b40"
+        ]
+       }
+      },
+      "identifier": [
+       "https://musicbrainz.org/recording/50ecd822-118c-4230-b676-1430ebfc1529"
+      ],
+      "title": "Shadrach, Meshach, and Abednego"
+     },
+     {
+      "album": "Audioslave",
+      "creator": "Audioslave",
+      "duration": 294000,
+      "extension": {
+       "https://musicbrainz.org/doc/jspf#track": {
+        "additional_metadata": {
+         "artists": [
+          {
+           "artist_credit_name": "Audioslave",
+           "artist_mbid": "020bfbb4-05c3-4c86-b372-17825c262094",
+           "join_phrase": ""
+          }
+         ],
+         "caa_id": 26560467892,
+         "caa_release_mbid": "07fc4a1d-ae17-484f-a23b-10a6c8fc0b1d"
+        },
+        "artist_identifiers": [
+         "https://musicbrainz.org/artist/020bfbb4-05c3-4c86-b372-17825c262094"
+        ]
+       }
+      },
+      "identifier": [
+       "https://musicbrainz.org/recording/1fbc0c99-3094-410c-8c44-a3d2b87ec423"
+      ],
+      "title": "Like a Stone"
+     },
+     {
+      "title": "No identifier",
+      "creator": "Nobody"
+     },
+     {
+      "album": "An Awesome Wave",
+      "creator": "alt‐J",
+      "duration": 157813,
+      "extension": {
+       "https://musicbrainz.org/doc/jspf#track": {
+        "additional_metadata": {
+         "artists": [
+          {
+           "artist_credit_name": "alt‐J",
+           "artist_mbid": "fc7bbf00-fbaa-4736-986b-b3ac0266ca9b",
+           "join_phrase": ""
+          }
+         ],
+         "caa_id": 28074141914,
+         "caa_release_mbid": "064fb15d-a667-48e5-9eaa-c8e9b8efcb8c"
+        },
+        "artist_identifiers": [
+         "https://musicbrainz.org/artist/fc7bbf00-fbaa-4736-986b-b3ac0266ca9b"
+        ]
+       }
+      },
+      "identifier": [
+       "https://musicbrainz.org/recording/1915a499-6e16-4fe3-93db-01dca52ce0e6"
+      ],
+      "title": "Intro"
+     }
+    ]
+   }
+  }
+ }
+}

@@ -6,6 +6,7 @@
 #include "app/Blacklist.h"
 #include "app/Snooze.h"
 #include "app/Source.h"
+#include "app/Stations.h"
 #include "catalog/TrackKind.h"
 #include "core/I18n.h"
 #include "core/Log.h"
@@ -253,6 +254,11 @@ void startRadio(const std::string& seedUri, const std::wstring& seedName) {
 
 void endlessCheck(bool fromPlayer) {
     auto* p = ctx().player;
+    // A built station (app/Stations) is endless by itself, whatever the setting and the login.
+    if (p && stations::isStationContext(p->context().uri)) {
+        stations::queueLow(fromPlayer);
+        return;
+    }
     if (!p || !Settings::get().endlessPlayback || !radioAvailable()) return;
     if (p->repeat() != RepeatMode::Off || !p->current()) return;
     if (p->isLive()) return;   // internet radio: songs are never appended to a list of stations

@@ -206,6 +206,7 @@ void initAudioFocus();         // app/AudioFocusUi.cpp   (headphones / Bluetooth
 void initPrivateSession();     // app/PrivateSessionUi.cpp (Gizli oturum: plays are not recorded)
 void initCast();               // app/Casting.cpp        (cast to device: Chromecast, DLNA, Sonos)
 void initArtistEvents();       // app/ArtistEventsUi.cpp (concerts and upcoming releases of the played artists)
+void initStations();           // app/Stations.cpp       (Radyo oluştur: saved stations of several seeds)
 inline void initFeatures() {
     initListenStats();
     initPlaybackFeatures();
@@ -236,6 +237,7 @@ inline void initFeatures() {
     initPrivateSession();
     initCast();
     initArtistEvents();
+    initStations();
 }
 
 // Gizli oturum (app/PrivateSessionUi.cpp): on / off (Settings::privateSessionEnds says when it ends by itself), and the

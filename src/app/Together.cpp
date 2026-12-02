@@ -956,7 +956,9 @@ bool guestFilter(Player::Command c, const Player::CommandArgs& a) {
     case C::Move:
     case C::ClearQueue:
     case C::Shuffle:
-    case C::Repeat: toastThrottled(tr(L"Birlikte dinlerken çalma sırasını oturum sahibi yönetir")); return true;
+    case C::Repeat:
+    case C::SwitchQueue:   // several queues: the host's active queue is the session's
+    case C::EditQueues: toastThrottled(tr(L"Birlikte dinlerken çalma sırasını oturum sahibi yönetir")); return true;
     case C::Speed: toastThrottled(tr(L"Birlikte dinlerken çalma hızı değiştirilemez")); return true;
     case C::UseMatch: toastThrottled(tr(L"Birlikte dinlerken oturum sahibinin seçtiği kayıt çalar")); return true;
     }

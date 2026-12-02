@@ -9,6 +9,7 @@
 #include "app/Pages.h"
 #include "app/PrivateSession.h"
 #include "app/Shell.h"
+#include "app/Stations.h"
 #include "app/Updater.h"
 #include "core/I18n.h"
 #include "core/Log.h"
@@ -673,6 +674,7 @@ public:
     explicit RadioPage(const std::string& id) {
         parseRoute(id);
         radio::store().subscribe(subs_.ref(), [this] { onStoreChanged(); });
+        stations::subscribe(subs_.ref(), [this] { buildStations(); });   // the radio builder's saved stations
         build();
     }
     ~RadioPage() override {
@@ -747,6 +749,7 @@ private:
             buildGenreChips(c);
             body_ = c->add<ui::Column>(gfx::metrics::sectionGap);
             c->setSpacingBefore(body_, gfx::metrics::sectionGap);
+            stationsSec_ = body_->add<ui::Column>(16.f);
             favSec_ = body_->add<ui::Column>(16.f);
             recentSec_ = body_->add<ui::Column>(16.f);
             countrySec_ = body_->add<ui::Column>(16.f);
@@ -756,6 +759,7 @@ private:
             searchSec_ = body_->add<ui::Column>(16.f);
             offlineSec_->setVisible(false);   // an empty visible section would still take a section gap
             searchSec_->setVisible(false);
+            buildStations();
             buildStoreSections();
             loadHome();
             refreshFavorites();
@@ -818,6 +822,14 @@ private:
         };
         addTiles(favSec_, radio::store().favorites(), tr(L"Favorilerin"), "favorites", false);
         addTiles(recentSec_, radio::store().recent(), tr(L"Son dinlediklerin"), "recent", true);
+        scroll_->contentChanged();
+    }
+
+    // The radio builder's stations (app/Stations): their tiles, or the invitation to build one.
+    void buildStations() {
+        if (!stationsSec_) return;
+        stations::buildSection(stationsSec_);
+        stationsSec_->setVisible(!searching());
         scroll_->contentChanged();
     }
 
@@ -1011,6 +1023,7 @@ private:
         if (searchCts_) searchCts_->cancel();
         searchCts_.reset();
         const bool on = searching();
+        stationsSec_->setVisible(!on);
         favSec_->setVisible(on ? false : !radio::store().favorites().empty());
         recentSec_->setVisible(on ? false : !radio::store().recent().empty());
         for (auto* sec : {countrySec_, worldSec_, trendSec_}) sec->setVisible(!on && !allOffline());
@@ -1315,6 +1328,7 @@ private:
     View view_ = View::Home;
     std::string routeId_, arg_;
     ui::Column* body_ = nullptr;
+    ui::Column* stationsSec_ = nullptr;
     ui::Column *favSec_ = nullptr, *recentSec_ = nullptr, *countrySec_ = nullptr, *worldSec_ = nullptr, *trendSec_ = nullptr;
     ui::Column *offlineSec_ = nullptr, *searchSec_ = nullptr;
     RowList* rows_ = nullptr;
