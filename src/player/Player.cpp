@@ -1193,32 +1193,11 @@ void Player::clearLiveTitle() {
 // --- session persistence ---------------------------------------------------------------------------------------
 
 void Player::saveSession() const {
-    // Kept tiny on purpose: ids + minimal display data of up to 500 queue items — a window of the play order around
-    // the current track (endless playback grows queues past 500), with the current track's id to re-find it.
-    using json = nlohmann::json;
-    json j;
-    const int total = static_cast<int>(order_.size());
-    const int first = pos_ < 0 ? 0 : std::max(0, std::min(pos_ - 100, total - 500));   // 100 back, up to 500 in all
-    const int last = std::min(total, first + 500);
-    j["pos"] = pos_ < 0 ? 0 : pos_ - first;
-    if (const Track* cur = current()) j["curId"] = cur->id;
-    j["positionMs"] = live_ ? 0 : positionMs();   // a station resumes live
-    j["contextUri"] = context_.uri;
-    j["contextName"] = toUtf8(context_.name);
-    json items = json::array();
-    for (int i = first; i < last; ++i) {
-        const auto& t = items_[order_[i]];
-        json a = json::array();
-        for (const auto& ar : t.artists) a.push_back({{"id", ar.id}, {"n", ar.name}});
-        json imgs = json::array();
-        if (const auto* img = catalog::pickImage(t.album.images, 300)) imgs.push_back({{"u", img->url}, {"w", img->width}});
-        json item{{"id", t.id}, {"n", t.name}, {"d", t.durationMs}, {"a", a}, {"al", t.album.name},
-                  {"ali", t.album.id}, {"img", imgs}, {"e", t.explicitContent}};
-        if (t.recommended) item["rec"] = true;
-        if (t.queued) item["q"] = true;
-        items.push_back(std::move(item));
-    }
-    j["items"] = std::move(items);
+    // Kept tiny on purpose: ids + minimal display data of up to 500 items per queue — a window of the play order around
+    // the current track (endless playback grows queues past 500), with the current track's id to re-find it. The active
+    // queue is the top level (as before several queues); the others are under "queues" (player/Queues.h).
+    nlohmann::json j = QueueSet::stateToJson(items_, order_, pos_, context_, live_ ? 0 : positionMs(), shuffle_, repeat_);
+    j["queues"] = queues_.toJson();
     std::ofstream f(paths::appData() / L"session.json", std::ios::trunc);
     f << j.dump();
 }
@@ -1243,6 +1222,7 @@ void Player::restoreSession() {
     pos_ = -1;
     status_ = Status::Idle;
     context_ = {};
+    queues_ = QueueSet{};
     try {
         restoreSessionFile();
     } catch (const std::exception& e) {   // a hand-edited / foreign session.json (wrong field types): start empty
@@ -1250,8 +1230,9 @@ void Player::restoreSession() {
         items_.clear();
         order_.clear();
         pos_ = -1;
+        queues_ = QueueSet{};
     }
-    if (hadQueue && items_.empty()) notify();
+    if ((hadQueue && items_.empty()) || (items_.empty() && queues_.size() > 1)) notify();
 }
 
 void Player::restoreSessionFile() {
@@ -1259,41 +1240,185 @@ void Player::restoreSessionFile() {
     std::ifstream f(paths::appData() / L"session.json");
     if (!f) return;
     json j = json::parse(f, nullptr, false);
-    if (!j.is_object() || !j.contains("items") || !j["items"].is_array()) return;
-    std::vector<Track> tracks;
-    for (const auto& it : j["items"]) {
-        Track t;
-        t.id = it.value("id", "");
-        t.name = it.value("n", "");
-        t.durationMs = it.value("d", 0);
-        t.album.name = it.value("al", "");
-        t.album.id = it.value("ali", "");
-        t.explicitContent = it.value("e", false);
-        t.recommended = it.value("rec", false);
-        t.queued = it.value("q", false);
-        for (const auto& a : it.value("a", json::array())) t.artists.push_back({a.value("id", ""), a.value("n", "")});
-        for (const auto& im : it.value("img", json::array())) t.album.images.push_back({im.value("u", ""), im.value("w", 0), im.value("w", 0)});
-        if (!t.name.empty()) tracks.push_back(std::move(t));
-    }
-    if (tracks.empty()) return;
-    items_ = std::move(tracks);
-    order_.resize(items_.size());
-    for (size_t i = 0; i < order_.size(); ++i) order_[i] = static_cast<int>(i);
-    const int n = static_cast<int>(order_.size());
-    pos_ = std::clamp(j.value("pos", 0), 0, n - 1);
-    // Items without a name were dropped above: re-find the saved current track (the nearest copy of its id).
-    if (const std::string curId = j.value("curId", ""); !curId.empty() && items_[pos_].id != curId) {
-        for (int d = 1; d < n; ++d) {
-            if (pos_ - d >= 0 && items_[pos_ - d].id == curId) { pos_ -= d; break; }
-            if (pos_ + d < n && items_[pos_ + d].id == curId) { pos_ += d; break; }
-        }
-    }
-    context_ = {j.value("contextUri", ""), toWide(j.value("contextName", ""))};
-    pendingSeekMs_ = j.value("positionMs", 0LL);
-    live_ = liveStreamFor && liveStreamFor(items_[pos_]).has_value();   // a station: shown live, resumes live
+    if (!j.is_object()) return;
+    // The other queues (several queues; a session of an older version has none).
+    if (const auto q = j.find("queues"); q != j.end() && !queues_.fromJson(*q))
+        ST_LOG_WARN("player", "session.json: the queue list is unreadable, one queue kept");
+    // The active queue: items without a name are dropped, the current track found again by its id; the item order
+    // comes back from the saved ranks, so an unshuffle after a restart gives the context's order.
+    QueueState s = QueueSet::stateFromJson(j);
+    if (s.items.empty()) return;
+    items_ = std::move(s.items);
+    order_ = std::move(s.order);
+    pos_ = s.pos;
+    context_ = std::move(s.context);
+    pendingSeekMs_ = s.positionMs;
+    live_ = liveStreamFor && liveStreamFor(items_[order_[pos_]]).has_value();   // a station: shown live, resumes live
     if (live_) pendingSeekMs_ = -1;
     status_ = Status::Paused;   // shown in the player bar; pressing play resolves and resumes
     notify();
+}
+
+// --- several queues (player/Queues.h) ------------------------------------------------------------------------------
+// Only the active queue lives in the members above; a switch stores it in the set and installs another one. Everything
+// here goes through the command filter (listen together: a guest never changes the host's queues).
+
+QueueState Player::captureQueue() const {
+    QueueState s;
+    s.items = items_;
+    s.order = order_;
+    s.pos = pos_;
+    s.context = context_;
+    // A station resumes live; a queue that ran out starts its last song again.
+    s.positionMs = live_ || (status_ == Status::Idle && endedAtEnd_) ? 0 : std::max<int64_t>(0, positionMs());
+    s.shuffle = shuffle_;
+    s.repeat = repeat_;
+    return s;
+}
+
+bool Player::playingOrLoading() const {
+    return status_ == Status::Playing || status_ == Status::Buffering ||
+           (status_ == Status::Resolving && loadStartedAt_ != 0);   // resolving to play (not a paused load)
+}
+
+void Player::installQueue(QueueState q, bool autoplay) {
+    if (resolveCts_) resolveCts_->cancel();
+    dropPrepared();
+    engine_->stop();
+    currentTag_ = 0;
+    match_.reset();
+    stream_ = {};
+    currentCacheKey_.clear();
+    loadStartedAt_ = 0;
+    live_ = direct_ = currentLocal_ = false;
+    clearLiveTitle();
+    pendingSeekMs_ = -1;
+    retries_ = 0;
+    failStreak_ = 0;
+    endedAtEnd_ = false;
+    preloadFailed_.clear();
+    const bool any = q.normalize();
+    items_ = std::move(q.items);
+    order_ = std::move(q.order);
+    pos_ = q.pos;
+    context_ = std::move(q.context);
+    shuffle_ = q.shuffle;
+    repeat_ = q.repeat;
+    auto& s = Settings::get();   // the player bar and the next start show the active queue's modes
+    s.shuffle = shuffle_;
+    s.repeat = repeat_;
+    s.markDirty();
+    ++queueGen_;
+    if (!any) {   // an empty queue: nothing plays
+        status_ = Status::Idle;
+        notify();
+        return;
+    }
+    status_ = Status::Paused;
+    if (autoplay) {   // its song from its position (a track change: history, scrobbling and the views follow)
+        loadCurrent(q.positionMs, true);
+        return;
+    }
+    // Paused: shown like a restored session (nothing loads, nothing counts as played); play resolves and resumes there.
+    live_ = liveStreamFor && liveStreamFor(items_[order_[pos_]]).has_value();
+    pendingSeekMs_ = live_ ? -1 : q.positionMs;
+    notify();
+}
+
+bool Player::switchQueue(int index) {
+    if (index < 0 || index >= queues_.size() || index == queues_.active()) return false;
+    if (CommandArgs a{nullptr, index}; filtered(Command::SwitchQueue, a)) return false;
+    const bool autoplay = playingOrLoading();
+    auto next = queues_.activate(index, captureQueue());
+    if (!next) return false;
+    ST_LOG_INFO("player", "switched to queue \"{}\" ({} songs, {})", toUtf8(queues_.displayName(index)), next->items.size(),
+                autoplay ? "playing" : "paused");
+    installQueue(std::move(*next), autoplay);
+    saveSession();
+    return true;
+}
+
+int Player::newQueue(std::wstring name) {
+    if (queues_.full()) return -1;
+    if (CommandArgs a{nullptr, queues_.size()}; filtered(Command::SwitchQueue, a)) return -1;
+    const int index = queues_.add(std::move(name));
+    if (index < 0) return -1;
+    if (auto empty = queues_.activate(index, captureQueue())) installQueue(std::move(*empty), false);
+    saveSession();
+    return index;
+}
+
+int Player::moveUpcomingToNewQueue(std::wstring name) {
+    if (queues_.full() || pos_ < 0 || pos_ + 1 >= static_cast<int>(order_.size())) return -1;
+    if (filtered(Command::EditQueues)) return -1;
+    // The new queue: the upcoming slots in their play order, as items in their item order (an unshuffle there gives the
+    // context's order of what was moved).
+    QueueState moved;
+    std::vector<int> slots(order_.begin() + pos_ + 1, order_.end());
+    std::vector<int> byItem = slots;
+    std::sort(byItem.begin(), byItem.end());
+    std::vector<int> newIndex(items_.size(), -1);
+    for (int item : byItem) {
+        newIndex[static_cast<size_t>(item)] = static_cast<int>(moved.items.size());
+        moved.items.push_back(items_[static_cast<size_t>(item)]);
+    }
+    for (int item : slots) moved.order.push_back(newIndex[static_cast<size_t>(item)]);
+    moved.pos = 0;
+    moved.context = context_;
+    moved.shuffle = shuffle_;
+    moved.repeat = repeat_;
+    const int index = queues_.add(std::move(name), std::move(moved));
+    if (index < 0) return -1;
+    // This queue ends with the playing song (clearQueue's cut, without its filter: this is one command).
+    std::vector<char> keep(items_.size(), 0);
+    for (int i = 0; i <= pos_; ++i) keep[static_cast<size_t>(order_[static_cast<size_t>(i)])] = 1;
+    std::vector<int> remap(items_.size(), -1);
+    std::vector<Track> kept;
+    for (size_t i = 0; i < items_.size(); ++i)
+        if (keep[i]) {
+            remap[i] = static_cast<int>(kept.size());
+            kept.push_back(std::move(items_[i]));
+        }
+    order_.resize(static_cast<size_t>(pos_ + 1));
+    for (int& item : order_) item = remap[static_cast<size_t>(item)];
+    items_ = std::move(kept);
+    dropPrepared();
+    notify();
+    checkQueueLow();   // endless playback may go on from the playing song
+    saveSession();
+    return index;
+}
+
+bool Player::renameQueue(int index, std::wstring name) {
+    if (index < 0 || index >= queues_.size()) return false;
+    if (CommandArgs a{nullptr, index}; filtered(Command::EditQueues, a)) return false;
+    if (!queues_.rename(index, std::move(name))) return false;
+    notify();
+    saveSession();
+    return true;
+}
+
+bool Player::deleteQueue(int index) {
+    if (index < 0 || index >= queues_.size() || queues_.size() <= 1) return false;
+    if (index == queues_.active()) {
+        const int neighbour = index > 0 ? index - 1 : index + 1;
+        if (CommandArgs a{nullptr, neighbour}; filtered(Command::SwitchQueue, a)) return false;
+        const bool autoplay = playingOrLoading();
+        auto next = queues_.activate(neighbour, QueueState{});   // the queue being deleted keeps nothing
+        if (!next) return false;
+        installQueue(std::move(*next), autoplay);
+    } else if (CommandArgs a{nullptr, index}; filtered(Command::EditQueues, a)) {
+        return false;
+    }
+    const bool removed = queues_.remove(index);
+    notify();
+    saveSession();
+    return removed;
+}
+
+int Player::queueSize(int index) const {
+    if (index < 0 || index >= queues_.size()) return 0;
+    return index == queues_.active() ? static_cast<int>(order_.size()) : static_cast<int>(queues_.at(index).state.order.size());
 }
 
 // --- song preview ----------------------------------------------------------------------------------------------

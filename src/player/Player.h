@@ -6,6 +6,7 @@
 #include "core/Async.h"
 #include "core/Settings.h"
 #include "catalog/Models.h"
+#include "player/Queues.h"   // PlayContext, the queue set (several queues)
 #include "youtube/MatchService.h"
 
 #include <cstdint>
@@ -21,11 +22,6 @@ using catalog::Track;
 class AudioCache;
 
 enum class Status { Idle, Resolving, Buffering, Playing, Paused, Error };
-
-struct PlayContext {
-    std::string uri;          // "album:<mbid>", "artist:<mbid>", "playlist:local:<id>", "liked", "search", ...
-    std::wstring name;        // shown in the queue header ("Gece Sürüşü")
-};
 
 class Player {
 public:
@@ -203,11 +199,14 @@ public:
     enum class Command {
         PlayContext, ReplaceUpcoming, PlayNext, Enqueue, InsertAt, Extend, Play, Pause, TogglePause, Next, Previous,
         Seek, JumpTo, RemoveAt, Move, ClearQueue, Shuffle, Repeat, Speed, UseMatch,
+        SwitchQueue,   // another queue plays (switchQueue, newQueue, deleting the active one)
+        EditQueues,    // the queue set changes, not what plays (rename, delete another one, move the upcoming songs out)
     };
     struct CommandArgs {
         const std::vector<Track>* tracks = nullptr;   // PlayContext / ReplaceUpcoming / Enqueue / InsertAt / Extend;
                                                       // PlayNext: its one track
-        int index = -1;                               // PlayContext: start index; JumpTo / RemoveAt / Move: the slot
+        int index = -1;                               // PlayContext: start index; JumpTo / RemoveAt / Move: the slot;
+                                                      // SwitchQueue / EditQueues: the queue (-1: moving songs out)
         int to = -1;                                  // Move: target slot
         int64_t ms = 0;                               // Seek
     };
@@ -248,6 +247,29 @@ public:
     // Where a preview starts when startPreview() is given -1 (app: about 35 % in, past a known SponsorBlock segment).
     // `match` is null for a file; durationMs is the video's length when known, else the catalog's.
     std::function<int64_t(const Track& track, const youtube::Match* match, int64_t durationMs)> previewStartFor;
+
+    // ---- Several queues (player/Queues.h) -----------------------------------------------------------------------------
+    // Everything above works on the active queue. The others keep their songs, play order, slot, position, context,
+    // shuffle and repeat (shuffle and repeat are per queue: the active queue's are Settings::shuffle / repeat).
+    // Switching changes what plays: the queue left keeps its song and position; the queue switched to continues with
+    // its own song from its own position when something was playing (or loading to play), else it shows that song
+    // paused there (like a restored session: nothing loads until play). An empty queue stops playback. The set is part
+    // of session.json (saveSession / restoreSession) and is saved on every change.
+    const QueueSet& queues() const { return queues_; }
+    bool switchQueue(int index);                       // false: bad index, already active, or filtered
+    // A new, empty queue that becomes the active one (what played stays in its own queue, paused there). Returns its
+    // index; -1 at QueueSet::kMax queues (or filtered).
+    int newQueue(std::wstring name = {});
+    // "Kuyruğu yeni sıraya taşı": the songs after the playing one leave this queue for a new one (its first song is the
+    // one that would have played next; same context, shuffle and repeat). The playing song goes on and this queue ends
+    // after it. Returns the new queue's index; -1 at the limit, with nothing to move, or filtered.
+    int moveUpcomingToNewQueue(std::wstring name = {});
+    bool renameQueue(int index, std::wstring name);
+    // Removes a queue; the active one is left first for its neighbour (the one before it, else the one after), by the
+    // switching rule. The last queue can't go.
+    bool deleteQueue(int index);
+    // The songs a queue holds (the active one: the player's own).
+    int queueSize(int index) const;
 
 private:
     // A song's stream: resolved from YouTube / a backup server, or found in the song cache (cachePath set; the stream
@@ -352,10 +374,15 @@ private:
         switch (c) {
         case Command::PlayContext: case Command::Play: case Command::Pause: case Command::TogglePause:
         case Command::Next: case Command::Previous: case Command::Seek: case Command::JumpTo: case Command::Speed:
-        case Command::UseMatch: return true;
+        case Command::UseMatch: case Command::SwitchQueue: return true;
         default: return false;
         }
     }
+    // Several queues: the active queue as it stands / replacing it with another (playing, or loaded paused).
+    QueueState captureQueue() const;
+    void installQueue(QueueState q, bool autoplay);
+    bool playingOrLoading() const;   // a switch keeps playing
+    QueueSet queues_;
     bool filtered(Command c, const CommandArgs& a = {}) {
         if (previewState_ != PreviewState::Idle && unfiltered_ == 0 && endsPreview(c)) stopPreview();
         if (!commandFilter || unfiltered_ > 0) return false;
