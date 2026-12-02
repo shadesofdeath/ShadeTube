@@ -1,11 +1,12 @@
 # Cast to device (app/Cast*: all standalone; audio/MediaFeed): XML / SSDP / mDNS / UPnP description / SOAP / DIDL-Lite /
 # CASTV2 framing (pure), the media server and the media feeds on 127.0.0.1, and the UPnP renderer driven against an
-# in-process mock renderer. `cast_test castv2 <ip:port>` drives the CASTV2 renderer against an external mock. Offline.
+# in-process mock renderer, and the real Player with a fake cast output (AutoMix off, queue switches, the device lost).
+# `cast_test castv2 <ip:port>` drives the CASTV2 renderer against an external mock. Offline.
 add_executable(cast_test cast_test.cpp
     ${CMAKE_SOURCE_DIR}/src/app/CastProtocol.cpp
     ${CMAKE_SOURCE_DIR}/src/app/CastNet.cpp
     ${CMAKE_SOURCE_DIR}/src/app/CastMedia.cpp
     ${CMAKE_SOURCE_DIR}/src/app/CastDiscovery.cpp
     ${CMAKE_SOURCE_DIR}/src/app/CastRenderer.cpp)
-target_link_libraries(cast_test PRIVATE st_audio st_core ws2_32 iphlpapi bcrypt secur32 crypt32 winhttp mfplat mfreadwrite
+target_link_libraries(cast_test PRIVATE st_player st_catalog st_audio st_core ws2_32 iphlpapi bcrypt secur32 crypt32 winhttp mfplat mfreadwrite
     mfuuid ole32)

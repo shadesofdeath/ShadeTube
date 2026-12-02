@@ -78,7 +78,8 @@ public:
     // episodes). refreshSpeech() asks again for the current item and applies the answer at once.
     std::function<audio::SpeechDsp(const Track&)> speechFor;
     void refreshSpeech();
-    // Listener time silence trimming has saved since the start (ms; app/PodcastsPage attributes it to shows).
+    // Listener time silence trimming has saved since the start (ms; app/PodcastsPage attributes it to shows). Nothing is
+    // trimmed on a cast device, so it stands still while one plays.
     int64_t silenceTrimmedMs() const { return engine_->silenceTrimmedMs(); }
     void setShuffle(bool on);
     void setRepeat(RepeatMode mode);
@@ -184,7 +185,7 @@ public:
     const std::wstring& liveTitle() const { return liveTitle_; }
     std::function<void(const std::wstring& title)> onLiveTitle;
     // Codec, bitrate, station name (icy-name), buffer and reconnect count of the live item (active = false otherwise).
-    audio::LiveInfo liveInfo() const { return engine_->liveInfo(); }
+    audio::LiveInfo liveInfo() const { return remote_ ? audio::LiveInfo{} : engine_->liveInfo(); }
     // A live item failed for good (UI thread, before the error toast and the move to the next item): kind is
     // UnsupportedFormat for a codec / container this engine can't play (see AudioEngine::supportsLiveCodec) and
     // Network when the station could not be reached or kept dropping.
@@ -246,8 +247,8 @@ public:
     // A listen-together guest: its song changes follow the host's, so AutoMix falls back to the smart crossfade (a
     // beat-matched overlap would stretch the drift between them). Takes effect from the next song prepared.
     void setFollowingHost(bool on) { followingHost_ = on; }
-    // An AutoMix transition is playing now (the player bar's "AUTOMIX" badge). Cheap; UI thread.
-    bool automixing() const { return engine_->automixing(); }
+    // An AutoMix transition is playing now (the player bar's "AUTOMIX" badge). Cheap; UI thread. Never on a cast device.
+    bool automixing() const { return !remote_ && engine_->automixing(); }
 
     // ---- Cast to device (app/Casting) --------------------------------------------------------------------------------
     // Items play on `output` instead of this PC's engine (nullptr: here again). What plays moves there at the same

@@ -15,8 +15,12 @@
 //   feed      MediaFeed from a generated WAV file: the original bytes, WAV and L16 (byte order) with seeks anywhere
 //   upnpmock  UpnpRenderer against an in-process mock renderer that fetches what it is given: connect (sink list,
 //             volume), load + play with metadata, the device fetching the media, SetNext + the gapless advance, seek,
-//             pause / play, volume, the end, a stop at the device (paused, not ended), a refused format, a device that
-//             goes away (lost), close
+//             pause / play, volume, the end, an end only a late poll sees (still an end), a stop at the device (paused,
+//             not ended), a refused format, a device that goes away (lost), close
+//   player    the real player::Player with a fake RemoteOutput (local WAVs; this PC's volume 0): AutoMix is off while
+//             casting (the usual prefetch window, crossfadeMs 0, a gapless move at the device, no AUTOMIX badge), queue
+//             switches (an empty / paused queue stops the device, a playing one moves there at its own position,
+//             deleting the active queue), the device lost (paused here at the same position) and moving back to it
 //
 //   cast_test discover [ms]      live and read-only: the interfaces, then the devices that answer SSDP / mDNS
 //   cast_test castv2 <ip:port>   drives CastRenderer against an external CASTV2 mock (TLS): connect, launch, load,
@@ -29,6 +33,11 @@
 #include "app/CastProtocol.h"
 #include "app/CastRenderer.h"
 #include "audio/MediaFeed.h"
+#include "core/Dispatcher.h"
+#include "core/Settings.h"
+#include "player/Player.h"
+#include "player/RemoteOutput.h"
+#include "youtube/MatchService.h"
 
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -1357,6 +1366,207 @@ static void testCastV2Mock(const std::string& target) {
     server.stop();
 }
 
+// ---- player: the Player's cast output -----------------------------------------------------------------------------------
+// A cast device as the player sees it (player/RemoteOutput): it records what it is told and answers like a device that
+// starts at once. The test moves its position and ends its songs.
+struct FakeRemote : st::player::RemoteOutput {
+    struct Item {
+        uint64_t tag = 0;
+        std::string id;
+        int64_t startMs = 0;
+        bool autoplay = false;
+        int crossfadeMs = 0;
+    };
+    st::audio::EngineEvents ev;
+    std::vector<Item> opens, preloads;
+    int eventSets = 0, stops = 0, clears = 0;
+    uint64_t tag = 0;
+    int64_t pos = 0, dur = 200'000;
+    bool playing = false;
+    float vol = 0.4f;
+
+    void setEvents(st::audio::EngineEvents e) override {
+        ev = std::move(e);
+        ++eventSets;
+    }
+    void open(const st::audio::StreamSource& s, const st::catalog::Track& t, int64_t startMs, bool autoplay) override {
+        opens.push_back({s.tag, t.id, startMs, autoplay, s.crossfadeMs});
+        tag = s.tag;
+        pos = startMs;
+        playing = autoplay;
+        ev.onState(st::audio::State::Loading, tag);
+        ev.onState(autoplay ? st::audio::State::Playing : st::audio::State::Paused, tag);
+    }
+    void preload(const st::audio::StreamSource& s, const st::catalog::Track& t) override {
+        preloads.push_back({s.tag, t.id, 0, false, s.crossfadeMs});
+    }
+    void clearPreload() override { ++clears; }
+    void play() override {
+        playing = true;
+        ev.onState(st::audio::State::Playing, tag);
+    }
+    void pause() override {
+        playing = false;
+        ev.onState(st::audio::State::Paused, tag);
+    }
+    void stop() override {
+        ++stops;
+        tag = 0;
+        playing = false;
+    }
+    void seek(int64_t ms) override { pos = ms; }
+    void setVolume(float v) override { vol = v; }
+    float volume() const override { return vol; }
+    uint64_t currentTag() const override { return tag; }
+    int64_t positionMs() const override { return pos; }
+    int64_t durationMs() const override { return tag ? dur : 0; }
+    st::audio::AudioEngine::Clock clock() const override {
+        st::audio::AudioEngine::Clock c;
+        c.tag = tag;
+        c.posMs = static_cast<double>(pos);
+        c.atMs = st::audio::AudioEngine::qpcNowMs();
+        c.rate = playing ? 1.0 : 0.0;
+        return c;
+    }
+    bool acceptsWebm() const override { return false; }
+    // The song ends at the device: gapless into `next` (the preloaded tag) or 0.
+    void end(uint64_t next) {
+        const uint64_t finished = tag;
+        tag = next;
+        pos = 0;
+        ev.onEnded(finished, next);
+    }
+};
+
+// Waits up to `ms` for `cond`, running the UI thread's messages (the player's posted events and its prefetch timer).
+static bool pumpUntil(const std::function<bool()>& cond, int ms) {
+    const DWORD start = GetTickCount();
+    while (!cond()) {
+        if (GetTickCount() - start > static_cast<DWORD>(ms)) return false;
+        MsgWaitForMultipleObjects(0, nullptr, FALSE, 20, QS_ALLINPUT);
+        MSG m;
+        while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
+            TranslateMessage(&m);
+            DispatchMessageW(&m);
+        }
+    }
+    return true;
+}
+
+static void testPlayer() {
+    std::printf("player:\n");
+    using st::player::Status;
+    st::Dispatcher::init();
+    auto& set = st::Settings::get();
+    set.transition = "automix";   // AutoMix on: here it would mix (and prepare the next song 75 s before the end)
+    set.crossfadeSec = 6;
+    set.preloadNext = false;
+    const fs::path wav = writeSineWav(10);
+    auto songs = [](const std::string& prefix, int n) {
+        std::vector<st::catalog::Track> out;
+        for (int i = 0; i < n; ++i) {
+            st::catalog::Track t;
+            t.id = prefix + std::to_string(i);
+            t.name = "Song " + t.id;
+            t.artists = {{"", "X"}};
+            t.durationMs = 200'000;
+            out.push_back(std::move(t));
+        }
+        return out;
+    };
+    st::youtube::MatchService matcher{YoutubeExplode::YoutubeClient()};
+    {
+        st::player::Player p(matcher);
+        p.setVolume(0.f);   // this PC stays silent
+        p.setShuffle(false);
+        p.setRepeat(st::RepeatMode::Off);
+        p.localFileFor = [&](const std::string&) { return wav.wstring(); };
+        auto fake = std::make_shared<FakeRemote>();
+        FakeRemote& f = *fake;
+        auto is = [&](Status s) { return [&p, s] { return p.status() == s; }; };
+        auto currentId = [&] { return p.current() ? p.current()->id : std::string{}; };
+
+        // Connected with nothing playing: nothing opens.
+        p.setRemoteOutput(fake);
+        CHECK(p.remoteOutput() == fake.get() && f.eventSets == 1 && f.opens.empty());
+        CHECK(p.volume() == f.vol);   // the knob shows the device's volume
+
+        // AutoMix is off on a device: the next song is prepared in the usual 25 s, without a crossfade, and the move is
+        // the device's own gapless one.
+        p.playContext(songs("a", 5), 0, {"album:a", L"A"});
+        CHECK(f.opens.size() == 1 && f.opens[0].id == "a0" && f.opens[0].startMs == 0 && f.opens[0].autoplay);
+        CHECK(f.opens[0].crossfadeMs == 0);
+        CHECK(pumpUntil(is(Status::Playing), 3000));
+        f.pos = 140'000;   // 60 s left: inside AutoMix's 75 s window, outside the usual 25 s
+        pumpUntil([] { return false; }, 1600);
+        CHECK(f.preloads.empty());
+        f.pos = 180'000;   // 20 s left
+        CHECK(pumpUntil([&] { return !f.preloads.empty(); }, 3000));
+        CHECK(f.preloads.size() == 1 && f.preloads[0].id == "a1" && f.preloads[0].crossfadeMs == 0);
+        CHECK(!p.automixing() && p.speed() == 1.f);
+        f.end(f.preloads[0].tag);
+        CHECK(pumpUntil([&] { return currentId() == "a1"; }, 3000));
+        CHECK(f.opens.size() == 1 && p.clockTag() == f.tag && p.status() == Status::Playing);
+
+        // Queue switches. A new (empty) queue: the device stops, it doesn't play the old queue's song on.
+        f.pos = 5000;
+        const int stops0 = f.stops;
+        CHECK(p.newQueue(L"Parti") == 1);
+        CHECK(f.stops > stops0 && f.tag == 0);
+        CHECK(p.current() == nullptr && p.status() == Status::Idle);
+        CHECK(p.queues().at(0).state.positionMs == 5000);
+        p.playContext(songs("b", 3), 0, {"playlist:b", L"B"});
+        CHECK(f.opens.back().id == "b0" && f.opens.back().autoplay);
+        CHECK(pumpUntil(is(Status::Playing), 3000));
+        // Back while playing: the other queue's song plays on, on the device, from where it was.
+        f.pos = 7000;
+        CHECK(p.switchQueue(0));
+        CHECK(f.opens.back().id == "a1" && f.opens.back().startMs == 5000 && f.opens.back().autoplay);
+        CHECK(pumpUntil(is(Status::Playing), 3000) && p.remoteOutput() == fake.get());
+        // A switch while paused: the device stops and loads nothing; play starts that queue's song there, at its place.
+        p.pause();
+        CHECK(pumpUntil(is(Status::Paused), 3000));
+        f.pos = 6000;
+        const size_t opens1 = f.opens.size();
+        const int stops1 = f.stops;
+        CHECK(p.switchQueue(1));
+        CHECK(f.opens.size() == opens1 && f.stops > stops1 && f.tag == 0);
+        CHECK(p.status() == Status::Paused && currentId() == "b0" && p.positionMs() == 7000);
+        pumpUntil([] { return false; }, 300);
+        CHECK(f.opens.size() == opens1 && p.status() == Status::Paused);
+        p.play();
+        CHECK(f.opens.size() == opens1 + 1 && f.opens.back().id == "b0" && f.opens.back().startMs == 7000 && f.opens.back().autoplay);
+        CHECK(pumpUntil(is(Status::Playing), 3000));
+        // Deleting the active queue: its neighbour plays on, on the device.
+        CHECK(p.deleteQueue(1));
+        CHECK(f.opens.back().id == "a1" && f.opens.back().startMs == 6000 && f.opens.back().autoplay);
+        CHECK(pumpUntil(is(Status::Playing), 3000) && p.queues().size() == 1);
+        CHECK(f.preloads.size() == 1);   // nothing prepared over a queue switch
+
+        // The device is lost (app/Casting): the song comes back to this PC paused, at the same position. (Here the
+        // crossfade is off from now on: with AutoMix, 6 s before the end of the 10 s file, the player would prepare the
+        // next song and the engine mix into it at once.) The engine's first output device open may take a while.
+        set.crossfadeSec = 0;
+        f.pos = 4000;
+        const int stops2 = f.stops;
+        p.setRemoteOutput(nullptr, false);
+        CHECK(p.remoteOutput() == nullptr && f.stops > stops2);
+        CHECK(pumpUntil(is(Status::Paused), 15'000) && currentId() == "a1");
+        CHECK(p.positionMs() == 4000 && p.volume() == 0.f);
+        // Played here, then moved to the device again: it goes on there where it was.
+        p.play();
+        CHECK(pumpUntil(is(Status::Playing), 10'000));
+        pumpUntil([] { return false; }, 400);
+        const int64_t here = p.positionMs();
+        p.setRemoteOutput(fake);
+        CHECK(f.eventSets == 2 && f.opens.back().id == "a1" && f.opens.back().autoplay && f.opens.back().startMs >= here);
+        CHECK(pumpUntil(is(Status::Playing), 3000) && !p.automixing());
+        p.setRemoteOutput(nullptr, false);
+        pumpUntil([] { return false; }, 300);
+    }
+    st::Dispatcher::shutdown();
+}
+
 int main(int argc, char** argv) {
     SetConsoleOutputCP(CP_UTF8);
     wchar_t tmp[MAX_PATH];
@@ -1397,6 +1607,7 @@ int main(int argc, char** argv) {
         if (only.empty() || only == "server") testServer();
         if (only.empty() || only == "feed") testFeed();
         if (only.empty() || only == "upnpmock") testUpnpMock();
+        if (only.empty() || only == "player") testPlayer();
     }
 
     CoUninitialize();

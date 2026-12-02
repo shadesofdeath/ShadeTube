@@ -44,6 +44,15 @@ bool paused() {
     return p && p->current() && p->status() == player::Status::Paused;
 }
 
+// A cast device plays (app/Casting): headphones, the default output and calls concern this PC's sound, so the rules see
+// nothing playing or paused here and the device is left alone (not paused, its volume not lowered).
+bool casting() {
+    auto* p = ctx().player;
+    return p && p->remoteOutput();
+}
+bool playingHere() { return !casting() && playing(); }
+bool pausedHere() { return !casting() && paused(); }
+
 void applyOptions() {
     auto& o = fs().rules.options;
     const auto& s = Settings::get();
@@ -56,6 +65,7 @@ void applyOptions() {
 void unduck() {
     auto& f = fs();
     if (f.duckedFrom < 0) return;
+    if (casting()) return;   // setVolume() would be the device's: this PC's volume comes back once it plays here again
     // Only when nobody touched the volume during the call (a change of the user's own wins).
     if (auto* p = ctx().player; p && std::abs(Settings::get().volume - f.duckedTo) < 0.005f) p->setVolume(f.duckedFrom);
     f.duckedFrom = f.duckedTo = -1;
@@ -78,14 +88,14 @@ void act(Action a, bool call) {
         // nothing plays on the speakers on the way.
         SetTimer(nullptr, 0, call ? 600 : 1500, [](HWND, UINT, UINT_PTR id, DWORD) {
             KillTimer(nullptr, id);
-            if (!paused()) return;
+            if (!pausedHere()) return;
             fs().acting = true;
             ctx().player->play();
             fs().acting = false;
         });
         break;
     case Action::Duck:
-        if (f.duckedFrom < 0) {
+        if (f.duckedFrom < 0 && !casting()) {
             f.duckedFrom = Settings::get().volume;
             f.duckedTo = f.duckedFrom * kDuckTo;
             p->setVolume(f.duckedTo);
@@ -102,10 +112,10 @@ void handle(const Watcher::Event& e) {
     const int64_t now = steadyMs();
     switch (e.kind) {
     case Watcher::Event::Kind::Init: r.init(e.device, toWide(fs().preferred), e.active); break;
-    case Watcher::Event::Kind::DefaultChanged: act(r.defaultChanged(e.device, playing(), paused(), now), false); break;
-    case Watcher::Event::Kind::StateChanged: act(r.deviceState(e.device, e.active, playing(), paused(), now), false); break;
-    case Watcher::Event::Kind::CallStarted: act(r.callStarted(playing()), true); break;
-    case Watcher::Event::Kind::CallEnded: act(r.callEnded(paused()), true); break;
+    case Watcher::Event::Kind::DefaultChanged: act(r.defaultChanged(e.device, playingHere(), pausedHere(), now), false); break;
+    case Watcher::Event::Kind::StateChanged: act(r.deviceState(e.device, e.active, playingHere(), pausedHere(), now), false); break;
+    case Watcher::Event::Kind::CallStarted: act(r.callStarted(playingHere()), true); break;
+    case Watcher::Event::Kind::CallEnded: act(r.callEnded(pausedHere()), true); break;
     }
 }
 
@@ -143,6 +153,11 @@ void initAudioFocus() {
     // Started or paused by someone else (a click, the keyboard, a remote): nothing is resumed on our behalf any more.
     ctx().playerChangedHooks.push_back([] {
         if (!fs().acting && playing()) fs().rules.userChangedPlayback();
+        // Back from a cast device: a call that ended meanwhile gives this PC its volume back; one still going lowers it.
+        auto& f = fs();
+        if (casting()) return;
+        if (f.duckedFrom >= 0 && !f.rules.ducked()) unduck();
+        else if (f.duckedFrom < 0 && f.rules.ducked()) act(Action::Duck, true);
     });
     // Ayarlar › Ses picked another output device: the watcher follows it (checked with the other housekeeping).
     ctx().housekeepingHooks.push_back([] {

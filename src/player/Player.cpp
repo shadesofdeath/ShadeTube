@@ -572,7 +572,7 @@ void Player::setSpeed(float speed) {
 
 void Player::refreshSpeech() {
     const Track* t = current();
-    if (!t || live_ || !currentTag_) return;
+    if (!t || live_ || !currentTag_ || remote_) return;   // a cast device plays it as it is
     engine_->setSpeech(currentTag_, speechOf(*t));
 }
 
@@ -1445,7 +1445,7 @@ bool Player::playingOrLoading() const {
 void Player::installQueue(QueueState q, bool autoplay) {
     if (resolveCts_) resolveCts_->cancel();
     dropPrepared();
-    engine_->stop();
+    outStop();   // the engine, or the cast device (a paused / empty queue must not leave it playing the old song)
     currentTag_ = 0;
     match_.reset();
     stream_ = {};
