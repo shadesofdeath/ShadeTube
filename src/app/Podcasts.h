@@ -63,6 +63,14 @@ XmlNode parseXml(std::string_view document);   // a document node whose children
 
 // ---- Models ----------------------------------------------------------------------------------------------------------
 
+// A <podcast:transcript> of an episode (Podcasting 2.0).
+struct TranscriptLink {
+    std::string url;
+    std::string type;               // as given, lower case ("text/vtt", "application/x-subrip", "application/json"...)
+    std::string language;           // "" = not given
+    bool operator==(const TranscriptLink&) const = default;
+};
+
 struct Episode {
     std::string guid;               // the item's guid, else its media URL
     std::string feedUrl;            // the show it belongs to
@@ -78,6 +86,8 @@ struct Episode {
     int64_t published = 0;          // unix seconds (0 = unknown)
     int season = 0, number = 0;     // itunes:season / itunes:episode (0 = none)
     bool explicitContent = false;
+    std::string chaptersUrl;        // <podcast:chapters url> (JSON chapters; app/PodcastExtras), "" = none
+    std::vector<TranscriptLink> transcripts;   // <podcast:transcript> files (at most 4 kept)
 
     std::string id() const;         // "podcast:<16 hex>"
 };
@@ -176,6 +186,7 @@ public:
 
     // "ShadeTube/0.5.0 (+https://github.com/shadesofdeath/ShadeTube)"; set once at startup.
     void setUserAgent(std::string userAgent);
+    std::string userAgent() const;   // also what episode streams send (Player::DirectStream::userAgent)
     // Where parsed feeds are kept ("" = nowhere). Created on demand.
     void setCacheDir(std::filesystem::path dir);
     // Tests: which URLs a call without `allowLocal` may send requests to, the URL and each redirect hop (unset = the
@@ -213,6 +224,12 @@ public:
     Media resolveMedia(const std::string& url, bool allowLocal, const CancellationToken& ct = {});
     int64_t download(const std::string& url, const std::filesystem::path& target, bool allowLocal,
                      const std::function<void(int64_t done, int64_t total)>& progress, const std::atomic<bool>& cancel);
+
+    // Chapters and transcripts (app/PodcastExtras). fetchText: a small file an episode points to (not on this machine /
+    // its network), at most maxBytes. fetchHead: the first `bytes` of an episode's audio through a range request
+    // (redirects followed; a server that ignores ranges is read only that far), for the ID3 tag / MP4 boxes there.
+    std::string fetchText(const std::string& url, size_t maxBytes, const CancellationToken& ct = {});
+    std::string fetchHead(const std::string& url, size_t bytes, bool allowLocal, const CancellationToken& ct = {});
 
     void clearCache();   // the in-memory directory cache
 
@@ -322,6 +339,21 @@ public:
     // The user says the match is wrong: no feed for this show from now on (until a later lookup finds another one).
     void rejectSpotifyLink(const std::string& showUri, int64_t now);
 
+    // Per-show speech settings (Sessizliği kısalt / Ses netleştirme: -1 = the general setting, 0 off, 1 on) and the
+    // listening time silence trimming has saved in its episodes. Saved with the rest; listeners are called for the
+    // settings, not for the saved time (it grows while playing).
+    struct ShowPrefs {
+        int trimSilence = -1;
+        int voiceBoost = -1;
+        int64_t savedMs = 0;
+        bool operator==(const ShowPrefs&) const = default;
+    };
+    static constexpr size_t kMaxShowPrefs = 2000;
+    ShowPrefs showPrefs(const std::string& feedUrl) const;   // defaults when none
+    void setShowSpeech(const std::string& feedUrl, int trimSilence, int voiceBoost);
+    void addSavedTime(const std::string& feedUrl, int64_t ms);
+    int64_t totalSavedMs() const;
+
     uint64_t revision() const { return revision_; }   // bumps on every change that lists show (not on positions)
     void subscribe(std::weak_ptr<const void> owner, std::function<void()> fn);
 
@@ -342,6 +374,7 @@ private:
     std::unordered_map<std::string, Episode> known_;
     std::vector<std::string> knownOrder_;
     std::unordered_map<std::string, SpotifyLink> spotify_;
+    std::unordered_map<std::string, ShowPrefs> shows_;   // by feed URL
     uint64_t revision_ = 0;
     bool dirty_ = false;
     std::vector<std::pair<std::weak_ptr<const void>, std::function<void()>>> listeners_;

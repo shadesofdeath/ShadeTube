@@ -35,6 +35,7 @@ public:
         std::string mimeType;          // the original's type ("audio/mp4", "audio/webm", "audio/mpeg"...)
         int64_t durationMsHint = 0;    // PCM shapes: when the container has no duration
         std::function<void(const uint8_t* data, int64_t length)> onComplete;   // see StreamSource::onComplete
+        std::wstring userAgent;        // see StreamSource::userAgent ("" = the default)
     };
 
     MediaFeed(Source source, Shape shape);

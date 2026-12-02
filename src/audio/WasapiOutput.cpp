@@ -193,6 +193,23 @@ WAVEFORMATEXTENSIBLE makeFormat(uint32_t rate, uint32_t channels, uint16_t bits,
     return fmt;
 }
 
+// PKEY_AudioEndpoint_FormFactor (mmdeviceapi.h declares it; defined here so no GUID library is needed).
+constexpr PROPERTYKEY kFormFactorKey = {{0x1da5d803, 0xd492, 0x4edd, {0x8c, 0x23, 0xe0, 0xc0, 0xff, 0xee, 0x7f, 0x0e}}, 0};
+
+// An endpoint's friendly name and whether it is headphones / a headset.
+void readEndpoint(IMMDevice* device, std::wstring& name, bool& headphones) {
+    name.clear();
+    headphones = false;
+    ComPtr<IPropertyStore> props;
+    if (!device || FAILED(device->OpenPropertyStore(STGM_READ, &props))) return;
+    PROPVARIANT v;
+    PropVariantInit(&v);
+    if (SUCCEEDED(props->GetValue(PKEY_Device_FriendlyName, &v)) && v.vt == VT_LPWSTR && v.pwszVal) name = v.pwszVal;
+    PropVariantClear(&v);
+    if (SUCCEEDED(props->GetValue(kFormFactorKey, &v)) && v.vt == VT_UI4) headphones = v.ulVal == Headphones || v.ulVal == Headset;
+    PropVariantClear(&v);
+}
+
 // The device would refuse every exclusive format: someone else holds it, or exclusive use is switched off for it.
 bool refusesExclusive(HRESULT hr) { return hr == AUDCLNT_E_DEVICE_IN_USE || hr == AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED; }
 
@@ -266,6 +283,10 @@ HRESULT WasapiOutput::open(uint32_t sampleRate, uint32_t channels) {
     LPWSTR id = nullptr;
     if (SUCCEEDED(device->GetId(&id)) && id) {
         if (notifier_) notifier_->setDevice(id, preferred_, followDefault);
+        if (deviceId_ != id) {
+            deviceId_ = id;
+            readEndpoint(device.Get(), deviceName_, deviceHeadphones_);
+        }
         CoTaskMemFree(id);
     }
     info_ = {};
@@ -529,20 +550,13 @@ std::vector<WasapiOutput::Endpoint> WasapiOutput::endpoints(std::wstring& defaul
             devices->GetCount(&count);
             for (UINT i = 0; i < count; ++i) {
                 ComPtr<IMMDevice> device;
-                ComPtr<IPropertyStore> props;
                 if (FAILED(devices->Item(i, &device))) continue;
                 Endpoint e;
                 id = nullptr;
                 if (FAILED(device->GetId(&id)) || !id) continue;
                 e.id = id;
                 CoTaskMemFree(id);
-                if (SUCCEEDED(device->OpenPropertyStore(STGM_READ, &props))) {
-                    PROPVARIANT name;
-                    PropVariantInit(&name);
-                    if (SUCCEEDED(props->GetValue(PKEY_Device_FriendlyName, &name)) && name.vt == VT_LPWSTR && name.pwszVal)
-                        e.name = name.pwszVal;
-                    PropVariantClear(&name);
-                }
+                readEndpoint(device.Get(), e.name, e.headphones);
                 if (e.name.empty()) e.name = e.id;
                 out.push_back(std::move(e));
             }

@@ -33,6 +33,7 @@
 namespace st::app {
 
 class QueuePanel;
+class ChapterListPanel;  // a podcast episode's chapters (app/PodcastChapterList)
 class NowPlayingTabs;   // the tab row (NowPlaying.cpp)
 class VideoView;        // video mode (app/VideoView)
 
@@ -43,7 +44,8 @@ public:
     void deactivate();     // release everything it holds (bitmaps, lyrics, details, text layouts)
     void onTrackChanged(); // player state / track / queue changed (App, while it is visible)
 
-    enum class Tab { Lyrics, Queue, About };
+    // Chapters: a podcast episode's "Kısımlar" (when it has chapters); an episode's Lyrics tab is its transcript.
+    enum class Tab { Lyrics, Queue, About, Chapters };
     void showTab(Tab tab);
     // The queue shortcut while the view is open: Sıradaki, or back to the tab before it.
     void toggleQueueTab();
@@ -121,6 +123,8 @@ private:
     ui::Knob* knob_;
     NowPlayingTabs* tabs_;
     QueuePanel* queue_;
+    ChapterListPanel* chapters_ = nullptr;
+    ui::Button *prevChapter_ = nullptr, *nextChapter_ = nullptr;   // Kısımlar: previous / next chapter
     ui::Button *translate_, *earlier_, *offset_, *later_, *fullscreen_;
     ui::Button* romanize_;               // "Romanizasyon" (app/LyricsRomanization)
     ui::Button* share_;                  // "Sözleri paylaş" (app/LyricsShare)

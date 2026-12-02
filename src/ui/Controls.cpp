@@ -747,6 +747,24 @@ void drawWaveLine(Canvas& c, float x, float y, float w, const WaveLine& s) {
     c.polyline(pts.data(), pts.size(), s.played, s.stroke);
 }
 
+void Slider::setMarks(std::vector<float> marks) {
+    std::erase_if(marks, [](float m) { return !(m > 0.f && m < 1.f); });
+    if (marks == marks_) return;
+    marks_ = std::move(marks);
+    invalidate();
+}
+
+void Slider::paintMarks(Canvas& c, float cy, float height, Color color) {
+    const Rect r = rect();
+    float lastX = -1e9f;
+    for (float m : marks_) {
+        const float x = std::round(r.x + r.w * m);
+        if (x - lastX < 3) continue;   // marks closer than 3 px would read as one smudge
+        lastX = x;
+        c.fillRect({x - 0.5f, cy - height * 0.5f, 1.f, height}, color);
+    }
+}
+
 void Slider::paintWave(Canvas& c) {
     const auto& col = colors();
     const auto& acc = accent();
@@ -772,6 +790,7 @@ void Slider::paintWave(Canvas& c) {
     s.bufferedColor = col.fgTertiary.mulAlpha(0.7f * alpha);   // neutral: the accent belongs to what was heard
     const float cy = r.cy();
     drawWaveLine(c, r.x, cy, r.w, s);
+    if (!marks_.empty()) paintMarks(c, cy, 8.f, col.fgTertiary.mulAlpha(alpha));
     if (head) {
         const float x = r.x + r.w * s.value;
         c.fillPill({x - headW * 0.5f, cy - headH * 0.5f, headW, headH}, acc.base);
@@ -793,6 +812,7 @@ void Slider::paint(Canvas& c) {
     if (look_ == Look::Seek && buffered_ > 0) c.fillRect({r.x, track.y, r.w * std::clamp(buffered_, 0.f, 1.f), trackH}, acc.tint25);
     const float v = value();
     c.fillRect({r.x, track.y, r.w * v, trackH}, look_ == Look::Plain ? col.fgPrimary : acc.base);
+    if (!marks_.empty()) paintMarks(c, cy, trackH + 4, col.fgTertiary);
     const float handle = (look_ == Look::Seek ? 8.f : 12.f) * (0.6f + 0.4f * h) * (1 + 0.15f * d);
     const Color thumb = look_ == Look::Plain ? col.fgPrimary : acc.base;
     // Held: a soft halo around the thumb (the value being dragged).

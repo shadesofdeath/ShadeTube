@@ -506,10 +506,11 @@ void ProgressiveBuffer::runHttp() {
     http.secure = parts.nScheme == INTERNET_SCHEME_HTTPS;
     http.googlevideo = host.find(L"googlevideo.com") != std::wstring::npos;
 
-    http.session.h = WinHttpOpen(kUserAgent, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
+    const wchar_t* agent = userAgent_.empty() ? kUserAgent : userAgent_.c_str();
+    http.session.h = WinHttpOpen(agent, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
                                  WINHTTP_NO_PROXY_BYPASS, WINHTTP_FLAG_ASYNC);
     if (!http.session.h)  // WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY needs Windows 8.1+; fall back
-        http.session.h = WinHttpOpen(kUserAgent, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME,
+        http.session.h = WinHttpOpen(agent, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME,
                                      WINHTTP_NO_PROXY_BYPASS, WINHTTP_FLAG_ASYNC);
     if (!http.session.h) {
         fail(winHttpError("WinHttpOpen", GetLastError()), false);

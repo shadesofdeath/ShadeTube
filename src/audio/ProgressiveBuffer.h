@@ -61,6 +61,9 @@ public:
     // stream, valid only during the call (the song cache copies it to disk, player/AudioCache). Never for a download
     // that was cancelled or failed first. Set before start().
     void setOnComplete(std::function<void(const uint8_t* data, int64_t length)> fn) { onComplete_ = std::move(fn); }
+    // The User-Agent of its requests instead of the default (browser-like) one: podcast episodes send the podcast
+    // client's, as their downloads do (some podcast CDNs refuse browser-like agents). Set before start().
+    void setUserAgent(std::wstring userAgent) { userAgent_ = std::move(userAgent); }
 
     void start();    // spawns the download thread
     void cancel();   // permanent, non-blocking, any thread: aborts the network and fails all reads
@@ -134,6 +137,7 @@ private:
     bool windowWait_ = false;              // the download thread waits for the reader to move the window
     std::atomic<int64_t> readAhead_{0};
     std::function<void(const uint8_t*, int64_t)> onComplete_;
+    std::wstring userAgent_;               // "" = kUserAgent
     std::string error_;
 
     std::atomic<int64_t> length_{-1};

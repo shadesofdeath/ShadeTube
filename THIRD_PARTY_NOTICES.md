@@ -16,6 +16,8 @@ the following third-party components, which keep their own licenses.
 | **JetBrains Mono** (font) | `assets/fonts/JetBrainsMono.ttf`, embedded in the exe | SIL Open Font License 1.1 — [`assets/fonts/OFL.txt`](assets/fonts/OFL.txt) |
 | **Shazam signature format** (description, no code) | `src/recognize/Signature.cpp` is ShadeTube's own implementation of the audio signature format and peak finding of Shazam's recognition service, written from the format as documented by [SongRec](https://github.com/marin-m/SongRec) (Marin M., who reverse-engineered it; GPL-3.0) and [ShazamIO](https://github.com/shazamio/ShazamIO) (MIT). No source code of either project is included or translated; the constants of the format (band edges, offsets, magic numbers) are facts of the protocol. Credited here for the documentation work. | — (nothing to reproduce) |
 | **Microsoft Edge WebView2 SDK** | downloaded at build time (`cmake/WebView2.cmake`); the static loader is linked into the exe | [WebView2 SDK license](https://www.nuget.org/packages/Microsoft.Web.WebView2/) |
+| **AutoEq** headphone measurements and correction profiles | not bundled: the index (`results/INDEX.md`) and the chosen headphone's `ParametricEQ.txt` are downloaded on demand from [jaakkopasanen/AutoEq](https://github.com/jaakkopasanen/AutoEq) and cached (Ayarlar › Ses › Kulaklık düzeltmesi). The measurements come from the sources AutoEq credits (oratory1990, crinacle, Innerfidelity, Rtings, Headphone.com and others); ShadeTube names the source of every profile it shows and links to its AutoEq page. | MIT — Copyright (c) 2018-2022 Jaakko Pasanen ([LICENSE](https://github.com/jaakkopasanen/AutoEq/blob/master/LICENSE)) |
+| **Audio EQ Cookbook** (formulas, no code) | `src/audio/ParametricEq.cpp` computes its peaking, shelf and pass filters with Robert Bristow-Johnson's published biquad formulas | — (nothing to reproduce) |
 
 ## Online services
 
@@ -30,7 +32,10 @@ all trademarks belong to their owners.
   no Spotify account is connected.
 - **SponsorBlock** — community-submitted non-music / sponsor segments (queried with k-anonymity hash prefixes).
 - **Last.fm**, **ListenBrainz**, **Discord** — only when the user connects them.
-- **GitHub** — update checks against this repository's releases.
+- **GitHub** — update checks against this repository's releases; the AutoEq headphone index and the chosen
+  headphone's profile, only when the user searches for one (Ayarlar › Ses › Kulaklık düzeltmesi).
+- **Podcast publishers** — feeds, episode audio and, per episode, the chapters and transcripts its feed links to
+  (Podcasting 2.0 `podcast:chapters` / `podcast:transcript`), fetched from the publisher's own host.
 - **Shazam** (Apple) — song recognition ("Şarkıyı tanı"), only when the user asks: an audio fingerprint (never the
   audio itself) is sent to the endpoint Shazam's own apps use (unofficial).
 

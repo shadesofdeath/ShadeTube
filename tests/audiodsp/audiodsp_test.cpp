@@ -10,10 +10,19 @@
 //   4. Time stretch (audio/TimeStretch): at 0.75x / 1.5x / 2x the output lasts 1 / tempo of the input, a sine keeps its
 //      pitch, reported positions move forward at the tempo and the end of the input is flushed completely.
 //   5. Output devices: AudioEngine::outputDevices() enumerates without failing (names are printed).
+//   6. Headphone correction (audio/ParametricEq): AutoEq's HD 600 profile parsed, its combined response against an
+//      independent RBJ reference (scipy) at 44.1 / 48 / 96 kHz and against AutoEq's own curve, shelf / pass defining
+//      points, the clipping-safe gain, a full-scale sine at a +6 dB boost stays at full scale, processing matches the
+//      response, extreme profiles stay finite; Equalizer APO syntax (OFF, channels, slopes, BW Oct, GraphicEQ, BOM).
+//   7. Speech (audio/SpeechDsp): silence trimming on a synthetic speech signal (pauses over 0.3 s shortened to 0.3 s,
+//      every kept frame bit-exact at its reported position, short pauses / a music bed untouched, stretched positions);
+//      the voice boost narrows a 24 dB level difference, cuts rumble, lifts presence, keeps silence silent.
 //   audiodsp_test
 #include "audio/AudioEngine.h"
 #include "audio/Equalizer.h"
 #include "audio/Limiter.h"
+#include "audio/ParametricEq.h"
+#include "audio/SpeechDsp.h"
 #include "audio/TimeStretch.h"
 #include "audio/ReplayGain.h"
 
@@ -24,6 +33,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <numbers>
 #include <random>
 #include <string>
@@ -473,6 +483,371 @@ void testDevices() {
     CHECK(devices.empty() || defaults == 1);
 }
 
+// ---- headphone correction (audio/ParametricEq) -------------------------------------------------------------------------
+
+// AutoEq's "Sennheiser HD 600" (oratory1990) ParametricEQ.txt as published.
+constexpr const char* kHd600 =
+    "Preamp: -6.3 dB\r\n"
+    "Filter 1: ON LSC Fc 105 Hz Gain 6.5 dB Q 0.70\r\n"
+    "Filter 2: ON PK Fc 125 Hz Gain -2.7 dB Q 0.55\r\n"
+    "Filter 3: ON PK Fc 8445 Hz Gain 3.3 dB Q 1.61\r\n"
+    "Filter 4: ON PK Fc 522 Hz Gain 0.7 dB Q 1.02\r\n"
+    "Filter 5: ON PK Fc 1298 Hz Gain -1.2 dB Q 2.14\r\n"
+    "Filter 6: ON HSC Fc 10000 Hz Gain -3.1 dB Q 0.70\r\n"
+    "Filter 7: ON PK Fc 3158 Hz Gain -1.8 dB Q 3.67\r\n"
+    "Filter 8: ON PK Fc 2166 Hz Gain 0.9 dB Q 3.32\r\n"
+    "Filter 9: ON PK Fc 6639 Hz Gain 2.2 dB Q 5.82\r\n"
+    "Filter 10: ON PK Fc 5433 Hz Gain -1.2 dB Q 5.70\r\n";
+
+// Peak absolute sample of a stereo buffer after `skip` frames.
+float peakOf(const std::vector<float>& buf, size_t skip) {
+    float p = 0;
+    for (size_t i = skip * 2; i < buf.size(); ++i) p = std::max(p, std::fabs(buf[i]));
+    return p;
+}
+
+void testParametricEq() {
+    std::printf("parametric eq (headphone correction)\n");
+    PeqParseInfo info;
+    const auto hd = parsePeqText(kHd600, &info);
+    CHECK(hd.has_value());
+    if (!hd) return;
+    CHECK(hd->enabled && hd->filters.size() == 10 && info.filters == 10 && info.skipped == 0);
+    CHECK(approx(hd->preampDb, -6.3, 1e-5));
+    CHECK(hd->filters[0].type == PeqType::LowShelf && approx(hd->filters[0].freqHz, 105, 1e-4) && approx(hd->filters[0].gainDb, 6.5, 1e-5) &&
+          approx(hd->filters[0].q, 0.70, 1e-5));
+    CHECK(hd->filters[5].type == PeqType::HighShelf && hd->filters[9].type == PeqType::Peaking && approx(hd->filters[9].q, 5.70, 1e-5));
+
+    // The combined response against an independent RBJ reference (scipy.signal.freqz of the cookbook formulas) at three
+    // output rates: the coefficients follow the rate.
+    struct Ref {
+        double hz, db;
+    };
+    const std::pair<double, std::vector<Ref>> refs[] = {
+        {44100, {{20, 6.2630}, {50, 4.9785}, {105, 0.6750}, {125, -0.4391}, {300, -0.8369}, {522, 0.1867}, {1000, -0.4048}, {1298, -1.0978},
+                 {2166, 0.5980}, {3158, -1.5907}, {5433, -0.3566}, {6639, 3.3626}, {8445, 2.5192}, {10000, 0.5944}, {15000, -2.7007},
+                 {19000, -3.0623}}},
+        {48000, {{20, 6.2630}, {50, 4.9785}, {105, 0.6750}, {125, -0.4391}, {300, -0.8369}, {522, 0.1867}, {1000, -0.4046}, {1298, -1.0967},
+                 {2166, 0.5990}, {3158, -1.5842}, {5433, -0.3276}, {6639, 3.3837}, {8445, 2.4989}, {10000, 0.6733}, {15000, -2.5886},
+                 {19000, -3.0195}}},
+        {96000, {{20, 6.2630}, {50, 4.9785}, {105, 0.6750}, {125, -0.4390}, {300, -0.8367}, {522, 0.1870}, {1000, -0.4036}, {1298, -1.0922},
+                 {2166, 0.6032}, {3158, -1.5579}, {5433, -0.2088}, {6639, 3.4573}, {8445, 2.4347}, {10000, 0.9536}, {15000, -2.0587},
+                 {19000, -2.6713}}},
+    };
+    for (const auto& [rate, points] : refs) {
+        double worst = 0;
+        for (const auto& r : points) worst = std::max(worst, std::fabs(peqResponseDb(*hd, r.hz, rate) - r.db));
+        std::printf("        %.0f Hz output: largest difference to the reference %.5f dB\n", rate, worst);
+        CHECK(worst < 0.001);
+    }
+    // ... and against AutoEq's own computed curve for this profile (its CSV's parametric_eq column, 44.1 kHz).
+    const Ref autoeq[] = {{20.0, 6.29}, {105.37, 0.66}, {998.46, -0.40}, {3166.72, -1.56}, {6612.88, 3.34}, {10043.58, 0.58}};
+    double worstAutoEq = 0;
+    for (const auto& r : autoeq) worstAutoEq = std::max(worstAutoEq, std::fabs(peqResponseDb(*hd, r.hz, 44100) - r.db));
+    std::printf("        AutoEq's own curve: largest difference %.3f dB\n", worstAutoEq);
+    CHECK(worstAutoEq < 0.1);
+
+    // Single filters at their defining points: a peak's centre is its gain, a shelf's midpoint half of it, its far side
+    // the whole gain; low / high pass -3 dB at Q 0.707.
+    CHECK(approx(peqFilterResponseDb({PeqType::Peaking, 1000, 4, 2}, 1000, 48000), 4, 1e-6));
+    CHECK(approx(peqFilterResponseDb({PeqType::LowShelf, 105, 6.5f, 0.7f}, 105, 48000), 3.25, 1e-4));
+    CHECK(approx(peqFilterResponseDb({PeqType::LowShelf, 105, 6.5f, 0.7f}, 10, 48000), 6.5, 0.01));
+    CHECK(approx(peqFilterResponseDb({PeqType::HighShelf, 10000, -3.1f, 0.7f}, 10000, 48000), -1.55, 1e-4));
+    CHECK(approx(peqFilterResponseDb({PeqType::HighShelf, 10000, -3.1f, 0.7f}, 23000, 48000), -3.1, 0.01));
+    CHECK(approx(peqFilterResponseDb({PeqType::LowPass, 5000, 0, 0.70710678f}, 5000, 48000), -3.0103, 1e-3));
+    CHECK(approx(peqFilterResponseDb({PeqType::HighPass, 80, 0, 0.70710678f}, 80, 48000), -3.0103, 1e-3));
+
+    // Clipping safety: the gain is the preamp, lowered to the response's peak when the preamp doesn't cover it.
+    CHECK(approx(peqPeakDb(*hd, 48000), 6.29, 0.05));
+    CHECK(approx(peqGainDb(*hd, 48000), -6.3, 1e-5));                         // its own preamp covers the peak
+    PeqProfile boost;
+    boost.enabled = true;
+    boost.filters = {{PeqType::Peaking, 1000, 6, 1.4f}};
+    CHECK(approx(peqGainDb(boost, 48000), -6, 0.02));                         // no preamp: the peak is taken off
+    boost.preampDb = -10;
+    CHECK(approx(peqGainDb(boost, 48000), -10, 1e-6));                        // a lower preamp stays
+    boost.preampDb = 0;
+    ParametricEq eq;
+    eq.configure(boost, 48000, 2);
+    CHECK(eq.active());
+    auto full = sine(1000, 48000, 48000, 1.0f);                               // full scale at the boost
+    eq.process(full.data(), 48000);
+    std::printf("        +6 dB at 1 kHz, full-scale 1 kHz sine: peak %.4f\n", peakOf(full, 4800));
+    CHECK(peakOf(full, 4800) <= 1.005f);
+    CHECK(peakOf(full, 4800) > 0.97f);
+
+    // Processing matches the response: a 10 kHz sine through the HD 600 profile at 44.1 and 96 kHz.
+    for (uint32_t rate : {44100u, 96000u}) {
+        ParametricEq e;
+        e.configure(*hd, rate, 2);
+        auto s = sine(10000, rate, rate, 0.25f);
+        const double before = rmsDb(s, rate / 10);
+        e.process(s.data(), rate);
+        const double expect = peqResponseDb(*hd, 10000, rate) + peqGainDb(*hd, rate);
+        std::printf("        10 kHz at %u Hz: %.3f dB (expected %.3f)\n", rate, rmsDb(s, rate / 10) - before, expect);
+        CHECK(approx(rmsDb(s, rate / 10) - before, expect, 0.05));
+    }
+    // Off / empty: inactive and untouched; noise stays finite with extreme filters.
+    ParametricEq off;
+    PeqProfile disabled = *hd;
+    disabled.enabled = false;
+    off.configure(disabled, 48000, 2);
+    CHECK(!off.active());
+    auto same = sine(440, 48000, 1000);
+    const auto copy = same;
+    off.process(same.data(), 1000);
+    CHECK(same == copy);
+    PeqProfile wild;
+    wild.enabled = true;
+    for (int i = 0; i < 20; ++i) wild.filters.push_back({i % 3 == 0 ? PeqType::Peaking : i % 3 == 1 ? PeqType::LowShelf : PeqType::HighShelf,
+                                                       static_cast<float>(30 * std::pow(1.4, i)), i % 2 ? 24.f : -24.f, 0.3f + i * 0.5f});
+    std::mt19937 rng(11);
+    std::uniform_real_distribution<float> noise(-1, 1);
+    bool finite = true;
+    for (uint32_t rate : {44100u, 48000u, 192000u}) {
+        ParametricEq w;
+        w.configure(wild, rate, 2);
+        std::vector<float> n(size_t(rate) * 2);
+        for (auto& x : n) x = noise(rng);
+        w.process(n.data(), rate);
+        for (float x : n) finite = finite && std::isfinite(x) && std::fabs(x) < 100;
+    }
+    CHECK(finite);
+}
+
+void testParsePeq() {
+    std::printf("ParametricEQ.txt / Equalizer APO parsing\n");
+    // Equalizer APO's own syntax: comments, unnumbered filters, OFF, a channel section, two preamps, slopes, BW Oct, the
+    // pass filters, a GraphicEQ line, a BOM and CRLF.
+    const std::string apo =
+        "\xEF\xBB\xBF# my headphones\r\n"
+        "Preamp: -2 dB\r\n"
+        "Preamp: -1.5 dB   # second stage\r\n"
+        "Filter: ON PK Fc 100 Hz Gain -3 dB Q 1.41\r\n"
+        "Filter 2: OFF PK Fc 200 Hz Gain 2 dB Q 1\r\n"
+        "Filter 3: ON LSC 12dB Fc 80 Hz Gain 4 dB\r\n"
+        "Filter 4: ON PK Fc 3000 Hz Gain 2 dB BW Oct 1\r\n"
+        "Filter 5: ON HPQ Fc 20 Hz Q 0.5\r\n"
+        "Filter 6: ON LP Fc 18000 Hz\r\n"
+        "Filter 7: ON NO Fc 50 Hz\r\n"
+        "GraphicEQ: 20 -1; 40 0; 80 1\r\n"
+        "Channel: L\r\n"
+        "Filter 8: ON PK Fc 1000 Hz Gain 5 dB Q 2\r\n"
+        "Channel: all\r\n"
+        "Filter 9: ON HS Fc 9000 Hz Gain -2 dB\r\n"
+        "garbage line without a colon\r\n";
+    PeqParseInfo info;
+    const auto p = parsePeqText(apo, &info);
+    CHECK(p.has_value());
+    if (!p) return;
+    std::printf("        %d filters, %d skipped, GraphicEQ %d, preamp %.2f\n", info.filters, info.skipped, info.graphicEq ? 1 : 0, p->preampDb);
+    CHECK(info.filters == 6 && p->filters.size() == 6);
+    CHECK(info.skipped == 3);   // OFF, the notch, the left-channel filter
+    CHECK(info.graphicEq);
+    CHECK(approx(p->preampDb, -3.5, 1e-5));
+    CHECK(p->filters[0].type == PeqType::Peaking && approx(p->filters[0].q, 1.41, 1e-5) && approx(p->filters[0].gainDb, -3, 1e-6));
+    CHECK(p->filters[1].type == PeqType::LowShelf && approx(p->filters[1].q, 0.70710678, 1e-5) && approx(p->filters[1].freqHz, 80, 1e-5));
+    CHECK(approx(p->filters[2].q, 1.41421356, 1e-4));   // one octave
+    CHECK(p->filters[3].type == PeqType::HighPass && approx(p->filters[3].q, 0.5, 1e-6));
+    CHECK(p->filters[4].type == PeqType::LowPass && approx(p->filters[4].freqHz, 18000, 1e-3));
+    CHECK(p->filters[5].type == PeqType::HighShelf && approx(p->filters[5].gainDb, -2, 1e-6));
+    // Round trip through the APO text.
+    const auto back = parsePeqText(formatPeqText(*p));
+    CHECK(back && back->filters.size() == p->filters.size());
+    bool same = back.has_value();
+    for (size_t i = 0; back && i < p->filters.size(); ++i)
+        same = same && back->filters[i].type == p->filters[i].type && approx(back->filters[i].freqHz, p->filters[i].freqHz, 0.5) &&
+               approx(back->filters[i].gainDb, p->filters[i].gainDb, 0.05) && approx(back->filters[i].q, p->filters[i].q, 0.005);
+    CHECK(same);
+    // Nothing usable: no filters, a preamp alone, another file entirely.
+    CHECK(!parsePeqText(""));
+    CHECK(!parsePeqText("Preamp: -3 dB\n"));
+    CHECK(!parsePeqText("<html><body>Not found</body></html>"));
+    CHECK(!parsePeqText("Filter 1: ON PK Fc abc Hz Gain 3 dB Q 1\nFilter 2: ON PK Gain 3 dB Q 1\n"));
+    // Out of range values are clamped; more than the limit are counted, not taken.
+    std::string many = "Filter: ON PK Fc 999999 Hz Gain 80 dB Q 0\n";
+    for (int i = 0; i < 25; ++i) many += "Filter: ON PK Fc 1000 Hz Gain 1 dB Q 1\n";
+    PeqParseInfo mi;
+    const auto m = parsePeqText(many, &mi);
+    CHECK(m && m->filters.size() == kPeqMaxFilters && mi.skipped == 26 - static_cast<int>(kPeqMaxFilters));
+    CHECK(m && m->filters[0].freqHz <= 40000 && m->filters[0].gainDb <= kPeqMaxGainDb && m->filters[0].q > 0);
+}
+
+// ---- speech processing (audio/SpeechDsp) -------------------------------------------------------------------------------
+
+// A speech-like test signal (48 kHz stereo): "words" of a 140 Hz voice with harmonics under a syllable envelope (4 per
+// second, never quite silent inside a word), separated by pauses of room tone at -60 dBFS. Returns the pause lengths'
+// starts / ends in frames as well.
+struct Speech {
+    std::vector<float> pcm;
+    std::vector<std::pair<size_t, size_t>> pauses;
+};
+Speech speechSignal(uint32_t rate, const std::vector<double>& pausesSec, double wordSec, float roomTone, float bed = 0) {
+    Speech s;
+    std::mt19937 rng(3);
+    std::uniform_real_distribution<float> noise(-1, 1);
+    auto push = [&](float v) {
+        s.pcm.push_back(v);
+        s.pcm.push_back(v * 0.9f);
+    };
+    for (size_t w = 0; w <= pausesSec.size(); ++w) {
+        const size_t n = static_cast<size_t>(wordSec * rate);
+        for (size_t i = 0; i < n; ++i) {
+            const double t = static_cast<double>(i) / rate;
+            const double env = 0.25 + 0.75 * std::pow(std::sin(std::numbers::pi * 4 * t), 2) * std::sin(std::numbers::pi * t / wordSec);
+            double v = 0;
+            for (int h = 1; h <= 6; ++h) v += std::sin(2 * std::numbers::pi * 140 * h * t) / h;
+            push(static_cast<float>(0.3 * env * v * std::min(1.0, std::min(t, wordSec - t) * 200)) + roomTone * noise(rng));
+        }
+        if (w == pausesSec.size()) break;
+        const size_t start = s.pcm.size() / 2;
+        const size_t p = static_cast<size_t>(pausesSec[w] * rate);
+        for (size_t i = 0; i < p; ++i)
+            push(roomTone * noise(rng) + bed * static_cast<float>(std::sin(2 * std::numbers::pi * 220 * static_cast<double>(i) / rate)));
+        s.pauses.push_back({start, start + p});
+    }
+    return s;
+}
+
+struct TrimRun {
+    std::vector<float> out;
+    size_t frames = 0;
+    bool exact = true;        // every output frame is the input frame at its reported position
+    bool monotonic = true;    // block positions only move forward
+    uint64_t dropped = 0;
+};
+TrimRun runTrimmer(const std::vector<float>& in, uint32_t rate, uint32_t seed) {
+    SilenceTrimmer tr;
+    tr.configure(rate, 2);
+    const size_t total = in.size() / 2;
+    size_t readPos = 0;
+    std::mt19937 rng(seed);
+    std::uniform_int_distribution<int> blockSize(1, 900);
+    std::uniform_int_distribution<int> stall(0, 9);
+    auto pull = [&](float* d, size_t n, int64_t& first) -> size_t {
+        if (stall(rng) == 0) return 0;   // the decoder has nothing right now
+        first = static_cast<int64_t>(readPos);
+        const size_t k = std::min({n, total - readPos, static_cast<size_t>(blockSize(rng))});
+        std::memcpy(d, in.data() + readPos * 2, k * 2 * sizeof(float));
+        readPos += k;
+        return k;
+    };
+    TrimRun r;
+    std::vector<float> block(480 * 2);
+    int64_t last = -1;
+    for (int guard = 0; guard < 2000000; ++guard) {
+        int64_t pos = -1;
+        const size_t want = static_cast<size_t>(blockSize(rng) % 480 + 1);
+        const size_t got = tr.process(block.data(), want, pos, 1.0, pull, [&] { return readPos >= total; });
+        if (got == 0) {
+            if (readPos >= total && tr.empty()) break;
+            continue;
+        }
+        if (pos <= last) r.monotonic = false;
+        last = pos + static_cast<int64_t>(got) - 1;
+        for (size_t i = 0; i < got * 2 && r.exact; ++i) r.exact = block[i] == in[static_cast<size_t>(pos) * 2 + i];
+        r.out.insert(r.out.end(), block.begin(), block.begin() + static_cast<std::ptrdiff_t>(got * 2));
+    }
+    r.frames = r.out.size() / 2;
+    r.dropped = tr.droppedTotal();
+    return r;
+}
+
+void testSilenceTrimmer() {
+    std::printf("silence trimming\n");
+    constexpr uint32_t kRate = 48000;
+    // Pauses up to 0.3 s stay; longer ones become ~0.3 s (0.15 s from each end).
+    const std::vector<double> pauses = {0.1, 0.25, 0.29, 0.6, 1.5, 3.0};
+    const Speech sp = speechSignal(kRate, pauses, 0.8, 0.001f);
+    const size_t inFrames = sp.pcm.size() / 2;
+    double expectSaved = 0;
+    for (double p : pauses) expectSaved += std::max(0.0, p - 0.3);
+    for (uint32_t seed : {1u, 2u, 3u}) {
+        const TrimRun r = runTrimmer(sp.pcm, kRate, seed);
+        const double saved = static_cast<double>(inFrames - r.frames) / kRate;
+        std::printf("        seed %u: %zu -> %zu frames, %.3f s saved (expected ~%.3f), dropped counter %.3f s\n", seed, inFrames,
+                    r.frames, saved, expectSaved, static_cast<double>(r.dropped) / kRate);
+        CHECK(std::fabs(saved - expectSaved) < 0.08);
+        CHECK(r.dropped == inFrames - r.frames);
+        CHECK(r.exact);        // the kept audio is the input, sample for sample, at the positions reported
+        CHECK(r.monotonic);
+    }
+    // Every word is there in full: the speech energy is unchanged.
+    const TrimRun r = runTrimmer(sp.pcm, kRate, 5);
+    auto energy = [](const std::vector<float>& v) {
+        double e = 0;
+        for (float x : v) e += double(x) * x;
+        return e;
+    };
+    CHECK(approx(energy(r.out) / energy(sp.pcm), 1.0, 0.001));
+    // Short pauses only: nothing is dropped.
+    const Speech shortOnes = speechSignal(kRate, {0.1, 0.2, 0.28, 0.15}, 0.6, 0.001f);
+    CHECK(runTrimmer(shortOnes.pcm, kRate, 7).frames == shortOnes.pcm.size() / 2);
+    // A music bed under the pauses (-30 dBFS) is not silence.
+    const Speech bed = speechSignal(kRate, {1.0, 2.0}, 0.6, 0.001f, 0.03f);
+    CHECK(runTrimmer(bed.pcm, kRate, 8).frames == bed.pcm.size() / 2);
+    // Louder room tone (-50 dBFS peaks) still counts as a pause.
+    const Speech noisy = speechSignal(kRate, {1.0}, 0.6, 0.003f);
+    const TrimRun nr = runTrimmer(noisy.pcm, kRate, 9);
+    CHECK(std::fabs(static_cast<double>(noisy.pcm.size() / 2 - nr.frames) / kRate - 0.7) < 0.05);
+    // Positions with a stretched source (1.5 positions per frame): blocks start where the source said.
+    SilenceTrimmer tr;
+    tr.configure(kRate, 2);
+    std::vector<float> loud(size_t(kRate) * 2, 0.2f);
+    size_t fed = 0;
+    auto pull = [&](float* d, size_t n, int64_t& first) -> size_t {
+        first = static_cast<int64_t>(std::llround(fed * 1.5));
+        const size_t k = std::min(n, loud.size() / 2 - fed);
+        std::memcpy(d, loud.data() + fed * 2, k * 2 * sizeof(float));
+        fed += k;
+        return k;
+    };
+    std::vector<float> block(1000 * 2);
+    int64_t pos = -1;
+    CHECK(tr.process(block.data(), 1000, pos, 1.5, pull, [] { return false; }) == 1000 && pos == 0);
+    CHECK(tr.process(block.data(), 1000, pos, 1.5, pull, [] { return false; }) == 1000 && pos == 1500);
+    tr.clear();
+    CHECK(tr.empty());
+}
+
+void testVoiceBoost() {
+    std::printf("voice boost\n");
+    constexpr uint32_t kRate = 48000;
+    auto levelAfter = [&](double hz, float amp) {
+        VoiceBoost vb;
+        vb.configure(kRate, 2);
+        auto s = sine(hz, kRate, kRate * 2, amp);
+        vb.process(s.data(), kRate * 2);
+        return rmsDb(s, kRate);   // the second second: settled
+    };
+    // Quiet and loud voices come out closer: 24 dB apart going in.
+    const double quiet = levelAfter(1000, 0.0316f), loud = levelAfter(1000, 0.5f);
+    std::printf("        1 kHz at -33 / -9 dBFS RMS -> %.1f / %.1f dB\n", quiet, loud);
+    CHECK(loud - quiet < 18);
+    CHECK(loud - quiet > 6);   // gentle: not flattened
+    CHECK(quiet > rmsDb(sine(1000, kRate, kRate, 0.0316f), 0));   // the quiet one comes up
+    // The speech curve: rumble down against the voice, presence up.
+    const double rumble = levelAfter(40, 0.0316f), presence = levelAfter(2800, 0.0316f);
+    std::printf("        40 Hz %.1f dB, 1 kHz %.1f dB, 2.8 kHz %.1f dB\n", rumble, quiet, presence);
+    CHECK(quiet - rumble > 6);
+    CHECK(presence > quiet + 1.5);
+    // Silence stays silence; full-scale noise stays finite.
+    VoiceBoost vb;
+    vb.configure(kRate, 2);
+    std::vector<float> zero(9600 * 2, 0.f);
+    vb.process(zero.data(), 9600);
+    CHECK(peakOf(zero, 0) == 0.f);
+    std::mt19937 rng(5);
+    std::uniform_real_distribution<float> noise(-1, 1);
+    std::vector<float> n(size_t(kRate) * 2);
+    for (auto& x : n) x = noise(rng);
+    vb.process(n.data(), kRate);
+    bool finite = true;
+    for (float x : n) finite = finite && std::isfinite(x) && std::fabs(x) < 4;
+    CHECK(finite);
+    CHECK(vb.reductionDb() > 3);
+}
+
 } // namespace
 
 int main() {
@@ -481,6 +856,10 @@ int main() {
     testLimiter();
     testTimeStretch();
     testDevices();
+    testParametricEq();
+    testParsePeq();
+    testSilenceTrimmer();
+    testVoiceBoost();
     std::printf(g_failures ? "\n%d FAILED\n" : "\nall passed\n", g_failures);
     return g_failures ? 1 : 0;
 }

@@ -570,6 +570,12 @@ void Player::setSpeed(float speed) {
     notify();
 }
 
+void Player::refreshSpeech() {
+    const Track* t = current();
+    if (!t || live_ || !currentTag_) return;
+    engine_->setSpeech(currentTag_, speechOf(*t));
+}
+
 void Player::togglePause() {
     if (filtered(Command::TogglePause)) return;
     if (status_ == Status::Playing || status_ == Status::Buffering) pause();
@@ -934,6 +940,7 @@ void Player::startResolve(int orderIndex, int64_t startMs, bool autoplay, bool b
         audio::StreamSource s = localSource(localPath, tag, track.durationMs);
         s.speed = speedFor(track);
         s.transition = transitionFor(track);
+        s.speech = speechOf(track);
         outOpen(s, track, startMs, autoplay);
         notify();
         return;
@@ -945,7 +952,8 @@ void Player::startResolve(int orderIndex, int64_t startMs, bool autoplay, bool b
         match_.reset();
         stream_ = {};
         loadVia_ = "feed";
-        auto open = [this, tag, startMs, autoplay, track, durationMs = track.durationMs, speed = speedFor(track)](const DirectStream& d) {
+        auto open = [this, tag, startMs, autoplay, track, durationMs = track.durationMs, speed = speedFor(track),
+                     speech = speechOf(track)](const DirectStream& d) {
             status_ = Status::Buffering;
             audio::StreamSource s;
             s.url = d.url;
@@ -954,6 +962,8 @@ void Player::startResolve(int orderIndex, int64_t startMs, bool autoplay, bool b
             s.durationMsHint = durationMs;
             s.tag = tag;
             s.speed = speed;
+            s.speech = speech;
+            s.userAgent = d.userAgent;
             // A seek made while it resolved (seek() keeps it in pendingSeekMs_) wins over the position it started for.
             outOpen(s, track, pendingSeekMs_ >= 0 ? pendingSeekMs_ : startMs, autoplay);
             notify();
@@ -1050,6 +1060,7 @@ void Player::maybePrefetch() {
         p.source.crossfadeMs = crossfadeInto(nextPos);
         p.source.transition = transitionFor(track);
         p.source.speed = speedFor(track);
+        p.source.speech = speechOf(track);
         prepared_ = std::move(p);
         outPreload(prepared_->source, track);
         return;

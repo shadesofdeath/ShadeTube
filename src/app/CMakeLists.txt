@@ -46,6 +46,7 @@ add_executable(ShadeTube WIN32
     AltSourceSettings.cpp
     App.cpp App.h
     AudioSettings.cpp
+    AutoEq.cpp AutoEq.h
     AppContext.cpp AppContext.h
     CatalogJson.cpp CatalogJson.h
     Blacklist.cpp Blacklist.h
@@ -78,6 +79,7 @@ add_executable(ShadeTube WIN32
     Genres.cpp Genres.h                 # genres: keys, tag values, counts, the artist-genre store (standalone)
     GenreLookup.cpp GenreLookup.h
     HeaderCollapse.cpp HeaderCollapse.h
+    HeadphoneEqSettings.cpp HeadphoneEqSettings.h
     HistoryImport.cpp HistoryImport.h
     HomePage.cpp
     HomeWidgets.cpp HomeWidgets.h
@@ -137,6 +139,9 @@ add_executable(ShadeTube WIN32
     PodcastsSpotify.cpp PodcastsSpotify.h
     ProfilePage.cpp
     Podcasts.cpp Podcasts.h
+    PodcastChapters.cpp PodcastChapters.h
+    PodcastChapterList.cpp PodcastChapterList.h
+    PodcastExtras.cpp PodcastExtras.h
     InternetRadio.cpp InternetRadio.h
     Casting.cpp Casting.h           # cast to device: the picker, the player's remote output, the media it serves
     CastDiscovery.cpp CastDiscovery.h   # SSDP + mDNS discovery (standalone)

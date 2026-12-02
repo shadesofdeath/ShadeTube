@@ -18,6 +18,8 @@ add_library(st_audio STATIC
     Fft.cpp Fft.h                               # the 2048-point FFT + Hann window (spectrum, visualizer)
     VisualAnalysis.cpp VisualAnalysis.h         # the visualizer's bands, peaks, energies, beats, waveform (pure)
     Equalizer.cpp Equalizer.h                   # 10-band peaking biquads + presets (also drawn by Ayarlar > SES)
+    ParametricEq.cpp ParametricEq.h             # headphone correction: RBJ peaking / shelf biquads, ParametricEQ.txt
+    SpeechDsp.cpp SpeechDsp.h                   # podcast speech: silence trimming, voice boost (speech EQ + compressor)
     ReplayGain.cpp ReplayGain.h                 # ReplayGain track gain from ID3 / FLAC / MP4 tags (local files)
     Limiter.cpp Limiter.h                       # look-ahead output limiter (-0.3 dBFS ceiling)
     TimeStretch.cpp TimeStretch.h               # playback speed without a pitch change (WSOLA)

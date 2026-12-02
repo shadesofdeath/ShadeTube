@@ -93,6 +93,7 @@ ShadeTube/
 │                                stream's bytes or decoded PCM as WAV / L16, 3.66)
 │                                Tempo (BPM estimate of audio, 3.65), AutoMix (beat-matched transitions, 3.66)
 │                                Key + KeyNotation (musical key, energy, 3.66)
+│                                ParametricEq (headphone correction, 3.66), SpeechDsp (podcast silence trimming / voice boost, 3.67)
 │   lyrics/      st_lyrics       LRCLIB client, LRC / Spotify / ID3 lyrics parsers, local lyrics, offsets, translation,
 │                                romanization (Romanize, 3.63); the synchronizer's draft, LRCLIB publishing, Genius'
 │                                lyrics search (3.58), SongFacts (Genius' song page: description + related songs, 3.67)
@@ -139,6 +140,9 @@ ShadeTube/
 │                                JamCrypto, JamInvite, JamProtocol, JamSync), Blend + Blends + BlendPage (Blend, 3.50),
 │                                Recognition + RecognizeUi (Şarkıyı tanı, 3.59),
 │                                RuleLists + RuleListsPage + RuleSources (Kurallı listeler, 3.64), Bpm + BpmStore (tempo, key, 3.65),
+│                                RuleLists + RuleListsPage + RuleSources (Kurallı listeler, 3.64), Bpm + BpmStore (tempo, 3.65),
+│                                AutoEq + HeadphoneEqSettings (Kulaklık düzeltmesi, 3.66), PodcastChapters + PodcastExtras +
+│                                PodcastChapterList (podcast chapters / transcripts / speech, 3.67),
 │                                HomeLayout + HomeCustomize (Ana sayfayı düzenle, the support card; 3.66, 3.70),
 │                                AudioFocus + AudioFocusUi (headphones, calls; 3.67), Snooze (3.68),
 │                                PrivateSession + PrivateSessionUi (Gizli oturum, 3.69),
@@ -154,6 +158,7 @@ ShadeTube/
 │   setup/       ShadeTubeSetup.exe  the setup (3.57): st_setup_core (Payload, SetupArgs, SetupEngine), setup_pack (the
 │                                build-host packer), SetupUi + main
 └─ tests/                        console test programs (not shipped, see 5.2): accounts, altsource, audio, audiocache,
+                                 audiodsp, autoeq, blend, browse, codecs, collections, credits, downloads, headers, history,
                                  audiodsp, blend, browse, codecs, collections, credits, downloads, headers, history,
                                  homecontrols, icons, jam, library, links, lists, liveaudio, localfiles, lyrics, lyricsview, memory, micro,
                                  audiodsp, blend, browse, cast, codecs, collections, credits, downloads, headers, history,
@@ -388,7 +393,8 @@ gets `src/<module>/CMakeLists.txt`, links only what it uses and is added to this
    URLs are cached until they expire (about 5 h). If YouTube fails and a backup source is set, the stream comes from
    Piped / Invidious (3.9).
 4. `AudioEngine::open()`: `ProgressiveBuffer` (ranged download) → the built-in decoder for Opus / Vorbis in WebM,
-   Matroska and Ogg (3.52), else `MfByteStream` → MF Source Reader → float PCM → [crossfade mix] → equalizer → volume
+   Matroska and Ogg (3.52), else `MfByteStream` → MF Source Reader → float PCM → [podcast silence trimming, 3.67] →
+   [crossfade mix] → [podcast voice boost] → equalizer → headphone correction (3.66) → volume
    ramp / loudness gain → look-ahead limiter → WASAPI event-driven, shared (or exclusive, 3.53), on the Windows default
    device or the one picked in *Ayarlar › Ses*. A fragmented MP4 whose track has an edit list (some Art Tracks' AAC
    140, YouTube's media time 1600 at 44.1 kHz, the encoder's priming) is one Media Foundation's MPEG-4 source presents
@@ -943,10 +949,13 @@ user follows there, search results) are resolved to their public feeds (3.54), n
   minute after startup). A feed that fails falls back to its cached copy.
 - **Episodes** are `catalog::Track`s with the id `podcast:<16 hex>` (FNV-1a of feed URL + guid; `catalog/TrackKind.h`
   `isPodcastId`). They skip YouTube matching, *Wrong match?*, SponsorBlock, lyrics (Now Playing's Hakkında tab shows the
-  show notes), scrobbling, the play history, listening stats, the song downloads, likes and radio / autoplay seeds.
+  show notes; the first tab is the episode's transcript, *Döküm*, 3.67), scrobbling, the play history, listening stats, the song downloads, likes and radio / autoplay seeds.
 - **Playback**: `Player::directStreamFor` hands the player the enclosure URL; its `resolve` step (worker) follows the
   analytics redirects once with a two-byte range request, so the progressive buffer talks straight to the audio
-  host and knows the length and type. `Player::startPositionFor` resumes an episode 3 s before where it was left.
+  host and knows the length and type. The stream sends the podcast client's User-Agent, as downloads do
+  (`DirectStream::userAgent` → `StreamSource::userAgent` → `ProgressiveBuffer::setUserAgent`, also for a cast
+  device's feed): Buzzsprout's CDN answers 403 to the engine's browser-like default (episodes failed to stream before
+  0.13.0). `Player::startPositionFor` resumes an episode 3 s before where it was left.
   The position is recorded on every player change and housekeeping tick; an episode heard to 95 % or into its last
   30 s is *played* (and starts from the beginning next time).
 - **Downloads**: one at a time in the background to `<downloads folder>\Podcasts\<show>\<yyyy-mm-dd> <title>.<ext>`,
@@ -962,6 +971,9 @@ user follows there, search results) are resolved to their public feeds (3.54), n
   URL can't redirect into the local network (`network_test`). Covers (`gfx/ImageCache`) and every other
   `http::getLimited` caller get the same per-hop check through `Limits::allowUrl` (usually `http::publicUrl`); there
   an https → http redirect is refused too.
+- **Podcasting 2.0 extras** (3.67): an item's `<podcast:chapters>` (JSON chapters) and up to 4 `<podcast:transcript>`
+  links are kept on the `Episode` (`chaptersUrl`, `transcripts`) and in `podcasts.json`; the store's `shows` object
+  holds per-show speech settings and the time silence trimming saved (at most 2000 shows).
 - **Routes** `Route{RouteKind::Podcasts, id}`: `""` (home), `search:<text>`, `feed:<url>`, `apple:<directory id>`,
   `new` (new episodes of the subscriptions), `downloads`, `spotify` (the Spotify import preview) and
   `spotify:show:<id>` (a Spotify show: its matched feed or why it can't play; 3.54).
@@ -4126,6 +4138,84 @@ The tempo of songs, for the track tables (a column, sorting, a range filter), No
   so the worst case is a quarter of one core at below-normal priority with one song per 12 s; Release was not measured.
   `tempo_test`'s 70 s envelope: 130-360 ms, the estimate 4-8 ms.
 
+### 3.66 Headphone correction (Kulaklık düzeltmesi, AutoEq)
+
+A parametric correction per output device, after the 10-band equalizer. `audio/ParametricEq` (the filters, the
+parser; `audiodsp_test`), `app/AutoEq` (standalone: the AutoEq index, search, downloads, the per-device store;
+`autoeq_test`), `app/HeadphoneEqSettings` (the settings rows, the search dialog, the import).
+
+- **Filters**: peaking, low-shelf and high-shelf biquads (and low / high pass) from the RBJ Audio EQ Cookbook with the Q
+  AutoEq and Equalizer APO use, up to 20 per profile, double precision, transposed direct form II, interleaved float
+  PCM. Clipping-safe: the gain in front of them is the profile's preamp, lowered further when the combined response
+  still rises above 0 dB anywhere in 20 Hz-20 kHz; the output limiter catches what is left. Coefficients are recomputed
+  when the output rate or channel count changes (exclusive mode changes it per track). Checked against scipy's
+  evaluation of the same biquads and against AutoEq's own published curve for the HD 600 (oratory1990) at 44.1 / 48 /
+  96 kHz.
+- **Engine**: `AudioEngine::setDeviceEq` takes the enabled profiles by WASAPI endpoint id (a versioned snapshot under a
+  mutex); the engine thread applies the profile of the endpoint it has open (`WasapiOutput::deviceId`) at the next
+  block, with a filter state of its own (and another for the preview voice), so changing the output device, or Windows
+  changing the default one, switches the correction with it. No profile for the device = no stage.
+- **Profiles** (`autoeq.json` in the profile folder, UI thread; a damaged file is kept as `autoeq.json.bad`): one per
+  endpoint id with the device's name at the time, the profile's name, source and index path (credits), the filters, the
+  preamp and whether it is on. *Ayarlar › Ses › Kulaklık düzeltmesi (AutoEq)*: the toggle, then a panel for the device
+  playing now (the engine's open endpoint, else the chosen output device, else the Windows default; followed every
+  0.5 s while the page is open): its name, the profile, "AutoEq · source · N filtre · ön yükseltme X dB", the
+  frequency response as a thin line (20 Hz-20 kHz log, ±12 dB grid; the accent when on, tertiary when off) and *Kulaklık
+  ara…*, *Dosyadan içe aktar…*, *Ölçüm sayfası* (the entry's AutoEq page), *Kaldır*. Turning the toggle on without a
+  profile opens the search.
+- **AutoEq data** (`https://raw.githubusercontent.com/jaakkopasanen/AutoEq/master/results/`), fetched on demand only:
+  `INDEX.md` (~0.9 MB, ~8800 entries) when the search dialog opens, kept in `cache\autoeq` and refreshed after 7 days
+  (a stale copy is used when GitHub can't be reached); one `<model> ParametricEQ.txt` when an entry is picked (cached per
+  entry). The dialog filters as you type (every word of the query, case / accent folded; names starting with it
+  first; a model's measurement sources stay together in AutoEq's order of preference, oratory1990 first), shows at most
+  120 rows with the source, rig and form (Kulak üstü / Kulak içi / Açık kulak içi), and says where the measurements
+  come from. Offline it shows the error with *Yeniden dene*. AutoEq is MIT-licensed; the profiles are not bundled
+  (THIRD_PARTY_NOTICES.md).
+- **Import** (`parsePeqText`): AutoEq's `ParametricEQ.txt` and Equalizer APO configuration files (`Preamp:`, `Filter N:
+  ON|OFF PK|LSC|HSC|LS|HS|LP|HP Fc … Gain … Q …`, `BW Oct`, `Channel:` sections: filters for only some of the channels are
+  skipped). A `GraphicEQ:` line is counted as unsupported and a file with no usable filter is refused with a toast; lines
+  it can't read are counted ("N satır atlandı").
+
+### 3.67 Podcast chapters, transcripts and speech processing
+
+`app/PodcastChapters` (standalone parsers; `podcasts_test`), `app/PodcastExtras` (the service around the playing
+episode), `app/PodcastChapterList` (Now Playing's *Kısımlar* tab), `audio/SpeechDsp` (`audiodsp_test`).
+
+- **Chapters**, loaded on a worker when an episode starts (the last 16 episodes' results kept): the feed's
+  `<podcast:chapters>` JSON (Podcasting 2.0; `toc: false` entries and ones without a start skipped), else the audio's own
+  tags: ID3v2.3 / 2.4 `CHAP` frames (with `TIT2` and `WXXX`, in the top-level ordered `CTOC`'s order when there is one)
+  or Nero `chpl` chapters in an MP4's `moov/udta` (QuickTime chapter text tracks are not read). A downloaded episode is
+  read from disk; a streamed one with one ranged request for the head (256 KB, more for a bigger ID3 tag up to 4 MB, or
+  up to an MP4's `moov` when it comes before `mdat`). Chapters are sorted, given ends, and clamped to the duration. A
+  failed request (offline) is asked again next time.
+- **Chapters in the UI**: thin ticks on the seek waves (`ui::Slider::setMarks`, the player bar and Now Playing), the
+  chapter's title in the seek hover tip, the *Kısımlar* tab (time + title per row, the playing chapter marked in the
+  accent and kept in view, click / Enter seeks) with previous / next chapter buttons in the tab bar (`skipChapter`:
+  "previous" more than 3 s into a chapter goes back to its start).
+- **Transcripts**: the feed's `<podcast:transcript>` links, fetched when Now Playing's first tab (*Döküm* for episodes)
+  needs them, best format first: WebVTT (`<v Speaker>` voices, inline word times), SRT (a "Name:" prefix as the
+  speaker), Podcasting 2.0 JSON (word segments grouped into sentences at a speaker change, a sentence end or a 1.5 s
+  pause), HTML (`<cite>` / `<time>` / `<p>`), plain text unsynced. They become `lyrics::Lyrics` (`transcriptToLyrics`):
+  a line per cue with "Name: " when the speaker changes, word times kept when they spell the line, and a long timed cue
+  (some publishers time whole paragraphs) cut into lines of about 90 characters at sentence ends or between words,
+  timed by their words or their share of the cue. The lyrics view then highlights the current line and seeks on a
+  click as for songs; translation, *Yanlış sözler mi?* and the sources' footer are off for episodes. The last 4
+  transcripts stay in memory.
+- **Speech processing** (`audio/SpeechDsp`, `StreamSource::speech`, `AudioEngine::setSpeech` while it plays):
+  *Sessizliği kısalt* shortens pauses (5 ms chunks with their peak below -42 dBFS) longer than 0.3 s to 0.3 s, keeping
+  the start of the pause and the breath before the next word; it is a pull stage after the time stretcher whose blocks
+  are contiguous in the track, so positions, seeking and the progress stay exact. *Ses netleştirme* is a speech curve
+  (70 Hz high pass, -2.5 dB at 300 Hz, +3.5 dB at 2.8 kHz) and a gentle stereo-linked RMS compressor (-24 dBFS, 3:1,
+  6 dB knee, +7 dB make-up). General switches in *Ayarlar › Ses › Podcastler* (`Settings.podcastTrimSilence` /
+  `podcastVoiceBoost`), a per-show override in the show page's more menu (*Genel ayar* / *Bu programda açık* / *kapalı*;
+  `podcasts.json` `shows`). Changes apply to the playing episode at once. Music, radio and the preview voice never get
+  them.
+- **Time saved**: the engine counts the trimmed frames (`silenceTrimmedMs`), the app adds them to the playing show
+  (`addSavedTime`), the settings row shows the total ("Şimdiye kadar … kazandırdı") and the show page its own share
+  from 10 s on.
+- **Network**: chapter files, transcripts and range requests go through the podcast client (public hosts only, unless
+  the feed was added by URL on the local network; capped bodies: 512 KB chapters, 8 MB transcripts).
+- **Dev**: `SHADETUBE_PLAY_EPISODE=<feed URL>[|<index>]` plays a feed's episode at startup; `SHADETUBE_NP_TAB=chapters`.
 ### 3.66 Customize Home (Ana sayfayı düzenle)
 
 The Home's shelves in the user's order, hidden ones left out, and a "Sabitlenenler" shelf of pinned collections at the
@@ -4902,7 +4992,8 @@ store or file.
   `PrivateSession`, `AudioFocus`, `Scrobbler`, `DiscordRpc`,
 - App files that tests compile directly (`Blacklist`, `ContentFilter`, `Genres`, `ListenStats`, `HistoryImport`, `ScrobbleImport`, `LocalLibrary`, `RuleLists`, `BpmStore`, `Scrobbler`, `DiscordRpc`,
   `SponsorBlock`, `Smtc`, `Updater`, `Installer`, `LibrarySort`, `RemoteHttp`, `RemoteAuth`, `RemoteApi`,
-  `RemoteState`, `RemoteServer`, the `Jam*` core, `HeaderCollapse`, `OfficialVideoCache`) must stay standalone: no `App`, `AppContext` or UI headers.
+  `RemoteState`, `RemoteServer`, the `Jam*` core, `HeaderCollapse`, `OfficialVideoCache`, `AutoEq`, `Podcasts`,
+  `PodcastChapters`) must stay standalone: no `App`, `AppContext` or UI headers.
   `Installer`, `Updater` and `Autostart` are also the `st_install` library the setup links (3.57).
 
 ## 5. Testing
@@ -4941,11 +5032,12 @@ Console programs under `build\<Config>\tests\<module>\`; they print each check a
 | `localfiles_test` | scanner, tags, covers, index, incremental rescan, `refreshEntry` = what a scan stores, folder tree (natural order, covers, nested / drive roots, 50 000 files timed), files dropped from Explorer + drop rules, MF decode + short playback | offline; `[parent-folder] [--keep]`; extra formats when `ffmpeg` is on PATH |
 | `tags_test` | tag editor core (`audio/TagWriter`) on generated files (every field, the BPM and the key too: ID3 TBPM / TKEY, MP4 tmpo / initialkey, Vorbis BPM / INITIALKEY, changed and removed): MP3 (MF download with APIC / USLT / SYLT / TXXX, hand-built v2.4 + ID3v1, v2.2, no tag, ID3v1 only, padding, unsynchronisation, junk), FLAC (MF encoder, else ffmpeg, plus a hand-built one; padding used / rewritten, no comment block), M4A (MF AAC / ALAC, moov before / after mdat, free box absorbing a change, fragmented MF / ffmpeg files, injected freeform items); Turkish / Japanese text, covers up to ~2 MB, PNG, every other frame / block / item kept, payload SHA-256, the result decodes to the same PCM, the property system's view; corrupt, read-only, in-use, playing (mapped), tampered and changed-meanwhile files, no leftovers | offline; `--keep`; ffmpeg variants when on PATH |
 | `playback_test` | blocklist store + rules, `Player::localMimeType`, a real `Player` on generated WAVs (skips, endless hooks, crossfade vs. gapless album, silent ending, 2x speed, a preloaded next track failing after the handoff before it is heard (its file held by an oplock, then empty): followed and skipped; a simulated device outage: one toast, Buffering on the same item and position, an item started meanwhile waits too, no skip, plays on after it), decoding to 48 kHz | offline; `[<audio dir>]`; needs an audio device |
-| `audiodsp_test` | equalizer response / headroom / processing, presets, ReplayGain tag parsing (ID3 / FLAC / MP4), limiter (ceiling, latency, release), time stretch (length, pitch, positions, flush), output-device enumeration | offline |
+| `audiodsp_test` | equalizer response / headroom / processing, presets, ReplayGain tag parsing (ID3 / FLAC / MP4), limiter (ceiling, latency, release), time stretch (length, pitch, positions, flush), output-device enumeration, the parametric EQ (the HD 600 profile against scipy and AutoEq's curve at 44.1 / 48 / 96 kHz, clipping safety, rate changes), ParametricEQ.txt / Equalizer APO parsing, silence trimming on synthetic speech (pauses, positions, the saved time), the voice boost | offline |
+| `autoeq_test` | the AutoEq index parser (`app/AutoEq`, 3.66), search (folding, order, sources together), profile / page URLs, the per-device store (`autoeq.json`: set, replace, enable, remove, the engine's map, persistence, a damaged file) | offline; `live` (the real index from GitHub and the HD 600 profile) |
 | `scrobble_test` | MD5 / Last.fm signatures, listened-time rule, DPAPI store, Discord IPC framing | offline + bogus-credential live checks; `SHADETUBE_DISCORD_APPID` shows a real presence |
 | `smtc_test` | SMTC against the real Windows media session service | default; `--no-verify`; `--hotkey-probe` |
 | `sponsorblock_test` | hash prefix, parsing, skip state machine, live lookups | default (network); `--offline` |
-| `podcasts_test` | XML reader, RSS / directory parsing, dates, durations, episode model, download names, `podcasts.json` store, Spotify show → directory matching and the kept links | offline; `live` (Apple search / charts / lookup, a real feed, redirects, partial + resumed and full downloads, `findFeed` and its request spacing) |
+| `podcasts_test` | XML reader, RSS / directory parsing, dates, durations, episode model, download names, `podcasts.json` store, Spotify show → directory matching and the kept links, chapters (JSON, ID3 CHAP / CTOC v2.3 / 2.4 incl. a real Buzzcast tag, MP4 `chpl`), transcripts (SRT, VTT, JSON, HTML, text; as lyrics, long cues split), feed extras and per-show speech settings | offline; `live` (Apple search / charts / lookup, a real feed, redirects, partial + resumed and full downloads, `findFeed` and its request spacing, Buzzcast's JSON chapters = its audio's ID3 chapters through range requests, a transcript) |
 | `network_test` | the local-network guard of untrusted URLs (3.17 Network, `core/Http`): `resolveUrl`, `publicUrl`, `getLimited` following redirects itself (every hop checked, the first too; https → http refused; at most 10 hops), Podcasts' feeds / enclosures / downloads (the 416 reopen too) refusing a redirect into the local network before any request reaches it; a local server plays both sides ("127.0.0.1" public, "localhost" local) | offline; `live` (a public name resolving to 127.0.0.1, a public redirect into the local network) |
 | `matching_test` | YoutubeExplode's TrackMatcher tests (`external/YoutubeExplode/tests/MusicTests.cpp`: ranking fixtures, `normalize` and Unicode titles in Turkish, German, French, Spanish, Vietnamese, Russian, Japanese, Korean), `MatchService::playOrder` / `keepsMatch` (3.4: which candidates a refused best video falls back to, which become the saved match), SoundCloud's pick on titles without their diacritics | offline; `[name filter]` |
 | `rules_test` | rule-based playlists (`app/RuleLists`, 3.64) and the BPM store (`app/BpmStore`, 3.65): definitions round-trip through JSON exactly, hostile / foreign / newer files (unknown fields and operators dropped and counted, limits clamped, the rule cap), de-duplication by id and by song identity across slices and the copy that plays, merged facts, every field and operator (Turkish İ / ı, several artists, unknown values, "never played", playlists, catalogs, BPM), all / any and groups, unfinished rows ignored, sources, every sort key with unknown values last, random orders per day and per song, limits by count and minutes, incremental updates (an identical slice, one slice replaced = one merge, play / liked / downloaded / BPM facts without a merge, revisions, `depsOf`), the BPM store (ids, video, song key, tag over analysis, stamps, forgetting, the file), timings with 5 000 and 50 000 songs | offline; one section by name (`json pool rules order incremental bpm timing`) |
@@ -5122,7 +5214,8 @@ change), `--installed` / `--updated` (notice after an install or update; the set
 | `SHADETUBE_VIZ_MODE` | `bars`, `ring`, `wave` or `aurora`: the visualizer's mode for this run (not saved; 3.61) |
 | `SHADETUBE_VIZ_LOG=1` | while the visualizer is open, logs every 5 s its mode, size, frames/s, paint time, analyses/s and backdrop renders/s (`visualizer` lines) |
 | `SHADETUBE_VIZ_SHOTS` | `<folder>;<ms>;<count>;<gap ms>`: once the visualizer has been open `<ms>`, writes `count` frames `gap` ms apart as `viz-N.png` (motion checks) |
-| `SHADETUBE_NP_TAB` | `lyrics`, `queue` or `about`: the tab Now Playing opens on (screenshots; 3.40) |
+| `SHADETUBE_NP_TAB` | `lyrics`, `queue`, `about` or `chapters`: the tab Now Playing opens on (screenshots; 3.40, 3.67) |
+| `SHADETUBE_PLAY_EPISODE` | `<feed URL>[\|<index>]`: fetches the feed at startup and plays its episode at that index (0 = newest; chapters / transcript screenshots, 3.67) |
 | `SHADETUBE_NP_LOG=1` | while Now Playing is open, logs every 5 s its frames/s and the backdrop field's size, renders/s and cost, and the live text shapes / rows built (3.62) (`nowplaying` lines) |
 | `SHADETUBE_LYRICS_SHAPES=0` | the lyrics views draw their lines as DirectWrite text instead of geometry (3.62): A/B of look and cost |
 | `SHADETUBE_FRAME_CYCLES=1` | `SHADETUBE_MEM_DEMO`'s frame numbers are the UI thread's CPU cycles of each main-window frame (millions) instead of its wall time: comparable between runs while other work shares the machine (3.62) |
@@ -5256,6 +5349,14 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   ones are not offered then). Verified on a synthetic logged-out library only: no logged-in Spotify sandbox was
   available, so the Spotify collection fetching ran in no live session. A pool of ~1 KB per distinct song is held while
   any rule list exists (7 MB for 5 000 songs, 70 MB for 50 000).
+- **Headphone correction** (3.66): only parametric profiles; AutoEq's GraphicEQ files and Equalizer APO's other commands
+  (Include, Copy, Delay, Convolution, per-device sections) are not read. A profile belongs to the WASAPI endpoint id: a
+  headset seen under two ids (USB vs Bluetooth, or Bluetooth's hands-free endpoint) needs it set for each. The
+  correction is applied in shared and exclusive mode alike but not to audio other apps play.
+- **Podcast extras** (3.67): QuickTime chapter text tracks (most M4A chapters from Apple tools) and an MP4 `moov` at
+  the end of a streamed file are not read (a downloaded file is read whole). Transcripts without times show
+  unsynced. Silence trimming judges by level only: a quiet music bed under a pause keeps it, very quiet speech can
+  be cut short.
 - **Content filters** (3.66): the AI list is a community list: it misses new AI artists and may name a real one by
   mistake ("Yapay zekâ değil" fixes that locally). It holds Spotify ids; on YouTube Music, MusicBrainz and local files
   an artist is matched by name only when the name is distinctive, and then only automatic picks leave it out (no badge,

@@ -4,7 +4,24 @@ All notable changes to ShadeTube, newest first.
 
 ## 0.13.0 — unreleased
 
+- **Headphone correction (AutoEq)**: Settings › Sound › "Kulaklık düzeltmesi" corrects your headphones' sound with
+  a measured profile. Search the AutoEq project's ~8800 headphones and earphones by name (every measurement source is
+  listed and credited), pick one and it applies at once, or import a ParametricEQ.txt / Equalizer APO file. Each output
+  device keeps its own profile and ShadeTube switches with the device: plug in your earphones and their correction is
+  on, go back to the speakers and it's off. A small curve shows what the profile does; it never clips, works on top of
+  the 10-band equalizer and follows any sample rate, exclusive mode included.
+- **Podcast chapters**: episodes with chapters (from the feed or the audio file's own tags) show them as marks on the
+  seek bars, the chapter's name when you point at the bar, a new "Kısımlar" tab in Now Playing with the chapter
+  playing highlighted (click one to jump there), and previous / next chapter buttons.
+- **Podcast transcripts**: when a show publishes transcripts, Now Playing's first tab becomes "Döküm" and shows the
+  episode's words in sync like lyrics, with the speakers' names; click a line to jump to it.
+- **Shorter silences and clearer voices for podcasts**: "Sessizliği kısalt" cuts long pauses down without speeding
+  up anyone's voice, and "Ses netleştirme" makes speech clearer and evens out quiet and loud voices. Both are in
+  Settings › Sound, and each show can have its own setting from its page's menu. ShadeTube tells you how much time
+  the silence trimming saved you, overall and per show.
 - **Fixes**:
+  - Podcast episodes from Buzzsprout (and other hosts that refuse browser-like requests) play again when streamed;
+    before, they failed at once and only downloaded episodes played.
   - Playback no longer stops dead when the next song fails to load in the last seconds of the current one (a dropped
     connection, YouTube refusing its stream, a jump to the end of a song): it is retried or skipped like any song that
     fails.

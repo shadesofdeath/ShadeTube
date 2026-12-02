@@ -18,6 +18,15 @@
 namespace st::audio {
 
 namespace {
+std::wstring toWideUa(const std::string& s) {   // a User-Agent: ASCII in practice, UTF-8 by contract
+    const int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
+    std::wstring w(static_cast<size_t>(std::max(0, n)), L'\0');
+    if (n > 0) MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), w.data(), n);
+    return w;
+}
+} // namespace
+
+namespace {
 constexpr double kRingSeconds = 1.0;
 constexpr int kMaxRecoveries = 3;  // consecutive decoder reopen attempts without progress
 constexpr int kMaxBadLiveFrames = 200;  // consecutive live frames the decoder rejects before the track fails
@@ -38,6 +47,7 @@ Track::Track(const StreamSource& source, int64_t startMs, std::atomic<int64_t>* 
     } else {
         buffer_ = std::make_shared<ProgressiveBuffer>(source.url, source.localPath, source.contentLength, memCounter);
         if (source.onComplete && source.localPath.empty()) buffer_->setOnComplete(source.onComplete);
+        if (!source.userAgent.empty() && source.localPath.empty()) buffer_->setUserAgent(toWideUa(source.userAgent));
         durationMs_.store(std::max<int64_t>(0, source.durationMsHint));
         if (startMs > 0) {
             seekPending_ = true;
