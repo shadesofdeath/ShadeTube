@@ -8,9 +8,12 @@
 #include "spotify/PlaylistTree.h"
 
 #include <YoutubeExplode/Common/Cancellation.hpp>
+#include <YoutubeExplode/Http/HttpClient.hpp>
 #include <nlohmann/json.hpp>
 
 #include <cstdint>
+#include <functional>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <stdexcept>
@@ -103,7 +106,14 @@ class Api {
 public:
     // Called by Session whenever the token is (re)minted. Thread-safe.
     void setCredentials(std::string accessToken, std::string spDc);
+    void setAccessToken(std::string accessToken);   // a renewed token for the same cookie
     bool hasCredentials() const;
+    // HTTP 401 (Spotify no longer takes the token): asks `renew` for a newer one (blocking, any worker; "" = none to be
+    // had) and sends the request once more with it. The Session's TokenRefresher answers: one renewal for all the
+    // requests that got the 401 together. Unset = the 401 is the answer.
+    void setTokenRenewer(std::function<std::string(const std::string& staleToken)> renew);
+    // Tests: every request through this transport instead of the app's shared one.
+    void setTransport(std::shared_ptr<YoutubeExplode::Http::IHttpClient> transport);
 
     UserProfile me(const CT& ct = {});   // also remembers the username (needed by the playlist writes)
     std::string username() const;
@@ -289,11 +299,17 @@ private:
     nlohmann::json rootlist(const CT& ct);
     // POST /user/<username>/rootlist/changes with one delta of `ops`.
     void rootlistChanges(const nlohmann::json& ops, const CT& ct);
+    // Every Spotify request goes through here (the test transport, else the shared one).
+    YoutubeExplode::Http::HttpResponse send(const YoutubeExplode::Http::HttpRequest& request, const CT& ct);
+    // After a 401: a newer token from the renewer ("" = none).
+    std::string renewToken(const std::string& stale);
 
     mutable std::mutex mutex_;
     std::string accessToken_;
     std::string spDc_;
     std::string username_;
+    std::function<std::string(const std::string&)> renew_;
+    std::shared_ptr<YoutubeExplode::Http::IHttpClient> transport_;
 };
 
 // Spotify ids: the 22-character base62 id <-> the 32-hex-digit "gid" the metadata service uses. "" on invalid input.
