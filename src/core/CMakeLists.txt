@@ -3,6 +3,7 @@ add_library(st_core STATIC
     CrashHandler.cpp CrashHandler.h
     Dispatcher.cpp Dispatcher.h
     Http.cpp Http.h
+    Inflate.cpp Inflate.h
     I18n.cpp I18n.h
     Log.cpp Log.h
     MemoryStats.cpp MemoryStats.h
