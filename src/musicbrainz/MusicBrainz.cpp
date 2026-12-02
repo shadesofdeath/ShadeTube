@@ -34,12 +34,7 @@ std::atomic<bool> g_topRecordingsNeedsAuth{false};
 
 void initTokenFromEnv() {
     static const bool once = [] {
-        char* value = nullptr;
-        size_t len = 0;
-        if (_dupenv_s(&value, &len, "ST_LISTENBRAINZ_TOKEN") == 0 && value) {
-            if (*value) net::setListenBrainzToken(value);
-            free(value);
-        }
+        if (const char* value = std::getenv("ST_LISTENBRAINZ_TOKEN"); value && *value) net::setListenBrainzToken(value);
         return true;
     }();
     (void)once;

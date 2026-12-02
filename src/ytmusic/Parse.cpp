@@ -53,7 +53,7 @@ const Json* step(const Json* j, const char* key) {
     const auto it = j->find(key);
     return it == j->end() ? nullptr : &*it;
 }
-const Json* step(const Json* j, int i) {
+[[maybe_unused]] const Json* step(const Json* j, int i) {   // for at(j, "key", 0, ...) paths
     if (!j || !j->is_array() || i < 0 || static_cast<size_t>(i) >= j->size()) return nullptr;
     return &(*j)[static_cast<size_t>(i)];
 }
@@ -109,7 +109,7 @@ const Json* findFirst(const Json& j, const char* key, int depth = 0) {
     }
     return nullptr;
 }
-const Json* findFirst(const Json* j, const char* key) { return j ? findFirst(*j, key) : nullptr; }
+[[maybe_unused]] const Json* findFirst(const Json* j, const char* key) { return j ? findFirst(*j, key) : nullptr; }
 
 // ---- Text --------------------------------------------------------------------------------------------------------
 

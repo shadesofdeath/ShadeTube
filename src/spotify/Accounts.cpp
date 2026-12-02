@@ -2,12 +2,9 @@
 
 #include "core/Log.h"
 #include "core/SafeFile.h"
+#include "core/Secret.h"
 
 #include <nlohmann/json.hpp>
-
-#include <windows.h>
-// <windows.h> must precede <wincrypt.h>
-#include <wincrypt.h>
 
 #include <algorithm>
 #include <chrono>
@@ -85,35 +82,21 @@ int64_t unixNow() {
 
 AccountStore::AccountStore(std::filesystem::path root) : root_(std::move(root)) {}
 
-// ---- DPAPI --------------------------------------------------------------------------------------------------------
+// ---- secrets at rest (core/Secret: DPAPI on Windows, the keyring on Linux) ---------------------------------------
 
 bool AccountStore::writeProtected(const std::filesystem::path& file, const std::string& secret) {
-    DATA_BLOB in{static_cast<DWORD>(secret.size()), reinterpret_cast<BYTE*>(const_cast<char*>(secret.data()))};
-    DATA_BLOB out{};
-    if (!CryptProtectData(&in, L"ShadeTube sp_dc", nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &out)) {
-        ST_LOG_WARN(kTag, "CryptProtectData failed: {}", GetLastError());
-        return false;
-    }
+    const auto blob = st::secret::protect(secret, L"ShadeTube sp_dc");
+    if (!blob) return false;
     // Flushed before the rename (core/SafeFile). No .old copy: a signed-out account's cookie must not stay behind.
-    const bool ok = safefile::write(file, std::string_view(reinterpret_cast<const char*>(out.pbData), out.cbData), {.keepOld = false});
-    LocalFree(out.pbData);
+    const bool ok = safefile::write(file, *blob, {.keepOld = false});
     if (!ok) ST_LOG_WARN(kTag, "could not write {}", file.filename().string());
     return ok;
 }
 
 std::string AccountStore::readProtected(const std::filesystem::path& file) {
-    std::string enc = readAll(file);
+    const std::string enc = readAll(file);
     if (enc.empty()) return {};
-    DATA_BLOB in{static_cast<DWORD>(enc.size()), reinterpret_cast<BYTE*>(enc.data())};
-    DATA_BLOB out{};
-    if (!CryptUnprotectData(&in, nullptr, nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &out)) {
-        ST_LOG_WARN(kTag, "CryptUnprotectData failed: {}", GetLastError());
-        return {};
-    }
-    std::string secret(reinterpret_cast<const char*>(out.pbData), out.cbData);
-    SecureZeroMemory(out.pbData, out.cbData);
-    LocalFree(out.pbData);
-    return secret;
+    return st::secret::unprotect(enc).value_or(std::string());
 }
 
 std::string AccountStore::activeCookie(const std::filesystem::path& root) {
