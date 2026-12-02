@@ -3,7 +3,7 @@
 if(WIN32)
     return()
 endif()
-pkg_check_modules(ST_DESKTOP_DEPS REQUIRED IMPORTED_TARGET gtk4 librsvg-2.0)
+pkg_check_modules(ST_DESKTOP_DEPS REQUIRED IMPORTED_TARGET gtk4 librsvg-2.0 gio-unix-2.0)   # gio-unix: the portal mock's fd list
 add_executable(desktop_test desktop_test_linux.cpp
     ${CMAKE_SOURCE_DIR}/src/app/Tray_linux.cpp
     ${CMAKE_SOURCE_DIR}/src/app/StatusNotifier_linux.cpp
