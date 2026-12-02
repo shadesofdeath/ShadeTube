@@ -1,29 +1,19 @@
 // Listen together: the primitives on Linux (see JamCrypto.h): OpenSSL libcrypto for the RNG, SHA-256, AES-256-GCM and
-// ECDH P-256; libsecret for what DPAPI does on Windows. The wire formats are the same as Windows' (a Windows host and a
-// Linux guest share a session): nonce || ciphertext || tag, X || Y public keys, SHA-256(Z || label) with Z the
-// big-endian x coordinate of the shared point (CNG's BCRYPT_KDF_HASH with KDF_SECRET_APPEND hashes the same bytes).
-//
-// protect / unprotect: AES-256-GCM under a per-user data key ("STP1" || nonce || ciphertext || tag). The key is a
-// random 32 bytes kept in the desktop's Secret Service (GNOME Keyring / KWallet, via libsecret), unlocked with the
-// user's session like DPAPI's; a sandbox profile (SHADETUBE_DATA_DIR) keeps its own key in <data>/data-key (0600)
-// instead, so tests never touch the user's keyring. No Secret Service: nothing is protected (nullopt), as when DPAPI
-// refuses.
+// ECDH P-256; app/Protect (libsecret) for what DPAPI does on Windows. The wire formats are the same as Windows' (a
+// Windows host and a Linux guest share a session): nonce || ciphertext || tag, X || Y public keys, SHA-256(Z || label)
+// with Z the big-endian x coordinate of the shared point (CNG's BCRYPT_KDF_HASH with KDF_SECRET_APPEND hashes the same
+// bytes).
 #include "app/JamCrypto.h"
 
-#include <libsecret/secret.h>
+#include "app/Protect.h"
+
 #include <openssl/core_names.h>
 #include <openssl/evp.h>
 #include <openssl/params.h>
 #include <openssl/rand.h>
 
-#include <cstdlib>
 #include <cstring>
-#include <fcntl.h>
-#include <filesystem>
-#include <mutex>
 #include <stdexcept>
-#include <sys/stat.h>
-#include <unistd.h>
 
 namespace st::app::jam {
 
@@ -38,71 +28,6 @@ struct PkeyCtx {
     EVP_PKEY_CTX* c = nullptr;
     ~PkeyCtx() { EVP_PKEY_CTX_free(c); }
 };
-
-constexpr char kProtectMagic[4] = {'S', 'T', 'P', '1'};
-constexpr std::string_view kProtectAad = "ShadeTube protect v1";
-
-// ---- The per-user data key (protect / unprotect) ----
-
-const SecretSchema* keySchema() {
-    static const SecretSchema schema = {"io.github.shadesofdeath.ShadeTube.DataKey",
-                                        SECRET_SCHEMA_NONE,
-                                        {{"purpose", SECRET_SCHEMA_ATTRIBUTE_STRING}, {nullptr, SECRET_SCHEMA_ATTRIBUTE_STRING}},
-                                        0, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
-    return &schema;
-}
-
-std::optional<Bytes> keyFromKeyring() {
-    GError* err = nullptr;
-    gchar* stored = secret_password_lookup_sync(keySchema(), nullptr, &err, "purpose", "data-key", nullptr);
-    if (err) {   // no Secret Service on this desktop / session
-        g_error_free(err);
-        return std::nullopt;
-    }
-    if (stored) {
-        auto key = fromBase64url(stored);
-        secret_password_free(stored);
-        if (key && key->size() == kKeyBytes) return key;
-        return std::nullopt;   // something else under our name: never overwrite it
-    }
-    Bytes key = randomBytes(kKeyBytes);
-    const std::string text = base64url(key);
-    const bool ok = secret_password_store_sync(keySchema(), SECRET_COLLECTION_DEFAULT, "ShadeTube data key", text.c_str(), nullptr,
-                                               &err, "purpose", "data-key", nullptr);
-    if (err) g_error_free(err);
-    if (!ok) return std::nullopt;
-    return key;
-}
-
-std::optional<Bytes> keyFromFile(const std::filesystem::path& file) {
-    if (const int fd = ::open(file.c_str(), O_RDONLY | O_CLOEXEC); fd >= 0) {
-        uint8_t buf[kKeyBytes + 1];
-        const ssize_t n = ::read(fd, buf, sizeof buf);
-        ::close(fd);
-        if (n == static_cast<ssize_t>(kKeyBytes)) return Bytes(buf, buf + kKeyBytes);
-        return std::nullopt;
-    }
-    std::error_code ec;
-    std::filesystem::create_directories(file.parent_path(), ec);
-    Bytes key = randomBytes(kKeyBytes);
-    const int fd = ::open(file.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
-    if (fd < 0) return std::nullopt;
-    const bool ok = ::write(fd, key.data(), key.size()) == static_cast<ssize_t>(key.size()) && fsync(fd) == 0;
-    ::close(fd);
-    if (!ok) return std::nullopt;
-    return key;
-}
-
-std::optional<Bytes> dataKey() {
-    static std::mutex m;
-    static std::optional<Bytes> cached;
-    std::lock_guard lk(m);
-    if (!cached) {
-        const char* sandbox = std::getenv("SHADETUBE_DATA_DIR");
-        cached = sandbox && *sandbox ? keyFromFile(std::filesystem::path(sandbox) / "data-key") : keyFromKeyring();
-    }
-    return cached;
-}
 
 } // namespace
 
@@ -161,20 +86,17 @@ std::optional<Bytes> open(std::span<const uint8_t> key, std::span<const uint8_t>
 }
 
 std::optional<Bytes> protect(std::span<const uint8_t> plain, const wchar_t* /*description*/) {
-    const auto key = dataKey();
-    if (!key) return std::nullopt;
-    Bytes out(kProtectMagic, kProtectMagic + sizeof kProtectMagic);
-    const Bytes sealed = seal(*key, plain, asBytes(kProtectAad));
-    out.insert(out.end(), sealed.begin(), sealed.end());
-    return out;
+    auto sealed = st::app::protect::seal(std::string_view(reinterpret_cast<const char*>(plain.data()), plain.size()));
+    if (!sealed) return std::nullopt;
+    return Bytes(sealed->begin(), sealed->end());
 }
 
 std::optional<Bytes> unprotect(std::span<const uint8_t> sealed) {
-    if (sealed.size() < sizeof kProtectMagic || std::memcmp(sealed.data(), kProtectMagic, sizeof kProtectMagic) != 0)
-        return std::nullopt;
-    const auto key = dataKey();
-    if (!key) return std::nullopt;
-    return open(*key, sealed.subspan(sizeof kProtectMagic), asBytes(kProtectAad));
+    auto plain = st::app::protect::open(std::string_view(reinterpret_cast<const char*>(sealed.data()), sealed.size()));
+    if (!plain) return std::nullopt;
+    Bytes out(plain->begin(), plain->end());
+    OPENSSL_cleanse(plain->data(), plain->size());
+    return out;
 }
 
 // ---- ECDH P-256 ---------------------------------------------------------------------------------------------------

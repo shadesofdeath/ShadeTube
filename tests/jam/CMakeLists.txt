@@ -13,6 +13,7 @@ else()
     pkg_check_modules(ST_JAM_SECRET REQUIRED IMPORTED_TARGET libsecret-1)
     target_sources(jam_test PRIVATE
         ${CMAKE_SOURCE_DIR}/src/app/JamCrypto_linux.cpp
+        ${CMAKE_SOURCE_DIR}/src/app/Protect_linux.cpp
         ${CMAKE_SOURCE_DIR}/src/app/NetStream_linux.cpp
         ${CMAKE_SOURCE_DIR}/src/app/WebSocketClient_linux.cpp)
     find_package(OpenSSL 3 REQUIRED COMPONENTS Crypto SSL)

@@ -14,6 +14,7 @@ endif()
 set(_linux_tests
     coreport
     jam
+    remote
 )
 foreach(_dir ${_linux_tests})
     add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/${_dir})
