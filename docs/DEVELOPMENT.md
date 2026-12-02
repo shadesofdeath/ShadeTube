@@ -61,8 +61,8 @@ build there, the list in `tests/CMakeLists.txt` which test programs ([3.83](#383
 # core, catalog, musicbrainz, spotify, youtube, ytmusic, lyrics, player
 sudo apt-get install build-essential cmake ninja-build pkg-config \
     libglib2.0-dev libsecret-1-dev libcurl4-openssl-dev libssl-dev
-# audio (FFmpeg decoding)
-sudo apt-get install libavformat-dev libavcodec-dev libswresample-dev libavutil-dev
+# audio (FFmpeg decoding; PulseAudio for song recognition and the headphones / calls watcher)
+sudo apt-get install libavformat-dev libavcodec-dev libswresample-dev libavutil-dev libpulse-dev
 # the desktop integration and the Spotify login window
 sudo apt-get install libgtk-4-dev librsvg2-dev libwebkitgtk-6.0-dev
 ```
@@ -5139,6 +5139,65 @@ pass their offline tests on Linux; Windows builds exactly as before.
   `accounts altsource coreport credits links lyrics matching musicbrainz proxy ytmusic` (the lyrics folder's
   `translate_test`, `lyrictools_test`, `romanize_test`, `wordlyrics_test`; `lyrics_test` needs `st_audio`).
 
+### 3.85 Linux port — audio
+
+The playback engine, its DSP and everything around it run on Linux with the same code; what touches the system is
+split per platform (`Foo.cpp` shared, `Foo_win.cpp` / `Foo_linux.cpp`). Windows is unchanged.
+
+- **Platform layer** (`audio/Platform.h`, `Platform_linux.cpp`): events are `eventfd`s (pollable: the network code
+  hands them to libcurl as an extra wait fd), `tickMs` is `CLOCK_MONOTONIC`, thread names via `pthread_setname_np`,
+  copies out of the memory-mapped download file are guarded against `SIGBUS` (a truncated file), and the few HRESULT
+  values the engine passes around are defined there.
+- **Output** (`MiniaudioOutput`, vendored miniaudio 0.11.26 in `external/miniaudio`): the same interface as
+  `WasapiOutput`, so `AudioEngine` keeps its pull model — the engine thread fills a 40 ms single-producer ring and waits
+  on the output's event; miniaudio's callback drains the ring (`padding` / `writable` / `getBuffer` / `releaseBuffer`
+  are WASAPI's, emulated). Shared mode, 32-bit float, 10 ms periods. Backends: PulseAudio (PipeWire's pulse server
+  too), then ALSA; only those and the null backend are compiled in, and miniaudio loads them at run time (no link
+  dependency). `SHADETUBE_AUDIO_BACKEND=pulse|alsa|null` picks one; `null` runs the clock without a device (silent:
+  tests and sandboxed runs use it). The device list (Ayarlar › Ses › Çıkış aygıtı, headphone correction per device)
+  is miniaudio's enumeration: the id is the sink's name, "headphones" a guess from Bluetooth and the name. Device loss
+  and rerouting come from miniaudio's notifications. **Exclusive mode** is Windows-only: its toggle and status are not
+  shown on Linux.
+- **Decoding** (`Decoder_linux.cpp`): the built-in Opus / Vorbis decoders first (3.52), then FFmpeg: libavformat over a
+  custom `AVIOContext` on the `ProgressiveBuffer` (`FfmpegIo`), libavcodec, libswresample to stereo float at the rate
+  the engine asks for. Sample-exact like Media Foundation: positions start at the first presentable sample (an MP3's
+  LAME delay), MP4 edit lists apply (a fragmented MP4's list is freed by `Fmp4Index` and the priming dropped here), an
+  MP4's encoder padding past the container's duration is cut (at most 8192 frames), seeks into lossy streams start
+  200 ms early so the decoder is primed (the Track drops what precedes the target), and a seek to 0 goes back to the
+  first packet. `codecs_test` checks AAC and ALAC in M4A, MP3, FLAC and WAV made with FFmpeg's encoders: exact length,
+  frame 0 first, seeks landing on the sample.
+- **Network**: `ProgressiveBuffer_linux` and `HttpStream_linux` on libcurl (multi interface, `curl_multi_poll` woken by
+  the cancel event), with core's proxy settings (`proxy::applyToCurl`) and "ICY 200 OK" answers accepted
+  (`CURLOPT_HTTP200ALIASES`).
+- **Live radio** (3.18): `LiveDecoder_linux` decodes MP3 / MP2 / AAC with FFmpeg (Opus / Vorbis built in), HLS AES-128
+  segments with libavutil's AES, and legacy ICY titles are decoded from Windows-1252 / Windows-1254 like on Windows.
+- **Downloads** (3.7): the MP3 encoder is FFmpeg's `mp3` muxer with libmp3lame; its Xing / LAME header carries the
+  encoder delay and padding, so a downloaded MP3 decodes to the exact length.
+- **Tag editor core** (`TagWriter`): POSIX reads and writes, the temporary is a dot file that takes the original's
+  permissions (and owner where allowed), is `fsync`ed and swapped in with `rename(2)` (whoever has the original open
+  keeps its data); no write permission counts as read-only; a symbolic link has its target rewritten. SHA-256 through
+  OpenSSL, ID3v1's Latin-1 best fit through GLib, ID3 UTF-16 with surrogate pairs (`wchar_t` is UTF-32 on Linux).
+- **Headphones, Bluetooth and calls** (3.70, `AudioFocus_linux.cpp`): a PulseAudio client reports sinks coming and
+  going, the default sink moving and a sink switching between a headphone and a speaker port (pulling headphones out of
+  a jack keeps the sink); "personal" is the port type, the form factor or Bluetooth. A playback or recording stream with
+  the `phone` role (what VoIP apps set) is a call.
+- **Song recognition** (3.59, `Capture_linux.cpp`): libpulse-simple records the default sink's monitor (system sound,
+  ShadeTube's own playback included: `ownSoundIncluded()`) or the default source, already converted to 16 kHz mono by
+  the server; a failed read reopens on the current default for 4 s.
+- **Headphone correction** (3.66): the AutoEq store's write-then-rename uses `rename(2)`.
+- **Video mode** (3.41) is not available on Linux yet: `st_video` decodes through Media Foundation on gfx's D3D11
+  device and is not built there; `video/Available.h` (`kAvailable`) is the switch the app hides every way into video
+  mode with.
+- **Tests**: on Linux `audio` (YouTube end to end), `audiodsp`, `autoeq`, `automix` (with the real engine on the null
+  backend), `codecs`, `downloads`, `key`, `recognize` (offline; its `yt` mode recognized a YouTube song end to end),
+  `tags` (`tags_test_linux.cpp`: FFmpeg-made files), `tempo` and `visualizer` build and pass; they run with `SHADETUBE_AUDIO_BACKEND=null`. `tests/common/TestPlatform.h` gives test programs the
+  few Windows names they use (process id, ticks, `Sleep`, temp folder, environment, `wmain`).
+- **Checked on WSLg's PulseAudio server**, silently: playback into a temporary null sink at volume 0 (a "ShadeTube"
+  sink input, 32-bit float, position advancing), capture from a null sink's monitor fed with a test tone (440 Hz read
+  back, the microphone path through `PULSE_SOURCE`), the AudioFocus watcher with a null sink of headphone form factor
+  and a phone-role recording of its monitor; public Icecast MP3 / AAC stations and an HLS stream played on the null
+  backend.
+
 ## 4. Coding conventions
 
 - C++20, MSVC `/W4 /permissive- /utf-8`. Namespace `st::<module>`. Files `PascalCase.h/.cpp`.
@@ -5461,6 +5520,16 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   backtrace, not a minidump. Without a Secret Service, secrets fall back to the derived key (3.83): weaker than
   DPAPI against other programs of the same user. The app's other DPAPI users (`app/JamCrypto`, `ProxySettings`,
   `RemoteAuth`, `Scrobbler`) still call DPAPI directly and move to `core/Secret` with the app's port.
+- **Linux port — audio** (3.85): no exclusive mode; video mode is not available (`st_video` needs Media Foundation and
+  D3D11; an FFmpeg decoder drawing through the Linux renderer is open); the system sound that song recognition hears
+  includes ShadeTube's own playback (no per-process exclusion on PulseAudio), and a default device changed during a
+  listening run is followed only when the old one goes away. Only PulseAudio on WSLg was exercised, with null sinks:
+  no real headphones, Bluetooth device, call or microphone, no PipeWire and no ALSA-only system (WSL has no ALSA
+  card); the "headphones" guess of the device list is the name / Bluetooth, the watcher's the port type / form factor.
+  A freshly woken PulseAudio source took up to ~2 s to deliver its first samples there. `liveaudio_test`,
+  `playback_test`, `preview_test` and `audiocache_test` are not ported yet (live radio was checked with real Icecast /
+  HLS stations through `codecs_test --live` on the null backend). The Ayarlar texts that name Windows (the output
+  device's fallback, the call setting's note) still say Windows on Linux.
 - **Windows nobody can see** (3.3): the cover check looks at whole windows above ours; a window that is opaque but
   has a region (`SetWindowRgn`) or a layered one that paints opaque at full alpha counts as covering by its frame
   bounds, and a translucent one never covers. A covered window is checked every 250 ms, so a covering window that
