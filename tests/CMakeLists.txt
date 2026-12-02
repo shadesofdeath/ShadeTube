@@ -30,6 +30,7 @@ set(_linux_tests
     matching
     musicbrainz
     proxy
+    recognize
     tags
     tempo
     visualizer

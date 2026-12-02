@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <cwchar>
 #include <filesystem>
 #include <string>
@@ -59,6 +60,14 @@ inline DWORD GetModuleFileNameW(void*, wchar_t* buffer, DWORD size) {
     const size_t n = std::min<size_t>(p.size(), size - 1);
     std::wmemcpy(buffer, p.c_str(), n);
     buffer[n] = 0;
+    return static_cast<DWORD>(n);
+}
+inline DWORD GetEnvironmentVariableA(const char* name, char* buffer, DWORD size) {
+    const char* v = std::getenv(name);
+    if (!v) return 0;
+    const size_t n = std::strlen(v);
+    if (!buffer || n + 1 > size) return static_cast<DWORD>(n + 1);
+    std::memcpy(buffer, v, n + 1);
     return static_cast<DWORD>(n);
 }
 inline int SetEnvironmentVariableW(const wchar_t* name, const wchar_t* value) {
