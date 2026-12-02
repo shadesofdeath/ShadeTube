@@ -10,6 +10,9 @@
 #include "app/LyricsService.h"
 #include "app/LyricsShare.h"
 #include "app/LyricsSync.h"
+#include "app/PodcastChapterList.h"
+#include "app/PodcastExtras.h"
+#include "app/Podcasts.h"
 #include "app/PodcastUi.h"
 #include "app/Router.h"
 #include "app/Shell.h"
@@ -105,13 +108,16 @@ float smooth(float x) {
 } // namespace
 
 // ---------------------------------------------------------------------------------------------------------------------
-// The tab row: Şarkı sözleri / Sıradaki / Hakkında with a 2 DIP accent indicator that slides to the selected label.
+// The tab row: Şarkı sözleri / Sıradaki / Hakkında (/ Kısımlar for an episode with chapters) with a 2 DIP accent
+// indicator that slides to the selected label.
+
+constexpr int kTabCount = 4;
 
 class NowPlayingTabs : public ui::Widget {
 public:
     NowPlayingTabs() {
         hitTestVisible = false;   // the labels take the clicks
-        for (int i = 0; i < 3; ++i) {
+        for (int i = 0; i < kTabCount; ++i) {
             auto* b = add<TabButton>();
             b->onClick = [this, i] {
                 if (onSelect) {
@@ -133,7 +139,7 @@ public:
     void setShown(Tab t, bool on) { buttons_[static_cast<int>(t)]->setVisible(on); }
     void select(Tab t, bool animate) {
         const int i = static_cast<int>(t);
-        for (int k = 0; k < 3; ++k) buttons_[k]->setActive(k == i);
+        for (int k = 0; k < kTabCount; ++k) buttons_[k]->setActive(k == i);
         if (i == selected_ && placed_) return;
         from_ = indicator();
         selected_ = i;
@@ -179,8 +185,8 @@ private:
         if (p >= 1.f || from_.w <= 0) return to;
         return {ui::lerp(from_.x, to.x, p), 0, ui::lerp(from_.w, to.w, p), 0};
     }
-    Button* buttons_[3]{};
-    std::wstring labels_[3];
+    Button* buttons_[kTabCount]{};
+    std::wstring labels_[kTabCount];
     int selected_ = 0;
     bool placed_ = false;
     Rect from_{};
@@ -300,6 +306,8 @@ NowPlayingView::NowPlayingView()
     tabs_->setLabel(Tab::Lyrics, tr(L"Şarkı sözleri"));
     tabs_->setLabel(Tab::Queue, tr(L"Sıradaki"));
     tabs_->setLabel(Tab::About, tr(L"Hakkında"));
+    tabs_->setLabel(Tab::Chapters, tr(L"Kısımlar"));
+    tabs_->setShown(Tab::Chapters, false);
     tabs_->onSelect = [this](Tab t) { showTab(t); };
     buildToolbar();
     pickerFocus_ = add<ui::FocusProxy>();   // the painted link beside the lyrics label (its text is visible: no tooltip)
@@ -310,6 +318,14 @@ NowPlayingView::NowPlayingView()
     queue_ = add<QueuePanel>();
     queue_->setEmbedded(true);
     queue_->setVisible(false);
+    chapters_ = add<ChapterListPanel>();
+    chapters_->setVisible(false);
+    // An episode's chapters arrive after it starts (app/PodcastExtras): the tab shows up then.
+    podcast::subscribeExtras(subs_.ref(), [this] {
+        if (!open_) return;
+        chapters_->sync();
+        syncTabs();
+    });
     translation_.onChange = [this] {
         rebuildSubLines();
         syncLyricsControls();
@@ -335,11 +351,11 @@ NowPlayingView::NowPlayingView()
         fetchLyrics();
     });
 
-    // Dev: SHADETUBE_NP_TAB=lyrics|queue|about opens on that tab (screenshots).
+    // Dev: SHADETUBE_NP_TAB=lyrics|queue|about|chapters opens on that tab (screenshots).
     wchar_t dev[16] = {};
     if (GetEnvironmentVariableW(L"SHADETUBE_NP_TAB", dev, 16) > 0) {
         const std::wstring_view v(dev);
-        chosen_ = v == L"queue" ? Tab::Queue : v == L"about" ? Tab::About : Tab::Lyrics;
+        chosen_ = v == L"queue" ? Tab::Queue : v == L"about" ? Tab::About : v == L"chapters" ? Tab::Chapters : Tab::Lyrics;
     }
 }
 
@@ -386,9 +402,18 @@ void NowPlayingView::buildToolbar() {
     syncLyrics_->onClick = [] {
         if (const auto* t = ctx().player ? ctx().player->current() : nullptr) showLyricsSync(*t);
     };
-    auto synced = [this] { return state_ == LyricsState::Synced; };
-    auto hasText = [this] { return state_ == LyricsState::Synced || state_ == LyricsState::Plain; };
+    prevChapter_ = add<Button>(ButtonKind::Icon, L"", "chevron-left");
+    prevChapter_->setTooltip(tr(L"Önceki kısım"));
+    prevChapter_->onClick = [] { podcast::skipChapter(-1); };
+    nextChapter_ = add<Button>(ButtonKind::Icon, L"", "chevron-right");
+    nextChapter_->setTooltip(tr(L"Sonraki kısım"));
+    nextChapter_->onClick = [] { podcast::skipChapter(+1); };
+    // An episode's transcript reads like lyrics but has no offset, translation, sharing or full-screen view.
+    auto synced = [this] { return state_ == LyricsState::Synced && kind() != Kind::Episode; };
+    auto hasText = [this] { return (state_ == LyricsState::Synced || state_ == LyricsState::Plain) && kind() != Kind::Episode; };
     toolbar_ = {
+        {prevChapter_, Tab::Chapters, nullptr, 2},
+        {nextChapter_, Tab::Chapters, nullptr, 0},
         {syncLyrics_, Tab::Lyrics, [this] { return state_ == LyricsState::Plain && kind() == Kind::Song; }, 12},
         {romanize_, Tab::Lyrics, [this, hasText] { return hasText() && romanization_.offered(); }, 6},
         {translate_, Tab::Lyrics, [this, hasText] { return hasText() && translation_.offered(); }, 12},
@@ -607,7 +632,15 @@ void NowPlayingView::syncControls() {
 // ---- tabs ------------------------------------------------------------------------------------------------------------
 
 std::vector<Tab> NowPlayingView::availableTabs() const {
-    if (kind() == Kind::Episode) return {Tab::Queue, Tab::About};   // an episode has no lyrics: its notes are Hakkında
+    if (kind() == Kind::Episode) {
+        // An episode: its transcript in place of lyrics (when the feed has one), its notes in Hakkında, its chapters.
+        std::vector<Tab> tabs;
+        const auto* t = ctx().player ? ctx().player->current() : nullptr;
+        if (t && !podcast::transcriptLinks(t->id).empty()) tabs.push_back(Tab::Lyrics);
+        tabs.insert(tabs.end(), {Tab::Queue, Tab::About});
+        if (!podcast::currentChapters().empty()) tabs.push_back(Tab::Chapters);
+        return tabs;
+    }
     return {Tab::Lyrics, Tab::Queue, Tab::About};
 }
 
@@ -619,8 +652,11 @@ Tab NowPlayingView::effectiveTab() const {
 
 void NowPlayingView::syncTabs() {
     const Kind k = kind();
-    tabs_->setLabel(Tab::Lyrics, k == Kind::Station ? tr(L"Canlı yayın") : tr(L"Şarkı sözleri"));
-    tabs_->setShown(Tab::Lyrics, k != Kind::Episode);
+    tabs_->setLabel(Tab::Lyrics, k == Kind::Station ? tr(L"Canlı yayın") : k == Kind::Episode ? tr(L"Döküm") : tr(L"Şarkı sözleri"));
+    const auto tabs = availableTabs();
+    auto has = [&](Tab t) { return std::find(tabs.begin(), tabs.end(), t) != tabs.end(); };
+    tabs_->setShown(Tab::Lyrics, has(Tab::Lyrics));
+    tabs_->setShown(Tab::Chapters, has(Tab::Chapters));
     const Tab eff = effectiveTab();
     if (eff != shownTab_) {
         shownTab_ = eff;
@@ -631,6 +667,8 @@ void NowPlayingView::syncTabs() {
     }
     tabs_->select(eff, open_);
     queue_->setVisible(eff == Tab::Queue);
+    chapters_->setVisible(eff == Tab::Chapters);
+    if (eff == Tab::Chapters) chapters_->sync();
     if (eff == Tab::About) fetchAbout();
     requestLayout();
     invalidate();
@@ -833,6 +871,7 @@ void NowPlayingView::layout() {
     contentRect_ = {columnRect_.x, columnRect_.y + kTabRowH, columnRect_.w, std::max(0.f, columnRect_.h - kTabRowH)};
     // The queue's rows reach 20 DIP past the column on both sides (their hover fill), its text lines up with the tabs.
     queue_->setRect({contentRect_.x - 20, contentRect_.y + 14, contentRect_.w + 40, std::max(0.f, contentRect_.h - 14)});
+    chapters_->setRect({contentRect_.x - 14, contentRect_.y + 10, contentRect_.w + 28, std::max(0.f, contentRect_.h - 10)});
 }
 
 // ---- lyrics ----------------------------------------------------------------------------------------------------------
@@ -855,14 +894,16 @@ void NowPlayingView::fetchLyrics() {
     scroll_.snap(0);
     manualUntil_ = 0;
     const auto* t = ctx().player->current();
-    if (t && (radio::isStationId(t->id) || catalog::isPodcastId(t->id))) {
+    // An episode with a transcript: it takes the lyrics' place (app/PodcastExtras).
+    const auto transcript = t && catalog::isPodcastId(t->id) ? podcast::transcriptLinks(t->id) : std::vector<podcast::TranscriptLink>{};
+    if (t && transcript.empty() && (radio::isStationId(t->id) || catalog::isPodcastId(t->id))) {
         // Live radio: the heard titles take the lyrics' place (paintLive); an episode: its notes are in Hakkında.
         state_ = LyricsState::None;
         lyricsIn_.to(1, ui::motion::lyrics, ui::Ease::Decelerate);
         syncLyricsControls();
         return;
     }
-    if (!t || !Settings::get().lyricsEnabled) {
+    if (!t || (transcript.empty() && !Settings::get().lyricsEnabled)) {
         state_ = LyricsState::Missing;
         lyricsIn_.to(1, ui::motion::lyrics, ui::Ease::Decelerate);
         syncLyricsControls();
@@ -873,10 +914,18 @@ void NowPlayingView::fetchLyrics() {
     syncLyricsControls();
     // The user's pick, else the track's own file first (a .lrc next to it, its tags), then LRCLIB, then Spotify when
     // logged in.
-    const lyrics::Query q = lyricsQueryFor(*t);
-    pick_ = q.choice;
-    askedSpotify_ = static_cast<bool>(q.fallback);
-    async(Priority::High, lyricsLife_.ref(), [q] { return lyrics::fetch(q); },
+    std::function<std::optional<lyrics::Lyrics>()> work;
+    if (!transcript.empty()) {
+        pick_ = {};
+        askedSpotify_ = false;
+        work = [transcript] { return podcast::fetchTranscript(transcript); };
+    } else {
+        const lyrics::Query q = lyricsQueryFor(*t);
+        pick_ = q.choice;
+        askedSpotify_ = static_cast<bool>(q.fallback);
+        work = [q] { return lyrics::fetch(q); };
+    }
+    async(Priority::High, lyricsLife_.ref(), std::move(work),
           [this](Result<std::optional<lyrics::Lyrics>> r) {
               // Fade in from where the content stands now (a placeholder that already showed fades over).
               lyricsIn_.snap(0);
@@ -903,7 +952,7 @@ void NowPlayingView::fetchLyrics() {
               motion_.reset(lines_.size());
               // Offered when the lyrics are in another language / script (found out off the UI thread; onChange
               // follows).
-              if (state_ == LyricsState::Synced || state_ == LyricsState::Plain) {
+              if ((state_ == LyricsState::Synced || state_ == LyricsState::Plain) && kind() != Kind::Episode) {
                   translation_.setLyrics(lyrics_, trackId_);
                   romanization_.setLyrics(lyrics_, trackId_);
               }
@@ -989,6 +1038,7 @@ void NowPlayingView::paintLyrics(Canvas& c, const Rect& r) {
         lineH_.assign(lines_.size(), -1.f);
     }
     std::wstring text = state_ == LyricsState::Synced ? tr(L"ŞARKI SÖZLERİ · SENKRONİZE") : toUpperTr(tr(L"Şarkı sözleri"));
+    if (kind() == Kind::Episode) text = state_ == LyricsState::Synced ? tr(L"DÖKÜM · SENKRONİZE") : toUpperTr(tr(L"Döküm"));
     if ((state_ == LyricsState::Synced || state_ == LyricsState::Plain) && !lyrics_.source.empty())
         text += L" · " + lyricsSourceLabel(lyrics_.source);
     if (pick_.kind != lyrics::Choice::Kind::Auto && pick_.kind != lyrics::Choice::Kind::None &&
@@ -1007,7 +1057,7 @@ void NowPlayingView::paintLyrics(Canvas& c, const Rect& r) {
     pickerRect_ = {};
     const bool lyricsShown = state_ == LyricsState::Synced || state_ == LyricsState::Plain || state_ == LyricsState::Instrumental;
     float labelW = avail;
-    if (lyricsShown) {
+    if (lyricsShown && kind() != Kind::Episode) {   // a transcript comes from the feed: nothing to pick
         const std::wstring link = tr(L"Yanlış sözler mi?");
         auto ll = gfx::makeLayout(link, type::caption, 400);
         auto tl = gfx::makeLayout(text, type::monoLabel, 4000);
@@ -1061,6 +1111,10 @@ void NowPlayingView::paintLyrics(Canvas& c, const Rect& r) {
         return;
     }
     case LyricsState::Missing: {
+        if (kind() == Kind::Episode) {   // the feed's transcript couldn't be read
+            centered(tr(L"Döküm alınamadı."), tr(L"KAYNAK · PODCAST AKIŞI"));
+            return;
+        }
         if (pick_.kind == lyrics::Choice::Kind::None)
             centered(tr(L"Bu şarkıda sözleri kapattın."), toUpperTr(tr(L"Senin seçimin")).c_str());
         else
@@ -1826,6 +1880,8 @@ void NowPlayingView::paint(Canvas& c) {
     const int64_t dur = p ? p->durationMs() : 0;
     if (!seek_->dragging()) seek_->setValue(!live && dur > 0 ? static_cast<float>(p->positionMs()) / static_cast<float>(dur) : 0.f);
     seek_->setBuffered(p && !live ? p->bufferedFraction() : 0.f);
+    seek_->setMarks(kind() == Kind::Episode ? podcast::chapterMarks(dur) : std::vector<float>{});
+    if (chapters_->visible()) chapters_->tick();
     if (swap_.running()) requestLayout();
 
     c.pushClip(r);
@@ -1840,7 +1896,8 @@ void NowPlayingView::paint(Canvas& c) {
         else paintLyrics(c, contentRect_);
         break;
     case Tab::About: paintAbout(c, contentRect_); break;
-    case Tab::Queue: break;   // the queue panel (a child)
+    case Tab::Queue: break;      // the queue panel (a child)
+    case Tab::Chapters: break;   // the chapter list (a child)
     }
     c.popTransform();
     // Children; the queue panel fades in with its tab.
@@ -1859,8 +1916,18 @@ void NowPlayingView::paint(Canvas& c) {
     // Hover time just above the wave.
     if (const float hf = seek_->hoverFraction(); hf >= 0 && dur > 0 && !live) {
         const Rect sr = seek_->rect();
-        const std::wstring s = ui::formatDuration(static_cast<int64_t>(hf * dur));
-        const Rect tip{r.x + sr.x + hf * sr.w - 24, r.y + sr.cy() - 6 - 22, 48, 18};
+        std::wstring s = ui::formatDuration(static_cast<int64_t>(hf * dur));
+        float tipW = 48;
+        // An episode's chapter under the cursor: its title after the time.
+        if (const auto& chapters = podcast::currentChapters(); kind() == Kind::Episode && !chapters.empty()) {
+            if (const int ci = podcast::chapterAt(chapters, static_cast<int64_t>(hf * dur)); ci >= 0 && !chapters[ci].title.empty()) {
+                s += L" · " + toWide(chapters[ci].title);
+                tipW = std::min(320.f, std::ceil(gfx::Text(s, type::monoMeta).measure().w) + 16);
+            }
+        }
+        const float tipX = tipW > 48 ? std::max(r.x + 8, std::min(r.x + sr.x + hf * sr.w - tipW * 0.5f, r.right() - 8 - tipW))
+                                     : r.x + sr.x + hf * sr.w - 24;
+        const Rect tip{tipX, r.y + sr.cy() - 6 - 22, tipW, 18};
         c.fillRounded(tip, gfx::radii().tooltip, col.bgElevated);
         c.strokeRounded(tip, gfx::radii().tooltip, col.hairStrong);
         c.text(s, type::monoMeta, tip, col.fgPrimary, gfx::TextAlign::Center, gfx::VAlign::Center);

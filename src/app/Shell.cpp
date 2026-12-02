@@ -11,6 +11,7 @@
 #include "app/NowPlaying.h"
 #include "app/PlaylistTransfer.h"
 #include "app/RuleListsPage.h"
+#include "app/PodcastExtras.h"
 #include "app/PodcastUi.h"
 #include "app/SmartShuffle.h"
 #include "app/Social.h"
@@ -1370,6 +1371,8 @@ void PlayerBar::paint(Canvas& c) {
     const int64_t pos = p ? p->positionMs() : 0;
     if (!seek_->dragging()) seek_->setValue(!live_ && dur > 0 ? static_cast<float>(pos) / static_cast<float>(dur) : 0.f);
     seek_->setBuffered(p && !live_ ? p->bufferedFraction() : 0.f);
+    // A podcast episode's chapters as marks on the wave (app/PodcastExtras).
+    seek_->setMarks(t && catalog::isPodcastId(t->id) ? podcast::chapterMarks(dur) : std::vector<float>{});
 
     if (nowPlaying_) {
         // Spectrum strip instead of track info (hi-fi cue from the Now Playing mock).

@@ -3,6 +3,8 @@
 // and exclusive mode through Player::applyAudioSettings(), normalisation and crossfade from the next track the player
 // loads or preloads.
 #include "app/HeadphoneEqSettings.h"
+#include "app/PodcastExtras.h"
+#include "app/Podcasts.h"
 #include "app/SettingsWidgets.h"
 #include "audio/AudioEngine.h"
 #include "core/Async.h"
@@ -525,6 +527,24 @@ void buildAudioRows(ui::Column* c, const std::function<void()>& rebuild) {
 
     // Headphone correction per output device (app/HeadphoneEqSettings).
     buildHeadphoneEqRows(c, rebuild);
+
+    // Podcasts' speech processing (app/PodcastExtras); a show's page can set its own.
+    settingsSubheading(c, tr(L"Podcastler"));
+    std::wstring trimDesc = tr(L"Bölümlerdeki uzun sessizlikler çalarken kısaltılır; konuşmanın hızı değişmez. Bir "
+                               L"programın sayfasından yalnızca o program için açılıp kapatılabilir.");
+    if (const int64_t saved = podcast::store().totalSavedMs(); saved >= 1000)
+        trimDesc += L" " + i18n::format(tr(L"Şimdiye kadar {} kazandırdı."), {podcast::formatSavedTime(saved)});
+    settingsToggle(c, tr(L"Sessizliği kısalt"), trimDesc, s.podcastTrimSilence, [](bool v) {
+        Settings::get().podcastTrimSilence = v;
+        podcast::applySpeechSettings();
+    });
+    settingsToggle(c, tr(L"Ses netleştirme"),
+                   tr(L"Konuşmayı öne çıkarır: uğultuyu keser, sesleri netleştirir, alçak ve yüksek sesle konuşanlar "
+                      L"arasındaki farkı azaltır. Yalnızca podcast bölümlerine uygulanır."),
+                   s.podcastVoiceBoost, [](bool v) {
+                       Settings::get().podcastVoiceBoost = v;
+                       podcast::applySpeechSettings();
+                   });
 }
 
 } // namespace st::app
