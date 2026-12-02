@@ -10,7 +10,7 @@
 #include <bcrypt.h>
 #include <wincrypt.h>
 #else
-#include "app/Protect.h"
+#include "core/Secret.h"
 
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
@@ -68,9 +68,9 @@ void sha256(std::string_view data, uint8_t (&digest)[32]) {
                static_cast<ULONG>(data.size()), digest, sizeof digest);
 }
 #else
-// Linux: app/Protect (the user's data key in the Secret Service) does DPAPI's job; OpenSSL the rest.
+// Linux: core/Secret (AES-GCM, the user's key in the Secret Service) does DPAPI's job; OpenSSL the rest.
 std::string protect(const std::string& plain) {
-    auto sealed = st::app::protect::seal(plain);
+    auto sealed = st::secret::protect(plain, L"ShadeTube remote");
     if (!sealed) {
         ST_LOG_WARN(kTag, "{}", "protecting the device list failed (no Secret Service?)");
         return {};
@@ -79,7 +79,7 @@ std::string protect(const std::string& plain) {
 }
 
 std::string unprotect(std::string enc) {
-    auto plain = st::app::protect::open(enc);
+    auto plain = st::secret::unprotect(enc);
     if (!plain) {
         ST_LOG_WARN(kTag, "{}", "unprotecting the device list failed");
         return {};

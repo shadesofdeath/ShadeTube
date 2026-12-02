@@ -10,9 +10,7 @@ add_executable(remote_test remote_test.cpp
 if(WIN32)
     target_link_libraries(remote_test PRIVATE st_catalog st_core bcrypt crypt32 ws2_32 iphlpapi winhttp)
 else()
-    # app/Protect (DPAPI's job: libsecret + OpenSSL); the test's HTTP client is a plain socket.
-    pkg_check_modules(ST_REMOTE_SECRET REQUIRED IMPORTED_TARGET libsecret-1)
+    # OpenSSL (tokens, hashes); DPAPI's job is core/Secret's. The test's HTTP client is a plain socket.
     find_package(OpenSSL 3 REQUIRED COMPONENTS Crypto)
-    target_sources(remote_test PRIVATE ${CMAKE_SOURCE_DIR}/src/app/Protect_linux.cpp)
-    target_link_libraries(remote_test PRIVATE st_catalog st_core OpenSSL::Crypto PkgConfig::ST_REMOTE_SECRET)
+    target_link_libraries(remote_test PRIVATE st_catalog st_core OpenSSL::Crypto)
 endif()

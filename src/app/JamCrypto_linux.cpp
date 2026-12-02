@@ -1,11 +1,11 @@
 // Listen together: the primitives on Linux (see JamCrypto.h): OpenSSL libcrypto for the RNG, SHA-256, AES-256-GCM and
-// ECDH P-256; app/Protect (libsecret) for what DPAPI does on Windows. The wire formats are the same as Windows' (a
+// ECDH P-256; core/Secret (the user's key in the Secret Service) for what DPAPI does on Windows. The wire formats are the same as Windows' (a
 // Windows host and a Linux guest share a session): nonce || ciphertext || tag, X || Y public keys, SHA-256(Z || label)
 // with Z the big-endian x coordinate of the shared point (CNG's BCRYPT_KDF_HASH with KDF_SECRET_APPEND hashes the same
 // bytes).
 #include "app/JamCrypto.h"
 
-#include "app/Protect.h"
+#include "core/Secret.h"
 
 #include <openssl/core_names.h>
 #include <openssl/evp.h>
@@ -85,14 +85,15 @@ std::optional<Bytes> open(std::span<const uint8_t> key, std::span<const uint8_t>
     return out;
 }
 
-std::optional<Bytes> protect(std::span<const uint8_t> plain, const wchar_t* /*description*/) {
-    auto sealed = st::app::protect::seal(std::string_view(reinterpret_cast<const char*>(plain.data()), plain.size()));
+std::optional<Bytes> protect(std::span<const uint8_t> plain, const wchar_t* description) {
+    auto sealed = st::secret::protect(std::string_view(reinterpret_cast<const char*>(plain.data()), plain.size()),
+                                      description ? std::wstring_view(description) : std::wstring_view{});
     if (!sealed) return std::nullopt;
     return Bytes(sealed->begin(), sealed->end());
 }
 
 std::optional<Bytes> unprotect(std::span<const uint8_t> sealed) {
-    auto plain = st::app::protect::open(std::string_view(reinterpret_cast<const char*>(sealed.data()), sealed.size()));
+    auto plain = st::secret::unprotect(std::string_view(reinterpret_cast<const char*>(sealed.data()), sealed.size()));
     if (!plain) return std::nullopt;
     Bytes out(plain->begin(), plain->end());
     OPENSSL_cleanse(plain->data(), plain->size());

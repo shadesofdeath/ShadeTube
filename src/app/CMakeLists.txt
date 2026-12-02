@@ -237,7 +237,7 @@ if(WIN32)
 else()
     # Linux (docs/DEVELOPMENT.md 3.86): the Windows-only sources out, their Linux counterparts in. GtkApplication +
     # GDBus (MPRIS, tray, notifications, single instance), WebKitGTK 6.0 (the Spotify login window), librsvg (the
-    # tray icon), libsecret (app/Protect's data key), OpenSSL (TLS for Cast / "Birlikte dinle", AES-GCM / ECDH).
+    # tray icon), OpenSSL (TLS for Cast / "Birlikte dinle", AES-GCM / ECDH). Secrets at rest: core/Secret.
     get_target_property(_st_app_sources ShadeTube SOURCES)
     list(REMOVE_ITEM _st_app_sources
         main.cpp LoginWindow.cpp NetworkWatch.cpp Smtc.cpp SongNotifier.cpp SystemOpen.cpp Tray.cpp WinShell.cpp
@@ -250,7 +250,6 @@ else()
         LoginWindow_linux.cpp                   # WebKitGTK 6.0
         NetStream_linux.cpp NetStream_linux.h   # TCP + OpenSSL TLS (Cast, the WebSocket client)
         NetworkWatch_linux.cpp                  # GNetworkMonitor
-        Protect.h Protect_linux.cpp             # DPAPI's job: AES-GCM with a key in the Secret Service
         Smtc_linux.cpp                          # MPRIS
         SocketCompat_linux.h                    # Winsock names over POSIX sockets
         SongNotifier_linux.cpp                  # GNotification
@@ -263,7 +262,7 @@ else()
     pkg_check_modules(ST_APP_DESKTOP REQUIRED IMPORTED_TARGET gtk4>=4.14 webkitgtk-6.0 libsoup-3.0 librsvg-2.0 gio-unix-2.0)
     find_package(OpenSSL 3 REQUIRED COMPONENTS SSL Crypto)
     target_link_libraries(ShadeTube PRIVATE st_ui st_video st_recognize st_player st_lyrics st_musicbrainz st_spotify st_youtube st_ytmusic st_catalog st_audio st_install st_core
-        qrcodegen PkgConfig::ST_APP_DESKTOP PkgConfig::ST_SECRET PkgConfig::ST_GLIB OpenSSL::SSL OpenSSL::Crypto)
+        qrcodegen PkgConfig::ST_APP_DESKTOP PkgConfig::ST_GLIB OpenSSL::SSL OpenSSL::Crypto)
     set_target_properties(ShadeTube PROPERTIES OUTPUT_NAME shadetube)
 endif()
 # "ShadeTube 0.3" in Ayarlar > Hakkında.
