@@ -79,8 +79,8 @@ void buildSettingsRows(ui::Column* c, std::function<void()> rebuild);
 
 // ---- on demand ("Analiz et" in Akıllı sırala) ------------------------------------------------------------------------
 // The songs are analysed now, ahead of the background rounds and also with Settings::bpmAnalysis off (the user asked):
-// a file on this PC (local file, download, the song cache) at once, one after another; with `fetch`, any other song's
-// YouTube audio is downloaded into the song cache first (as playing it would; a temporary file when the cache is off),
+// a file on this PC (local file, a file dropped on the window, download, the song cache) at once, one after another;
+// with `fetch`, any other song's YouTube audio is downloaded into the song cache first (as playing it would; a temporary file when the cache is off),
 // one at a time, kFetchGapMs apart, waiting while the player opens a song, and backing off after a failure (YouTube
 // refusing requests: 15 s, 30 s, 60 s...; kMaxFetchFailures in a row end the fetching). A new request joins a running
 // one. Progress is announced through subscribe().

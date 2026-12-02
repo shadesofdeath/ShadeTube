@@ -3,6 +3,7 @@
 #include "app/Bpm.h"
 
 #include "app/AppContext.h"
+#include "app/DroppedFiles.h"
 #include "app/InternetRadio.h"
 #include "app/LocalLibrary.h"
 #include "app/RuleLists.h"
@@ -647,6 +648,22 @@ PcIndex pcIndex() {
     return x;
 }
 
+// A song from a file dropped on the window (app/DroppedFiles: outside the Yerel dosyalar folders), as a candidate.
+std::optional<Candidate> droppedFile(const catalog::Track& t) {
+    if (t.id.rfind("local:", 0) != 0) return std::nullopt;
+    const std::wstring path = dropped::Store::get().pathFor(t.id);
+    const uint64_t stamp = path.empty() ? 0 : fileStamp(path);
+    if (!stamp) return std::nullopt;
+    Candidate c;
+    c.path = path;
+    c.mime = player::Player::localMimeType(path);
+    c.ids = {t.id};
+    c.track = t;
+    c.stamp = stamp;
+    c.tags = audio::tags::writableExtension(path);
+    return c;
+}
+
 bool cachedIn(const PcIndex& x, const catalog::Track& t) {
     if (x.cachedTracks.contains(t.id) || (!t.videoId.empty() && x.cachedVideos.contains(t.videoId))) return true;
     if (auto* m = ctx().matcher)
@@ -832,7 +849,7 @@ std::vector<bool> onThisPc(const std::vector<catalog::Track>& tracks) {
     const PcIndex x = pcIndex();
     std::vector<bool> out;
     out.reserve(tracks.size());
-    for (const auto& t : tracks) out.push_back(x.files.contains(t.id) || cachedIn(x, t));
+    for (const auto& t : tracks) out.push_back(x.files.contains(t.id) || cachedIn(x, t) || droppedFile(t));
     return out;
 }
 
@@ -860,6 +877,8 @@ void analyseNow(const std::vector<catalog::Track>& tracks, bool fetch) {
         item.track = t;
         if (const auto it = x.files.find(t.id); it != x.files.end()) {
             item.cand = it->second;
+        } else if (auto dropped = droppedFile(t)) {
+            item.cand = std::move(dropped);
         } else if (!cachedIn(x, t) && !(fetch && fetchable(t))) {
             continue;   // nothing to analyse it from
         }

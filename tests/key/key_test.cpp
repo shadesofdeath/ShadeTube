@@ -640,6 +640,38 @@ void testOrder() {
         std::printf("  the wheel shuffled: %d / 23 neighbours compatible\n", compatibleN);
         CHECK(compatibleN >= 21);
     }
+    {   // the moves that write an order (a Spotify playlist): replayed one by one they give the order; as few as possible
+        auto replay = [](int n, const std::vector<flow::Move>& moves) {
+            std::vector<int> list(static_cast<size_t>(n));
+            for (int i = 0; i < n; ++i) list[static_cast<size_t>(i)] = i;
+            for (auto it = moves.rbegin(); it != moves.rend(); ++it) {   // any order: the anchors never move
+                for (const int r : it->rows) list.erase(std::find(list.begin(), list.end(), r));
+                const auto at = it->after < 0 ? list.begin() : std::find(list.begin(), list.end(), it->after) + 1;
+                list.insert(at, it->rows.begin(), it->rows.end());
+            }
+            return list;
+        };
+        std::mt19937 rng(11);
+        bool allOk = true;
+        for (int n : {0, 1, 2, 5, 40, 300}) {
+            std::vector<int> o(static_cast<size_t>(n));
+            for (int i = 0; i < n; ++i) o[static_cast<size_t>(i)] = i;
+            allOk &= flow::movesFor(o).empty();   // already in order: nothing moves
+            std::shuffle(o.begin(), o.end(), rng);
+            allOk &= replay(n, flow::movesFor(o)) == o;
+        }
+        CHECK(allOk);
+        const auto m = flow::movesFor({1, 2, 3, 4, 0});
+        CHECK(m.size() == 1 && m[0].rows == std::vector<int>{0} && m[0].after == 4);
+        const auto rev = flow::movesFor({4, 3, 2, 1, 0});   // one row stays, the rest go to the top as one block
+        CHECK(rev.size() == 1 && rev[0].rows.size() == 4 && rev[0].after == -1);
+        std::vector<int> big(500);
+        for (int i = 0; i < 500; ++i) big[static_cast<size_t>(i)] = i;
+        std::shuffle(big.begin(), big.end(), rng);
+        const size_t blocks = flow::movesFor(big).size();
+        std::printf("  a shuffled list of 500 rows: %zu moves\n", blocks);
+        CHECK(blocks < 80);
+    }
     {   // the energy curve: calm start, the peak in the second half, an easier end
         auto items = randomSet(200, 23);
         const auto r = flow::order(items);

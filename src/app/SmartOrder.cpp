@@ -233,4 +233,40 @@ Result order(const std::vector<Item>& items, const Options& options) {
     return out;
 }
 
+std::vector<Move> movesFor(const std::vector<int>& order) {
+    const int n = static_cast<int>(order.size());
+    // The longest increasing run of old indexes (patience sorting, with the chain kept to rebuild it).
+    std::vector<int> tails, tailAt, prev(static_cast<size_t>(n), -1);
+    for (int k = 0; k < n; ++k) {
+        const int v = order[static_cast<size_t>(k)];
+        const auto it = std::lower_bound(tails.begin(), tails.end(), v);
+        const auto len = static_cast<size_t>(it - tails.begin());
+        if (len > 0) prev[static_cast<size_t>(k)] = tailAt[len - 1];
+        if (it == tails.end()) {
+            tails.push_back(v);
+            tailAt.push_back(k);
+        } else {
+            *it = v;
+            tailAt[len] = k;
+        }
+    }
+    std::vector<bool> stays(static_cast<size_t>(n), false);
+    for (int k = tailAt.empty() ? -1 : tailAt.back(); k >= 0; k = prev[static_cast<size_t>(k)]) stays[static_cast<size_t>(k)] = true;
+    std::vector<Move> out;
+    int anchor = -1;
+    bool open = false;   // the last row seen moves: the next moving one joins its block
+    for (int k = 0; k < n; ++k) {
+        const int row = order[static_cast<size_t>(k)];
+        if (stays[static_cast<size_t>(k)]) {
+            anchor = row;
+            open = false;
+            continue;
+        }
+        if (!open) out.push_back({{}, anchor});
+        out.back().rows.push_back(row);
+        open = true;
+    }
+    return out;
+}
+
 } // namespace st::app::flow

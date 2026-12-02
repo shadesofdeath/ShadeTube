@@ -12,9 +12,10 @@
 // set whose energies hardly differ is ordered by its transitions alone.
 //
 // The order: greedy - each place takes the song with the lowest transition cost from the previous one + 0.9 x its
-// distance from the curve's target there (exact search, pruned by the energy distance) - then passes of swaps within
-// 12 places while they lower the total. Ties go to the song with the smaller `tie` (a hash of its id), so the result
-// depends only on the set of songs, not the order they came in: sorting an already sorted list changes nothing.
+// distance from the curve's target there (exact search, pruned by the energy distance) - then passes of swaps and of
+// reversed runs (2-opt) within 12 places while they lower the total. Ties go to the song with the smaller `tie` (a hash
+// of its id), so the result depends only on the set of songs, not the order they came in: sorting an already sorted
+// list changes nothing.
 // Songs with neither a key nor a tempo ("unknown") go to the end, in the order they came.
 #include <cstdint>
 #include <optional>
@@ -50,5 +51,16 @@ float transitionCost(const Item& a, const Item& b);
 double curve(double p);
 // The energy the order uses for a song (0..1; -1 = unknown): the analysis' mixed with the tempo, or the tempo's.
 float energyOf(const Item& it);
+
+// Writing a new order with moves of rows (a Spotify playlist moves rows by request): `order` is the new order as
+// indexes into the old list. The rows of a longest run already in order stay; the others move in blocks - the rows
+// that follow one another in the new order between two staying rows (or before the first one) - each block right
+// after the staying row before it (-1: to the top). Blocks anchor only on rows that stay, so they may be written in any
+// order. A shuffled list of n rows keeps about 2 sqrt(n) rows and moves about as many blocks.
+struct Move {
+    std::vector<int> rows;   // old indexes of the rows that move, in their new order
+    int after = -1;          // old index of the (staying) row they go behind; -1 = the top
+};
+std::vector<Move> movesFor(const std::vector<int>& order);
 
 } // namespace st::app::flow

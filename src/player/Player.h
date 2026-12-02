@@ -58,6 +58,10 @@ public:
     void jumpTo(int orderIndex);                  // index in upcoming()/play order
     void removeAt(int orderIndex);
     void move(int fromOrderIndex, int toOrderIndex);
+    // Akıllı sırala (app/SmartReorder): the slots after the playing one in a new order, at once (one notify).
+    // `itemsInOrder`: items() indexes, a permutation of what follows the current slot. False when it isn't one, or
+    // while a command filter (Birlikte dinle) decides over the queue.
+    bool reorderUpcoming(const std::vector<int>& itemsInOrder);
     void clearQueue();                            // keeps the current track
     void setVolume(float v);
     // Pushes Ayarlar > SES to the engine (equalizer, output device). Crossfade and loudness normalisation are read
