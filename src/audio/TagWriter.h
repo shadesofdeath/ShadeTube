@@ -22,6 +22,9 @@
 // program holds open without delete sharing is reported as in use. The playing file is fine: the audio engine opens
 // it with FILE_SHARE_DELETE and memory-maps it, and ReplaceFileW keeps that mapping on the old data, so playback
 // continues uninterrupted.
+// Linux: the temporary is a dot file that takes the original's permissions (and owner where allowed), is fsync'ed and
+// swapped in with rename(2), which replaces the name atomically (whoever has the original open keeps its data); a
+// file without write permission counts as read-only; a symbolic link has its target rewritten.
 //
 // Blocking file I/O: call from a worker thread.
 #include <cstdint>

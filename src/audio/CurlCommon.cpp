@@ -1,5 +1,6 @@
 #include "audio/CurlCommon.h"
 
+#include "core/Http.h"
 #include "core/Proxy.h"
 
 #include <format>
@@ -12,12 +13,14 @@ void ensureInit() {
     std::call_once(once, [] { curl_global_init(CURL_GLOBAL_DEFAULT); });
 }
 
-uint64_t applyProxy(CURL* easy, const std::string& url) {
+uint64_t prepare(CURL* easy, const std::string& url) {
     // generation() first: a change while this runs makes the transfer stale at once (it reconnects), never the reverse.
     const uint64_t generation = proxy::generation();
-    proxy::applyToCurl(easy, url);
+    http::prepareCurl(easy, url);
     return generation;
 }
+
+void report(CURL* easy, CURLcode code) { proxy::reportCurl(easy, static_cast<int>(code)); }
 
 void setCommon(CURL* easy, const std::string& userAgent, long connectSeconds, long stallSeconds, bool follow,
                bool secureOnly) {

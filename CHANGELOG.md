@@ -9,6 +9,12 @@ All notable changes to ShadeTube, newest first.
   romanization, the song cache and the proxy. On Linux, saved sign-ins go to the system keyring (GNOME Keyring,
   KWallet) and the app uses the usual Linux folders for its data, settings, cache and logs. Japanese lyrics are
   romanized there without kanji readings.
+- **Linux port: playback**: on Linux, ShadeTube plays through PulseAudio or PipeWire (or ALSA) with everything the
+  Windows player does — gapless playback, crossfade and AutoMix, the equalizer, headphone correction, loudness
+  normalization, playback speed, the podcast speech tools, song previews, live radio and the song cache. Local MP3,
+  M4A, FLAC, WAV and Ogg files play, downloads are saved as MP3, the tag editor works on MP3 / FLAC / M4A files, song
+  recognition listens to the system sound or the microphone, and pausing when headphones are unplugged or a call
+  starts works there too. Exclusive mode and video mode stay Windows-only for now.
 - **Linux port, the desktop side**: the parts that connect ShadeTube to a Linux desktop are ready and tested. The
   playing song shows in the desktop's media controls (GNOME's media card and lock screen, KDE, the media keys,
   playerctl), which can also pause, skip, seek, change the volume, shuffle and repeat. Song notifications have "Next"

@@ -19,6 +19,7 @@ set(_linux_tests
     audio
     audiocache
     audiodsp
+    autoeq
     automix
     cast
     codecs
@@ -36,8 +37,10 @@ set(_linux_tests
     proxy
     queues
     queueundo
+    recognize
     remote
     smtc
+    tags
     tempo
     uiport
     visualizer

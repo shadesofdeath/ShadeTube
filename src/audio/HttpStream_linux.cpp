@@ -180,6 +180,7 @@ struct HttpStream::Impl {
                 if (m->msg == CURLMSG_DONE) {
                     done = true;
                     result = m->data.result;
+                    curl::report(m->easy_handle, result);
                 }
             }
             if (ready() || done) return 0;
@@ -237,9 +238,8 @@ struct HttpStream::Impl {
         curl_easy_reset(easy);
         following = !publicOnly;
         // Radio CDNs redirect https -> http too. Public only: each hop is checked in follow() first.
+        proxyGeneration = curl::prepare(easy, r.url);   // the shared pool, the proxy
         curl::setCommon(easy, kUserAgent, kTimeoutSeconds, kTimeoutSeconds, following, false);
-        proxyGeneration = curl::applyProxy(easy, r.url);
-        curl_easy_setopt(easy, CURLOPT_URL, r.url.c_str());
         curl_easy_setopt(easy, CURLOPT_ERRORBUFFER, errorBuffer);
         errorBuffer[0] = 0;
         if (!aliases) aliases = curl_slist_append(nullptr, "ICY 200 OK");   // Shoutcast v1
