@@ -7,6 +7,7 @@
 #include "app/InternetRadio.h"
 #include "app/PageWidgets.h"
 #include "app/Pages.h"
+#include "app/PrivateSession.h"
 #include "app/Shell.h"
 #include "app/Updater.h"
 #include "core/I18n.h"
@@ -154,7 +155,9 @@ void onPlayerChanged() {
     live.startedId = t->id;
     const std::string uuid = radio::uuidOf(t->id);
     ST_LOG_INFO("iradio", "station playing: {}", t->name);
-    if (const Station* s = radio::store().find(uuid)) radio::store().recordPlayed(*s);
+    // A private session (app/PrivateSession) leaves no "recently played" behind.
+    if (const Station* s = radio::store().find(uuid); s && privsession::records(privsession::Recorder::RadioRecents))
+        radio::store().recordPlayed(*s);
     background(Priority::Low, [uuid] { radio::Client::shared().countClick(uuid); });
 }
 

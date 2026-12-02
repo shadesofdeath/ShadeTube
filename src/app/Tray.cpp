@@ -16,7 +16,7 @@ namespace {
 constexpr wchar_t kClassName[] = L"ShadeTube.Tray";
 constexpr UINT kCallback = WM_APP + 0x54;   // Shell_NotifyIcon callback message
 constexpr UINT kIconId = 1;
-enum : UINT { kCmdPlay = 1, kCmdNext, kCmdPrev, kCmdShow, kCmdQuit };
+enum : UINT { kCmdPlay = 1, kCmdNext, kCmdPrev, kCmdShow, kCmdQuit, kCmdPrivate, kCmdSupport };
 
 // Native popup menus follow the app's dark theme (uxtheme ordinals 135/136: SetPreferredAppMode / FlushMenuThemes,
 // Windows 10 1903+; on 1809 ordinal 135 is AllowDarkModeForApp(BOOL), which the same call enables). Undocumented
@@ -180,6 +180,9 @@ void Tray::showMenu(POINT anchor) {
     AppendMenuW(menu, transport, kCmdNext, tr(L"Sonraki"));
     AppendMenuW(menu, transport, kCmdPrev, tr(L"Önceki"));
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_STRING | (st.privateSession ? MF_CHECKED : MF_UNCHECKED), kCmdPrivate, tr(L"Gizli oturum"));
+    AppendMenuW(menu, MF_STRING, kCmdSupport, tr(L"ShadeTube'a destek ol"));
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kCmdShow, tr(L"ShadeTube'u göster"));
     AppendMenuW(menu, MF_STRING, kCmdQuit, tr(L"Çıkış"));
     SetMenuDefaultItem(menu, kCmdShow, FALSE);
@@ -198,6 +201,8 @@ void Tray::showMenu(POINT anchor) {
     case kCmdPrev: c = Command::Previous; break;
     case kCmdShow: c = Command::Show; break;
     case kCmdQuit: c = Command::Quit; break;
+    case kCmdPrivate: c = Command::PrivateSession; break;
+    case kCmdSupport: c = Command::Support; break;
     default: return;   // dismissed
     }
     run([&] {

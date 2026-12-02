@@ -134,6 +134,7 @@ struct Shelf {
     std::string title;
     std::string label;              // small mono label, e.g. "LISTENBRAINZ · BU HAFTA"
     std::vector<CardItem> items;
+    std::string id;                 // a stable id when the source has one (Spotify: the section URI); "" = none
 };
 
 // A link of an artist to elsewhere (the artist page's About block).

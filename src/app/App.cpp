@@ -16,6 +16,8 @@
 #include "app/Pages.h"
 #include "app/PodcastUi.h"
 #include "app/Preview.h"
+#include "app/HomeCustomize.h"
+#include "app/PrivateSession.h"
 #include "app/Router.h"
 #include "app/RuleListsPage.h"
 #include "app/Shell.h"
@@ -411,6 +413,7 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
         ms.hasTrack = player_ && player_->current();
         // Resolving counts as playing (same as SMTC): the menu then offers "Duraklat".
         ms.playing = player_ && (player_->isPlaying() || player_->status() == player::Status::Resolving);
+        ms.privateSession = privsession::active();
         return ms;
     };
     tray_->onCommand = [this](Tray::Command cmd) {
@@ -429,6 +432,8 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
             else showMain();
             break;
         case Tray::Command::Quit: quit(); break;
+        case Tray::Command::PrivateSession: togglePrivateSession(); break;
+        case Tray::Command::Support: home::openSupportPage(); break;
         }
     };
     syncAccentIcons();   // a fixed accent: the window and tray icons in it before the window shows
@@ -844,19 +849,28 @@ void App::wirePlayer() {
         const bool station = radio::isStationId(t.id);
         // A podcast episode is no song either: not in the play history, never scrobbled.
         const bool episode = catalog::isPodcastId(t.id);
-        if (!station && !episode) ctx().library.recordPlay(t);
+        // Gizli oturum (app/PrivateSession): nothing of it goes into the history, nor to Last.fm / ListenBrainz.
+        const bool unrecorded = !privsession::records(privsession::Recorder::History);
+        if (!station && !episode && !unrecorded) ctx().library.recordPlay(t);
         if (shell_) {
             if (auto* np = shell_->nowPlayingView(); np && np->visible()) np->onTrackChanged();
         }
         player_->saveSession();
         if (scrobbler_) {
-            if (station || episode) scrobbler_->onStopped();
+            if (station || episode || !privsession::records(privsession::Recorder::Scrobble)) scrobbler_->onStopped();
             else scrobbler_->onTrackStarted(scrobbleTrackFrom(t));
         }
         syncDiscord();
         for (auto& hook : ctx().trackChangedHooks) hook(t);
     };
     player_->onError = [](const std::wstring& msg) { toast(msg, true); };
+    // A private session started: the song playing now stops counting for Last.fm / ListenBrainz and leaves Discord.
+    privsession::onChanged([this] {
+        if (privsession::active() && scrobbler_) scrobbler_->onStopped();
+        syncDiscord();
+        syncTray();
+        if (window_) window_->invalidate();
+    });
     // A song in the song cache keeps its video's SponsorBlock segments: an offline play skips the same parts.
     sponsor_.stored = [this](const std::string& videoId, const std::string& key) {
         return audioCache_ ? audioCache_->sponsor(videoId, key) : std::nullopt;
@@ -906,7 +920,8 @@ void App::syncDiscord() {
     const catalog::Track* t = player_ ? player_->current() : nullptr;
     const auto st = player_ ? player_->status() : player::Status::Idle;
     const bool active = t && (st == player::Status::Playing || st == player::Status::Buffering || st == player::Status::Resolving);
-    if (!active) {   // paused / stopped / error / nothing queued
+    // Paused / stopped / error / nothing queued; or a private session (app/PrivateSession): nothing is shown.
+    if (!active || !privsession::records(privsession::Recorder::Discord)) {
         discord_->clear();
         return;
     }
@@ -1405,6 +1420,7 @@ void App::syncTray() {
         tip += L"\n" + toWide(t->name);
         if (const std::string artists = t->artistLine(); !artists.empty()) tip += L" · " + toWide(artists);
     }
+    if (privsession::active()) tip += L"\n" + std::wstring(tr(L"Gizli oturum"));
     tray_->setTooltip(tip);
 }
 

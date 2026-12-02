@@ -12,6 +12,7 @@
 #include "app/Router.h"
 #include "app/Shell.h"
 #include "app/SmartShuffle.h"
+#include "app/Snooze.h"
 #include "app/Source.h"
 #include "app/Preview.h"
 #include "app/TagEditor.h"
@@ -1084,6 +1085,22 @@ void showTrackMenu(const std::vector<Track>& picked, gfx::Point windowPos, const
                              }});
         // Kara liste: the song, and its artist (several credited artists: a second menu, one checkable row each).
         items.push_back(ui::MenuItem::sep());
+        // "30 gün ertele" (app/Snooze): left out of automatic playback for a while; again on a snoozed song: undo.
+        if (const int64_t until = snooze::snoozedUntil(track); until > 0) {
+            ui::MenuItem un{tr(L"Ertelemeyi kaldır"), "clock", L"", [track] {
+                                snooze::unsnooze(track);
+                                toast(tr(L"Erteleme kaldırıldı"));
+                            }};
+            un.tooltip = i18n::plural(L"{} gün sonra kendiliğinden biter", snooze::daysLeft(until, snooze::now()));
+            items.push_back(std::move(un));
+        } else if (!track.name.empty()) {
+            ui::MenuItem sn{tr(L"30 gün ertele"), "clock", L"", [track] {
+                                snooze::snooze(track);
+                                toast(tr(L"30 gün ertelendi: bu süre içinde kendiliğinden çalmaz"));
+                            }};
+            sn.tooltip = tr(L"Listeler, karıştırma, radyo ve sonsuz çalma 30 gün boyunca bu şarkıyı atlar; seçersen yine çalar.");
+            items.push_back(std::move(sn));
+        }
         const bool trackBlocked = blacklist::trackMatches(track);
         items.push_back({trackBlocked ? tr(L"Engeli kaldır") : tr(L"Bu şarkıyı engelle"), trackBlocked ? "check" : "error", L"",
                          [track, trackBlocked] {

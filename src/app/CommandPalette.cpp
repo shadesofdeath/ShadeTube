@@ -5,7 +5,9 @@
 #include "app/AppContext.h"
 #include "app/Blends.h"
 #include "app/Commands.h"
+#include "app/HomeCustomize.h"
 #include "app/LyricSearch.h"
+#include "app/PrivateSession.h"
 #include "app/LyricsSync.h"
 #include "app/Router.h"
 #include "app/Shortcuts.h"
@@ -261,6 +263,13 @@ std::vector<Item> staticItems() {
     for (auto& bc : blends::paletteCommands())     // Blend: create / join / each blend
         items.push_back(commandItem(bc.key, bc.title, bc.subtitle, bc.icon, std::move(bc.run)));
     items.push_back(commandItem("cmd:year-review", tr(L"Yılın özeti hikâyesi"), tr(L"İstatistikler"), "sparkle", [] { review::open(); }));
+    // Gizli oturum (app/PrivateSession), Ana sayfayı düzenle (app/HomeCustomize), the support page.
+    items.push_back(commandItem("cmd:private-session",
+                                privsession::active() ? tr(L"Gizli oturumu kapat") : tr(L"Gizli oturumu başlat"),
+                                tr(L"Gizli oturum"), "lock", [] { togglePrivateSession(); }));
+    items.push_back(commandItem("cmd:customize-home", tr(L"Ana sayfayı düzenle"), tr(L"Ana Sayfa"), "edit", [] { home::openEditor(); }));
+    items.push_back(commandItem("cmd:support", tr(L"ShadeTube'a destek ol"), L"buymeacoffee.com", "coffee",
+                                [] { home::openSupportPage(); }));
     // Lyrics tools: time the playing song's lyrics (app/LyricsSync), find a song by a line of it (app/LyricSearch).
     if (const auto* t = ctx().player ? ctx().player->current() : nullptr; t && lyricsSyncAvailable(*t))
         items.push_back(commandItem("cmd:lyrics-sync", tr(L"Söz senkronlayıcı"), tr(L"Şarkı sözleri"), "clock", [] {

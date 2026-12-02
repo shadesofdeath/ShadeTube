@@ -7,6 +7,7 @@
 #include "app/BrowseModel.h"
 #include "app/BrowseWidgets.h"
 #include "app/CollapsingHeader.h"
+#include "app/HomeCustomize.h"
 #include "app/HomeWidgets.h"
 #include "app/PageWidgets.h"
 #include "app/Pages.h"
@@ -1139,6 +1140,7 @@ private:
                      toast(tr(L"Bağlantı kopyalandı"));
                  }}};
             if (top.empty()) items.erase(items.begin());
+            items.push_back(home::pinMenuItem(home::pinOf("artist", artist.id, artist.name, artist.images, tr(L"Sanatçı"))));
             // Kara liste (same wording as the track menu): its songs are skipped wherever the player picks by itself.
             const bool blocked = hero->blocked();
             items.push_back(ui::MenuItem::sep());

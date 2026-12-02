@@ -172,6 +172,8 @@ float drawExplicit(Canvas& c, float x, float cy);      // returns its width (14)
 float drawDownloaded(Canvas& c, float x, float cy);    // returns its width (12)
 // The shared labels (created once): "ENGELLİ", "YEREL", "KULLANILAMIYOR".
 gfx::Text& blockedLabel();
+// "ERTELENDİ · 12 GÜN" (app/Snooze): one per day count, created on first use.
+gfx::Text& snoozedLabel(int daysLeft);
 gfx::Text& localLabel();
 gfx::Text& unavailableLabel();
 } // namespace badge
@@ -303,6 +305,7 @@ private:
         // the one it is drawn at would lay the text out again on every frame.
         float titleW = 0, artistW = 0;
         bool blocked = false;     // kara liste (cached with the texts; see blockRev_)
+        int snoozedDays = 0;      // "30 gün ertele": days left, 0 = not snoozed (cached the same way)
         bool downloaded = false;  // DownloadManager::isDownloaded, re-read when dlRev changes
         uint64_t dlRev = 0;
     };
@@ -355,6 +358,7 @@ private:
     std::unordered_map<int, RowText> texts_;
     bool textsCompact_ = false;      // the density the cached rows' text styles are for
     uint64_t blockRev_ = 0;          // blacklist::revision() the cached rows were built with
+    uint64_t snoozeRev_ = 0;         // snooze::revision() the same
     uint64_t dlRev_ = 1;             // bumped when the downloads change (rows re-read their mark)
     ui::HoverFade hoverFade_;        // the hovered row's background and glyphs fade in / out (ui/Micro)
     std::string popId_;              // the track whose heart was just clicked: its like / unlike feedback

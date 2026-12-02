@@ -4,6 +4,7 @@
 #include "app/Accounts.h"
 #include "app/AppContext.h"
 #include "app/Blacklist.h"
+#include "app/Snooze.h"
 #include "app/Source.h"
 #include "catalog/TrackKind.h"
 #include "core/I18n.h"
@@ -118,7 +119,7 @@ std::wstring failureText(const RadioFetch& f) {
 std::vector<Track> usableTracks(std::vector<Track> tracks, std::unordered_set<std::string>& seen) {
     std::vector<Track> out;
     for (auto& t : tracks) {
-        if (!t.playable || t.name.empty() || blacklist::isBlocked(t)) continue;
+        if (!t.playable || t.name.empty() || blacklist::isBlocked(t) || snooze::isSnoozed(t)) continue;
         if (!t.id.empty() && !seen.insert(t.id).second) continue;
         out.push_back(std::move(t));
     }
@@ -158,7 +159,8 @@ void onRadio(const RadioRequest& req, Result<RadioFetch> r, bool firstStep) {
         std::vector<std::string> seeds;
         if (firstStep)
             for (const auto& t : r->candidates)
-                if (seeds.size() < kPlaylistSeeds && isTrackSeed(t) && !blacklist::isBlocked(t)) seeds.push_back(t.id);
+                if (seeds.size() < kPlaylistSeeds && isTrackSeed(t) && !blacklist::isBlocked(t) && !snooze::isSnoozed(t))
+                    seeds.push_back(t.id);
         if (!seeds.empty()) {
             runRadio(req, std::move(seeds), false);
             return;
@@ -271,7 +273,7 @@ void endlessCheck(bool fromPlayer) {
     std::string seed;
     auto consider = [&](const Track& t) {
         const std::string s = t.id.rfind("spotify:track:", 0) == 0 || ytm::isTrackId(t.id) ? radioSeed(t.id) : std::string{};
-        if (s.empty() || e.tried.contains(s) || blacklist::isBlocked(t)) return false;
+        if (s.empty() || e.tried.contains(s) || blacklist::isBlocked(t) || snooze::isSnoozed(t)) return false;
         seed = s;
         return true;
     };
@@ -324,13 +326,22 @@ void initPlaybackFeatures() {
     // The active Spotify account's own list (app/Accounts); the profile's without an account.
     blacklist::setStoreFile(accounts::file(L"blacklist.json"));
     ctx().accountEnterHooks.push_back([] { blacklist::switchStoreFile(accounts::file(L"blacklist.json")); });
+    // "30 gün ertele" (app/Snooze): skipped by the same rules until the time is up; per account too.
+    snooze::setStoreFile(accounts::file(L"snoozed.json"));
+    ctx().accountEnterHooks.push_back([] { snooze::switchStoreFile(accounts::file(L"snoozed.json")); });
+    ctx().housekeepingHooks.push_back([] { snooze::prune(); });   // an ended snooze: the lists drop its badge
     if (auto* p = ctx().player) {
-        p->shouldSkip = [](const Track& t) { return blacklist::isBlocked(t); };
+        p->shouldSkip = [](const Track& t) { return blacklist::isBlocked(t) || snooze::isSnoozed(t); };
         p->onQueueLow = [] { endlessCheck(true); };
     }
     // A block / unblock: the player re-picks its prepared next track, lists repaint their badges, and blocking the
     // rest of the queue may leave it low.
     blacklist::onChanged([] {
+        if (auto* p = ctx().player) p->skipRulesChanged();
+        if (auto* w = ctx().window) w->invalidate();
+        endlessCheck();
+    });
+    snooze::onChanged([] {
         if (auto* p = ctx().player) p->skipRulesChanged();
         if (auto* w = ctx().window) w->invalidate();
         endlessCheck();

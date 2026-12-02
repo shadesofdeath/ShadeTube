@@ -35,7 +35,8 @@ const std::vector<std::wstring>& perAccountFiles() {
     static const std::vector<std::wstring> names = {L"listening.json",       L"listening-imported.json", L"listening-lastfm.json",
                                                     L"listening-listenbrainz.json", L"blacklist.json", L"new-releases.json",
                                                     L"smart-lists.json",     L"library-recents.json",
-                                                    L"rule-lists.json",      L"rule-sources.json"};
+                                                    L"rule-lists.json",      L"rule-sources.json",
+                                                    L"home-layout.json",     L"snoozed.json"};
     return names;
 }
 
@@ -132,6 +133,8 @@ std::vector<ui::MenuItem> menuItems() {
     items.push_back({tr(L"Hesapları yönet"), "settings", L"", [] {
                          if (ctx().router) ctx().router->navigate({RouteKind::Settings, "spotify"});
                      }});
+    items.push_back(ui::MenuItem::sep());
+    items.push_back(privateSessionMenuItem());   // Gizli oturum (app/PrivateSession)
     if (s->loggedIn()) {
         items.push_back(ui::MenuItem::sep());
         ui::MenuItem out{tr(L"Çıkış yap"), "logout", L"", [id = s->activeAccountId()] { signOut(id); }};
