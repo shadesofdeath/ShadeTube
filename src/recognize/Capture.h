@@ -66,6 +66,10 @@ public:
 private:
     void run(std::stop_token st, std::shared_ptr<Device> device);
     void deliver(const float* interleaved, uint32_t frames, uint32_t channels, uint32_t rate, bool silent);
+    // The conversion state (Capture.cpp): a fresh one for start(), the resampler following a reopened device's format.
+    struct Convert;
+    void newConversion();
+    void newDeviceFormat();
 
     Source source_ = Source::System;
     std::jthread thread_;
@@ -75,9 +79,8 @@ private:
     std::atomic<CaptureError> error_{CaptureError::None};
     std::atomic<bool> ownIncluded_{false};
     std::atomic<int> reopened_{0};
-    void* stopEvent_ = nullptr;
+    void* stopEvent_ = nullptr;   // Windows: wakes the capture loop
     // conversion state (capture thread)
-    struct Convert;
     std::unique_ptr<Convert> convert_;
 };
 

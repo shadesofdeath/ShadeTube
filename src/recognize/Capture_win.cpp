@@ -1,6 +1,6 @@
+// Song recognition capture on Windows (see Capture.h): WASAPI process loopback / endpoint loopback / microphone.
 #include "recognize/Capture.h"
 
-#include "audio/Resampler.h"
 #include "core/Log.h"
 #include "recognize/Signature.h"
 
@@ -193,14 +193,6 @@ struct Capture::Device {
     }
 };
 
-struct Capture::Convert {
-    audio::Resampler resampler;
-    uint32_t rate = 0;
-    std::vector<float> mono, resampled;
-    float blockPeak = 0;
-    size_t blockSamples = 0;
-};
-
 namespace {
 
 // Everything except this process tree (Windows 10 2004+). The format is ours to pick: 16 kHz mono float when the
@@ -311,17 +303,6 @@ HRESULT openDevice(Capture::Device& d, Source source, bool allowProcess) {
 
 } // namespace
 
-const char* captureErrorName(CaptureError e) {
-    switch (e) {
-    case CaptureError::None: return "none";
-    case CaptureError::NoDevice: return "no device";
-    case CaptureError::DeviceBusy: return "device busy";
-    case CaptureError::AccessDenied: return "access denied";
-    case CaptureError::Failed: return "failed";
-    }
-    return "?";
-}
-
 bool Capture::outputHeldExclusively() {
     const HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     bool held = false;
@@ -342,13 +323,6 @@ bool Capture::outputHeldExclusively() {
     return held;
 }
 
-Capture::Capture() : convert_(std::make_unique<Convert>()) { stopEvent_ = CreateEventW(nullptr, TRUE, FALSE, nullptr); }
-
-Capture::~Capture() {
-    stop();
-    if (stopEvent_) CloseHandle(stopEvent_);
-}
-
 bool Capture::start(Source source) {
     stop();
     source_ = source;
@@ -359,7 +333,7 @@ bool Capture::start(Source source) {
         std::lock_guard lock(mutex_);
         out_.clear();
     }
-    *convert_ = Convert{};
+    newConversion();
     ResetEvent(stopEvent_);
     // The device is opened on the capture thread (its COM apartment owns every object); start() waits for the verdict.
     auto opened = std::make_shared<std::promise<HRESULT>>();
@@ -398,12 +372,6 @@ void Capture::stop() {
     SetEvent(stopEvent_);
     thread_.join();
     level_ = 0;
-}
-
-void Capture::take(std::vector<float>& out) {
-    std::lock_guard lock(mutex_);
-    out.insert(out.end(), out_.begin(), out_.end());
-    out_.clear();
 }
 
 void Capture::run(std::stop_token st, std::shared_ptr<Device> d) {
@@ -471,7 +439,7 @@ void Capture::run(std::stop_token st, std::shared_ptr<Device> d) {
                 lost = false;
                 lastOk = std::chrono::steady_clock::now();
                 ownIncluded_ = source_ == Source::System && !d->processLoopback;
-                convert_->rate = 0;   // the new format reconfigures the resampler
+                newDeviceFormat();
                 ST_LOG_INFO(kTag, "capture reopened on the current default device");
             } else {
                 lost = true;
@@ -484,38 +452,6 @@ void Capture::run(std::stop_token st, std::shared_ptr<Device> d) {
         }
     }
     d->close();
-}
-
-void Capture::deliver(const float* in, uint32_t frames, uint32_t channels, uint32_t rate, bool silent) {
-    auto& c = *convert_;
-    if (c.rate != rate) {
-        c.rate = rate;
-        c.resampler.configure(rate, kSampleRate, 1);
-    }
-    c.mono.resize(frames);
-    if (silent) {
-        std::fill(c.mono.begin(), c.mono.end(), 0.f);
-    } else {
-        const float scale = 1.f / static_cast<float>(std::max<uint32_t>(1, channels));
-        for (uint32_t i = 0; i < frames; ++i) {
-            float s = 0;
-            for (uint32_t ch = 0; ch < channels; ++ch) s += in[static_cast<size_t>(i) * channels + ch];
-            c.mono[i] = s * scale;
-        }
-    }
-    c.resampled.clear();
-    c.resampler.process(c.mono.data(), c.mono.size(), c.resampled);
-    // The level: the peak of each ~32 ms block.
-    for (float s : c.resampled) {
-        c.blockPeak = std::max(c.blockPeak, std::abs(s));
-        if (++c.blockSamples >= 512) {
-            level_.store(std::min(1.f, c.blockPeak), std::memory_order_relaxed);
-            c.blockPeak = 0;
-            c.blockSamples = 0;
-        }
-    }
-    std::lock_guard lock(mutex_);
-    out_.insert(out_.end(), c.resampled.begin(), c.resampled.end());
 }
 
 } // namespace st::recognize

@@ -102,7 +102,7 @@ set(ST_LINUX_ytmusic OFF)
 
 set(ST_LINUX_audio ON)
 
-set(ST_LINUX_recognize OFF)
+set(ST_LINUX_recognize ON)
 
 set(ST_LINUX_lyrics OFF)
 
