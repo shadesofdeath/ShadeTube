@@ -1343,8 +1343,14 @@ void PlayerBar::paintInfo(Canvas& c, bool outgoing) {
     c.text(title, {infoRect_.x, infoRect_.y + 1, s.titleW, 20}, col.fgPrimary, gfx::VAlign::Center);
     c.text(artist, {infoRect_.x, infoRect_.y + 21, 320, 18}, infoHover_ && !outgoing ? col.fgPrimary : col.fgSecondary,
            gfx::VAlign::Center);
+    float bx = infoRect_.x + std::min(320.f, std::ceil(artist.measure().w)) + 8;
     if (s.recommended)   // smart shuffle / "Geliştir"
-        smartshuffle::drawBadge(c, infoRect_.x + std::min(320.f, std::ceil(artist.measure().w)) + 8, infoRect_.y + 30);
+        bx += smartshuffle::drawBadge(c, bx, infoRect_.y + 30) + badge::kGap;
+    // An AutoMix transition into this song is playing (audio/AutoMix): its name, the feature's in every language.
+    if (!outgoing && ctx().player && ctx().player->automixing()) {
+        static gfx::Text& mix = *new gfx::Text(L"AUTOMIX", type::monoBadge);   // never freed: static exit
+        badge::draw(c, bx, infoRect_.y + 30, mix, badge::Tone::Accent, "shuffle");
+    }
     c.popTransform();
     if (group) c.popLayer();
 }

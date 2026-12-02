@@ -120,6 +120,8 @@ void Settings::load() {
     read(j, "eqPreampDb", eqPreampDb);
     read(j, "crossfadeSec", crossfadeSec);
     crossfadeSec = std::clamp(crossfadeSec, 0, 12);
+    read(j, "transition", transition);
+    if (transition != "crossfade" && transition != "smart" && transition != "automix") transition = "smart";
     read(j, "outputDeviceId", outputDeviceId);
     read(j, "outputDeviceName", outputDeviceName);
     read(j, "exclusiveAudio", exclusiveAudio);
@@ -236,6 +238,7 @@ void Settings::save() const {
         {"eqGains", eqGains},
         {"eqPreampDb", eqPreampDb},
         {"crossfadeSec", crossfadeSec},
+        {"transition", transition},
         {"outputDeviceId", outputDeviceId},
         {"outputDeviceName", outputDeviceName},
         {"exclusiveAudio", exclusiveAudio},

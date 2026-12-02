@@ -820,7 +820,7 @@
   "Sessiz": "Leise",
   "Normal": "Normal",
   "Yüksek sesli": "Laut",
-  "Şarkılar arası geçiş": "Überblendung",
+  "Şarkılar arası geçiş": "Übergänge zwischen Songs",
   "Şarkı bitmeden bu kadar önce sıradaki başlar ve ikisi yumuşakça karışır. Sırayla çalan bir albümün şarkıları kesintisiz geçer.": "Der nächste Song beginnt so lange vor dem Ende des aktuellen, und beide gehen sanft ineinander über. Songs eines Albums, das der Reihe nach läuft, bleiben lückenlos.",
   "Ekolayzer": "Equalizer",
   "10 bantlı ekolayzer; çalan her şeye uygulanır. Yükseltilen bantlar sesi kırpmasın diye genel seviye kendiliğinden düşürülür.": "10-Band-Equalizer für alles, was läuft. Damit angehobene Bänder nicht übersteuern, wird der Gesamtpegel automatisch abgesenkt.",
@@ -2719,5 +2719,13 @@
   "{} şarkının temposu biliniyor": {
     "one": "Tempo von {} Song bekannt",
     "other": "Tempo von {} Songs bekannt"
-  }
+  },
+  "Crossfade": "Überblendung",
+  "Akıllı": "Smart",
+  "Geçiş süresi": "Übergangsdauer",
+  "Şarkı bitmeden bu kadar önce sıradaki başlar.": "Der nächste Song beginnt so lange vor dem Ende des aktuellen.",
+  "Şarkılar boşluksuz, art arda çalar.": "Songs laufen lückenlos nacheinander.",
+  "Crossfade gibi; ayrıca sessizleşen bir şarkının sonu beklenmez, sıradakinin başındaki sessizlik atlanır. Sırayla çalan bir albüm kesintisiz geçer.": "Wie die Überblendung, doch auf das stille Ende eines Songs wird nicht gewartet, und Stille am Anfang des nächsten wird übersprungen. Ein der Reihe nach gespieltes Album bleibt lückenlos.",
+  "DJ gibi karıştırır: iki şarkının vuruşları ve tempoları eşlenir, geçiş bir müzik cümlesinin başında olur, baslar takas edilir. Ritmi uymayan şarkılarda akıllı geçiş yapılır; albümler ve podcast'ler kesintisiz kalır.": "Mischt wie ein DJ: Beats und Tempo beider Songs werden angeglichen, der Übergang beginnt mit einer musikalischen Phrase und die Bässe werden getauscht. Songs mit unpassendem Rhythmus bekommen die smarte Überblendung; Alben und Podcasts bleiben lückenlos.",
+  "AutoMix'in uzunluğu müziğe göre seçilir (4-16 ölçü); uygun bir geçiş bulunamazsa akıllı geçiş bu kadar sürer.": "AutoMix wählt die Länge passend zur Musik (4–16 Takte); findet sich kein passender Übergang, dauert die smarte Überblendung so lange."
 }

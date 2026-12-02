@@ -820,7 +820,7 @@
   "Sessiz": "Bajo",
   "Normal": "Normal",
   "Yüksek sesli": "Alto",
-  "Şarkılar arası geçiş": "Fundido entre canciones",
+  "Şarkılar arası geçiş": "Transición entre canciones",
   "Şarkı bitmeden bu kadar önce sıradaki başlar ve ikisi yumuşakça karışır. Sırayla çalan bir albümün şarkıları kesintisiz geçer.": "La siguiente canción empieza este tiempo antes de que termine la actual y ambas se mezclan suavemente. Las canciones de un álbum reproducido en orden no tienen pausas.",
   "Ekolayzer": "Ecualizador",
   "10 bantlı ekolayzer; çalan her şeye uygulanır. Yükseltilen bantlar sesi kırpmasın diye genel seviye kendiliğinden düşürülür.": "Ecualizador de 10 bandas aplicado a todo lo que suena. El nivel general baja automáticamente para que las bandas realzadas no saturen.",
@@ -2719,5 +2719,13 @@
   "{} şarkının temposu biliniyor": {
     "one": "Se conoce el tempo de {} canción",
     "other": "Se conoce el tempo de {} canciones"
-  }
+  },
+  "Crossfade": "Fundido",
+  "Akıllı": "Inteligente",
+  "Geçiş süresi": "Duración de la transición",
+  "Şarkı bitmeden bu kadar önce sıradaki başlar.": "La siguiente canción empieza este tiempo antes de que termine la actual.",
+  "Şarkılar boşluksuz, art arda çalar.": "Las canciones suenan una tras otra, sin pausas.",
+  "Crossfade gibi; ayrıca sessizleşen bir şarkının sonu beklenmez, sıradakinin başındaki sessizlik atlanır. Sırayla çalan bir albüm kesintisiz geçer.": "Como el fundido, pero no se espera al final silencioso de una canción y se salta el silencio al principio de la siguiente. Un álbum reproducido en orden sigue sin pausas.",
+  "DJ gibi karıştırır: iki şarkının vuruşları ve tempoları eşlenir, geçiş bir müzik cümlesinin başında olur, baslar takas edilir. Ritmi uymayan şarkılarda akıllı geçiş yapılır; albümler ve podcast'ler kesintisiz kalır.": "Mezcla como un DJ: se igualan los golpes y el tempo de ambas canciones, la transición cae al inicio de una frase musical y se intercambian los bajos. Las canciones cuyo ritmo no encaja reciben el fundido inteligente; los álbumes y pódcasts siguen sin pausas.",
+  "AutoMix'in uzunluğu müziğe göre seçilir (4-16 ölçü); uygun bir geçiş bulunamazsa akıllı geçiş bu kadar sürer.": "AutoMix elige la duración según la música (4–16 compases); si no encuentra una transición adecuada, el fundido inteligente dura esto."
 }

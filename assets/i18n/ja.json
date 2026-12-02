@@ -727,7 +727,7 @@
   "Sessiz": "小",
   "Normal": "標準",
   "Yüksek sesli": "大",
-  "Şarkılar arası geçiş": "クロスフェード",
+  "Şarkılar arası geçiş": "曲間のトランジション",
   "Şarkı bitmeden bu kadar önce sıradaki başlar ve ikisi yumuşakça karışır. Sırayla çalan bir albümün şarkıları kesintisiz geçer.": "現在の曲が終わるこの時間前に次の曲が始まり、2 曲がなめらかに重なります。順番に再生しているアルバムの曲は途切れなくつながります。",
   "Ekolayzer": "イコライザー",
   "10 bantlı ekolayzer; çalan her şeye uygulanır. Yükseltilen bantlar sesi kırpmasın diye genel seviye kendiliğinden düşürülür.": "再生するすべての音に適用される 10 バンドイコライザー。持ち上げた帯域で音割れしないよう、全体の音量は自動で下がります。",
@@ -2459,5 +2459,13 @@
   "{} kuraldan birine uyan şarkılar": "{}個のルールのいずれかに合う曲",
   "{} kuralın hepsine uyan şarkılar": "{}個のルールすべてに合う曲",
   "{} şarkı indirme sırasına eklendi": "{}曲をダウンロードに追加しました",
-  "{} şarkının temposu biliniyor": "{}曲のテンポが分かっています"
+  "{} şarkının temposu biliniyor": "{}曲のテンポが分かっています",
+  "Crossfade": "クロスフェード",
+  "Akıllı": "スマート",
+  "Geçiş süresi": "トランジションの長さ",
+  "Şarkı bitmeden bu kadar önce sıradaki başlar.": "現在の曲が終わるこの時間前に次の曲が始まります。",
+  "Şarkılar boşluksuz, art arda çalar.": "曲は間を空けずに続けて再生されます。",
+  "Crossfade gibi; ayrıca sessizleşen bir şarkının sonu beklenmez, sıradakinin başındaki sessizlik atlanır. Sırayla çalan bir albüm kesintisiz geçer.": "クロスフェードと同様ですが、静かに消えていく曲の終わりは待たず、次の曲の冒頭の無音は飛ばします。順番どおりに再生するアルバムは途切れずに続きます。",
+  "DJ gibi karıştırır: iki şarkının vuruşları ve tempoları eşlenir, geçiş bir müzik cümlesinin başında olur, baslar takas edilir. Ritmi uymayan şarkılarda akıllı geçiş yapılır; albümler ve podcast'ler kesintisiz kalır.": "DJのようにミックスします。2曲のビートとテンポを合わせ、フレーズの頭で切り替え、ベースを入れ替えます。リズムが合わない曲はスマートクロスフェードになり、アルバムとポッドキャストは途切れずに続きます。",
+  "AutoMix'in uzunluğu müziğe göre seçilir (4-16 ölçü); uygun bir geçiş bulunamazsa akıllı geçiş bu kadar sürer.": "AutoMixの長さは音楽に合わせて選ばれます(4〜16小節)。合うミックスが見つからないときは、スマートクロスフェードがこの長さで行われます。"
 }

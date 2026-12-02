@@ -225,6 +225,11 @@ public:
     // Replaces the queue with `tracks` and loads `startIndex` at `startMs`, playing or paused (`autoplay`); no shuffle
     // pick, no resume position. A guest follows the host's queue and position this way.
     void playContextAt(std::vector<Track> tracks, int startIndex, PlayContext context, int64_t startMs, bool autoplay);
+    // A listen-together guest: its song changes follow the host's, so AutoMix falls back to the smart crossfade (a
+    // beat-matched overlap would stretch the drift between them). Takes effect from the next song prepared.
+    void setFollowingHost(bool on) { followingHost_ = on; }
+    // An AutoMix transition is playing now (the player bar's "AUTOMIX" badge). Cheap; UI thread.
+    bool automixing() const { return engine_->automixing(); }
 
     // ---- Song preview (app/Preview) ----------------------------------------------------------------------------------
     // A short sample of `track` over whatever plays, outside the queue: resolved like any item (a download, a local
@@ -295,6 +300,7 @@ private:
     audio::StreamSource sourceFor(const Resolution& res, uint64_t tag, int64_t durationHint, bool keep) const;
     audio::StreamSource localSource(const std::wstring& path, uint64_t tag, int64_t durationHint) const;
     int crossfadeInto(int orderIndex) const;   // crossfade length (ms) from the current item into that slot, 0 = gapless
+    audio::Transition transitionFor(const Track& t) const;   // how a crossfade into `t` mixes (Settings::transition)
     static float speedFor(const Track& t);     // the remembered speed of its kind
 
     youtube::MatchService& matcher_;
@@ -337,6 +343,7 @@ private:
     bool direct_ = false;               // current item plays through directStreamFor (podcast episode)
     std::wstring liveTitle_;            // ICY StreamTitle of the current live item
     int unfiltered_ = 0;                // Unfiltered scopes open (commandFilter skipped)
+    bool followingHost_ = false;        // setFollowingHost
     // Song preview.
     uint64_t previewId_ = 0;
     uint64_t previewTag_ = 0;           // engine tag of the preview in flight (0 = none)

@@ -820,7 +820,7 @@
   "Sessiz": "Quiet",
   "Normal": "Normal",
   "Yüksek sesli": "Loud",
-  "Şarkılar arası geçiş": "Crossfade",
+  "Şarkılar arası geçiş": "Song transitions",
   "Şarkı bitmeden bu kadar önce sıradaki başlar ve ikisi yumuşakça karışır. Sırayla çalan bir albümün şarkıları kesintisiz geçer.": "The next song starts this long before the current one ends and the two blend smoothly. Songs of an album played in order stay gapless.",
   "Ekolayzer": "Equalizer",
   "10 bantlı ekolayzer; çalan her şeye uygulanır. Yükseltilen bantlar sesi kırpmasın diye genel seviye kendiliğinden düşürülür.": "A 10-band equalizer applied to everything you play. The overall level is lowered automatically so boosted bands don't clip.",
@@ -2719,5 +2719,13 @@
   "{} şarkının temposu biliniyor": {
     "one": "The tempo of {} song is known",
     "other": "The tempo of {} songs is known"
-  }
+  },
+  "Crossfade": "Crossfade",
+  "Akıllı": "Smart",
+  "Geçiş süresi": "Transition length",
+  "Şarkı bitmeden bu kadar önce sıradaki başlar.": "The next song starts this long before the current one ends.",
+  "Şarkılar boşluksuz, art arda çalar.": "Songs play back to back, without gaps.",
+  "Crossfade gibi; ayrıca sessizleşen bir şarkının sonu beklenmez, sıradakinin başındaki sessizlik atlanır. Sırayla çalan bir albüm kesintisiz geçer.": "Like crossfade, but a song fading into silence isn't waited out, and silence at the start of the next one is skipped. An album played in order stays gapless.",
+  "DJ gibi karıştırır: iki şarkının vuruşları ve tempoları eşlenir, geçiş bir müzik cümlesinin başında olur, baslar takas edilir. Ritmi uymayan şarkılarda akıllı geçiş yapılır; albümler ve podcast'ler kesintisiz kalır.": "Mixes like a DJ: the two songs' beats and tempos are matched, the transition lands on the start of a musical phrase and the basslines are swapped. Songs whose rhythm doesn't fit get the smart crossfade; albums and podcasts stay gapless.",
+  "AutoMix'in uzunluğu müziğe göre seçilir (4-16 ölçü); uygun bir geçiş bulunamazsa akıllı geçiş bu kadar sürer.": "AutoMix picks its length from the music (4–16 bars); when no fitting mix is found, the smart crossfade lasts this long."
 }

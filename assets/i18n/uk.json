@@ -882,7 +882,7 @@
   "Sessiz": "Тихо",
   "Normal": "Звичайно",
   "Yüksek sesli": "Гучно",
-  "Şarkılar arası geçiş": "Плавний перехід",
+  "Şarkılar arası geçiş": "Переходи між треками",
   "Şarkı bitmeden bu kadar önce sıradaki başlar ve ikisi yumuşakça karışır. Sırayla çalan bir albümün şarkıları kesintisiz geçer.": "Наступний трек починається за цей час до кінця поточного, і вони плавно змішуються. Треки альбому, що грає по порядку, йдуть без пауз.",
   "Ekolayzer": "Еквалайзер",
   "10 bantlı ekolayzer; çalan her şeye uygulanır. Yükseltilen bantlar sesi kırpmasın diye genel seviye kendiliğinden düşürülür.": "10-смуговий еквалайзер для всього, що грає. Загальний рівень знижується автоматично, щоб підсилені смуги не перевантажували звук.",
@@ -2951,5 +2951,13 @@
     "few": "Темп відомий для {} треків",
     "many": "Темп відомий для {} треків",
     "other": "Темп відомий для {} треків"
-  }
+  },
+  "Crossfade": "Кросфейд",
+  "Akıllı": "Розумний",
+  "Geçiş süresi": "Тривалість переходу",
+  "Şarkı bitmeden bu kadar önce sıradaki başlar.": "Наступний трек починається за стільки до кінця поточного.",
+  "Şarkılar boşluksuz, art arda çalar.": "Треки грають один за одним, без пауз.",
+  "Crossfade gibi; ayrıca sessizleşen bir şarkının sonu beklenmez, sıradakinin başındaki sessizlik atlanır. Sırayla çalan bir albüm kesintisiz geçer.": "Як кросфейд, але тиху кінцівку треку плеєр не чекає, а тишу на початку наступного пропускає. Альбом, що грає по порядку, звучить без пауз.",
+  "DJ gibi karıştırır: iki şarkının vuruşları ve tempoları eşlenir, geçiş bir müzik cümlesinin başında olur, baslar takas edilir. Ritmi uymayan şarkılarda akıllı geçiş yapılır; albümler ve podcast'ler kesintisiz kalır.": "Зводить як діджей: біти й темп двох треків суміщаються, перехід починається з музичної фрази, а баси міняються місцями. Треки з несумісним ритмом отримують розумний кросфейд; альбоми й подкасти звучать без пауз.",
+  "AutoMix'in uzunluğu müziğe göre seçilir (4-16 ölçü); uygun bir geçiş bulunamazsa akıllı geçiş bu kadar sürer.": "Довжину AutoMix добирає за музикою (4–16 тактів); якщо відповідного переходу немає, розумний кросфейд триває стільки."
 }
