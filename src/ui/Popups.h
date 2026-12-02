@@ -159,6 +159,7 @@ public:
     static void show(Window* window, std::wstring message, ToastKind kind = ToastKind::Info,
                      std::wstring actionLabel = {}, std::function<void()> action = {});
     Toasts() { hitTestVisible = false; }
+    ~Toasts() override;   // forgets its window (a later window at the same address gets a layer of its own)
     void paint(Canvas& c) override;
     Widget* hitTest(Point p) override;
     bool onMouseDown(const MouseEvent& e) override;

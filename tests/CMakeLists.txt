@@ -26,6 +26,7 @@ set(_linux_tests
     proxy
     queues
     queueundo
+    uiport
     ytmusic
 )
 foreach(_dir ${_linux_tests})

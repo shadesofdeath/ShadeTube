@@ -7,15 +7,29 @@
 // Names: "play" (picks the pixel grid for the size, gfx/IconGrid.h; strokes stay >= 1 device pixel; the old
 // "<name>-thin" names still work) or a full asset path without extension, e.g. "animations/equalizer/frame-03",
 // "logo/logo-mark" (drawn in its own colors via drawColored).
+//
+// Linux (Icons_rsvg.cpp): the same files rendered with librsvg into cached A8-like masks per pixel size, painted through
+// cairo_mask with any color; recoloring and the stroke floor edit the SVG source before it is parsed.
 #include "gfx/Device.h"
 #include "gfx/Types.h"
 
 #include <string_view>
 
+#ifndef _WIN32
+typedef struct _cairo cairo_t;
+#endif
+
 namespace st::gfx {
 
 class Icons {
 public:
+#ifndef _WIN32
+    // `cr` draws in DIPs scaled by `scale` (the Canvas's state); the masks are placed on whole device pixels.
+    static void draw(cairo_t* cr, std::string_view name, const Rect& r, const Color& color, float scale);
+    static void drawColored(cairo_t* cr, std::string_view name, const Rect& r, float scale, float opacity = 1.f);
+    static void drawRecolored(cairo_t* cr, std::string_view name, const Rect& r, float scale, const Color& key,
+                              const Color& color);
+#else
     // Tinted icon inside `r` (square). Pixel-snapped.
     static void draw(ID2D1DeviceContext5* dc, std::string_view name, const Rect& r, const Color& color, float scale);
     static void draw(ID2D1DeviceContext5* dc, std::string_view name, const Rect& r, ID2D1Brush* brush, float scale);
@@ -29,6 +43,7 @@ public:
     // no rasterization. `r` is the square the document's viewBox fills; its origin is pixel-snapped.
     static void drawRecolored(ID2D1DeviceContext5* dc, std::string_view name, const Rect& r, float scale, const Color& key,
                               const Color& color);
+#endif
     static void clear();           // drop all cached masks (device loss / DPI change)
     static size_t memoryBytes();
     static size_t count();         // cached masks + parsed recolorable documents (dev reports)

@@ -1,9 +1,12 @@
 #include "ui/Anim.h"
 
-#include <windows.h>
+#include "ui/Platform.h"
 
 #include <algorithm>
 #include <cmath>
+#ifndef _WIN32
+#include <chrono>
+#endif
 
 namespace st::ui {
 
@@ -14,6 +17,10 @@ int g_interval = 0;   // the smallest sync interval asked for this frame (0 = no
 bool g_reduced = false;
 
 double qpcMs() {
+#ifndef _WIN32
+    using namespace std::chrono;
+    return duration<double, std::milli>(steady_clock::now().time_since_epoch()).count();
+#else
     static const double freq = [] {
         LARGE_INTEGER f;
         QueryPerformanceFrequency(&f);
@@ -22,6 +29,7 @@ double qpcMs() {
     LARGE_INTEGER c;
     QueryPerformanceCounter(&c);
     return static_cast<double>(c.QuadPart) / freq;
+#endif
 }
 
 // CSS cubic-bezier(x1,y1,x2,y2) solved for y at x=t (Newton + bisection fallback).
@@ -127,11 +135,17 @@ float Anim::value() const {
 // Wheel steps and SmoothScroll
 
 float wheel::step(float notchDip, float page) {
+#ifdef _WIN32
     UINT lines = 3;
     if (!SystemParametersInfoW(SPI_GETWHEELSCROLLLINES, 0, &lines, 0)) lines = 3;
+#else
+    const UINT lines = static_cast<UINT>(std::max(0, sys::wheelScrollLines()));
+#endif
     if (lines == 0) return 0;
     const float fullPage = page > 0 ? page : 1e9f;
+#ifdef _WIN32
     if (lines == WHEEL_PAGESCROLL) return page > 0 ? page : notchDip;
+#endif
     return std::min(fullPage, notchDip * static_cast<float>(lines) / 3.f);
 }
 

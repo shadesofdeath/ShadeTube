@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <numbers>
 
 namespace st::gfx {
@@ -14,13 +15,14 @@ namespace {
 // Device-dependent objects shared by all canvases; rebuilt after device loss or an idle release.
 struct Shared {
     uint64_t generation = 0;
-    ComPtr<ID2D1BitmapBrush1> bitmapBrush;
+    ComPtr<ID2D1BitmapBrush1> bitmapBrush, tileBrush;
     ComPtr<ID2D1Effect> shadow, blur, saturation, scale, flood;
     ComPtr<ID2D1StrokeStyle1> roundCaps;
 
     void reset() {
         generation = 0;
         bitmapBrush.Reset();
+        tileBrush.Reset();
         shadow.Reset();
         blur.Reset();
         saturation.Reset();
@@ -37,6 +39,11 @@ struct Shared {
         generation = gen;
         bitmapBrush.Reset();
         dc->CreateBitmapBrush(nullptr, D2D1::BitmapBrushProperties1(), D2D1::BrushProperties(), &bitmapBrush);
+        tileBrush.Reset();
+        dc->CreateBitmapBrush(nullptr,
+                              D2D1::BitmapBrushProperties1(D2D1_EXTEND_MODE_WRAP, D2D1_EXTEND_MODE_WRAP,
+                                                           D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR),
+                              D2D1::BrushProperties(), &tileBrush);
         dc->CreateEffect(CLSID_D2D1Shadow, shadow.ReleaseAndGetAddressOf());
         dc->CreateEffect(CLSID_D2D1GaussianBlur, blur.ReleaseAndGetAddressOf());
         dc->CreateEffect(CLSID_D2D1Saturation, saturation.ReleaseAndGetAddressOf());
@@ -65,6 +72,17 @@ Canvas::~Canvas() {
         if (clips_.back().axisClip) popClip();
         else popTransform();
     }
+}
+
+Size Canvas::targetSize() const {
+    const D2D1_SIZE_F s = dc_->GetSize();
+    return {s.width, s.height};
+}
+
+Matrix Canvas::transform() const {
+    D2D1_MATRIX_3X2_F m;
+    dc_->GetTransform(&m);
+    return *D2D1::Matrix3x2F::ReinterpretBaseType(&m);
 }
 
 ID2D1SolidColorBrush* Canvas::brush(const Color& c) {
@@ -224,7 +242,7 @@ void Canvas::fillRadialGradient(const Rect& r, Point c, float radius, const Colo
 
 // --- text ----------------------------------------------------------------------------------------
 
-void Canvas::text(IDWriteTextLayout* layout, float x, float y, const Color& c) {
+void Canvas::text(TextLayout* layout, float x, float y, const Color& c) {
     if (!layout || c.a <= 0.001f) return;
     // Snap the origin to whole pixels: sharper glyphs and no shimmer while scrolling.
     x = std::round(x * scale_) / scale_;
@@ -268,7 +286,11 @@ void Canvas::iconColored(std::string_view name, const Rect& r, float opacity) {
     Icons::drawColored(dc_, name, r, scale_, opacity);
 }
 
-void Canvas::image(ID2D1Bitmap1* bmp, const Rect& r, float radius, float opacity) {
+void Canvas::iconRecolored(std::string_view name, const Rect& r, const Color& key, const Color& color) {
+    Icons::drawRecolored(dc_, name, r, scale_, key, color);
+}
+
+void Canvas::image(Bitmap* bmp, const Rect& r, float radius, float opacity) {
     if (!bmp || r.empty()) return;
     const auto sz = bmp->GetSize();   // DIPs at 96 dpi == pixels
     // Center-crop source to the destination aspect.
@@ -299,9 +321,27 @@ void Canvas::image(ID2D1Bitmap1* bmp, const Rect& r, float radius, float opacity
     br->SetBitmap(nullptr);
 }
 
-void Canvas::imageCircle(ID2D1Bitmap1* bmp, const Rect& r, float opacity) {
+void Canvas::imageCircle(Bitmap* bmp, const Rect& r, float opacity) {
     if (!bmp) return;
     image(bmp, r, std::min(r.w, r.h) * 0.5f, opacity);
+}
+
+void Canvas::drawBitmap(Bitmap* bmp, const Rect& dst, float opacity, Interp interp, const Rect* src) {
+    if (!bmp || dst.empty()) return;
+    static constexpr D2D1_INTERPOLATION_MODE kModes[] = {D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, D2D1_INTERPOLATION_MODE_LINEAR,
+                                                         D2D1_INTERPOLATION_MODE_CUBIC, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC};
+    const D2D1_RECT_F s = src ? src->d2d() : D2D1_RECT_F{};
+    dc_->DrawBitmap(bmp, dst.d2d(), opacity, kModes[static_cast<int>(interp)], src ? &s : nullptr);
+}
+
+void Canvas::fillTiled(const Rect& r, Bitmap* tile, float opacity) {
+    auto* br = g_shared.tileBrush.Get();
+    if (!tile || !br || r.empty()) return;
+    br->SetBitmap(tile);
+    br->SetOpacity(opacity);
+    br->SetTransform(D2D1::Matrix3x2F::Scale(1.f / scale_, 1.f / scale_));   // one texel per device pixel
+    dc_->FillRectangle(r.d2d(), br);
+    br->SetBitmap(nullptr);
 }
 
 void Canvas::skeleton(const Rect& r, float radius, double nowMs) {
@@ -355,7 +395,7 @@ void Canvas::shadow(const Rect& r, float radius, float blur, float offsetY, cons
     fx->SetInput(0, nullptr);
 }
 
-void Canvas::blurredImage(ID2D1Bitmap1* bmp, const Rect& r, float blurDip, float scale, float saturation) {
+void Canvas::blurredImage(Bitmap* bmp, const Rect& r, float blurDip, float scale, float saturation) {
     if (!bmp || r.empty()) return;
     const auto sz = bmp->GetSize();
     // Scale the (square) art to cover r * scale, then blur + saturate.
@@ -418,7 +458,7 @@ void Canvas::pushOpacity(float opacity) {
     ++layerDepth_;
 }
 
-void Canvas::pushTransform(const D2D1_MATRIX_3X2_F& m) {
+void Canvas::pushTransform(const Matrix& m) {
     D2D1_MATRIX_3X2_F cur;
     dc_->GetTransform(&cur);
     transforms_.push_back(cur);
@@ -443,5 +483,90 @@ void Canvas::popTransform() {
 }
 
 void Canvas::pushScale(float s, Point c) { pushTransform(D2D1::Matrix3x2F::Scale(s, s, {c.x, c.y})); }
+
+// ---- Offscreen ----------------------------------------------------------------------------------------------------
+
+struct Offscreen::Impl {
+    ComPtr<ID2D1Bitmap1> target;
+    ComPtr<ID2D1Image> oldTarget;
+    D2D1_MATRIX_3X2_F oldTransform{};
+    float oldDpiX = 96, oldDpiY = 96;
+    std::unique_ptr<Canvas> canvas;
+};
+
+Offscreen::Offscreen(int widthPx, int heightPx, float scale)
+    : impl_(std::make_unique<Impl>()), w_(std::max(0, widthPx)), h_(std::max(0, heightPx)), scale_(scale) {}
+
+Offscreen::~Offscreen() {
+    if (impl_->canvas) end();
+}
+
+Canvas* Offscreen::begin() {
+    auto& dev = Device::get();
+    dev.ensure();
+    auto* dc = dev.resourceContext();
+    if (!dc || w_ <= 0 || h_ <= 0) return nullptr;
+    const auto fmt = D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED);
+    const float dpi = 96.f * scale_;
+    impl_->target.Reset();
+    if (FAILED(dc->CreateBitmap(D2D1::SizeU(static_cast<UINT32>(w_), static_cast<UINT32>(h_)), nullptr, 0,
+                                D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET, fmt, dpi, dpi), &impl_->target)))
+        return nullptr;
+    dc->GetTarget(&impl_->oldTarget);
+    dc->GetTransform(&impl_->oldTransform);
+    dc->GetDpi(&impl_->oldDpiX, &impl_->oldDpiY);
+    dc->SetTarget(impl_->target.Get());
+    dc->SetDpi(dpi, dpi);
+    dc->SetTransform(D2D1::Matrix3x2F::Identity());
+    dc->BeginDraw();
+    dc->Clear(D2D1::ColorF(0, 0, 0, 0));
+    impl_->canvas = std::make_unique<Canvas>(dc, scale_);
+    return impl_->canvas.get();
+}
+
+bool Offscreen::end() {
+    if (!impl_->canvas) return false;
+    impl_->canvas.reset();
+    auto* dc = Device::get().resourceContext();
+    const HRESULT hr = dc->EndDraw();
+    dc->SetTarget(impl_->oldTarget.Get());
+    dc->SetDpi(impl_->oldDpiX, impl_->oldDpiY);
+    dc->SetTransform(impl_->oldTransform);
+    impl_->oldTarget.Reset();
+    if (FAILED(hr)) {
+        Device::get().lost(hr);
+        impl_->target.Reset();
+        return false;
+    }
+    return true;
+}
+
+BitmapPtr Offscreen::bitmap() const { return impl_->target; }
+
+bool Offscreen::pixels(Pixels& out) const {
+    auto* dc = Device::get().resourceContext();
+    if (!impl_->target || !dc) return false;
+    const auto fmt = D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED);
+    ComPtr<ID2D1Bitmap1> cpu;
+    const D2D1_SIZE_U size = D2D1::SizeU(static_cast<UINT32>(w_), static_cast<UINT32>(h_));
+    if (FAILED(dc->CreateBitmap(size, nullptr, 0,
+                                D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_CPU_READ | D2D1_BITMAP_OPTIONS_CANNOT_DRAW, fmt),
+                                &cpu)))
+        return false;
+    const D2D1_POINT_2U origin{0, 0};
+    const D2D1_RECT_U src{0, 0, size.width, size.height};
+    if (FAILED(cpu->CopyFromBitmap(&origin, impl_->target.Get(), &src))) return false;
+    D2D1_MAPPED_RECT m{};
+    if (FAILED(cpu->Map(D2D1_MAP_OPTIONS_READ, &m))) return false;
+    out.width = w_;
+    out.height = h_;
+    out.stride = w_ * 4;
+    out.bgra.resize(static_cast<size_t>(out.stride) * h_);
+    for (int y = 0; y < h_; ++y)
+        std::memcpy(out.bgra.data() + static_cast<size_t>(y) * out.stride, m.bits + static_cast<size_t>(y) * m.pitch,
+                    static_cast<size_t>(out.stride));
+    cpu->Unmap();
+    return true;
+}
 
 } // namespace st::gfx

@@ -16,22 +16,27 @@
 // on it, so the driver hands back its memory (command buffers, shader and pipeline caches, swap chains, textures:
 // tens of MB). Every holder of a device-dependent object therefore registers a release hook (DeviceHook) that resets
 // it: one object left behind would keep the whole device alive. The next frame's ensure() creates a new device.
-#include <d2d1_3.h>
-#include <d3d11_1.h>
-#include <dcomp.h>
-#include <dwrite_3.h>
-#include <dxgi1_3.h>
-#include <wincodec.h>
-#include <wrl/client.h>
+//
+// Linux (Device_linux.cpp): drawing is cairo on image surfaces in process memory, so there is no device to create, lose
+// or release; Device keeps the same interface (release hooks still run on release(), generation() stays 1) so the
+// callers are written once.
+#include "gfx/Bitmap.h"
+#include "gfx/ComPtr.h"
 
 #include <cstdint>
 #include <functional>
 #include <utility>
 #include <vector>
 
-namespace st::gfx {
+#ifdef _WIN32
+#include <d2d1_3.h>
+#include <d3d11_1.h>
+#include <dcomp.h>
+#include <dwrite_3.h>
+#include <dxgi1_3.h>
+#include <wincodec.h>
 
-using Microsoft::WRL::ComPtr;
+namespace st::gfx {
 
 class Device {
 public:
@@ -183,3 +188,49 @@ private:
 };
 
 } // namespace st::gfx
+#else   // ---- Linux ------------------------------------------------------------------------------------------------
+
+namespace st::gfx {
+
+class Device {
+public:
+    static Device& get();
+
+    void init();                  // fontconfig / Pango set-up is Fonts::init(); nothing else to create
+    void recreate() {}
+    bool recoverIfLost() { return false; }
+    void release();               // runs the release hooks (holders drop their baked bitmaps), as on Windows
+    void ensure() {}
+    bool ready() const { return true; }
+    void trim();                  // returns freed heap pages to the system (malloc_trim)
+    void trimPool() {}
+    enum class LossPoint { Resize, Create, Present };
+    bool simulatedLossAt(LossPoint) { return false; }
+    bool simulatedRemoved() const { return false; }
+    int addReleaseHook(std::function<void()> hook);
+    void removeReleaseHook(int token);
+    struct GpuMemory {
+        uint64_t local = 0, nonLocal = 0;
+    };
+    GpuMemory gpuMemory() const { return {}; }
+    void shutdown();
+    uint64_t generation() const { return 1; }
+
+private:
+    std::vector<std::pair<int, std::function<void()>>> releaseHooks_;
+    int nextHook_ = 0;
+};
+
+class DeviceHook {
+public:
+    explicit DeviceHook(std::function<void()> onRelease) : token_(Device::get().addReleaseHook(std::move(onRelease))) {}
+    ~DeviceHook() { Device::get().removeReleaseHook(token_); }
+    DeviceHook(const DeviceHook&) = delete;
+    DeviceHook& operator=(const DeviceHook&) = delete;
+
+private:
+    int token_;
+};
+
+} // namespace st::gfx
+#endif
