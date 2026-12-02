@@ -2719,5 +2719,6 @@
   "{} şarkının temposu biliniyor": {
     "one": "Tempo connu pour {} titre",
     "other": "Tempo connu pour {} titres"
-  }
+  },
+  "Sıra değişti, geri alınamadı": "La file d'attente a changé, impossible d'annuler"
 }

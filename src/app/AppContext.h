@@ -277,6 +277,9 @@ std::vector<std::string> spotifyTrackUris(const std::vector<catalog::Track>& tra
 // with no app window on screen, errors and `important` messages become a (throttled) tray notification and the
 // rest is dropped.
 void toast(const std::wstring& message, bool error = false, bool important = false);
+// "Sırayı temizle" (the queue panel's trash, its menu, the command palette): clears the queue, then a toast offers
+// "Geri al" (Player::restoreOrder, while the same queue plays the same song).
+void clearQueueWithUndo();
 // Theme mode in effect (the --theme override, else Settings::theme) and the Ayarlar choice: persists, clears the
 // override and applies live.
 ThemeMode themeMode();

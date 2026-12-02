@@ -2719,5 +2719,6 @@
   "{} şarkının temposu biliniyor": {
     "one": "Se conoce el tempo de {} canción",
     "other": "Se conoce el tempo de {} canciones"
-  }
+  },
+  "Sıra değişti, geri alınamadı": "La cola ha cambiado, no se pudo deshacer"
 }

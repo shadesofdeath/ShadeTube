@@ -2719,5 +2719,6 @@
   "{} şarkının temposu biliniyor": {
     "one": "Andamento conhecido de {} música",
     "other": "Andamento conhecido de {} músicas"
-  }
+  },
+  "Sıra değişti, geri alınamadı": "A fila mudou, não foi possível desfazer"
 }

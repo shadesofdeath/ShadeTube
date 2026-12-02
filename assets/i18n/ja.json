@@ -2459,5 +2459,6 @@
   "{} kuraldan birine uyan şarkılar": "{}個のルールのいずれかに合う曲",
   "{} kuralın hepsine uyan şarkılar": "{}個のルールすべてに合う曲",
   "{} şarkı indirme sırasına eklendi": "{}曲をダウンロードに追加しました",
-  "{} şarkının temposu biliniyor": "{}曲のテンポが分かっています"
+  "{} şarkının temposu biliniyor": "{}曲のテンポが分かっています",
+  "Sıra değişti, geri alınamadı": "キューが変わったため、元に戻せませんでした"
 }

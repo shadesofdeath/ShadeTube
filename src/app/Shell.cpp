@@ -1448,9 +1448,7 @@ QueuePanel::QueuePanel()
     save_->setVisible(false);
     clear_ = add<Button>(ButtonKind::Icon, L"", "trash");
     clear_->setTooltip(tr(L"Sırayı temizle"));
-    clear_->onClick = [] {
-        if (auto* p = ctx().player) p->clearQueue();
-    };
+    clear_->onClick = [] { clearQueueWithUndo(); };   // no confirmation: the toast's "Geri al"
     clear_->setVisible(false);
     // The side panels share one header: title, their actions, then "Kapat" at the right end (the friend activity and
     // "Birlikte dinle" panels have it too). Not in Now Playing's tab.
@@ -1612,7 +1610,7 @@ void QueuePanel::showRowMenu(int i, gfx::Point windowPos) {
     }
     items.push_back(ui::MenuItem::sep());
     items.push_back({tr(L"Sırayı dışa aktar…"), "share", L"", [] { transfer::exportList(transfer::What::Queue, {}, {}); }});
-    items.push_back({tr(L"Sırayı temizle"), "trash", L"", [] { ctx().player->clearQueue(); }});
+    items.push_back({tr(L"Sırayı temizle"), "trash", L"", [] { clearQueueWithUndo(); }});
     ui::Menu::open(ctx().window, windowPos, std::move(items));
 }
 

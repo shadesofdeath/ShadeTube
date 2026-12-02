@@ -59,6 +59,10 @@ public:
     void removeAt(int orderIndex);
     void move(int fromOrderIndex, int toOrderIndex);
     void clearQueue();                            // keeps the current track
+    // Undo of clearQueue() (the toast's "Geri al"): `order` and `pos` are order() / currentOrderIndex() from before it.
+    // The same item must still be playing from the same items; what was added since goes after the restored order.
+    // False (nothing changes) otherwise, or when the command filter refuses it (a listen-together guest).
+    bool restoreOrder(const std::vector<int>& order, int pos);
     void setVolume(float v);
     // Pushes Ayarlar > SES to the engine (equalizer, output device). Crossfade and loudness normalisation are read
     // from Settings for every track as it is loaded / preloaded.

@@ -2459,5 +2459,6 @@
   "{} kuraldan birine uyan şarkılar": "규칙 {}개 중 하나에 맞는 곡",
   "{} kuralın hepsine uyan şarkılar": "규칙 {}개 모두에 맞는 곡",
   "{} şarkı indirme sırasına eklendi": "{}곡을 다운로드에 추가했습니다",
-  "{} şarkının temposu biliniyor": "{}곡의 템포를 알고 있습니다"
+  "{} şarkının temposu biliniyor": "{}곡의 템포를 알고 있습니다",
+  "Sıra değişti, geri alınamadı": "대기열이 바뀌어 실행 취소할 수 없습니다"
 }
