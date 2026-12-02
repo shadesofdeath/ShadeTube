@@ -339,3 +339,18 @@ body.locked { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .g-slide { transition: none; } .lightbox { animation: none; } }
 .center.meta, p.meta.center { text-align: center; margin-top: 18px; }
 .cmd code { min-width: 0; }
+
+/* ---- new in this version: the together cards, without the picture ---- */
+.news { padding: 110px 0 0; }
+.news .tg-grid { margin: 56px 0 0; }
+.news .meta { margin-top: 26px; }
+
+/* ---- support: the privacy box, with a button ---- */
+.support { padding: 0 0 16px; }
+.support-in { align-items: center; flex-wrap: wrap; }
+.support-in > div { flex: 1 1 320px; min-width: 0; }
+.support-in .btn { flex: none; }
+.btn-ic { display: inline-flex; }
+.btn-ic svg { width: 20px; height: 20px; }
+@media (max-width: 1000px) { .news { padding-top: 80px; } }
+@media (max-width: 600px) { .support-in { align-items: stretch; } .support-in > div { flex: none; } }
