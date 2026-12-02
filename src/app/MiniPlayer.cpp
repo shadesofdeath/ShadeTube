@@ -34,6 +34,10 @@
 #include <cstdlib>
 #include <initializer_list>
 
+#ifndef _WIN32
+#include "app/WinCompat_linux.h"
+#endif
+
 namespace st::app {
 
 using gfx::accent;
@@ -663,7 +667,7 @@ private:
         const bool group = layer.alpha < 0.999f;
         if (group) c.pushOpacity(layer.alpha);
         const float dy = fullBleed ? 0.f : layer.dy;
-        if (dy != 0) c.pushTransform(D2D1::Matrix3x2F::Translation(0, dy));
+        if (dy != 0) c.pushTransform(gfx::Matrix::Translation(0, dy));
         if (s.live) {
             drawStationArt(c, s.images, g.art, g.radius);
         } else if (outgoing) {
@@ -689,7 +693,7 @@ private:
 
     static bool drawCoverAt(Canvas& c, const std::vector<catalog::Image>& images, const Rect& r, float radius, int px) {
         const auto* img = catalog::pickImage(images, px);
-        ID2D1Bitmap1* bmp = img ? gfx::ImageCache::get().request(img->url, px, Priority::High) : nullptr;
+        gfx::Bitmap* bmp = img ? gfx::ImageCache::get().request(img->url, px, Priority::High) : nullptr;
         if (!bmp) return false;
         c.image(bmp, r, radius);
         return true;
@@ -704,7 +708,7 @@ private:
         const Shown& s = outgoing ? old_ : shown_;
         const bool group = a < 0.999f;
         if (group) c.pushOpacity(a);
-        c.pushTransform(D2D1::Matrix3x2F::Translation(0, layer.dy));
+        c.pushTransform(gfx::Matrix::Translation(0, layer.dy));
         c.text(outgoing ? oldTitle_ : title_, g.title, s.has ? col.fgPrimary : col.fgSecondary, gfx::VAlign::Center);
         c.text(outgoing ? oldArtist_ : artist_, g.artist, col.fgSecondary, gfx::VAlign::Center);
         c.popTransform();

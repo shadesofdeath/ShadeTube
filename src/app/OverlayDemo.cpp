@@ -22,7 +22,11 @@
 #include "ui/Popups.h"
 #include "ui/Window.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include "app/WinCompat_linux.h"
+#endif
 
 #include <algorithm>
 #include <cstdio>
@@ -32,6 +36,7 @@
 
 namespace st::app::overlaydemo {
 
+#ifdef _WIN32
 namespace {
 
 struct Step {
@@ -250,5 +255,13 @@ void schedule() {
     }
     ST_LOG_INFO("overlaydemo", "{} steps scheduled", g_steps.size());
 }
+
+#else
+// Linux: the demo's steps are window messages posted to the HWND; not available.
+void schedule() {
+    if (GetEnvironmentVariableW(L"SHADETUBE_OVERLAY_DEMO", nullptr, 0))
+        ST_LOG_WARN("overlaydemo", "SHADETUBE_OVERLAY_DEMO is Windows-only (posted window messages)");
+}
+#endif
 
 } // namespace st::app::overlaydemo

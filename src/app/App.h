@@ -45,7 +45,11 @@ struct LaunchOptions {
     int toastAtMs = 0;
     std::wstring toastText;
     bool crashTest = false;        // --crash-test: crash right after startup (checks the crash report path)
+#ifdef _WIN32
     DWORD restartAfterPid = 0;     // --restart-after <pid>: App::restart() — wait for the old instance to exit
+#else
+    uint32_t restartAfterPid = 0;
+#endif
     // --command <name> (jump-list task) when no ShadeTube was running: carried out once the app is up.
     winshell::Command command = winshell::Command::None;
     // --autostart: Windows started us at sign-in (the Run value of "Windows ile başlat"). With Settings::startInTray the
@@ -131,8 +135,10 @@ private:
     std::unique_ptr<DiscordRpc> discord_;
     std::unique_ptr<MiniPlayer> mini_;   // only while the mini player is open
     std::unique_ptr<Tray> tray_;         // notification-area icon, for the whole app lifetime
+#ifdef _WIN32
     std::unique_ptr<winshell::ThumbBar> thumbBar_;   // Önceki / Oynat / Sonraki under the taskbar thumbnail
     std::unique_ptr<winshell::WindowIcon> windowIcon_;   // the main window's icon in the accent
+#endif
     uint32_t iconRgb_ = winshell::kLogoAccent;   // the icons' color (syncAccentIcons)
     double iconsAt_ = -1e9;                      // when they last changed
     double playErrorAt_ = -1;            // when the player last went to Status::Error (red taskbar progress)
@@ -145,7 +151,9 @@ private:
     bool startupTrimmed_ = false;
     double offScreenSince_ = -1;         // ui::frame::realNow() since no window of ours is on screen (-1: one is)
     double poolTrimmedAt_ = 0;           // last Device::trimPool() while on screen (manageMemory)
+#ifdef _WIN32
     HANDLE lowMemory_ = nullptr;         // CreateMemoryResourceNotification(LowMemoryResourceNotification)
+#endif
     bool lowMemoryHandled_ = false;      // responded to the current low-memory period
     bool wasLoggedIn_ = false;
     double startedAt_ = 0;

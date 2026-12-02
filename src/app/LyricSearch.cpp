@@ -34,7 +34,7 @@ namespace type = gfx::type;
 using gfx::accent;
 using gfx::colors;
 using CT = YoutubeExplode::CancellationToken;
-using Microsoft::WRL::ComPtr;
+using gfx::ComPtr;
 
 constexpr size_t kMaxHits = 8;
 constexpr size_t kMusicBrainzLookups = 4;
@@ -179,19 +179,12 @@ private:
         one.ellipsis = true;
         auto layout = gfx::makeLayout(text, type::bodyRegular, r.w, one);
         if (!layout) return;
-        ComPtr<ID2D1SolidColorBrush> bright;
-        c.dc()->CreateSolidColorBrush(col.fgPrimary.d2d(), &bright);
-        const float opsz = std::clamp(type::bodyRegular.size, 12.f, 96.f);
-        const DWRITE_FONT_AXIS_VALUE heavy[] = {{DWRITE_FONT_AXIS_TAG_WEIGHT, 620}, {DWRITE_FONT_AXIS_TAG_OPTICAL_SIZE, opsz}};
         for (const auto& [a, b] : hit_.match.highlights) {
             if (b <= a || b > snippet_.size()) continue;
-            const DWRITE_TEXT_RANGE range{a + 1, b - a};   // +1: the opening quote
-            layout->SetFontAxisValues(heavy, 2, range);
-            layout->SetFontWeight(DWRITE_FONT_WEIGHT_SEMI_BOLD, range);   // a static UI font picks its bold face
-            if (bright) layout->SetDrawingEffect(bright.Get(), range);
+            // +1: the opening quote. Weight 620 (a static UI font picks its semibold face).
+            gfx::emphasizeRange(layout.Get(), static_cast<uint32_t>(a + 1), static_cast<uint32_t>(b - a), 620, col.fgPrimary);
         }
-        DWRITE_TEXT_METRICS m{};
-        layout->GetMetrics(&m);
+        const gfx::TextMetrics m = gfx::textMetrics(layout.Get());
         c.text(layout.Get(), r.x, r.y + (r.h - m.height) * 0.5f, col.fgSecondary);
     }
 

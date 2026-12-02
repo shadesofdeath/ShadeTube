@@ -178,7 +178,7 @@ void HeaderCover::paint(Canvas& c) {
     if (const float shadow = (1.f - f.coverProgress) * shown; shadow > 0.01f)
         c.shadow(r, 2, 40 * k, 18 * k, colors().shadowCard.mulAlpha(0.35f / 0.45f * shadow));
     // Drawn at the slot's size and scaled: the image keeps the bitmap it was loaded at (no reload while it shrinks).
-    c.pushTransform(D2D1::Matrix3x2F::Scale(k, k) * D2D1::Matrix3x2F::Translation(r.x, r.y));
+    c.pushTransform(gfx::Matrix::Scale(k, k) * gfx::Matrix::Translation(r.x, r.y));
     h->drawCover(c, {0, 0, slot.w, slot.h}, 2.f / k);
     c.popTransform();
     if (hover_ && editable()) {   // "edit": the dialog that changes the picture
@@ -352,8 +352,8 @@ void CollapseBar::paintTitle(Canvas& c) {
         bigA = 1.f - collapse::smoothstep(mix * 2.f);
         compactA = collapse::smoothstep(mix * 2.f - 1.f);
     }
-    c.pushTransform(D2D1::Matrix3x2F::Translation(-tb.x, -cy) * D2D1::Matrix3x2F::Scale(k, k) *
-                    D2D1::Matrix3x2F::Translation(a.x, a.y));
+    c.pushTransform(gfx::Matrix::Translation(-tb.x, -cy) * gfx::Matrix::Scale(k, k) *
+                    gfx::Matrix::Translation(a.x, a.y));
     if (compactA > 0.001f) c.text(compact, {tb.x, cy - sz.h * 0.5f, w, sz.h}, fg.mulAlpha(compactA));
     if (bigA > 0.001f) c.text(big, tb, fg.mulAlpha(bigA));
     c.popTransform();
@@ -382,12 +382,12 @@ void CollapseBar::paint(Canvas& c) {
             c.hline(page.x, page.right(), page.y + kBarH - 1, colors().hairDefault.mulAlpha(f.hairline));
     }
     const Rect r = rect();
-    c.pushTransform(D2D1::Matrix3x2F::Translation(r.x, r.y));
+    c.pushTransform(gfx::Matrix::Translation(r.x, r.y));
     if (cover_->visible()) cover_->paint(c);
     c.popTransform();
     paintTitle(c);
     if (f.buttons > 0.01f && header_->play_) {
-        c.pushTransform(D2D1::Matrix3x2F::Translation(r.x, r.y));
+        c.pushTransform(gfx::Matrix::Translation(r.x, r.y));
         c.pushOpacity(f.buttons);
         if (header_->shuffle_ && header_->shuffle_->visible()) shuffle_->paint(c);
         play_->paint(c);
