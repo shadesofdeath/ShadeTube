@@ -65,6 +65,9 @@ struct LiveDecoder::Ff {
     }
 };
 
+LiveDecoder::LiveDecoder() = default;
+LiveDecoder::~LiveDecoder() { close(); }
+
 void LiveDecoder::close() {
     ff_.reset();
     opus_.reset();

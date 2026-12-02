@@ -11,10 +11,9 @@ namespace st::audio::curl {
 // curl_global_init once per process (thread-safe).
 void ensureInit();
 
-// The proxy setting now (core/Proxy) on `easy`: Sistem = the environment's (http_proxy / https_proxy / no_proxy, as
-// curl reads them), Kapalı = none, HTTP / SOCKS5 = that server (names resolved by a SOCKS5 proxy: socks5h), with its
-// credentials and "Yerel adresleri atla". Returns the generation it applied (core/Proxy generation()).
-uint64_t applyProxy(CURL* easy);
+// The proxy setting now on `easy` for a request to `url` (core/Proxy applyToCurl). Returns the generation it applied
+// (core/Proxy generation()): a transfer whose generation is no longer current reconnects.
+uint64_t applyProxy(CURL* easy, const std::string& url);
 
 // Common options: no signals, the user agent, connect timeout, a stall timeout (no byte for `stallSeconds`), TLS
 // verification on, redirects (`follow`; https never to plain http when `secureOnly`), raw bodies (no decoding).

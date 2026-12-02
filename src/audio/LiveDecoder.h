@@ -26,8 +26,8 @@ namespace st::audio {
 
 class LiveDecoder {
 public:
-    LiveDecoder() = default;
-    ~LiveDecoder() { close(); }
+    LiveDecoder();
+    ~LiveDecoder();
     LiveDecoder(const LiveDecoder&) = delete;
     LiveDecoder& operator=(const LiveDecoder&) = delete;
 

@@ -14,9 +14,11 @@
 //              regression
 //   visualizer_test                      the checks above
 //   visualizer_test wav <file.wav> [s]   writes the synthetic song (default 90 s, 120 BPM, 48 kHz stereo 16 bit)
+#include "audio/FileIo.h"
 #include "audio/VisualAnalysis.h"
 
-#include <windows.h>
+#define ST_TEST_WMAIN
+#include "../common/TestPlatform.h"
 
 #include <algorithm>
 #include <chrono>
@@ -207,7 +209,7 @@ Song makeSong(int rate, double bpm, double seconds, bool full) {
 }
 
 bool writeWav(const std::wstring& path, const Song& s) {
-    std::ofstream f(path, std::ios::binary);
+    std::ofstream f(st::audio::plat::fsPath(path), std::ios::binary);
     if (!f) return false;
     const uint32_t frames = static_cast<uint32_t>(s.l.size()), bytes = frames * 4;
     auto u32 = [&](uint32_t v) { f.write(reinterpret_cast<const char*>(&v), 4); };

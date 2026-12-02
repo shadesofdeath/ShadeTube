@@ -92,6 +92,9 @@ GUID inputSubtype(const live::Frame& f) {
 
 } // namespace
 
+LiveDecoder::LiveDecoder() = default;
+LiveDecoder::~LiveDecoder() { close(); }
+
 void LiveDecoder::close() {
     if (mft_) mft_->ProcessMessage(MFT_MESSAGE_NOTIFY_END_STREAMING, 0);
     outSample_.Reset();

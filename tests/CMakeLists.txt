@@ -12,7 +12,12 @@ endif()
 # Linux: only the folders whose programs build there (their modules are ON in the top-level CMakeLists.txt and their
 # sources are ported). Add yours when it builds and passes on Linux, one line each, in alphabetical order.
 set(_linux_tests
+    audiodsp
+    automix
     coreport
+    key
+    tempo
+    visualizer
 )
 foreach(_dir ${_linux_tests})
     add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/${_dir})

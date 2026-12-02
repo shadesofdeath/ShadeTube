@@ -7,5 +7,8 @@ add_library(xiph_vorbis STATIC
     lib/lookup.c lib/lpc.c lib/lsp.c lib/mapping0.c lib/mdct.c lib/psy.c lib/registry.c lib/res0.c lib/sharedbook.c
     lib/smallft.c lib/synthesis.c lib/vorbisfile.c lib/window.c)
 target_include_directories(xiph_vorbis PUBLIC include PRIVATE lib)
+if(NOT MSVC)
+    target_include_directories(xiph_vorbis SYSTEM PUBLIC include)   # its headers' unused statics: not our warnings
+endif()
 target_link_libraries(xiph_vorbis PUBLIC xiph_ogg)
 target_compile_options(xiph_vorbis PRIVATE $<IF:$<C_COMPILER_ID:MSVC>,/W0,-w>)

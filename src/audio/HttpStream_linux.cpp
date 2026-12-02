@@ -238,7 +238,7 @@ struct HttpStream::Impl {
         following = !publicOnly;
         // Radio CDNs redirect https -> http too. Public only: each hop is checked in follow() first.
         curl::setCommon(easy, kUserAgent, kTimeoutSeconds, kTimeoutSeconds, following, false);
-        proxyGeneration = curl::applyProxy(easy);
+        proxyGeneration = curl::applyProxy(easy, r.url);
         curl_easy_setopt(easy, CURLOPT_URL, r.url.c_str());
         curl_easy_setopt(easy, CURLOPT_ERRORBUFFER, errorBuffer);
         errorBuffer[0] = 0;

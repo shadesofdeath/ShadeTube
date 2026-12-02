@@ -273,7 +273,7 @@ ProgressiveBuffer::Fetch ProgressiveBuffer::fetch(HttpState& http, int64_t start
     curl_easy_setopt(easy, CURLOPT_SHARE, http.share);
     curl_easy_setopt(easy, CURLOPT_ERRORBUFFER, errorBuffer);
     curl_easy_setopt(easy, CURLOPT_BUFFERSIZE, 64L * 1024);
-    curl::applyProxy(easy);
+    curl::applyProxy(easy, url);
     curl_slist* headers = nullptr;
     if (!useParam) {
         const int64_t last = probe ? start + kChunk - 1 : end - 1;
@@ -324,7 +324,8 @@ ProgressiveBuffer::Fetch ProgressiveBuffer::fetch(HttpState& http, int64_t start
     };
 
     curl_easy_setopt(easy, CURLOPT_HEADERDATA, &ctx);
-    curl_easy_setopt(easy, CURLOPT_HEADERFUNCTION, +[](char* data, size_t size, size_t count, void* user) -> size_t {
+    // (Named first: curl_easy_setopt is a macro, and a lambda's commas would split its arguments.)
+    curl_write_callback onHeader = [](char* data, size_t size, size_t count, void* user) -> size_t {
         auto& c = *static_cast<Ctx*>(user);
         const size_t n = size * count;
         if (n >= 5 && std::memcmp(data, "HTTP/", 5) == 0) {   // a new response (redirects): its own headers
@@ -337,10 +338,11 @@ ProgressiveBuffer::Fetch ProgressiveBuffer::fetch(HttpState& http, int64_t start
             else if (name == "content-length") c.contentLength = value;
         }
         return n;
-    });
+    };
+    curl_easy_setopt(easy, CURLOPT_HEADERFUNCTION, onHeader);
     ctx.check = check;
     curl_easy_setopt(easy, CURLOPT_WRITEDATA, &ctx);
-    curl_easy_setopt(easy, CURLOPT_WRITEFUNCTION, +[](char* data, size_t size, size_t count, void* user) -> size_t {
+    curl_write_callback onBody = [](char* data, size_t size, size_t count, void* user) -> size_t {
         auto& c = *static_cast<Ctx*>(user);
         ProgressiveBuffer& b = *c.self;
         const size_t n = size * count;
@@ -379,7 +381,8 @@ ProgressiveBuffer::Fetch ProgressiveBuffer::fetch(HttpState& http, int64_t start
             if (b.cancelled_.load()) return stop(Fetch::Cancelled);
         }
         return n;
-    });
+    };
+    curl_easy_setopt(easy, CURLOPT_WRITEFUNCTION, onBody);
 
     CURLM* multi = curl_multi_init();
     curl_multi_add_handle(multi, easy);

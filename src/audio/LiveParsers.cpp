@@ -5,12 +5,11 @@
 
 #ifdef _WIN32
 #include <windows.h>
-#else
-#include <cstdlib>
 #endif
 
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
 #include <cstring>
 
 namespace st::audio::live {
@@ -216,8 +215,8 @@ std::string attribute(const std::vector<std::pair<std::string, std::string>>& at
 
 void parseByteRange(std::string_view s, int64_t& offset, int64_t& length) {
     const size_t at = s.find('@');
-    length = _atoi64(std::string(s.substr(0, at)).c_str());
-    offset = at == std::string_view::npos ? -1 : _atoi64(std::string(s.substr(at + 1)).c_str());
+    length = std::strtoll(std::string(s.substr(0, at)).c_str(), nullptr, 10);
+    offset = at == std::string_view::npos ? -1 : std::strtoll(std::string(s.substr(at + 1)).c_str(), nullptr, 10);
     if (length <= 0) length = offset = -1;
 }
 
@@ -1152,7 +1151,7 @@ HlsPlaylist parseHls(std::string_view body, const std::string& baseUrl) {
             if (line.starts_with("#EXT-X-STREAM-INF:")) {
                 const auto attrs = parseAttributes(line.substr(18));
                 HlsVariant v;
-                v.bandwidth = _atoi64(attribute(attrs, "BANDWIDTH").c_str());
+                v.bandwidth = std::strtoll(attribute(attrs, "BANDWIDTH").c_str(), nullptr, 10);
                 v.codecs = attribute(attrs, "CODECS");
                 v.audioGroup = attribute(attrs, "AUDIO");
                 pendingVariant = std::move(v);
@@ -1169,7 +1168,7 @@ HlsPlaylist parseHls(std::string_view body, const std::string& baseUrl) {
             } else if (line.starts_with("#EXT-X-TARGETDURATION:")) {
                 pl.targetDuration = atof(std::string(line.substr(22)).c_str());
             } else if (line.starts_with("#EXT-X-MEDIA-SEQUENCE:")) {
-                pl.mediaSequence = _atoi64(std::string(line.substr(22)).c_str());
+                pl.mediaSequence = std::strtoll(std::string(line.substr(22)).c_str(), nullptr, 10);
             } else if (line.starts_with("#EXT-X-ENDLIST")) {
                 pl.endList = true;
             } else if (line.starts_with("#EXTINF:")) {

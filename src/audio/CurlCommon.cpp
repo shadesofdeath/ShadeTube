@@ -12,41 +12,10 @@ void ensureInit() {
     std::call_once(once, [] { curl_global_init(CURL_GLOBAL_DEFAULT); });
 }
 
-uint64_t applyProxy(CURL* easy) {
+uint64_t applyProxy(CURL* easy, const std::string& url) {
     // generation() first: a change while this runs makes the transfer stale at once (it reconnects), never the reverse.
     const uint64_t generation = proxy::generation();
-    const proxy::Config c = proxy::current();
-    switch (c.mode) {
-    case proxy::Mode::System:
-        break;   // curl reads http_proxy / https_proxy / all_proxy / no_proxy itself
-    case proxy::Mode::Off:
-        curl_easy_setopt(easy, CURLOPT_PROXY, "");
-        curl_easy_setopt(easy, CURLOPT_NOPROXY, "*");
-        break;
-    case proxy::Mode::Http:
-    case proxy::Mode::Socks5: {
-        if (!c.usable()) {
-            // Never direct: an address nothing listens on, so every request fails (as the bridge does on Windows).
-            curl_easy_setopt(easy, CURLOPT_PROXY, "http://0.0.0.0:9");
-            break;
-        }
-        const bool v6 = c.host.find(':') != std::string::npos && c.host.front() != '[';
-        const std::string host = v6 ? "[" + c.host + "]" : c.host;
-        const std::string url = std::format("{}://{}:{}", c.mode == proxy::Mode::Http ? "http" : "socks5h", host, c.port);
-        curl_easy_setopt(easy, CURLOPT_PROXY, url.c_str());
-        if (!c.user.empty()) {
-            curl_easy_setopt(easy, CURLOPT_PROXYUSERNAME, c.user.c_str());
-            curl_easy_setopt(easy, CURLOPT_PROXYPASSWORD, c.password.c_str());
-            curl_easy_setopt(easy, CURLOPT_PROXYAUTH, CURLAUTH_BASIC);
-        }
-        // "Yerel adresleri atla": this machine and the private ranges directly (judged without DNS, as on Windows).
-        curl_easy_setopt(easy, CURLOPT_NOPROXY,
-                         c.bypassLocal ? "localhost,127.0.0.0/8,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,"
-                                         "fc00::/7,fe80::/10,.local,.lan,.home,.internal"
-                                       : "");
-        break;
-    }
-    }
+    proxy::applyToCurl(easy, url);
     return generation;
 }
 
