@@ -2,6 +2,7 @@
 
 #include "app/Accounts.h"
 #include "app/Blacklist.h"
+#include "app/Snooze.h"
 #include "app/Commands.h"
 #include "app/ConnectScreen.h"
 #include "app/DownloadSync.h"
@@ -10,6 +11,7 @@
 #include "app/LyricsFullscreen.h"
 #include "app/NowPlaying.h"
 #include "app/PlaylistTransfer.h"
+#include "app/PrivateSessionUi.h"
 #include "app/RuleListsPage.h"
 #include "app/PodcastUi.h"
 #include "app/SmartShuffle.h"
@@ -63,6 +65,8 @@ TitleBar::TitleBar() {
     friends_->setVisible(false);
     // "SPOTIFY · <NAME>": a click opens the account menu (switch / add / sign out).
     account_ = add<accounts::AccountChip>();
+    private_ = add<PrivateSessionChip>();
+    private_->setVisible(false);
 
     min_ = add<Button>(ButtonKind::Caption, L"", "minimize");
     max_ = add<Button>(ButtonKind::Caption, L"", "maximize");
@@ -95,6 +99,10 @@ void TitleBar::layout() {
     auto* chip = static_cast<accounts::AccountChip*>(account_);
     const float maxW = std::max(0.f, r.w - 8 - 120 - 12 - 28 - 16 - 188);
     account_->setRect({188, 6, std::min(chip->naturalWidth(), maxW), 28});
+    // Gizli oturum: right after the account chip while there is room for it.
+    auto* priv = static_cast<PrivateSessionChip*>(private_);
+    const float px = account_->rect().right() + 8, pw = priv->naturalWidth();
+    private_->setRect({px, 8, px + pw <= 188 + maxW ? pw : 0.f, 24});
 }
 
 void TitleBar::paint(Canvas& c) {
@@ -108,6 +116,7 @@ void TitleBar::paint(Canvas& c) {
         friends_->setVisible(!nowPlaying_ && socialAvailable());
         friends_->setActive(shell->friendsOpen());
     }
+    private_->setVisible(!nowPlaying_ && PrivateSessionChip::visibleNow() && private_->rect().w > 0);
     if (!nowPlaying_) {
         // The mark in the accent (it follows the playing song's cover, cross-fading with the rest of the UI).
         gfx::Icons::drawRecolored(c.dc(), "logo/logo-mark", {r.x + 16, r.y + 11, 18, 18}, c.scale(),
@@ -1841,7 +1850,8 @@ void QueuePanel::paint(Canvas& c) {
         // Kara liste: an upcoming blocked track is skipped by the player, so it is dimmed like in the track tables;
         // the badge also marks a blocked track that plays because the user picked it.
         const bool blocked = blacklist::isBlocked(t);
-        const float alpha = blocked && !current ? 0.38f : 1.f;
+        const int64_t snoozedUntil = blocked ? 0 : snooze::snoozedUntil(t);   // "30 gün ertele": skipped the same way
+        const float alpha = (blocked || snoozedUntil > 0) && !current ? 0.38f : 1.f;
         const float art = current ? 48.f : Settings::get().compactLists ? 28.f : 36.f;
         const Rect artR{x, rr.cy() - art * 0.5f, art, art};
         const bool station = radio::isStationId(t.id);
@@ -1864,6 +1874,11 @@ void QueuePanel::paint(Canvas& c) {
         if (blocked) {
             const float bw = badge::width(badge::blockedLabel());
             badge::draw(c, right - rightW - 8 - bw, rr.cy(), badge::blockedLabel(), badge::Tone::Neutral);
+            rightW += bw + 8;
+        } else if (snoozedUntil > 0) {
+            auto& label = badge::snoozedLabel(snooze::daysLeft(snoozedUntil, snooze::now()));
+            const float bw = badge::width(label);
+            badge::draw(c, right - rightW - 8 - bw, rr.cy(), label, badge::Tone::Neutral);
             rightW += bw + 8;
         }
         const float tw = std::max(0.f, right - rightW - 8 - x);

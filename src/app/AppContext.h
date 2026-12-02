@@ -200,6 +200,9 @@ void initSongRecognition();    // app/RecognizeUi.cpp    (Şarkıyı tanı: what
 void initVisualizer();         // app/Visualizer.cpp     (the full-screen visualizer: its command, track changes)
 void initTempo();              // app/Bpm.cpp            (BPM: tags + the background tempo analysis)
 void initRuleLists();          // app/RuleListsPage.cpp  (Kurallı listeler: rule-based playlists)
+void initHomeLayout();         // app/HomeCustomize.cpp  (Ana sayfayı düzenle: the Home layout of each account)
+void initAudioFocus();         // app/AudioFocusUi.cpp   (headphones / Bluetooth gone: pause; calls: duck / pause)
+void initPrivateSession();     // app/PrivateSessionUi.cpp (Gizli oturum: plays are not recorded)
 inline void initFeatures() {
     initListenStats();
     initPlaybackFeatures();
@@ -225,7 +228,15 @@ inline void initFeatures() {
     initVisualizer();
     initTempo();
     initRuleLists();
+    initHomeLayout();
+    initAudioFocus();
+    initPrivateSession();
 }
+
+// Gizli oturum (app/PrivateSessionUi.cpp): on / off (Settings::privateSessionEnds says when it ends by itself), and the
+// checked "Gizli oturum" item of the account menu.
+void togglePrivateSession();
+ui::MenuItem privateSessionMenuItem();
 
 // Radio (app/Radio.cpp). Spotify's radio for a seed (spotify:track: / artist: / album: / playlist: URI) replaces the
 // queue and starts playing; toasts on failure. Needs a Spotify session (radioAvailable()).

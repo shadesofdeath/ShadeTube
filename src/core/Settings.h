@@ -161,6 +161,18 @@ struct Settings {
     // lyric line shows.
     std::string visualizerMode = "ring";
     bool visualizerLyrics = true;
+    // Headphones, Bluetooth and calls (app/AudioFocus): pause when the output in use goes away (or the default moves
+    // off headphones / Bluetooth), play again when it is back (off by default), and what a call does: "none" (Windows'
+    // own Communications setting decides), "duck" (lower the volume) or "pause" (and play again after the call).
+    bool pauseOnDeviceLoss = true;
+    bool resumeOnDeviceReturn = false;
+    std::string callAction = "none";
+    // Gizli oturum (app/PrivateSession): when it ends ("6h" after six hours, "restart" with the app) and the end time of
+    // a six-hour session still running (unix seconds; 0 = none), so it survives a restart.
+    std::string privateSessionEnds = "6h";
+    int64_t privateSessionUntil = 0;
+    // When the Home's support card was closed (unix seconds; 0 = never): it shows again 60 days later (app/HomeCustomize).
+    int64_t supportCardHiddenAt = 0;
 
     static Settings& get();
     void load();

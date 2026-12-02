@@ -165,6 +165,12 @@ void Settings::load() {
     read(j, "trackColumns", trackColumns);
     read(j, "visualizerMode", visualizerMode);
     read(j, "visualizerLyrics", visualizerLyrics);
+    read(j, "pauseOnDeviceLoss", pauseOnDeviceLoss);
+    read(j, "resumeOnDeviceReturn", resumeOnDeviceReturn);
+    read(j, "callAction", callAction);
+    read(j, "privateSessionEnds", privateSessionEnds);
+    read(j, "privateSessionUntil", privateSessionUntil);
+    read(j, "supportCardHiddenAt", supportCardHiddenAt);
     volume = std::clamp(volume, 0.0f, 1.0f);
 }
 
@@ -271,6 +277,12 @@ void Settings::save() const {
         {"trackColumns", trackColumns},
         {"visualizerMode", visualizerMode},
         {"visualizerLyrics", visualizerLyrics},
+        {"pauseOnDeviceLoss", pauseOnDeviceLoss},
+        {"resumeOnDeviceReturn", resumeOnDeviceReturn},
+        {"callAction", callAction},
+        {"privateSessionEnds", privateSessionEnds},
+        {"privateSessionUntil", privateSessionUntil},
+        {"supportCardHiddenAt", supportCardHiddenAt},
     };
     // Write-then-rename so a crash never leaves a truncated settings file.
     const auto path = paths::settingsFile();

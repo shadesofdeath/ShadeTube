@@ -2,6 +2,7 @@
 // in app/Updater (check / download / verify / swap) and app/Installer (uninstall key / relaunch); this file owns the
 // UI-thread state, the startup check and the rows. Installing is the setup's job (src/setup, ShadeTubeSetup.exe): a
 // portable copy offers no install here.
+#include "app/HomeCustomize.h"
 #include "app/Installer.h"
 #include "app/SettingsWidgets.h"
 #include "app/Updater.h"
@@ -510,6 +511,11 @@ void buildAboutSection(ui::Column* c, const std::function<void()>& rebuild) {
     c->add<SettingRow>(L"ShadeTube " + toWide(version),
                        tr(L"Direct2D + DirectWrite ile yazılmış yerel Windows uygulaması. Katalog: MusicBrainz, Cover Art Archive, "
                           L"ListenBrainz ve Wikimedia Commons (açık veri). Ses: YouTube (YoutubeExplode C++). Sözler: LRCLIB."));
+    // Destek ol: the developer's Buy Me a Coffee page (the Home card's permanent twin; app/HomeCustomize).
+    c->add<AboutRow>(tr(L"ShadeTube'a destek ol"),
+                     tr(L"ShadeTube reklamsız, ücretsiz ve tek bir geliştiricinin emeği. Gelişmeye devam etmesi için bir kahve "
+                        L"ısmarlayabilirsin."))
+        ->button(ButtonKind::Secondary, tr(L"Destek ol"), "coffee", [] { home::openSupportPage(); });
     settingsToggle(c, tr(L"Güncellemeleri otomatik denetle"),
                    tr(L"Açılışta, günde en fazla bir kez GitHub'daki yeni sürümlere bakılır. Yalnızca sürüm bilgisi istenir."),
                    Settings::get().updateCheck, [](bool v) { Settings::get().updateCheck = v; });

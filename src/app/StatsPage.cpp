@@ -10,6 +10,7 @@
 #include "app/ListenStats.h"
 #include "app/PageWidgets.h"
 #include "app/Pages.h"
+#include "app/PrivateSession.h"
 #include "app/ScrobbleImport.h"
 #include "app/Scrobbler.h"
 #include "app/SettingsWidgets.h"
@@ -2103,8 +2104,9 @@ void initListenStats() {
     loadArtAsync();
     // A new track: store the previous play, start the next (or continue it: re-resolve / "Yanlış eşleşme?").
     // A radio station is not recorded: hours of a station would count as one very long "song". Nor is a podcast episode.
+    // Nor anything of a private session (app/PrivateSession).
     c.trackChangedHooks.push_back([](const catalog::Track& t) {
-        if (radio::isStationId(t.id) || catalog::isPodcastId(t.id)) {
+        if (radio::isStationId(t.id) || catalog::isPodcastId(t.id) || !privsession::records(privsession::Recorder::Stats)) {
             store().stop(steadyMs());
             return;
         }
@@ -2113,6 +2115,10 @@ void initListenStats() {
     });
     // Pause / resume / seek / stop: sample right away, so a seek or a pause splits the listened time exactly.
     c.playerChangedHooks.push_back([] { sample(); });
+    // A private session started: the song playing now counts up to here (its time before), then no more.
+    privsession::onChanged([] {
+        if (privsession::active()) store().stop(steadyMs());
+    });
     // Every ~2 s: accumulate the listened time; save when something was stored, at most every 30 s. The UI thread only
     // snapshots the plays; serializing and writing the file (flushed, the previous one kept) runs on a worker.
     c.housekeepingHooks.push_back([] {

@@ -76,6 +76,13 @@ add_executable(ShadeTube WIN32
     HistoryImport.cpp HistoryImport.h
     HomePage.cpp
     HomeWidgets.cpp HomeWidgets.h
+    HomeLayout.cpp HomeLayout.h     # Ana sayfayı düzenle: shelf order / hidden / pins (standalone)
+    HomeCustomize.cpp HomeCustomize.h
+    AudioFocus.cpp AudioFocus.h     # headphones / Bluetooth lost, calls (standalone)
+    AudioFocusUi.cpp
+    Snooze.cpp Snooze.h             # 30 gün ertele (standalone)
+    PrivateSession.cpp PrivateSession.h   # Gizli oturum (standalone)
+    PrivateSessionUi.cpp
     LibrarySort.cpp LibrarySort.h
     LibraryView.cpp LibraryView.h
     OverlayDemo.cpp OverlayDemo.h

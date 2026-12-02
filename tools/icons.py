@@ -794,6 +794,21 @@ def _(g):
         g.pdot(bx, y)
 
 
+@icon("coffee")
+def _(g):
+    # A cup (rim on top, round bottom corners), its handle on the right, two wisps of steam (left out at 12 / 14).
+    x0, x1, y0, y1 = g.X(4.5), g.X(16.5), g.X(10), g.X(20)
+    r = g.U(3)
+    g.pd(f"M{fmt(x0)} {fmt(y0)}V{fmt(y1 - r)}A{fmt(r)} {fmt(r)} 0 0 0 {fmt(x0 + r)} {fmt(y1)}"
+         f"H{fmt(x1 - r)}A{fmt(r)} {fmt(r)} 0 0 0 {fmt(x1)} {fmt(y1 - r)}V{fmt(y0)}Z")
+    ha, hb = g.X(12.5), g.X(17.5)
+    hr = (hb - ha) / 2
+    g.pd(f"M{fmt(x1)} {fmt(ha)}A{fmt(hr)} {fmt(hr)} 0 0 1 {fmt(x1)} {fmt(hb)}")
+    if not g.small:
+        for x in (8.5, 12.5):
+            g.line(x, 3.5, x, 6.5)
+
+
 @icon("lock")
 def _(g):
     x0, x1, y0, y1 = g.X(5), g.X(19), g.X(10.5), g.X(20.5)

@@ -290,6 +290,7 @@ private:
 
         c = card("connections", "link", tr(L"Bağlantılar"), tr(L"Last.fm ve ListenBrainz scrobble, Discord durumu"));
         buildConnections(c);
+        buildPrivateSessionRows(c, rebuilder());   // Gizli oturum: when it ends (app/PrivateSessionUi.cpp)
 
         c = card("playback", "play", tr(L"Oynatma"), tr(L"Ses kalitesi, şarkı sözleri, sonsuz çalma, yedek kaynak"));
         {
@@ -322,6 +323,7 @@ private:
             buildAltSourceRows(c, rebuilder());
             buildPreviewRows(c, rebuilder());
             buildVideoRows(c, rebuilder());
+            buildAudioFocusRows(c, rebuilder());   // headphones / Bluetooth gone, calls (app/AudioFocusUi.cpp)
         }
 
         // Equalizer, crossfade, output device.
@@ -504,6 +506,7 @@ private:
 
         c = card("blocklist", "error", tr(L"Kara liste"), tr(L"Engellenen şarkılar ve sanatçılar"));
         buildBlacklistSection(c, rebuilder());
+        buildSnoozeSection(c, rebuilder());   // Ertelenenler: songs snoozed for 30 days (app/PlaybackSettings.cpp)
 
         c = card("about", "info", tr(L"Hakkında"), tr(L"Sürüm, güncellemeler, kurulum"));
         buildAboutSection(c, rebuilder());

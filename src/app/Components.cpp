@@ -6,6 +6,7 @@
 #include "app/DragDrop.h"
 #include "app/LyricsFullscreen.h"
 #include "app/SmartShuffle.h"
+#include "app/Snooze.h"
 #include "app/Router.h"
 #include "app/Together.h"
 #include "core/Dispatcher.h"
@@ -403,6 +404,15 @@ gfx::Text& blockedLabel() {
 gfx::Text& localLabel() {
     static gfx::Text& t = *new gfx::Text(tr(L"YEREL"), type::monoBadge);
     return t;
+}
+gfx::Text& snoozedLabel(int daysLeft) {
+    static auto& labels = *new std::unordered_map<int, gfx::Text>();
+    auto it = labels.find(daysLeft);
+    if (it == labels.end())
+        it = labels.emplace(daysLeft, gfx::Text(toUpperTr(std::wstring(tr(L"Ertelendi")) + L" · " + i18n::plural(L"{} gün", daysLeft)),
+                                                type::monoBadge))
+                 .first;
+    return it->second;
 }
 gfx::Text& unavailableLabel() {
     static gfx::Text& t = *new gfx::Text(toUpperTr(tr(L"Kullanılamıyor")), type::monoBadge);
@@ -819,6 +829,7 @@ TrackTable::RowText& TrackTable::rowText(int di) {
         swprintf(num, 16, L"%02d", opts_.albumNumbering ? t.trackNumber : di + 1);
         rt.num = gfx::Text(num, type::monoDuration);
         rt.blocked = blacklist::isBlocked(t);
+        if (const int64_t until = snooze::snoozedUntil(t); until > 0) rt.snoozedDays = snooze::daysLeft(until, snooze::now());
         if (chipFor) rt.chip = gfx::Text(chipFor(t), type::monoBadge);   // laid out once with the row (not per frame)
         rt.titleW = std::ceil(rt.title.measure().w);
         rt.artistW = rt.artist.empty() ? 0.f : std::ceil(rt.artist.measure().w);
@@ -1099,7 +1110,7 @@ void TrackTable::paintRow(Canvas& c, int i, const Rect& r, const Layout& cl) {
     const RowMetrics m = rowMetrics();
     // Unplayable and blocked (kara liste) rows are dimmed; a blocked row still plays when picked directly. Rows of this
     // table being dragged to a new place are dimmed while they travel.
-    float alpha = t.playable && !tx.blocked ? 1.f : 0.38f;
+    float alpha = t.playable && !tx.blocked && tx.snoozedDays == 0 ? 1.f : 0.38f;
     if (dragging_ && !reorderRows_.empty() && selected && dropAt_ >= 0) alpha *= 0.45f;
 
     // The playing row: a faint accent tint, so it is found at a glance while scrolling (selection runs are painted
@@ -1140,6 +1151,7 @@ void TrackTable::paintRow(Canvas& c, int i, const Rect& r, const Layout& cl) {
     if (t.recommended) badgesW += smartshuffle::badgeWidth() + badge::kGap;
     if (!addedBy.empty()) badgesW += together::addedBadgeWidth(addedBy) + badge::kGap;
     if (tx.blocked) badgesW += badge::width(badge::blockedLabel()) + badge::kGap;
+    if (tx.snoozedDays > 0) badgesW += badge::width(badge::snoozedLabel(tx.snoozedDays)) + badge::kGap;
     if (local) badgesW += badge::width(badge::localLabel()) + badge::kGap;
     if (!tx.chip.empty()) badgesW += badge::width(tx.chip) + badge::kGap;   // chipFor's label (a blend's "whose taste")
     const float roomW = std::max(0.f, blockR - x0);
@@ -1160,6 +1172,7 @@ void TrackTable::paintRow(Canvas& c, int i, const Rect& r, const Layout& cl) {
         if (!tx.chip.empty()) bx += badge::draw(c, bx, cy, tx.chip, badge::Tone::Accent) + badge::kGap;
         if (!addedBy.empty()) bx += together::drawAddedBadge(c, bx, cy, addedBy) + badge::kGap;
         if (tx.blocked) bx += badge::draw(c, bx, cy, badge::blockedLabel(), badge::Tone::Neutral) + badge::kGap;
+        if (tx.snoozedDays > 0) bx += badge::draw(c, bx, cy, badge::snoozedLabel(tx.snoozedDays), badge::Tone::Neutral) + badge::kGap;
         if (local) badge::draw(c, bx, cy, badge::localLabel(), badge::Tone::Neutral);
     }
     if (!alone) {
@@ -1206,6 +1219,10 @@ void TrackTable::paint(Canvas& c) {
     const Rect r = rect();
     if (const uint64_t rev = blacklist::revision(); rev != blockRev_) {   // blocked / unblocked: re-evaluate the rows
         blockRev_ = rev;
+        texts_.clear();
+    }
+    if (const uint64_t rev = snooze::revision(); rev != snoozeRev_) {     // snoozed / ended: the same
+        snoozeRev_ = rev;
         texts_.clear();
     }
     // The playing song liked / unliked elsewhere (the player bar's heart, Ctrl+L, a menu): its row's heart answers too.
