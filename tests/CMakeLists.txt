@@ -16,11 +16,17 @@ endif()
 set(_linux_tests
     accounts
     altsource
+    audio
     audiocache
+    audiodsp
+    automix
+    codecs
     coreport
     credits
     desktop
+    downloads
     jam
+    key
     links
     login
     lyrics
@@ -31,7 +37,9 @@ set(_linux_tests
     queueundo
     remote
     smtc
+    tempo
     uiport
+    visualizer
     ytmusic
 )
 foreach(_dir ${_linux_tests})

@@ -13,7 +13,7 @@
 //   tempo_test file <path...>  estimates of real files (the decoded part, the time it took)
 #include "audio/Tempo.h"
 
-#include <windows.h>
+#include "../common/TestPlatform.h"
 
 #include <chrono>
 #include <cmath>
