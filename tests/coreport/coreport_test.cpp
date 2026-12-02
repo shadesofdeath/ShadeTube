@@ -127,6 +127,8 @@ static void utf() {
     CHECK(fromCodePage("\x80 caf\xE9", 1252) == "€ café");
     CHECK(fromCodePage("\xFE\xF0\xFD", 1254) == "şğı");
     CHECK(fromCodePage("caf\xE9", 28591) == "café");
+    CHECK(toUtf8(fromUtf16(u"a\U0001F3B5b")) == "a\xF0\x9F\x8E\xB5" "b");
+    CHECK(toUtf8(fromUtf16(std::u16string(1, char16_t(0xD800)) + u"x")) == "\xEF\xBF\xBDx");
     i18n::init("tr");
 }
 

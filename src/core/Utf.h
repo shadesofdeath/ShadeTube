@@ -7,6 +7,9 @@ namespace st {
 
 std::wstring toWide(std::string_view utf8);
 std::string toUtf8(std::wstring_view wide);
+// UTF-16 code units (text decoded from UTF-16 bytes: BOM files, ID3, feeds) as a wstring: the same units on Windows;
+// on Linux (UTF-32 wchar_t) surrogate pairs joined into code points, a lone surrogate U+FFFD.
+std::wstring fromUtf16(std::u16string_view units);
 
 // Locale-aware (tr-TR) case mapping: i -> İ, ı -> I. Used for mono uppercase labels.
 std::wstring toUpperTr(std::wstring_view s);

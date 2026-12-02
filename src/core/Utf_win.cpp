@@ -20,6 +20,8 @@ std::string toUtf8(std::wstring_view w) {
     return s;
 }
 
+std::wstring fromUtf16(std::u16string_view units) { return std::wstring(units.begin(), units.end()); }
+
 // Casing follows the UI language (i18n::init): tr-TR maps i -> İ, en-US i -> I. Set once at startup.
 static const wchar_t* g_caseLocale = L"tr-TR";
 void setCaseLocale(const wchar_t* localeName) { g_caseLocale = localeName; }

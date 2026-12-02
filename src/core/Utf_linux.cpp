@@ -89,6 +89,23 @@ std::string toUtf8(std::wstring_view w) {
     return out;
 }
 
+std::wstring fromUtf16(std::u16string_view u) {
+    std::wstring out;
+    out.reserve(u.size());
+    for (size_t i = 0; i < u.size(); ++i) {
+        const char16_t c = u[i];
+        if (c >= 0xD800 && c <= 0xDBFF && i + 1 < u.size() && u[i + 1] >= 0xDC00 && u[i + 1] <= 0xDFFF) {
+            out.push_back(static_cast<wchar_t>(0x10000 + ((c - 0xD800) << 10) + (u[i + 1] - 0xDC00)));
+            ++i;
+        } else if (c >= 0xD800 && c <= 0xDFFF) {
+            out.push_back(L'\uFFFD');
+        } else {
+            out.push_back(static_cast<wchar_t>(c));
+        }
+    }
+    return out;
+}
+
 // Casing follows the UI language (i18n::init): tr-TR maps i -> İ, en-US i -> I. Set once at startup.
 static const wchar_t* g_caseLocale = L"tr-TR";
 void setCaseLocale(const wchar_t* localeName) { g_caseLocale = localeName; }
