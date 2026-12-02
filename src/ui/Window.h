@@ -215,8 +215,18 @@ public:
 #else
     // Files dropped from the file manager (absolute paths) at a window point (DIPs). Unset: drops are refused.
     std::function<void(const std::vector<std::wstring>& paths, Point windowPos)> onFilesDropped;
-    // A drag of files over the window (DIPs; inside = still over it): for a drop highlight.
-    std::function<void(Point windowPos, bool inside)> onFilesDragOver;
+    // A drag of files over the window (DIPs; inside = still over it): for a drop highlight. `paths` is empty until the
+    // dragged files have arrived (and on leave). After a drop, onFilesDropped comes first.
+    std::function<void(const std::vector<std::wstring>& paths, Point windowPos, bool inside)> onFilesDragOver;
+    // A double click / right click on a drag region (Widget::isDragRegion) instead of maximizing / the window menu
+    // (the mini player: back to the main window / its own menu). Right click: at a window point (DIPs).
+    std::function<void()> onDragRegionDoubleClick;
+    std::function<void(Point windowPos)> onDragRegionMenu;
+    // The pointer entered (true) or left (false) the window.
+    std::function<void(bool inside)> onPointerInside;
+    // A new content size (DIPs at the current zoom): GTK resizes the window around it; the desktop keeps where it is.
+    // A non-resizable window gets exactly that size.
+    void resizeClient(float widthDip, float heightDip);
 #endif
 
     // Tooltip support (Window draws it in the overlay layer).

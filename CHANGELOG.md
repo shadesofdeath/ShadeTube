@@ -22,6 +22,11 @@ All notable changes to ShadeTube, newest first.
   extension); ShadeTube can start at sign-in. Spotify sign-in opens in its own window, links open in the running
   ShadeTube, and Discord shows what you listen to. Casting, the phone remote and Listen Together work as on Windows.
   Updates come from your package manager, Flathub or a new AppImage; ShadeTube tells you when a new version is out.
+- **Linux port, the window**: ShadeTube's screens draw on Linux the way they do on Windows (same layout, fonts, icons,
+  themes and animations) in a GTK 4 window with ShadeTube's own title bar. The clipboard, file dialogs and files
+  dropped from the file manager work the Linux way, the "Sistem" theme follows the desktop's light / dark setting,
+  and the mini player has a native menu. On Linux the mini player can't keep itself on top or remember where it was
+  (the desktop places it), and video mode isn't offered yet.
 
 ## 0.13.0 — 2026-12-03
 

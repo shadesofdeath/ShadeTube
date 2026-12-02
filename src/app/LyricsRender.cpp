@@ -21,6 +21,7 @@ constexpr int kBuildsPerFrame = 3;
 double g_budgetFrame = -1;
 int g_builds = 0;
 
+#ifdef _WIN32   // Linux lays the lines out as text each frame: no shapes to budget
 bool takeBuild() {
     if (ui::frame::now() != g_budgetFrame) {
         g_budgetFrame = ui::frame::now();
@@ -30,6 +31,7 @@ bool takeBuild() {
     ++g_builds;
     return true;
 }
+#endif
 
 #ifdef _WIN32
 // The karaoke fill's gradient (sung -> rest), kept while its colors stay; a device object, so the idle release drops it.

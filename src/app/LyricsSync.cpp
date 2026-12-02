@@ -26,6 +26,8 @@
 #include <wrl/client.h>
 #else
 #include "app/WinCompat_linux.h"
+#include "ui/Clipboard.h"
+#include "ui/FileDialog.h"
 #endif
 
 #include <algorithm>
@@ -42,7 +44,9 @@ namespace type = gfx::type;
 namespace fs = std::filesystem;
 using gfx::accent;
 using gfx::colors;
+#ifdef _WIN32
 using Microsoft::WRL::ComPtr;
+#endif
 using Draft = lyrics::SyncDraft;
 
 constexpr float kBodyH = 452;          // the dialog's content
@@ -62,6 +66,7 @@ std::wstring stampText(int ms) {
     return b;
 }
 
+#ifdef _WIN32
 std::wstring clipboardText(HWND hwnd) {
     std::wstring out;
     if (!OpenClipboard(hwnd)) return out;
@@ -86,6 +91,7 @@ void setClipboardText(HWND hwnd, const std::wstring& s) {
     }
     CloseClipboard();
 }
+#endif
 
 // ---- The text step: a plain multi-line editor ------------------------------------------------------------------------
 // Lines as typed (no wrapping; a long line scrolls sideways with the caret), caret and selection across lines, the
@@ -103,6 +109,9 @@ public:
         sync();
     }
     std::function<void()> onChange;
+#ifndef _WIN32
+    std::shared_ptr<bool> pasteAlive_ = std::make_shared<bool>(true);   // a paste's callback checks the editor exists
+#endif
 
     void setText(std::wstring_view text) {
         lines_.clear();
@@ -231,7 +240,13 @@ public:
         default: break;
         }
         if (e.ctrl && !e.alt) {   // not AltGr (Ctrl+Alt): AltGr + a letter types a character (Polish ą = AltGr+A)
+#ifdef _WIN32
             HWND hwnd = window() ? window()->hwnd() : nullptr;
+#else
+            // ui::clipboard: GDK reads another process's text asynchronously; the paste lands if the editor still exists.
+            ui::Window* hwnd = window();
+            const auto setClipboardText = [](ui::Window* w, const std::wstring& s) { ui::clipboard::setText(w, s); };
+#endif
             switch (e.vk) {
             case 'A':
                 anchor_ = {};
@@ -248,7 +263,15 @@ public:
                     changed();
                 }
                 return true;
+#ifdef _WIN32
             case 'V': insert(clipboardText(hwnd)); return true;
+#else
+            case 'V':
+                ui::clipboard::readText(hwnd, [this, alive = std::weak_ptr<bool>(pasteAlive_)](std::wstring text) {
+                    if (!alive.expired()) insert(text);
+                });
+                return true;
+#endif
             default: break;
             }
         }
@@ -260,7 +283,11 @@ public:
             if (hasSelection()) {
                 eraseSelection();
             } else if (caret_.col > 0) {
+#ifdef _WIN32
                 const bool word = ch == 127 || GetKeyState(VK_CONTROL) < 0;
+#else
+                const bool word = ch == 127 || ui::sys::keyDown(VK_CONTROL);
+#endif
                 const size_t from = word ? wordLeft(caret_).col : caret_.col - 1;
                 lines_[caret_.line].erase(from, caret_.col - from);
                 caret_.col = from;
@@ -708,6 +735,14 @@ std::wstring safeFileName(std::wstring w) {
 fs::path askLrcFile(const std::wstring& name) {
     wchar_t dev[MAX_PATH] = {};
     if (GetEnvironmentVariableW(L"SHADETUBE_LYRICS_EXPORT", dev, MAX_PATH) > 0) return dev;
+#ifndef _WIN32
+    ui::filedialog::Options o;
+    o.title = tr(L"Sözleri .lrc olarak dışa aktar");
+    o.fileName = safeFileName(name) + L".lrc";
+    o.filters = {{tr(L"Senkronlanmış sözler (.lrc)"), {L"*.lrc"}}};
+    o.defaultExtension = L"lrc";
+    return ui::filedialog::save(ctx().window, o);
+#else
     ComPtr<IFileSaveDialog> dlg;
     if (FAILED(CoCreateInstance(CLSID_FileSaveDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dlg)))) return {};
     const std::wstring lrc = tr(L"Senkronlanmış sözler (.lrc)");
@@ -727,6 +762,7 @@ fs::path askLrcFile(const std::wstring& name) {
     fs::path file = path;
     CoTaskMemFree(path);
     return file;
+#endif
 }
 
 bool writeText(const fs::path& file, const std::string& text) {
