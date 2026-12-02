@@ -46,6 +46,7 @@ jobs:
       - name: Dependencies
         run: |
           sudo apt-get update -q
+          # shellcheck disable=SC2086  # APT_DEPS is a list of words
           sudo apt-get install -y -q --no-install-recommends $APT_DEPS \
             xvfb xauth dbus-x11 fonts-noto-core desktop-file-utils appstream
       - name: Configure
@@ -73,7 +74,8 @@ jobs:
       - name: Dependencies
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends $APT_DEPS rpm nasm gnupg curl desktop-file-utils
+          # shellcheck disable=SC2086  # APT_DEPS is a list of words
+          sudo apt-get install -y -q --no-install-recommends $APT_DEPS rpm nasm gnupg curl patchelf desktop-file-utils
       - name: Packages
         run: tools/package-linux.sh --deb --rpm --appimage --jobs "$(nproc)" --out dist
       - uses: actions/upload-artifact@v4
@@ -92,6 +94,7 @@ jobs:
       - name: Dependencies
         run: |
           apt-get update -q
+          # shellcheck disable=SC2086  # APT_DEPS is a list of words
           DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends $APT_DEPS ca-certificates git
       - uses: actions/checkout@v4
       - name: Package
@@ -112,7 +115,7 @@ jobs:
       - name: flatpak-builder and the GNOME SDK
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends flatpak flatpak-builder ccache
+          sudo apt-get install -y -q --no-install-recommends flatpak flatpak-builder elfutils ccache
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user -y --noninteractive flathub org.gnome.Platform//51 org.gnome.Sdk//51
       - name: Bundle

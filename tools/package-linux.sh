@@ -14,8 +14,8 @@
 #   --tools DIR       download / build cache: linuxdeploy, FFmpeg (default ~/.cache/shadetube-packaging)
 #   --jobs N          parallel build jobs (default 8)
 #
-# Needs: cmake, ninja, the build dependencies (docs/DEVELOPMENT.md 1), dpkg-dev (.deb), rpm (.rpm), nasm + curl + gpg
-# (the AppImage's FFmpeg), flatpak-builder + org.gnome.Sdk (.flatpak). Run on the oldest distro release the packages
+# Needs: cmake, ninja, the build dependencies (docs/DEVELOPMENT.md 1), dpkg-dev (.deb), rpm (.rpm), nasm + patchelf + curl + gpg
+# (the AppImage), flatpak-builder + elfutils + org.gnome.Sdk//51 (.flatpak). Run on the oldest distro release the packages
 # should support: the CI builds the .deb on Ubuntu 24.04 and 26.04, the AppImage on 24.04.
 set -euo pipefail
 
@@ -62,6 +62,11 @@ fetch() {   # fetch <url> <sha256> <dest>
 }
 LINUXDEPLOY_URL=https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20251107-1/linuxdeploy-x86_64.AppImage
 LINUXDEPLOY_SHA=c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d
+APPIMAGETOOL_URL=https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+APPIMAGETOOL_SHA=ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+AIRUNTIME_TAG=20251108
+AIRUNTIME_URL=https://github.com/AppImage/type2-runtime/releases/download/$AIRUNTIME_TAG/runtime-x86_64
+AIRUNTIME_SHA=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
 FFMPEG_VER=7.1.6
 FFMPEG_SHA=d1406dea139dba8b99409d78222272fe25fe30cc5dad7e11c70874f45e4ed17f
 FFMPEG_KEY=FCF986EA15E6E293A5644F10B4322F04D67658D8   # FFmpeg release signing key <ffmpeg-devel@ffmpeg.org>
@@ -115,7 +120,7 @@ build_ffmpeg() {
     fetch "https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VER.tar.xz" "$FFMPEG_SHA" "$tar"
     if command -v gpg >/dev/null; then
         curl -fsSL -o "$tar.asc" "https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VER.tar.xz.asc" || true
-        local gh="$TOOLS/gnupg"; mkdir -p -m 700 "$gh"
+        local gh="$TOOLS/gnupg"; mkdir -p "$gh"; chmod 700 "$gh"
         GNUPGHOME="$gh" gpg --batch -q --keyserver hkps://keyserver.ubuntu.com --recv-keys "$FFMPEG_KEY" 2>/dev/null || true
         GNUPGHOME="$gh" gpg --batch -q --verify "$tar.asc" "$tar" 2>&1 | grep -q 'Good signature' \
             && echo "FFmpeg signature: good ($FFMPEG_KEY)" || echo "FFmpeg signature not checked (SHA-256 pinned)"
@@ -168,15 +173,23 @@ if want appimage; then
     echo "FFmpeg $FFMPEG_VER, https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VER.tar.xz, built by tools/package-linux.sh" \
         > "$APPDIR/usr/share/doc/shadetube/FFmpeg-SOURCE.txt"
     LD="$TOOLS/linuxdeploy-x86_64.AppImage"
-    fetch "$LINUXDEPLOY_URL" "$LINUXDEPLOY_SHA" "$LD"; chmod +x "$LD"
-    rm -f "$ABUILD"/ShadeTube-*.AppImage
-    (cd "$ABUILD" && APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 LINUXDEPLOY_OUTPUT_VERSION="$VERSION" \
-        LDAI_OUTPUT="ShadeTube-$VERSION-x86_64.AppImage" \
+    AIT="$TOOLS/appimagetool-x86_64.AppImage"
+    RUNTIME="$TOOLS/runtime-x86_64-$AIRUNTIME_TAG"
+    fetch "$LINUXDEPLOY_URL" "$LINUXDEPLOY_SHA" "$LD"
+    fetch "$APPIMAGETOOL_URL" "$APPIMAGETOOL_SHA" "$AIT"
+    fetch "$AIRUNTIME_URL" "$AIRUNTIME_SHA" "$RUNTIME"
+    chmod +x "$LD" "$AIT"
+    # linuxdeploy: AppRun, the desktop file and icon at the top of the AppDir, RUNPATHs checked.
+    (cd "$ABUILD" && APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 \
         "$LD" --appdir "$APPDIR" \
             --executable "$APPDIR/usr/bin/shadetube" \
             --desktop-file "$APPDIR/usr/share/applications/$APP_ID.desktop" \
             --icon-file "$APPDIR/usr/share/icons/hicolor/256x256/apps/$APP_ID.png" \
-            --exclude-library '*' --output appimage)
+            --exclude-library '*')
+    # appimagetool with the pinned runtime (its default downloads the "continuous" one at build time).
+    rm -f "$ABUILD"/ShadeTube-*.AppImage
+    (cd "$ABUILD" && APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 \
+        "$AIT" --no-appstream --runtime-file "$RUNTIME" "$APPDIR" "ShadeTube-$VERSION-x86_64.AppImage")
     # What the AppImage needs from the system (for the docs / a quick check on a target machine).
     echo "system libraries the app needs:"
     readelf -d "$APPDIR/usr/bin/shadetube" | sed -n 's/.*Shared library: \[\(.*\)\]/  \1/p' | grep -v -- '-st\.so'
