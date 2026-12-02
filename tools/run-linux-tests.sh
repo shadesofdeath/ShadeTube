@@ -15,28 +15,33 @@ else
         /^[ \t]*set\(_linux_tests/ { on = 1; sub(/.*set\(_linux_tests/, "") }
         on { sub(/#.*/, ""); end = sub(/\).*/, ""); for (i = 1; i <= NF; i++) print $i; if (end) on = 0 }')
 fi
-# Arguments that select a program's offline mode (docs/DEVELOPMENT.md 5.2); the others are offline by default.
-declare -A ARGS=([spotify]=offline [musicbrainz]=--offline)
-# Programs that need the network (real YouTube streams) and have no offline mode: skipped unless ST_TESTS_ONLINE=1
-# (CI runners are often refused by YouTube).
+# Arguments that select a program's offline mode (docs/DEVELOPMENT.md 5.2), by program; the others are offline by default.
+declare -A ARGS=([spotify_test]=offline [mb_test]=--offline)
+# Folders whose programs need the network (real YouTube streams) and have no offline mode: skipped unless
+# ST_TESTS_ONLINE=1 (CI runners are often refused by YouTube).
 declare -A ONLINE=([audio]=1)
+programs=0
 failed=0
 skipped=0
 for t in "${TESTS[@]}"; do
     if [ -n "${ONLINE[$t]:-}" ] && [ "${ST_TESTS_ONLINE:-0}" != 1 ]; then
         echo "SKIP $t (needs the network; ST_TESTS_ONLINE=1 runs it)"; skipped=$((skipped + 1)); continue
     fi
-    exe="$(find "$BUILD/tests/$t" -maxdepth 1 -type f -executable -name '*_test' 2>/dev/null | head -1)"
-    if [ -z "$exe" ]; then echo "FAIL $t: no *_test program in $BUILD/tests/$t"; failed=$((failed + 1)); continue; fi
-    profile="$(mktemp -d)"
-    echo "::group::$t ($(basename "$exe") ${ARGS[$t]:-})"
-    # shellcheck disable=SC2086
-    SHADETUBE_DATA_DIR="$profile" SHADETUBE_AUDIO_BACKEND=null PULSE_SERVER=none ALSA_CARD=none \
-        timeout 900 "$exe" ${ARGS[$t]:-}
-    code=$?
-    echo "::endgroup::"
-    rm -rf "$profile"
-    if [ "$code" = 0 ]; then echo "PASS $t"; else echo "FAIL $t (exit $code)"; failed=$((failed + 1)); fi
+    # Every program of the folder (tests/lyrics has several: lyrics_test, romanize_test...).
+    mapfile -t exes < <(find "$BUILD/tests/$t" -maxdepth 1 -type f -executable -name '*_test' 2>/dev/null | sort)
+    if [ ${#exes[@]} = 0 ]; then echo "FAIL $t: no *_test program in $BUILD/tests/$t"; failed=$((failed + 1)); continue; fi
+    for exe in "${exes[@]}"; do
+        name="$(basename "$exe")"
+        programs=$((programs + 1))
+        profile="$(mktemp -d)"
+        echo "::group::$t/$name ${ARGS[$name]:-}"
+        # shellcheck disable=SC2086
+        SHADETUBE_DATA_DIR="$profile" SHADETUBE_AUDIO_BACKEND=null PULSE_SERVER=none ALSA_CARD=none             timeout 900 "$exe" ${ARGS[$name]:-}
+        code=$?
+        echo "::endgroup::"
+        rm -rf "$profile"
+        if [ "$code" = 0 ]; then echo "PASS $t/$name"; else echo "FAIL $t/$name (exit $code)"; failed=$((failed + 1)); fi
+    done
 done
-echo "${#TESTS[@]} test programs, $failed failed, $skipped skipped"
+echo "${#TESTS[@]} test folders, $programs programs run, $failed failed, $skipped folders skipped"
 exit "$failed"
