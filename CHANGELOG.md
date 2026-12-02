@@ -2,6 +2,29 @@
 
 All notable changes to ShadeTube, newest first.
 
+## 0.13.0 — unreleased
+
+- **Customize Home**: "Ana sayfayı düzenle" (at the bottom of Home, or in the command palette) lets you drag Home's
+  shelves into the order you like — or move them with the arrow buttons — and hide the ones you never use; hidden
+  shelves of the open catalog are not even fetched. "Varsayılana dön" brings the original order back. Pin an album, a
+  playlist, Liked Songs or an artist from its menu ("Ana sayfaya sabitle") and it sits on a new "Sabitlenenler" shelf at
+  the very top. It works on every Home (Spotify, YouTube Music, MusicBrainz, local), new shelves show up where they
+  naturally belong, and each Spotify account keeps its own layout.
+- **Pause when headphones disconnect**: unplugging headphones, a Bluetooth headset going away or the playing device
+  disappearing now pauses the music instead of blasting it from the speakers. Optionally it plays on when the same
+  device comes back within 30 minutes. For calls in Teams, Zoom or Discord you can choose to do nothing, lower the
+  volume or pause — and it plays again after the call, if ShadeTube was the one that paused it.
+- **Snooze a song for 30 days**: tired of a song for now? "30 gün ertele" in its menu keeps it out of playlist and album
+  playback, shuffle, radio and autoplay for a month, without blocking it. Snoozed songs are dimmed with an "Ertelendi ·
+  12 gün" badge, a click still plays them, and they come back by themselves. Settings › Blocklist lists them, each
+  with "Kaldır"; snoozes are kept per account.
+- **Private session**: start a "Gizli oturum" from the account menu, the tray or the command palette and nothing you
+  play is recorded — no history, stats, recommendations, Blend, Last.fm / ListenBrainz scrobbles or Discord status.
+  A chip in the title bar shows it is on. It ends by itself after 6 hours, or when you close the app if you prefer
+  (Settings › Connections). Listen together keeps working.
+- **Support ShadeTube**: a small, closable card on Home — and "Destek ol" in Settings › About, the command palette and
+  the tray menu — lets you buy the developer a coffee (buymeacoffee.com/berkayay). Closing the card hides it for 60 days.
+
 ## 0.12.0 — 2026-11-27
 
 - **Two editions: portable and setup**: every release now comes as the portable zip, as before, and as

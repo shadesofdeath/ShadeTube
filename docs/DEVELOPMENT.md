@@ -133,6 +133,9 @@ ShadeTube/
 │                                JamCrypto, JamInvite, JamProtocol, JamSync), Blend + Blends + BlendPage (Blend, 3.50),
 │                                Recognition + RecognizeUi (Şarkıyı tanı, 3.59),
 │                                RuleLists + RuleListsPage + RuleSources (Kurallı listeler, 3.64), Bpm + BpmStore (tempo, 3.65),
+│                                HomeLayout + HomeCustomize (Ana sayfayı düzenle, the support card; 3.66, 3.70),
+│                                AudioFocus + AudioFocusUi (headphones, calls; 3.67), Snooze (3.68),
+│                                PrivateSession + PrivateSessionUi (Gizli oturum, 3.69),
 │                                MemDemo (SHADETUBE_MEM_DEMO) + MemProfile (ST_MEMPROFILE builds): memory measurements
 │                st_install      Installer + Updater + Autostart (defined in app/CMakeLists.txt, sources in app/): the
 │                                app and the setup link it
@@ -140,7 +143,7 @@ ShadeTube/
 │                                build-host packer), SetupUi + main
 └─ tests/                        console test programs (not shipped, see 5.2): accounts, altsource, audio, audiocache,
                                  audiodsp, blend, browse, codecs, collections, credits, downloads, headers, history,
-                                 icons, jam, library, links, lists, liveaudio, localfiles, lyrics, lyricsview, memory, micro,
+                                 homecontrols, icons, jam, library, links, lists, liveaudio, localfiles, lyrics, lyricsview, memory, micro,
                                  miniplayer, musicbrainz, newreleases, nowplaying, pagetx, playback, podcasts, popups,
                                  preview, radio, recognize, remote, review, rules, scrobble, scroll, services, setup,
                                  shortcuts, smartlists, smartshuffle, smtc, songnotify, sponsorblock, spotify, stats, sync,
@@ -703,9 +706,9 @@ uploaded. The next launch shows a one-time notice; *Settings › Library and sto
 Everything lives under `%LOCALAPPDATA%\ShadeTube` (or `SHADETUBE_DATA_DIR`): `settings.json`, `accounts.json` and
 `accounts\<id>\` (one folder per Spotify account, 3.48: `spotify.dat` (DPAPI), its login's `webview2\`, and its
 `listening.json`, `listening-imported.json`, `listening-lastfm.json`, `listening-listenbrainz.json` (3.55),
-`blacklist.json`, `new-releases.json`, `smart-lists.json`, `library-recents.json`, `rule-lists.json` and
-`rule-sources.json` + `rule-sources\` (3.64), which sit in the root itself while there is no account), `bpm.json`
-(the songs' tempo, per PC, 3.65), `scrobble.dat` and `remote.dat` (DPAPI), `library.json`, `session.json`,
+`blacklist.json`, `new-releases.json`, `smart-lists.json`, `library-recents.json`, `rule-lists.json`,
+`rule-sources.json` + `rule-sources\` (3.64), `home-layout.json` (3.66) and `snoozed.json` (3.68), which sit in the
+root itself while there is no account), `bpm.json` (the songs' tempo, per PC, 3.65), `scrobble.dat` and `remote.dat` (DPAPI), `library.json`, `session.json`,
 `downloads.json`, `sync.json`, `local-library.json`, `dropped-files.json`, `podcasts.json`, `radio.json`,
 `recent-searches.json`, `palette-recent.json`, `lyrics-offsets.json` (timing offsets and lyrics picks; `lyrics\`
 holds picked .lrc / .txt copies, 3.46), `jam.json` (listen together: the device id, a guest's saved playback
@@ -3919,6 +3922,112 @@ The tempo of songs, for the track tables (a column, sorting, a range filter), No
   so the worst case is a quarter of one core at below-normal priority with one song per 12 s; Release was not measured.
   `tempo_test`'s 70 s envelope: 130-360 ms, the estimate 4-8 ms.
 
+### 3.66 Customize Home (Ana sayfayı düzenle)
+
+The Home's shelves in the user's order, hidden ones left out, and a "Sabitlenenler" shelf of pinned collections at the
+top; one layout per Spotify account. `app/HomeLayout` (the model and its store; `homecontrols_test`),
+`app/HomeCustomize` (the page's sections, the editor, pins, the support card 3.70), `app/HomePage` (the ids, which
+fetches to skip).
+
+- **Ids**. Every movable part of Home is a *section* with a stable id: `pinned`, `support`, `new-releases`, `smart`,
+  `recent`, `playlists`, `albums`, `artists`, the logged-in feed's `spotify:<section uri>` (`Shelf::id`, filled by
+  `parseHome`; a shelf without one is `spotify:<upper-cased title>`), the open catalog's `mb:trending`, `mb:for-you`,
+  `mb:artists`, `mb:albums`, YouTube Music's `ytm:for-you` and `ytm:<upper-cased title>` (`#2`, `#3` for a repeated
+  title). Placeholders and errors (`spotify:loading`, `library:loading`, `net:loading`, `net:error`) are *fixed*:
+  never listed, never hidden, always at their natural place. A section with nothing in it takes no room and is not
+  listed (unless hidden: then it is listed so it can be shown again).
+- **Arranging** (`homelayout::arrange`): the page adds its sections in its own (natural) order; ids the user placed
+  keep the user's order, an id the layout has never seen (a new feature's shelf, a personalized Spotify shelf with a
+  new id) goes right after its natural predecessor, and ids not on the page now keep their slot in the saved order, so
+  a shelf that comes and goes (Yeni çıkanlar) returns where it was put. `move()` saves the on-screen order with that
+  one move and keeps the absent ids next to the same neighbours. Caps: 200 order entries, 100 hidden, 48 pins.
+- **Editing**: *Ana sayfayı düzenle* (the button under the last section, or the command palette, which opens Home
+  first) swaps the sections for a list of rows: a grip to drag (the others make room, the row glides to its slot,
+  reduce motion snaps), ↑ / ↓ buttons (reachable with Tab, for the keyboard), a switch to show / hide, a *GİZLİ*
+  badge, *Varsayılana dön* (the natural order, everything shown; pins stay) and *Bitti*. Every change is saved at once
+  (`home-layout.json`, write-then-rename) and the page re-arranges behind the list. Leaving Home ends editing.
+- **Fetches**: on the open catalog (MusicBrainz) a hidden `mb:trending`, `mb:albums`, `mb:artists` or `mb:for-you`
+  is not fetched at all, nor YouTube Music's `ytm:for-you` (the related-artists request); when one is shown again only
+  that catalog part is fetched again (the page doesn't jump). The logged-in Spotify feed and YouTube Music's own
+  feed are one request each, so hiding their shelves saves no request.
+- **Pins**: *Ana sayfaya sabitle* / *Ana sayfadan kaldır* in the menus of album, playlist, Liked Songs and artist
+  cards (Home, Search, the browse pages), the album / playlist / Liked Songs page header and the artist page's ⋯. A
+  pin keeps what its card shows (name, subtitle, picture), refreshed from the library when it has the item; newest
+  first.
+- **Dev**: `SHADETUBE_HOME_DEMO=edit` (5.4) opens the editor once Home has its content.
+
+### 3.67 Headphones, Bluetooth and calls
+
+Playback pauses when the output it plays on goes away, and calls can lower or pause it. `app/AudioFocus` (the rules
+and the COM watcher; `homecontrols_test` covers the rules), `app/AudioFocusUi` (the app side, the settings rows). A hook
+of its own: the engine's device handling (`audio/WasapiOutput` reopens the stream on another device) is untouched.
+
+- **Watcher**: its own MTA thread with an `IMMNotificationClient` (default render device changed, device state
+  changed) and `IAudioSessionManager2::RegisterDuckNotification` on the device in use (re-registered when Ayarlar ›
+  Ses picks another one); events are posted to the UI thread. A device is *personal* when its
+  `PKEY_AudioEndpoint_FormFactor` is headphones / headset / handset or its enumerator is Bluetooth (`BTH…`).
+- **Output lost** (*Kulaklık çıkınca duraklat*, `Settings.pauseOnDeviceLoss`, on): the device in use is removed /
+  disabled / unplugged, or (following the default) the default moves from a personal device to a non-personal one:
+  pause, toast *Ses aygıtı ayrıldı*. Speakers to anything, headphones to headphones and plugging in never pause.
+  *Yeniden bağlanınca devam et* (`resumeOnDeviceReturn`, off): the same device back within 30 min plays on (1.5 s
+  later, so the engine has reopened), unless playback was started or paused by anything else meanwhile.
+- **Calls** (*Aramalarda*, `callAction`: `none` / `duck` / `pause`, default none): Windows reports a communications
+  stream starting / ending (Teams, Zoom, Discord) only while *Sound › Communications* is not "Do nothing". *Sesi kıs*
+  lowers the volume to 30 % and restores it after the call (unless the user changed it meanwhile); *Duraklat* pauses
+  and plays again 0.6 s after the call, only if ShadeTube paused. With duck / pause the session opts out of Windows'
+  own attenuation (`SetDuckingPreference`) so the two don't stack. A quit during a ducked call saves the full volume.
+- **Dev**: `SHADETUBE_AUDIOFOCUS_DEMO=unplug|call` (5.4) feeds fake events through the same path 4 s after start.
+
+### 3.68 Snoozed songs (30 gün ertele)
+
+A song the user is tired of for a while. `app/Snooze` (the store and matching; `homecontrols_test`), wired in
+`app/Radio.cpp` next to the kara liste (3.6), `app/AppContext.cpp` (the track menu), `app/Components`
+(the row badge), `app/Shell.cpp` (the queue panel), `app/PlaybackSettings.cpp` (*Ertelenenler*).
+
+- **Rules**: until it expires the player never picks it by itself: auto-advance, next / previous, a header-played or
+  shuffled list, the repeat wrap and the prefetch pass over it (`Player::shouldSkip` = blocked or snoozed); song radio,
+  endless playback's seeds and smart shuffle's candidates leave it out. A row the user clicks still plays.
+- **Matching**: the id, or the same recording elsewhere: title + first artist folded, durations within 3 s when both are
+  known, another catalog when one is unknown (the blocklist's rule), so a snoozed Spotify song stays snoozed as its
+  YouTube Music copy.
+- **UI**: *30 gün ertele* / *Ertelemeyi kaldır* in the song menu (its tooltip says how many days are left); lists and
+  the queue panel dim the row and show *ERTELENDİ · 12 GÜN* (rounded up; 1 in the last hours); Ayarlar › Kara liste ›
+  *Ertelenenler* lists them with *Kaldır*.
+- **Store**: `snoozed.json` per account (`{version, songs: [{id, n, a, a0, d, t, u}]}`, newest first, at most 2 000,
+  rewritten on each change, a damaged file kept as `.bad`). Expiry needs nothing: an entry past its time stops matching
+  and the housekeeping tick prunes it (lists repaint through `snooze::revision()`).
+
+### 3.69 Private session (Gizli oturum)
+
+While it is on, plays leave no trace. `app/PrivateSession` (the rules and the state; `homecontrols_test`),
+`app/PrivateSessionUi` (the title-bar chip, the menu item, the settings row).
+
+- **What stops** (each recorder asks `privsession::records()`): the play history (Kitaplık › Geçmiş, Home's recent
+  shelf), the listening stats (and through them Senin için, kurallı listeler, Blend profiles and the year in review),
+  the Library's recently played collections, the Radyo page's recent stations, Last.fm / ListenBrainz scrobbling (a
+  scrobble in progress is dropped when it starts) and the Discord presence (cleared). ShadeTube never reports plays to
+  Spotify, so Spotify's recently played is untouched either way. Listen together, the queue, the song cache and
+  podcast progress go on as usual.
+- **On / off**: the account menu (title bar), the tray menu and the command palette (*Gizli oturumu başlat / kapat*);
+  a toast says what it does. While on, a *GİZLİ OTURUM* chip (lock, accent outline) sits next to the account tag; its
+  menu shows when it ends and *Gizli oturumu kapat*. The tray tooltip gets a "Gizli oturum" line.
+- **Ending**: after 6 hours (`Settings.privateSessionEnds = "6h"`, the end time kept in `privateSessionUntil`, so it
+  survives a restart) or with the app (`"restart"`: never saved). The housekeeping tick ends a session whose time is up
+  (toast). Ayarlar › Bağlantılar › Gizlilik picks which.
+
+### 3.70 Support card (Bir kahve ısmarla)
+
+A quiet way to support the developer: `https://buymeacoffee.com/berkayay`. `app/HomeCustomize` (`openSupportPage`,
+`addSupportCard`).
+
+- **Home**: a card with a thin outline (accent cup, *ShadeTube'a destek ol*, one line, *Bir kahve ısmarla*, a ×),
+  placed right after the first section with content; it is the `support` section, so the editor (3.66) moves or hides it.
+  × hides it for 60 days (`Settings.supportCardHiddenAt`) with a toast naming Ayarlar › Hakkında.
+- **Always reachable**: Ayarlar › Hakkında (*Destek ol*), the command palette (*ShadeTube'a destek ol*) and the tray
+  menu.
+- The link opens in the default browser (`ShellExecuteW`); every open is logged (`support opening <url>`), and
+  `SHADETUBE_NO_BROWSER=1` (5.4) only logs it (tests).
+
 ## 4. Coding conventions
 
 - C++20, MSVC `/W4 /permissive- /utf-8`. Namespace `st::<module>`. Files `PascalCase.h/.cpp`.
@@ -3939,7 +4048,8 @@ The tempo of songs, for the track tables (a column, sorting, a range filter), No
   (Enter/Space); give `focusShape()` / `focusRect()` when the default (rect, radius 2) is wrong. Never paint focus
   yourself: the Window draws the ring. Text fields and lists that need every key stay non-activatable. Callbacks
   that may navigate (and so destroy the widget) are called through a local copy.
-- App files that tests compile directly (`Blacklist`, `ListenStats`, `HistoryImport`, `ScrobbleImport`, `LocalLibrary`, `RuleLists`, `BpmStore`, `Scrobbler`, `DiscordRpc`,
+- App files that tests compile directly (`Blacklist`, `ListenStats`, `HistoryImport`, `ScrobbleImport`, `LocalLibrary`, `RuleLists`, `BpmStore`, `HomeLayout`, `Snooze`,
+  `PrivateSession`, `AudioFocus`, `Scrobbler`, `DiscordRpc`,
   `SponsorBlock`, `Smtc`, `Updater`, `Installer`, `LibrarySort`, `RemoteHttp`, `RemoteAuth`, `RemoteApi`,
   `RemoteState`, `RemoteServer`, the `Jam*` core, `HeaderCollapse`, `OfficialVideoCache`) must stay standalone: no `App`, `AppContext` or UI headers.
   `Installer`, `Updater` and `Autostart` are also the `st_install` library the setup links (3.57).
@@ -4034,6 +4144,7 @@ Console programs under `build\<Config>\tests\<module>\`; they print each check a
 | `recognize_test` | song recognition (3.59): base64 / CRC-32, the signature of a synthetic signal with known peaks (bands, frequencies, times, levels, feeding patterns, silence), the binary format (header fields, the pass escape, padding, damaged bytes, the `synthetic.uri` fixture), recorded service answers and odd shapes, the request body, the session on test audio with a fake service (silence, the 4 / 7 / 11 s schedule, a match, an unsure answer confirmed / standing alone, 429, no network, `stop()` with a request out), catalog matching (folding, artist credits, prefixes), the `recognized.json` store | offline (own temp folder); `live <file> [start] [s]`, `yt "Artist - Title" [start] [s] [--wav out]`, `songs [--short] [--snr dB] "…"…` (requests 20 s apart, `RECOGNIZE_GAP`), `noise`, `dump <file\|query\|noise> <out.json>`, `capture <system\|mic> [s]` (a real session), `level <system\|mic> [s]` (the capture alone, nothing sent) |
 | `visualizer_test` | the visualizer's analysis (`audio/VisualAnalysis`, 3.61): band edges (contiguous, increasing, the interpolated ones only at the low end, at 44.1 / 48 / 96 kHz), a sine at each band's centre in that band or its neighbour, levels in dB, `sampleAt`, a 60 Hz → 12 kHz sweep moving the loudest band only up, beats on synthetic music (drums, bass, chords, arpeggio) at 90 / 120 / 140 BPM read at 60 / 144 / 240 frames/s, with 10 and 20 ms engine blocks and at 44.1 kHz (every kick once, 0-90 ms late, nothing else, the same beats at every rate), no beats in an intro without drums, a held chord, a sine or silence (white noise: at most one stray beat in 7 s), the beat pulse's decay, settling when paused (peaks hold, then fall; at rest within 1.5 s), the oscilloscope's trigger (a tone stands still) and gain, timing | offline; `wav <file> [s]` writes the synthetic song (48 kHz stereo) for the app |
 | `icons_test` | the icon set (3.43) through `gfx::Icons`: every file in every grid (viewBox = grid, path / rect / circle only, black only, the grid's stroke width, parsed by `ID2D1SvgDocument`, no `-thin` files), the grid order and legacy names, `-thin` aliases drawing the same masks, whole-pixel strokes at each grid's own size, the ink of a stroke from 9 to 36 px (≥ 1 px, then px / 16), `heart-filled` covering `heart`, the `downloaded` check cut out | offline; `--sheet <dir>` (contact sheets: all icons at 12-24 DIP × 80-175 % in dark / light / nord / pastel / sepia, each grid magnified, off / on pairs) |
+| `homecontrols_test` | Customize Home (`app/HomeLayout`, 3.66): `arrange` keeps the user's order and puts unseen ids after their natural predecessor, `move` with saved ids not on the page (they keep their neighbours), duplicates, the order cap, hide / show, pins (newest first, kinds, duplicates, Liked Songs without an id, the cap), `reset` keeps the pins, JSON round trip, wrong-typed fields, a damaged file (kept as `.bad`), the store (saves, `revision`, subscribers while their owner lives, another account's file); snoozed songs (`app/Snooze`, 3.68): by id and for another release (title + first artist, durations within 3 s, another catalog), `daysLeft`, expiry on an injected clock, a second snooze, unsnooze / remove, the file, the skip predicate; private session (`app/PrivateSession`, 3.69): every recorder, the six-hour end (`tick`), a restart in a timed session, "until the app quits", an untrusted saved end, listeners; headphones and calls (`app/AudioFocus` rules, 3.67): headphones → speakers pauses, the other moves play on, the device in use going away, a picked device, resume only when asked / in time / untouched, calls in every mode | offline |
 
 The update path end to end: `powershell -ExecutionPolicy Bypass -File tests\updater\run_e2e.ps1 -BuildDir build\Debug`
 serves the package from `dist\` (and broken variants) through `tests/updater/mock_server.py` and runs
@@ -4149,7 +4260,9 @@ change), `--installed` / `--updated` (notice after an install or update; the set
 | `SHADETUBE_VIDEO_DEMO` | `<action>@<ms>[=<arg>];…` run that long after startup: `on`, `off`, `toggle` (as the buttons), `window`, `close`, `fullscreen`, `ontop`, `nowplaying`, `npclose`, `seek=<s>`, `speed=<x>`, `pause`, `play`, `quality=<rows>`, `minimize` / `restore` (the main window), `devicelost` (the device recreated as after a loss), `idlerelease` (the idle graphics release), `nchit` (logs the video window's hit test at its center and its close button), `captiondblclick` (a caption double click), `log` (the sync line now), `menu=<x>,<y>` (video mode's menu at window DIPs), `picker` ("Yanlış video mu?"), `reject` ("Bu videoyu gösterme"), `official=<0\|1>` (the official video setting), `shot=<png>` (the video window), `mainshot=<png>` (the main window), `quit`. To try the official video with `--play`, pin the song's Art Track in the sandbox's `cache\matches.json` (`"preview:<Artist - Title>": {"v": "<id>", "m": true}`) |
 | `SHADETUBE_HOVER_AT` | `x,y[@ms]`: after `ms` (default 2000) the main window acts as if the pointer rested at window DIPs x,y, until the real pointer moves over it (hover looks for `--screenshot`, e.g. `1412,20` = the close button of a 1440 DIP window) |
 | `SHADETUBE_CLIENT_ANIM` | `0` / `1`: Windows' animation effects off / on for the micro-interactions (3.32), instead of `SPI_GETCLIENTAREAANIMATION` |
-| `SHADETUBE_HOME_DEMO` | `scroll:<DIPs>`, `shelf:<pages>[@<n>]` (comma separated): once Home has its content it scrolls down that far and glides the n-th scrollable shelf (0 = the first) by that many pages, as its arrows do (screenshots) |
+| `SHADETUBE_HOME_DEMO` | `scroll:<DIPs>`, `shelf:<pages>[@<n>]` (comma separated): once Home has its content it scrolls down that far and glides the n-th scrollable shelf (0 = the first) by that many pages, as its arrows do (screenshots); `edit` opens *Ana sayfayı düzenle* (3.66) |
+| `SHADETUBE_NO_BROWSER` | `1`: links the app would open in the browser (the support page, 3.70) are only logged |
+| `SHADETUBE_AUDIOFOCUS_DEMO` | `unplug` (headphones in use, then the default moves to speakers) or `call` (a call starts, ends 6 s later): fake events 4 s after start through the same path as Windows' (3.67) |
 | `SHADETUBE_SPOTIFY_DEMO` | `<folder>`: friend activity and new releases without a session from `buddylist.json` / `whatsnew.json` there (app/Social.h); a `home.json` gives the logged-out Home Spotify's shelves (3.34); an `artist.json` (a raw `queryArtistOverview` answer) stands in for any `artist:spotify:artist:<id>` route while logged out (3.47); `search.json` (a searchV2 answer) + `search_users.json` answer every search (the Spotify kinds: playlists, podcasts, profiles), `profile.json` + `profile_playlists.json` any `profile:` route, `library_shows.json` the followed shows (Podcastler's Spotify section and `podcasts:spotify`); the files of `tests/spotify/fixtures` fit |
 | `SHADETUBE_FOCUS_LOG` | `1`: every keyboard focus change is logged (`focus` lines: the widget's class, window rect and tooltip); with `SHADETUBE_OVERLAY_DEMO`'s `key=Tab` steps it checks a page's Tab order (3.47 Lists) |
 | `SHADETUBE_THEME_PRESET` | `<theme id>` (`nord`, `pastel`, `user:<file>`...): that theme for this run, whatever the mode; nothing is saved (3.35) |
@@ -4209,6 +4322,16 @@ The in-app updater rejects a release whose tag differs from the exe's `ProductVe
 differs from GitHub's asset digest or from the `sha256:` line in the notes.
 
 ## 7. Known limitations and open items
+
+- **Customize Home** (3.66): checked on the logged-out Home (MusicBrainz, local library) in a sandbox; the logged-in
+  Spotify feed's ids (`Shelf::id` = the section URI) and YouTube Music's titles as ids were not seen live (no signed-in
+  sandbox; YouTube Music's titles follow the UI language, so a language change shows its shelves as new ones). Hiding
+  a shelf of the Spotify or YouTube Music feed saves no request (each feed is one).
+- **Headphones and calls** (3.67): tested through the rules (`homecontrols_test`) and `SHADETUBE_AUDIOFOCUS_DEMO`;
+  no real headphones were unplugged and no real call was made during development. Windows reports calls only while
+  Sound › Communications is not "Do nothing"; an app whose calls don't open a communications stream is not seen.
+- **Private session** (3.69): plays are never reported to Spotify by ShadeTube in any case, so there is nothing to stop
+  there; a song started on another Spotify device is that device's business.
 
 - **Rule-based playlists** (3.64): a release year is known only for local files and saved albums' tracks (catalog
   tracks carry none), so "year" rules over Spotify / YouTube Music likes and playlists match nothing but "unknown".
