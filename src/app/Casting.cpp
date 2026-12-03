@@ -698,8 +698,13 @@ void lost(const std::shared_ptr<CastOutput>& out, const std::string& why) {
     const bool unreachable = why == kUnreachable;   // the device answers, but can't fetch from this PC: it stops too
     leaveDevice(false, unreachable);
     if (unreachable)
+#ifdef _WIN32
         toast(i18n::format(tr(L"{} şarkıyı bu bilgisayardan alamadı: Windows Güvenlik Duvarı'nda ShadeTube'a izin ver"), {name}),
               true, true);
+#else
+        toast(i18n::format(tr(L"{} şarkıyı bu bilgisayardan alamadı: bir güvenlik duvarı açıksa ShadeTube'a izin ver"), {name}),
+              true, true);
+#endif
     else
         toast(wasConnected ? i18n::format(tr(L"Cihaz bağlantısı kesildi: {} — bu bilgisayarda duraklatıldı"), {name})
                            : i18n::format(tr(L"Cihaza bağlanılamadı: {}"), {name}),
