@@ -238,6 +238,11 @@ onlara dayanan dağıtımlar için `.deb`, bir Flatpak ve bir AppImage bulunur; 
 içinde. Kaldırmak için `sudo apt remove shadetube` ya da `flatpak uninstall io.github.shadesofdeath.ShadeTube`.
 macOS sürümü yok.
 
+**ShadeTube'u yapay zekâ mı yazıyor?** Evet. Kodun çoğunu Anthropic'in yapay zekâ modeli Claude yazıyor; commit'lerde
+de ortak yazar olarak görünüyor. ShadeTube'un ne olacağına ben karar veriyorum ve her değişikliği yayından önce test
+ediyorum; kaynak kodun tamamı herkesin okuyup değerlendirmesi için burada. Bir müzik çaları iyi yapan hızlı, kararlı ve
+gizliliğe saygılı olmasıdır — eksik bulduğun bir kod olursa issue ya da pull request açman yeterli.
+
 ## 🔒 Gizlilik
 
 ShadeTube'un sunucusu yoktur ve hiçbir veri toplamaz. Doğrudan şunlarla konuşur: Spotify (kitaplığın ve LRCLIB'de
