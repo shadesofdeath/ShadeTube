@@ -5409,8 +5409,8 @@ desktop file, the metainfo, the icons, the Flatpak, the GTK application id; the 
 - **.deb** (CPack, `dpkg-shlibdeps` fills `Depends`): FFmpeg's sonames change between Ubuntu releases (24.04
   libavformat60, 26.04 libavformat62), so **one .deb per Ubuntu LTS**, built on that release; the revision says which
   (`ST_DEB_RELEASE`, default `1~<os-release ID><VERSION_ID>`: `shadetube_0.14.0-1~ubuntu24.04_amd64.deb`). Recommends
-  a Secret Service keyring and `xdg-desktop-portal` (and `libwebkitgtk-6.0-4`, which shlibdeps also puts in Depends
-  while the login window links WebKitGTK directly). Debian 13 and Mint /
+  a Secret Service keyring, `xdg-desktop-portal` and `iso-codes` (the radio's country names) (and `libwebkitgtk-6.0-4`,
+  which shlibdeps also puts in Depends while the login window links WebKitGTK directly). Debian 13 and Mint /
   Pop!_OS / Zorin use the build of their Ubuntu base. **.rpm**: CPack on the same Ubuntu build, so its automatic
   requires carry Debian sonames and symbol versions (`libavformat.so.60`, `libcurl.so.4(CURL_OPENSSL_4)`) and it
   installs on no current Fedora; it is built for completeness, not shipped. A Fedora build (a `fedora:latest`
@@ -5419,14 +5419,16 @@ desktop file, the metainfo, the icons, the Flatpak, the GTK application id; the 
   plugin**. Bundling GTK 4 breaks more than it fixes: the bundled GTK is then older than the system's theme, input
   methods (IBus / Fcitx modules are built against the system GTK) and above all WebKitGTK, which cannot be relocated
   at all (its WebProcess / NetworkProcess helpers are found through a compiled-in libexec path) and must match the GTK
-  in the process. So the AppImage needs **GTK ≥ 4.14, WebKitGTK 6.0, GLib, libcurl, libsecret, librsvg and OpenSSL 3
-  from the system** (every distribution from 2024 on; WebKitGTK is linked, so without it the AppImage does not start:
+  in the process. So the AppImage needs **GTK ≥ 4.14, WebKitGTK 6.0, GLib, libcurl, libsecret, librsvg, libpulse and
+  OpenSSL 3 from the system** (every distribution from 2024 on; WebKitGTK is linked, so without it the AppImage does not start:
   loading it with `dlopen` only for the login would lift that) and carries only what varies: its own minimal **FFmpeg
   7.1** (`--build-suffix=-st`, so `libavcodec-st.so.61` can never clash with the system's FFmpeg; decoders, demuxers
   and parsers for what the app plays, plus the MP3 muxer and LAME 3.100 linked in statically for MP3 downloads; no
   network, no other external library, no AV1 decoder (video mode then picks VP9 / H.264): LGPL, the licenses and a
   source note with both tarballs' SHA-256 under `usr/share/doc/shadetube`; `FFMPEG_CONF` in the script keys the cached
-  build, bump it when the configuration changes). RUNPATH `$ORIGIN/../lib` (binary) and `$ORIGIN` (the libraries) are set with
+  build, bump it when the configuration changes), and the build machine's **ICU** (the library sort's collator):
+  ICU's sonames carry its version (`libicuuc.so.74` on 24.04, newer later) and its symbols do too, so the bundled one
+  lives next to the system's that WebKitGTK loads (its license as `ICU-LICENSE`). RUNPATH `$ORIGIN/../lib` (binary) and `$ORIGIN` (the libraries) are set with
   `patchelf`; linuxdeploy runs with `--exclude-library '*'` so nothing else is pulled in; appimagetool 1.9.1 with the
   pinned type-2 runtime (static, no libfuse2 needed; `fusermount3` must exist, or run it with
   `--appimage-extract-and-run`). Size: ~4 MB plus the app. No update information is embedded (no zsync channel).

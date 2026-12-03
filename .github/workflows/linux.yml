@@ -32,7 +32,7 @@ env:
     build-essential cmake ninja-build pkg-config file dpkg-dev fakeroot
     libgtk-4-dev libwebkitgtk-6.0-dev libsecret-1-dev
     libavformat-dev libavcodec-dev libswresample-dev libswscale-dev libavutil-dev
-    libcurl4-openssl-dev libssl-dev zlib1g-dev
+    libcurl4-openssl-dev libssl-dev zlib1g-dev libicu-dev
     libwebp-dev libjpeg-turbo8-dev libpng-dev librsvg2-dev
     libfontconfig-dev libfreetype-dev libharfbuzz-dev
     libpulse-dev libasound2-dev libpipewire-0.3-dev

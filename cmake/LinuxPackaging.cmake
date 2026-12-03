@@ -80,8 +80,9 @@ set(CPACK_DEBIAN_PACKAGE_PRIORITY optional)
 set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
 set(CPACK_DEBIAN_PACKAGE_GENERATE_SHLIBS OFF)
 # Not linked, but used at run time when present: the Spotify login window (WebKitGTK 6.0, if the app opens it with
-# dlopen), the keyring that stores the session (any Secret Service: GNOME Keyring, KWallet, KeePassXC), portals.
-set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "libwebkitgtk-6.0-4, gnome-keyring | kwalletmanager | keepassxc, xdg-desktop-portal")
+# dlopen), the keyring that stores the session (any Secret Service: GNOME Keyring, KWallet, KeePassXC), portals,
+# iso-codes (the radio's country names in the UI language; English without it).
+set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "libwebkitgtk-6.0-4, gnome-keyring | kwalletmanager | keepassxc, xdg-desktop-portal, iso-codes")
 set(CPACK_DEBIAN_PACKAGE_HOMEPAGE "https://shadesofdeath.github.io/ShadeTube/")
 
 # Fedora / openSUSE (rpmbuild needed: Ubuntu's "rpm" package)
@@ -93,7 +94,7 @@ set(CPACK_RPM_PACKAGE_GROUP "Applications/Multimedia")
 set(CPACK_RPM_PACKAGE_URL "https://shadesofdeath.github.io/ShadeTube/")
 set(CPACK_RPM_PACKAGE_AUTOREQ ON)
 set(CPACK_RPM_PACKAGE_AUTOPROV OFF)
-set(CPACK_RPM_PACKAGE_SUGGESTS "webkitgtk6.0")
+set(CPACK_RPM_PACKAGE_SUGGESTS "webkitgtk6.0, iso-codes")
 # Don't claim directories the filesystem / hicolor-icon-theme packages own.
 set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION
     /usr/share/applications /usr/share/metainfo /usr/share/icons /usr/share/icons/hicolor)

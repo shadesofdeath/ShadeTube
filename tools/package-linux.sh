@@ -110,8 +110,9 @@ fi
 # ---- AppImage ------------------------------------------------------------------------------------------------------
 # What is inside: the app (assets are embedded) and a small FFmpeg of its own (decoders and demuxers for the audio and
 # video formats the app plays, the MP3 muxer + LAME encoder for MP3 downloads - LAME linked in statically, LGPL like
-# FFmpeg - sonames renamed by --build-suffix so they never clash with the system's FFmpeg). What comes from the system: glibc, GTK 4 (4.14+) with GLib, cairo, Pango, librsvg, libcurl,
-# OpenSSL, libsecret and, for the Spotify login, WebKitGTK 6.0 - the libraries every current GNOME / KDE desktop has.
+# FFmpeg - sonames renamed by --build-suffix so they never clash with the system's FFmpeg) and the build machine's ICU
+# (versioned sonames). What comes from the system: glibc, GTK 4 (4.14+) with GLib, cairo, Pango, librsvg, libcurl,
+# OpenSSL, libsecret, libpulse and, for the Spotify login, WebKitGTK 6.0 - what every current GNOME / KDE desktop has.
 # Bundling GTK (linuxdeploy-plugin-gtk) is deliberately not done: a bundled GTK older than the system's breaks the
 # system's WebKitGTK (the login window), input methods and themes, and WebKitGTK itself cannot be relocated into an
 # AppImage (its helper processes are found through a compiled-in path).
@@ -182,6 +183,18 @@ if want appimage; then
         install -m755 "$f" "$APPDIR/usr/lib/$so"
         strip --strip-unneeded "$APPDIR/usr/lib/$so"
         patchelf --set-rpath '$ORIGIN' "$APPDIR/usr/lib/$so"   # libavformat-st -> libavutil-st next to it
+    done
+    # ICU (the library sort's collation): its sonames carry the version (libicuuc.so.74 on Ubuntu 24.04, 76 / 77
+    # later), so the build machine's comes along too. Its symbols are versioned as well (u_strlen_74): it lives next to
+    # the newer system ICU that WebKitGTK loads.
+    ldd "$APPDIR/usr/bin/shadetube" | awk '$1 ~ /^libicu/ && $3 ~ /^\// { print $1, $3 }' | while read -r so path; do
+        install -m755 "$(readlink -f "$path")" "$APPDIR/usr/lib/$so"
+        strip --strip-unneeded "$APPDIR/usr/lib/$so"
+        patchelf --set-rpath '$ORIGIN' "$APPDIR/usr/lib/$so"   # libicui18n -> libicuuc -> libicudata next to it
+        # its license (Unicode-3.0) from the package it came from
+        pkg="$(dpkg-query -S "$path" 2>/dev/null | head -1 | cut -d: -f1)"
+        [ -n "$pkg" ] && [ -f "/usr/share/doc/$pkg/copyright" ] &&
+            install -Dm644 "/usr/share/doc/$pkg/copyright" "$APPDIR/usr/share/doc/shadetube/ICU-LICENSE"
     done
     patchelf --set-rpath '$ORIGIN/../lib' "$APPDIR/usr/bin/shadetube"
     install -Dm644 "$FFPREFIX/COPYING.LGPLv2.1" "$APPDIR/usr/share/doc/shadetube/FFmpeg-COPYING.LGPLv2.1"
