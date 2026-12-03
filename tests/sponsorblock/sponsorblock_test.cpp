@@ -6,7 +6,7 @@
 #include "core/Dispatcher.h"
 #include "core/ThreadPool.h"
 
-#include <windows.h>
+#include "../TestEnv.h"
 
 #include <chrono>
 #include <cstdio>
@@ -61,6 +61,7 @@ void printSegments(const std::vector<Seg>& segs) {
 // Runs the UI message loop (the Dispatcher's message-only window lives on this thread) until done() or timeout.
 bool pump(const std::function<bool()>& done, int timeoutMs) {
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
+#ifdef _WIN32
     MSG msg;
     for (;;) {
         while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
@@ -71,6 +72,14 @@ bool pump(const std::function<bool()>& done, int timeoutMs) {
         if (std::chrono::steady_clock::now() >= deadline) return false;
         MsgWaitForMultipleObjects(0, nullptr, FALSE, 50, QS_ALLINPUT);
     }
+#else
+    for (;;) {
+        st::testenv::pumpUi();
+        if (done()) return true;
+        if (std::chrono::steady_clock::now() >= deadline) return false;
+        st::testenv::sleepMs(5);
+    }
+#endif
 }
 
 bool waitLoaded(SponsorBlock& sb) {
@@ -300,7 +309,7 @@ void testLiveClass() {
 } // namespace
 
 int main(int argc, char** argv) {
-    SetConsoleOutputCP(CP_UTF8);
+    st::testenv::utf8Console();
     const bool offline = argc > 1 && std::string(argv[1]) == "--offline";
 
     st::ThreadPool pool(2);

@@ -1,8 +1,10 @@
 # Developer test programs. Each module owns a sub-folder with its own CMakeLists.txt.
 if(WIN32)
+    set(_linux_only_tests localscan)   # Linux APIs throughout (mount points, exact-case paths): not built here
     file(GLOB _test_dirs LIST_DIRECTORIES true ${CMAKE_CURRENT_SOURCE_DIR}/*)
     foreach(_dir ${_test_dirs})
-        if(IS_DIRECTORY ${_dir} AND EXISTS ${_dir}/CMakeLists.txt)
+        get_filename_component(_name ${_dir} NAME)
+        if(IS_DIRECTORY ${_dir} AND EXISTS ${_dir}/CMakeLists.txt AND NOT _name IN_LIST _linux_only_tests)
             add_subdirectory(${_dir})
         endif()
     endforeach()
@@ -30,31 +32,41 @@ set(_linux_tests
     credits
     desktop
     downloads
+    history
+    homecontrols
     jam
     key
     library
     links
     liveaudio
+    localscan
     login
     lyrics
     matching
     musicbrainz
+    network
     newreleases
     playback
+    podcasts
     preview
     proxy
     queues
     queueundo
+    radio
     recognize
     remote
     review
     rules
     scrobble
+    services
     smartlists
     smtc
+    sponsorblock
+    stats
     tags
     tempo
     uiport
+    userdata
     video
     visualizer
     ytmusic

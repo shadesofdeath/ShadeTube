@@ -28,7 +28,7 @@
 #include "id3_chapters_fixture.h"
 #include "core/Utf.h"
 
-#include <windows.h>
+#include "../TestEnv.h"
 
 #include <atomic>
 #include <chrono>
@@ -291,9 +291,9 @@ static void testFeed() {
                std::to_string(i) + ".mp3\"/><pubDate>Mon, 01 Jan 2024 10:00:00 GMT</pubDate><description><![CDATA[<p>" +
                std::string(400, 'x') + "</p>]]></description></item>";
     big += "</channel></rss>";
-    const auto t0 = GetTickCount64();
+    const auto t0 = st::testenv::tickMs();
     const auto bigShow = podcast::parseFeed(big, "u");
-    const auto ms = GetTickCount64() - t0;
+    const auto ms = st::testenv::tickMs() - t0;
     CHECK(bigShow.episodes.size() == podcast::kMaxEpisodes);
     std::printf("  5000-item feed (%zu KB) parsed in %llu ms\n", big.size() / 1024, ms);
     CHECK(ms < 3000);
@@ -385,10 +385,18 @@ static void testModel() {
     CHECK(withType("application/octet-stream", "https://a/x.mp3") == "audio/mpeg");
     CHECK(withType("", "https://a/stream") == "");
 
+#ifdef _WIN32
     CHECK(podcast::sanitizeFileName("a/b:c*?\"<>|d") == L"a_b_c______d");
     CHECK(podcast::sanitizeFileName("  trailing dots... ") == L"trailing dots");
     CHECK(podcast::sanitizeFileName("CON") == L"_CON");
     CHECK(podcast::sanitizeFileName("nul.txt") == L"_nul.txt");
+#else
+    // Linux file-name rules (core/FileName.cpp): only "/" and control characters go, no reserved names, dots stay.
+    CHECK(podcast::sanitizeFileName("a/b:c*?\"<>|d") == L"a_b:c*?\"<>|d");
+    CHECK(podcast::sanitizeFileName("  trailing dots... ") == L"trailing dots...");
+    CHECK(podcast::sanitizeFileName("CON") == L"CON");
+    CHECK(podcast::sanitizeFileName(".hidden") == L"_hidden");
+#endif
     CHECK(podcast::sanitizeFileName("") == L"_");
     CHECK(podcast::sanitizeFileName(std::string(300, 'x')).size() == 100);
     auto named = e;
@@ -397,11 +405,19 @@ static void testModel() {
     named.show = "My/Show";
     named.mimeType = "audio/x-m4a";
     named.url = "https://cdn.example/file";
+#ifdef _WIN32
     CHECK(podcast::downloadPath(L"C:\\Music", named) == fs::path(L"C:\\Music\\Podcasts\\My_Show\\2024-01-01 Part 1_ Start_.m4a"));
+#else
+    CHECK(podcast::downloadPath(L"/home/u/Music", named) == fs::path(L"/home/u/Music/Podcasts/My_Show/2024-01-01 Part 1: Start?.m4a"));
+#endif
     named.published = 0;
     named.mimeType.clear();
     named.url = "https://cdn.example/file.mp3?x";
+#ifdef _WIN32
     CHECK(podcast::downloadPath(L"C:\\Music", named) == fs::path(L"C:\\Music\\Podcasts\\My_Show\\Part 1_ Start_.mp3"));
+#else
+    CHECK(podcast::downloadPath(L"/home/u/Music", named) == fs::path(L"/home/u/Music/Podcasts/My_Show/Part 1: Start?.mp3"));
+#endif
     named.url = "https://cdn.example/file";
     CHECK(podcast::downloadPath(L"C:\\Music", named).extension() == L".mp3");
 
@@ -1060,15 +1076,13 @@ static void testExtrasModel() {
 }
 
 int main(int argc, char** argv) {
-    SetConsoleOutputCP(CP_UTF8);
+    st::testenv::utf8Console();
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // progress shows even when piped (and a hang shows where)
-    wchar_t exe[MAX_PATH];
-    GetModuleFileNameW(nullptr, exe, MAX_PATH);
-    g_dir = fs::path(exe).parent_path() / "podcasts_test_tmp";
+    g_dir = st::testenv::exePath().parent_path() / "podcasts_test_tmp";
     std::error_code ec;
     fs::remove_all(g_dir, ec);
     fs::create_directories(g_dir);
-    SetEnvironmentVariableW(L"SHADETUBE_DATA_DIR", g_dir.c_str());
+    st::testenv::setEnv("SHADETUBE_DATA_DIR", g_dir);
     const bool live = argc > 1 && std::string(argv[1]) == "live";
 
     testXml();
