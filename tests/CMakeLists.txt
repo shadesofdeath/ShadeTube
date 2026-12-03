@@ -34,11 +34,14 @@ set(_linux_tests
     key
     library
     links
+    liveaudio
     login
     lyrics
     matching
     musicbrainz
     newreleases
+    playback
+    preview
     proxy
     queues
     queueundo
@@ -52,6 +55,7 @@ set(_linux_tests
     tags
     tempo
     uiport
+    video
     visualizer
     ytmusic
 )

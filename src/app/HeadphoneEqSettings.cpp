@@ -535,7 +535,11 @@ private:
             meta_->setText(meta);
         } else {
             name_->setText(tr(L"Bu aygıt için profil yok"));
+#ifdef _WIN32
             meta_->setText(dev_.headphones ? tr(L"Windows bu aygıtı kulaklık olarak tanıyor.") : std::wstring());
+#else   // a guess from the name and Bluetooth (audio/MiniaudioOutput)
+            meta_->setText(dev_.headphones ? tr(L"Bu aygıt kulaklığa benziyor.") : std::wstring());
+#endif
         }
         toggle_->setOn(prof && prof->profile.enabled, profileChanged);
         search_->setEnabled(!dev_.id.empty());

@@ -61,8 +61,9 @@ build there, the list in `tests/CMakeLists.txt` which test programs ([3.83](#383
 # core, catalog, musicbrainz, spotify, youtube, ytmusic, lyrics, player
 sudo apt-get install build-essential cmake ninja-build pkg-config \
     libglib2.0-dev libsecret-1-dev libcurl4-openssl-dev libssl-dev
-# audio (FFmpeg decoding; PulseAudio for song recognition and the headphones / calls watcher)
-sudo apt-get install libavformat-dev libavcodec-dev libswresample-dev libavutil-dev libpulse-dev
+# audio and video (FFmpeg decoding, libswscale for video frames; PulseAudio for song recognition and the
+# headphones / calls watcher)
+sudo apt-get install libavformat-dev libavcodec-dev libswresample-dev libswscale-dev libavutil-dev libpulse-dev
 # the desktop integration and the Spotify login window
 sudo apt-get install libgtk-4-dev librsvg2-dev libwebkitgtk-6.0-dev
 ```
@@ -136,7 +137,7 @@ ShadeTube/
 │                                device plays, 3.74)
 │   gfx/         st_gfx          Device, Canvas, Text, TextShape (display text as geometry, 3.62), Icons, ImageCache, Theme,
 │                                Types
-│   video/       st_video        video mode's picture: VideoDecoder (MF + DXVA), SyncScheduler, VideoPlayer, Fmp4Index;
+│   video/       st_video        video mode's picture: VideoDecoder (MF + DXVA; FFmpeg on Linux), SyncScheduler, VideoPlayer, Fmp4Index;
 │                                Soundtrack + AudioAlign (the official video's alignment, 3.42)
 │   ui/          st_ui           Widget, Window, Layout, Controls, TextBox, Popups (menu/toast/dialog), Acrylic (the
 │                                overlay surface and material, 3.36), Anim,
@@ -5236,7 +5237,8 @@ split per platform (`Foo.cpp` shared, `Foo_win.cpp` / `Foo_linux.cpp`). Windows 
   LAME delay), MP4 edit lists apply (a fragmented MP4's list is freed by `Fmp4Index` and the priming dropped here), an
   MP4's encoder padding past the container's duration is cut (at most 8192 frames), seeks into lossy streams start
   200 ms early so the decoder is primed (the Track drops what precedes the target), and a seek to 0 goes back to the
-  first packet. `codecs_test` checks AAC and ALAC in M4A, MP3, FLAC and WAV made with FFmpeg's encoders: exact length,
+  first packet. An MP3's length: FFmpeg 8's demuxer (libavformat 62) reports the exact one, older ones the whole
+  frames, from which the encoder delay is subtracted (the library loaded at run time decides). `codecs_test` checks AAC and ALAC in M4A, MP3, FLAC and WAV made with FFmpeg's encoders: exact length,
   frame 0 first, seeks landing on the sample.
 - **Network**: `ProgressiveBuffer_linux` and `HttpStream_linux` on libcurl (multi interface, `curl_multi_poll` woken by
   the cancel event). Their handles are set up by core's `http::prepareCurl` (the process-wide connection pool, DNS
@@ -5259,13 +5261,35 @@ split per platform (`Foo.cpp` shared, `Foo_win.cpp` / `Foo_linux.cpp`). Windows 
   ShadeTube's own playback included: `ownSoundIncluded()`) or the default source, already converted to 16 kHz mono by
   the server; a failed read reopens on the current default for 4 s.
 - **Headphone correction** (3.66): the AutoEq store's write-then-rename uses `rename(2)`.
-- **Video mode** (3.41) is not available on Linux yet: `st_video` decodes through Media Foundation on gfx's D3D11
-  device and is not built there; `video/Available.h` (`kAvailable`) is the switch the app hides every way into video
-  mode with.
+- **Texts**: what names Windows in the audio settings has its own Linux wording, chosen with `#ifdef` (the default
+  output device is "Sistem varsayılanı", the headphones line says the device looks like headphones, the call
+  setting's note names the `phone` role, song recognition's microphone permission names the sound server).
+- **Video decoding** (3.41): `st_video` builds on Linux. `VideoDecoder` is split: the frame queue, slots, seeks and
+  skips are shared (`VideoDecoder.cpp`), the decode thread is Media Foundation (`VideoDecoder_win.cpp`) or FFmpeg
+  (`VideoDecoder_linux.cpp`). On Linux libavformat reads the `ProgressiveBuffer` through the same `FfmpegIo` as the
+  audio decoder (a fragmented MP4's edit list freed by `Fmp4Index` and subtracted, as on Windows), libavcodec decodes
+  in software with frame threads (H.264, VP9; AV1 through libdav1d or libaom, FFmpeg's own `av1` decoder being
+  hardware-only) and libswscale converts to BGRA in the slot's memory (BT.709 / BT.601 and the range from the stream,
+  as Media Foundation's processor picks them). A seek lands on the key frame at or before the target: libavformat
+  indexes by decode time, so when the first frame after a seek starts past the target the decoder steps back a key
+  frame (at most 3 times). Same-position rules as Windows (a seek ahead within the buffered part is a skip, a
+  `skipUntil` drops frames without converting them). `VideoPlayer_linux.cpp` keeps the Windows scheduler and hands
+  the frame out as `VideoPlayer::Picture` (BGRA, alpha 255, `stride = width * 4`, a `serial` that changes with the
+  picture: on little-endian this is cairo's `CAIRO_FORMAT_RGB24`); it is never lost and never needs a software
+  fallback. The official video's soundtrack and alignment (`Soundtrack`, `AudioAlign`, 3.42) decode with the audio
+  module's FFmpeg decoder.
+- **Video mode** is still not offered on Linux: `video/Available.h`'s `kAvailable` (the switch the app hides every way
+  into video mode with) stays false until the window side draws `VideoPlayer::Picture`; `kDecoderAvailable` says the
+  decoding side works.
 - **Tests**: on Linux `audio` (YouTube end to end), `audiodsp`, `autoeq`, `automix` (with the real engine on the null
-  backend), `codecs`, `downloads`, `key`, `recognize` (offline; its `yt` mode recognized a YouTube song end to end),
-  `tags` (`tags_test_linux.cpp`: FFmpeg-made files), `tempo` and `visualizer` build and pass; they run with `SHADETUBE_AUDIO_BACKEND=null`. `tests/common/TestPlatform.h` gives test programs the
-  few Windows names they use (process id, ticks, `Sleep`, temp folder, environment, `wmain`).
+  backend), `codecs`, `downloads`, `key`, `liveaudio` (the same mock Icecast / HLS server; fixtures made with
+  libavcodec), `playback` (a write lease, `F_SETLEASE`, holds the file where Windows takes an oplock), `preview` (its
+  gesture part once gfx builds on Linux), `recognize` (offline; its `yt` mode recognized a YouTube song end to end),
+  `tags` (`tags_test_linux.cpp`: FFmpeg-made files), `tempo`, `video` (H.264 in a fragmented MP4 with an edit list and
+  VP9 in WebM, made with libavcodec: every frame's color and time, seeks, the player at 1x / 2x and after a jump; its
+  `play` mode played a YouTube video end to end) and `visualizer` build and pass; they run with
+  `SHADETUBE_AUDIO_BACKEND=null`. `tests/common/TestPlatform.h` gives test programs the few Windows names they use
+  (process id, ticks, `Sleep`, temp folder, environment, `wmain`, the UI queue's pump).
 - **Checked on WSLg's PulseAudio server**, silently: playback into a temporary null sink at volume 0 (a "ShadeTube"
   sink input, 32-bit float, position advancing), capture from a null sink's monitor fed with a test tone (440 Hz read
   back, the microphone path through `PULSE_SOURCE`), the AudioFocus watcher with a null sink of headphone form factor
@@ -5688,16 +5712,15 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   acrylic is drawn on both). The dev demos that
   inject Win32 messages (`SHADETUBE_OVERLAY_DEMO`, `SHADETUBE_MEM_DEMO`, the pointer steps of `SHADETUBE_PREVIEW_DEMO`)
   only log on Linux.
-- **Linux port — audio** (3.85): no exclusive mode; video mode is not available (`st_video` needs Media Foundation and
-  D3D11; an FFmpeg decoder drawing through the Linux renderer is open); the system sound that song recognition hears
+- **Linux port — audio** (3.85): no exclusive mode; video mode is not offered yet (the FFmpeg decoder works, the
+  window side does not draw its pictures yet); video decodes in software only (no VAAPI: a 1080p60 VP9 / AV1 stream
+  needs a few cores); the system sound that song recognition hears
   includes ShadeTube's own playback (no per-process exclusion on PulseAudio), and a default device changed during a
   listening run is followed only when the old one goes away. Only PulseAudio on WSLg was exercised, with null sinks:
   no real headphones, Bluetooth device, call or microphone, no PipeWire and no ALSA-only system (WSL has no ALSA
   card); the "headphones" guess of the device list is the name / Bluetooth, the watcher's the port type / form factor.
-  A freshly woken PulseAudio source took up to ~2 s to deliver its first samples there. `liveaudio_test`,
-  `playback_test` and `preview_test` are not ported yet (live radio was checked with real Icecast / HLS stations
-  through `codecs_test --live` on the null backend). The Ayarlar texts that name Windows (the output
-  device's fallback, the call setting's note) still say Windows on Linux.
+  A freshly woken PulseAudio source took up to ~2 s to deliver its first samples there. `preview_test` skips its
+  gesture part until gfx builds on Linux.
 - **Linux port — os** (3.86): the tray needs a StatusNotifierItem watcher (stock GNOME has none: no tray icon, and the
   close / start to tray options are hidden there). No global hotkeys of our own (Wayland gives apps none; the
   desktop's shortcut settings can run `shadetube --command …`). No in-app update or uninstall. Whether a window is

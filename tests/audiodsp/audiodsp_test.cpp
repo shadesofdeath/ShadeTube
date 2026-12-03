@@ -28,6 +28,7 @@
 
 #include "../common/TestPlatform.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>

@@ -244,7 +244,9 @@ void testSafety(const fs::path& source) {
     };
     tags::Edit e;
     e.title = "Changed";
-    {   // read-only
+    if (geteuid() == 0) {   // root writes into a 0444 file anyway: nothing to check (containers, chroots)
+        std::printf("    read-only: skipped (running as root)\n");
+    } else {   // read-only
         const fs::path p = copy("readonly.flac");
         ::chmod(p.c_str(), 0444);
         const Bytes before = readAll(p);
