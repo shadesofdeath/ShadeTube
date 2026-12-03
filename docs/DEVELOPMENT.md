@@ -233,8 +233,13 @@ gets `src/<module>/CMakeLists.txt`, links only what it uses and is added to this
   the raw service pointers it captured (`MatchService`, `AudioCache`, the Spotify `Session` / `Api`). So the persist
   hooks save and **cancel the long jobs** (the active download, a sync listing, a rule-list source fetch, playlist
   imports / exports and link lookups, the BPM analysis, official-video lookups; their pauses between pages end at
-  once), then App **waits for the pool** (`ThreadPool::waitIdle`, at most 4 s) before it destroys those services. A
-  task still running after that keeps them alive: App leaks them on purpose (`App::servicesKept()`) instead of freeing
+  once), then App **waits for the pool** (`ThreadPool::waitIdle`, at most 4 s) before it destroys those services. Just
+  before that wait `http::cancelAll()` stops the **reads** of `core/Http` still under way (GET / HEAD on the shared
+  transport and `getLimited`: covers, lookups): they end with `OperationCanceledException` instead of keeping the exit
+  waiting for a slow DNS server (a name check of `isLocalHost` runs on a thread of its own that is no longer waited for;
+  Linux: libcurl's progress callback ends the transfer, `CURLOPT_QUICK_EXIT` leaves its resolver thread behind;
+  Windows: before the next step). **Requests that send something** (POST, PUT, PATCH, DELETE: a playlist edit, a
+  scrobble) **still finish**. A task still running after that keeps them alive: App leaks them on purpose (`App::servicesKept()`) instead of freeing
   them under a worker, and `main` gives the pool 1.5 s more, then ends the process (`TerminateProcess`, after the log
   is flushed; everything is saved by then). The **single-instance mutex is released last**. A launch while an instance
   is exiting (its main window carries the `kExitingProp` property from the first line of `~App`) waits up to 20 s for
@@ -848,6 +853,12 @@ songs named in the title) qualify. A SoundCloud stand-in plays for this time onl
 `std::terminate`, pure virtual calls and invalid CRT parameters from a thread created up front (so stack overflows
 are reported too). Dumps go to `crashes\ShadeTube-<yyyymmdd-hhmmss>-<pid>.dmp`, the newest 5 are kept, nothing is
 uploaded. The next launch shows a one-time notice; *Settings › Library and storage* opens the folder.
+
+Before the dump (Linux: the text report) the **log's waiting lines** are written: `core/Log` collects DBG / INF lines
+in a fixed 16 KB buffer and writes them together (at a WRN / ERR line, when the buffer is full, at the first line a
+second after the oldest waiting one, at exit), and `log::crashFlush()` writes what is still waiting without a lock or
+an allocation (Linux: `write(2)` from that buffer, async-signal-safe), so the lead-up of a crash is in
+`shadetube.log`.
 
 ### 3.13 Localization (i18n)
 
@@ -5457,7 +5468,8 @@ per platform in `src/app/CMakeLists.txt`, the binary is `shadetube`); shared fil
 - UTF-8 `std::string` in models; convert with `st::toWide` only at Win32 / DirectWrite boundaries.
 - COM: `Microsoft::WRL::ComPtr`. No raw `new` / `delete` for owning pointers.
 - Errors: exceptions inside services (worker threads), converted to `st::Result<T>` for the UI.
-- Logging: `ST_LOG_INFO("tag", "fmt {}", x)` → `logs\shadetube.log`. Never log cookies, tokens or credentials.
+- Logging: `ST_LOG_INFO("tag", "fmt {}", x)` → `logs\shadetube.log` (WRN / ERR lines at once, DBG / INF ones within
+  about a second, and before a crash report: 3.12). Never log cookies, tokens or credentials.
 - **i18n**: every user-visible string goes through `tr()` (with `i18n::format()` for placeholders) or `plural()`.
   Source strings are Turkish, sentence case; mono labels are uppercased with `st::toUpperTr`. Brand names
   ("Spotify") stay literal. Run `tools/i18n_check.py --all` before a commit that touches UI text and add the new keys
@@ -5521,7 +5533,7 @@ Console programs under `build\<Config>\tests\<module>\`; they print each check a
 | `smtc_test` | SMTC against the real Windows media session service | default; `--no-verify`; `--hotkey-probe` |
 | `sponsorblock_test` | hash prefix, parsing, skip state machine, live lookups | default (network); `--offline` |
 | `podcasts_test` | XML reader, RSS / directory parsing, dates, durations, episode model, download names, `podcasts.json` store, Spotify show → directory matching and the kept links, chapters (JSON, ID3 CHAP / CTOC v2.3 / 2.4 incl. a real Buzzcast tag, MP4 `chpl`), transcripts (SRT, VTT, JSON, HTML, text; as lyrics, long cues split), feed extras and per-show speech settings | offline; `live` (Apple search / charts / lookup, a real feed, redirects, partial + resumed and full downloads, `findFeed` and its request spacing, Buzzcast's JSON chapters = its audio's ID3 chapters through range requests, a transcript) |
-| `network_test` | the local-network guard of untrusted URLs (3.17 Network, `core/Http`): `resolveUrl`, `publicUrl`, `getLimited` following redirects itself (every hop checked, the first too; https → http refused; at most 10 hops), Podcasts' feeds / enclosures / downloads (the 416 reopen too) refusing a redirect into the local network before any request reaches it; a local server plays both sides ("127.0.0.1" public, "localhost" local) | offline; `live` (a public name resolving to 127.0.0.1, a public redirect into the local network) |
+| `network_test` | the local-network guard of untrusted URLs (3.17 Network, `core/Http`): `resolveUrl`, `publicUrl`, `getLimited` following redirects itself (every hop checked, the first too; https → http refused; at most 10 hops), Podcasts' feeds / enclosures / downloads (the 416 reopen too) refusing a redirect into the local network before any request reaches it; last, `http::cancelAll` (3.1 Exit: a read under way ends within a second, new reads and name lookups fail at once, a POST still goes); a local server plays both sides ("127.0.0.1" public, "localhost" local) | offline; `live` (a public name resolving to 127.0.0.1, a public redirect into the local network) |
 | `matching_test` | YoutubeExplode's TrackMatcher tests (`external/YoutubeExplode/tests/MusicTests.cpp`: ranking fixtures, `normalize` and Unicode titles in Turkish, German, French, Spanish, Vietnamese, Russian, Japanese, Korean), `MatchService::playOrder` / `keepsMatch` (3.4: which candidates a refused best video falls back to, which become the saved match), SoundCloud's pick on titles without their diacritics | offline; `[name filter]` |
 | `rules_test` | rule-based playlists (`app/RuleLists`, 3.64) and the BPM store (`app/BpmStore`, 3.65): the Tür field (3.79: contains / is / is not over a song's genres, unknown never matches, `refreshGenres` without a merge); definitions round-trip through JSON exactly, hostile / foreign / newer files (unknown fields and operators dropped and counted, limits clamped, the rule cap), de-duplication by id and by song identity across slices and the copy that plays, merged facts, every field and operator (Turkish İ / ı, several artists, unknown values, "never played", playlists, catalogs, BPM), all / any and groups, unfinished rows ignored, sources, every sort key with unknown values last, random orders per day and per song, limits by count and minutes, incremental updates (an identical slice, one slice replaced = one merge, play / liked / downloaded / BPM facts without a merge, revisions, `depsOf`), the BPM store (ids, video, song key, tag over analysis, stamps, forgetting, the file), timings with 5 000 and 50 000 songs | offline; one section by name (`json pool rules order incremental bpm genre timing`) |
 | `contentfilter_test` | İçerik filtreleri (`app/ContentFilter`, 3.79) and genres (`app/Genres`): the AI list's shapes (CSV with a header, quotes, commas in names, BOM, junk rows; links / URIs / ids per line; Spicetify's / loved.music's JSON), Spotify ids, matching (id only for Spotify credits, weak names for other catalogs, ambiguous / short names, name-only entries), corrections and their file (`.bad`), the policy for off / mark / hide and explicit with the blocklist, picking as Radio / smart shuffle do, search results and cards under "Gizle", the cache files and `fetchAiList` with canned answers (fallback source, 304, a truncated answer), genre keys / labels / tag values / aggregation / the artist-genre store | offline; `live` (fetches the real list once and matches known artists) |
