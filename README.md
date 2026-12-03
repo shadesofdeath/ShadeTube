@@ -10,7 +10,7 @@ No ads. No Premium. No Electron. One ~20 MB exe, written from scratch in C++.
 [![Release](https://img.shields.io/github/v/release/shadesofdeath/ShadeTube?style=flat-square&color=DDFF47&labelColor=0F0D0B)](https://github.com/shadesofdeath/ShadeTube/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/shadesofdeath/ShadeTube/total?style=flat-square&color=DDFF47&labelColor=0F0D0B)](https://github.com/shadesofdeath/ShadeTube/releases)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-DDFF47?style=flat-square&labelColor=0F0D0B)](#-download)
-[![Linux](https://img.shields.io/badge/Linux-beta-DDFF47?style=flat-square&labelColor=0F0D0B)](#linux-beta)
+[![Linux](https://img.shields.io/badge/Linux-x86__64-DDFF47?style=flat-square&labelColor=0F0D0B)](#linux)
 [![License](https://img.shields.io/badge/license-BSD--4--Clause-DDFF47?style=flat-square&labelColor=0F0D0B)](LICENSE)
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-support-DDFF47?style=flat-square&logo=buymeacoffee&logoColor=DDFF47&labelColor=0F0D0B)](https://buymeacoffee.com/berkayay)
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-DDFF47?style=flat-square&labelColor=0F0D0B)](docs/DEVELOPMENT.md)
@@ -191,10 +191,10 @@ WebView2 Runtime, which comes with Windows 11 ([download for Windows 10](https:/
 
 To check a download: each release lists the `sha256:` of its zip and its setup; the in-app updater verifies it automatically.
 
-### Linux (beta)
+### Linux
 
-ShadeTube also runs on Linux (x86_64): the same app, drawn the same way, on GTK 4. Releases that include Linux carry
-these files on the [releases page](https://github.com/shadesofdeath/ShadeTube/releases), each with its `.sha256`:
+ShadeTube also runs on Linux (x86_64): the same app, drawn the same way, on GTK 4. From the
+[latest release](https://github.com/shadesofdeath/ShadeTube/releases/latest) download the file for your system (each has its `.sha256`):
 
 | File | For | Install |
 |---|---|---|
@@ -208,8 +208,10 @@ apt installs what the `.deb` needs. The Flatpak installs the GNOME runtime from 
 and libsecret: on Ubuntu, `sudo apt install libgtk-4-1 libwebkitgtk-6.0-4 libsecret-1-0` if they are missing. To update,
 install the newer package the same way: the in-app updater is Windows-only.
 
-Not on Linux yet: the in-app updater and the setup, exclusive-mode audio (WASAPI exclusive on Windows), taskbar
-buttons and jump lists, global hotkeys, and the kanji readings of Japanese lyrics romanization (kana is romanized).
+Not on Linux yet: installing updates from inside the app (ShadeTube tells you when a new version is out),
+exclusive-mode audio (WASAPI exclusive on Windows), taskbar buttons and jump lists, global hotkeys (the media keys
+work through the desktop), keeping the mini player or the video window on top, and the kanji readings of Japanese
+lyrics romanization (kana is romanized).
 
 ## ❓ FAQ
 
@@ -228,9 +230,8 @@ Now Playing screen. Your choice is remembered.
 **How do I uninstall?** If you installed it: Windows Settings → Apps → Installed apps → ShadeTube → Uninstall.
 The portable copy: delete `ShadeTube.exe` and `%LOCALAPPDATA%\ShadeTube`.
 
-**Is there a Linux version?** Yes, in beta (x86_64): a `.deb` for Ubuntu 24.04 / 26.04 and the distributions based
-on them, a Flatpak and an AppImage, on the releases page of the versions that include Linux; see
-[Linux (beta)](#linux-beta) for what is not there yet. On Linux your library and session are in
+**Is there a Linux version?** Yes (x86_64): a `.deb` for Ubuntu 24.04 / 26.04 and the distributions based on them,
+a Flatpak and an AppImage, on the releases page; see [Linux](#linux) for what is not there yet. On Linux your library and session are in
 `~/.local/share/ShadeTube`, settings in `~/.config/ShadeTube`, the cache in `~/.cache/ShadeTube` (the Flatpak keeps
 them under `~/.var/app/io.github.shadesofdeath.ShadeTube/`), downloads in `~/Music/ShadeTube`. Uninstall with
 `sudo apt remove shadetube` or `flatpak uninstall io.github.shadesofdeath.ShadeTube`. There is no macOS version.

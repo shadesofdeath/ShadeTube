@@ -10,7 +10,7 @@ Reklam yok. Premium yok. Electron yok. Sıfırdan C++ ile yazılmış, yaklaşı
 [![Sürüm](https://img.shields.io/github/v/release/shadesofdeath/ShadeTube?style=flat-square&color=DDFF47&labelColor=0F0D0B&label=s%C3%BCr%C3%BCm)](https://github.com/shadesofdeath/ShadeTube/releases/latest)
 [![İndirme](https://img.shields.io/github/downloads/shadesofdeath/ShadeTube/total?style=flat-square&color=DDFF47&labelColor=0F0D0B&label=indirme)](https://github.com/shadesofdeath/ShadeTube/releases)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-DDFF47?style=flat-square&labelColor=0F0D0B)](#-indir)
-[![Linux](https://img.shields.io/badge/Linux-beta-DDFF47?style=flat-square&labelColor=0F0D0B)](#linux-beta)
+[![Linux](https://img.shields.io/badge/Linux-x86__64-DDFF47?style=flat-square&labelColor=0F0D0B)](#linux)
 [![Lisans](https://img.shields.io/badge/lisans-BSD--4--Clause-DDFF47?style=flat-square&labelColor=0F0D0B)](LICENSE)
 [![Bir kahve ısmarla](https://img.shields.io/badge/Bir%20kahve%20%C4%B1smarla-destek%20ol-DDFF47?style=flat-square&logo=buymeacoffee&logoColor=DDFF47&labelColor=0F0D0B)](https://buymeacoffee.com/berkayay)
 
@@ -191,11 +191,11 @@ Güncellemeler iki sürümde de günde bir kez denetlenir ve tek tıkla kurulur.
 **Gereksinimler:** Windows 10 (1809 ve sonrası) ya da Windows 11, 64 bit. Spotify girişi için Microsoft Edge
 WebView2 Runtime gerekir; Windows 11'de hazır gelir ([Windows 10 için indir](https://developer.microsoft.com/microsoft-edge/webview2/)).
 
-### Linux (beta)
+### Linux
 
-ShadeTube Linux'ta (x86_64) da çalışır: aynı uygulama, aynı çizimle, GTK 4 üzerinde. Linux'u içeren sürümlerin
-[sürümler sayfasında](https://github.com/shadesofdeath/ShadeTube/releases) şu dosyalar, her birinin `.sha256`'sıyla
-birlikte bulunur:
+ShadeTube Linux'ta (x86_64) da çalışır: aynı uygulama, aynı çizimle, GTK 4 üzerinde.
+[Son sürümden](https://github.com/shadesofdeath/ShadeTube/releases/latest) sistemine uyan dosyayı indir (her birinin `.sha256`'sı
+yanındadır):
 
 | Dosya | Nerede | Kurulum |
 |---|---|---|
@@ -209,9 +209,10 @@ birlikte bulunur:
 kullanır: Ubuntu'da eksikse `sudo apt install libgtk-4-1 libwebkitgtk-6.0-4 libsecret-1-0`. Güncellemek için yeni paketi
 aynı şekilde kur: uygulama içi güncelleyici yalnızca Windows'ta.
 
-Linux'ta henüz olmayanlar: uygulama içi güncelleyici ve kurulum, özel kipte ses (Windows'ta WASAPI özel kip), görev
-çubuğu düğmeleri ve atlama listeleri, genel kısayol tuşları, Japonca şarkı sözü romanizasyonunda kanji okunuşları (kana
-romanize edilir).
+Linux'ta henüz olmayanlar: güncellemeleri uygulamanın içinden kurmak (yeni sürüm çıkınca ShadeTube haber verir), özel
+kipte ses (Windows'ta WASAPI özel kip), görev çubuğu düğmeleri ve atlama listeleri, genel kısayol tuşları (medya
+tuşları masaüstü üzerinden çalışır), mini oynatıcıyı ya da video penceresini üstte tutmak, Japonca şarkı sözü
+romanizasyonunda kanji okunuşları (kana romanize edilir).
 
 ## ❓ SSS
 
@@ -230,9 +231,8 @@ içinde saklar. **Ayarlar → Spotify → Çıkış yap** onu siler.
 **Nasıl kaldırırım?** Kurduysan: Windows Ayarlar → Uygulamalar → Yüklü uygulamalar → ShadeTube → Kaldır.
 Taşınabilir kullanımda: `ShadeTube.exe`'yi ve `%LOCALAPPDATA%\ShadeTube` klasörünü sil.
 
-**Linux sürümü var mı?** Evet, beta (x86_64): Linux'u içeren sürümlerin sürümler sayfasında Ubuntu 24.04 / 26.04 ve
-onlara dayanan dağıtımlar için `.deb`, bir Flatpak ve bir AppImage bulunur; henüz olmayanlar için
-[Linux (beta)](#linux-beta) bölümüne bak. Linux'ta kitaplığın ve oturumun `~/.local/share/ShadeTube`, ayarlar
+**Linux sürümü var mı?** Evet (x86_64): sürümler sayfasında Ubuntu 24.04 / 26.04 ve onlara dayanan dağıtımlar için
+`.deb`, bir Flatpak ve bir AppImage bulunur; henüz olmayanlar için [Linux](#linux) bölümüne bak. Linux'ta kitaplığın ve oturumun `~/.local/share/ShadeTube`, ayarlar
 `~/.config/ShadeTube`, önbellek `~/.cache/ShadeTube` içindedir (Flatpak bunları
 `~/.var/app/io.github.shadesofdeath.ShadeTube/` altında tutar), indirilenler `~/Müzik/ShadeTube` (ya da `~/Music`)
 içinde. Kaldırmak için `sudo apt remove shadetube` ya da `flatpak uninstall io.github.shadesofdeath.ShadeTube`.
