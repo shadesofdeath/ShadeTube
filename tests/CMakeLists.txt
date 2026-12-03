@@ -30,10 +30,13 @@ set(_linux_tests
     jam
     key
     links
+    liveaudio
     login
     lyrics
     matching
     musicbrainz
+    playback
+    preview
     proxy
     queues
     queueundo
@@ -44,6 +47,7 @@ set(_linux_tests
     tags
     tempo
     uiport
+    video
     visualizer
     ytmusic
 )

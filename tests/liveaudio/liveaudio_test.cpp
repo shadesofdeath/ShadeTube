@@ -17,6 +17,9 @@
 //
 //   liveaudio_test [--offline] [--long] [live [count] [stream URL...]]
 // Fixtures, the sandbox profile (SHADETUBE_DATA_DIR) and the server's files live in <exe dir>\liveaudio_tmp.
+// Linux: the same against the same mock server (python3), with the fixtures made by libavcodec (MP3 through libmp3lame,
+// ADTS AAC, and Ogg Opus / Vorbis when the system's FFmpeg has libopus / libvorbis), HTTP checks through libcurl and the
+// engine on miniaudio (the null backend will do).
 #include "audio/AudioEngine.h"
 #include "audio/LiveParsers.h"
 #include "core/Dispatcher.h"
@@ -26,6 +29,7 @@
 #include "player/Player.h"
 #include "youtube/MatchService.h"
 
+#ifdef _WIN32
 #include <windows.h>
 #include <winhttp.h>
 
@@ -33,6 +37,25 @@
 #include <mfidl.h>
 #include <mfreadwrite.h>
 #include <wrl/client.h>
+#else
+#define ST_TEST_WMAIN   // TestPlatform.h's main() hands the arguments over as wide strings
+#include "../common/TestPlatform.h"
+
+#include <curl/curl.h>
+
+extern "C" {
+#include <libavcodec/avcodec.h>
+#include <libavformat/avformat.h>
+#include <libavutil/channel_layout.h>
+}
+
+#include <csignal>
+#include <cwctype>
+
+#include <fcntl.h>
+#include <poll.h>
+#include <sys/wait.h>
+#endif
 
 #include <nlohmann/json.hpp>
 
@@ -52,7 +75,9 @@
 
 namespace fs = std::filesystem;
 namespace live = st::audio::live;
+#ifdef _WIN32
 using Microsoft::WRL::ComPtr;
+#endif
 using st::audio::AudioEngine;
 using st::audio::ErrorKind;
 using st::audio::State;
@@ -424,6 +449,7 @@ void testParsers() {
 
 // ---- helpers: HTTP, processes, fixtures ---------------------------------------------------------------------------
 
+#ifdef _WIN32
 std::string httpGet(const std::wstring& url, const wchar_t* userAgent, int* statusOut = nullptr) {
     std::string body;
     URL_COMPONENTS parts{};
@@ -526,6 +552,96 @@ struct MockServer {
         return j.is_object() ? j.value("count", 0) : -1;
     }
 };
+#else
+std::string httpGet(const std::wstring& url, const wchar_t* userAgent, int* statusOut = nullptr) {
+    static const bool init = curl_global_init(CURL_GLOBAL_DEFAULT) == CURLE_OK;
+    std::string body;
+    CURL* h = init ? curl_easy_init() : nullptr;
+    if (!h) return body;
+    const std::string u = st::toUtf8(url), ua = st::toUtf8(userAgent);
+    curl_easy_setopt(h, CURLOPT_URL, u.c_str());
+    curl_easy_setopt(h, CURLOPT_USERAGENT, ua.c_str());
+    curl_easy_setopt(h, CURLOPT_NOSIGNAL, 1L);
+    curl_easy_setopt(h, CURLOPT_TIMEOUT, 30L);
+    curl_easy_setopt(h, CURLOPT_WRITEFUNCTION, +[](char* data, size_t size, size_t count, void* user) {
+        static_cast<std::string*>(user)->append(data, size * count);
+        return size * count;
+    });
+    curl_easy_setopt(h, CURLOPT_WRITEDATA, &body);
+    if (curl_easy_perform(h) == CURLE_OK && statusOut) {
+        long status = 0;
+        curl_easy_getinfo(h, CURLINFO_RESPONSE_CODE, &status);
+        *statusOut = static_cast<int>(status);
+    }
+    curl_easy_cleanup(h);
+    return body;
+}
+
+// The mock server: our own child process (stdin closes -> it exits, even if this test crashes).
+struct MockServer {
+    pid_t child = -1;
+    int stdinWrite = -1;
+    int port = 0;
+
+    bool start(const fs::path& script, const fs::path& dir) {
+        int in[2], out[2];
+        if (pipe2(in, O_CLOEXEC) != 0) return false;
+        if (pipe2(out, O_CLOEXEC) != 0) {
+            ::close(in[0]);
+            ::close(in[1]);
+            return false;
+        }
+        child = fork();
+        if (child == 0) {
+            dup2(in[0], STDIN_FILENO);
+            dup2(out[1], STDOUT_FILENO);
+            execlp("python3", "python3", script.c_str(), "--dir", dir.c_str(), static_cast<char*>(nullptr));
+            _exit(127);
+        }
+        ::close(in[0]);
+        ::close(out[1]);
+        stdinWrite = in[1];
+        if (child < 0) {
+            ::close(out[0]);
+            return false;
+        }
+        std::string line;
+        const ULONGLONG deadline = GetTickCount64() + 15000;
+        while (line.find('\n') == std::string::npos && GetTickCount64() < deadline) {
+            pollfd p{out[0], POLLIN, 0};
+            if (poll(&p, 1, 20) <= 0) continue;
+            char c = 0;
+            if (::read(out[0], &c, 1) != 1) break;
+            line.push_back(c);
+        }
+        ::close(out[0]);
+        if (line.rfind("PORT ", 0) == 0) port = atoi(line.c_str() + 5);
+        return port > 0;
+    }
+    void stop() {
+        if (stdinWrite >= 0) ::close(stdinWrite);
+        stdinWrite = -1;
+        if (child > 0) {
+            int status = 0;
+            const ULONGLONG deadline = GetTickCount64() + 3000;
+            while (waitpid(child, &status, WNOHANG) == 0) {
+                if (GetTickCount64() > deadline) {
+                    kill(child, SIGKILL);
+                    waitpid(child, &status, 0);
+                    break;
+                }
+                Sleep(20);
+            }
+            child = -1;
+        }
+    }
+    std::string url(const std::string& path) const { return std::format("http://127.0.0.1:{}{}", port, path); }
+    int connections(const std::string& id) const {
+        const auto j = nlohmann::json::parse(httpGet(st::toWide(url("/stats?id=" + id)), L"liveaudio_test"), nullptr, false);
+        return j.is_object() ? j.value("count", 0) : -1;
+    }
+};
+#endif
 
 std::string urlEncode(const std::string& s) {
     std::string out;
@@ -536,6 +652,7 @@ std::string urlEncode(const std::string& s) {
     return out;
 }
 
+#ifdef _WIN32
 // PCM 16-bit stereo: notes changing every half second -> MP3 (sink writer) or ADTS AAC (MFTranscodeContainerType_ADTS).
 bool encodeFixture(const fs::path& out, bool aac, uint32_t rate, double seconds) {
     const uint32_t channels = 2;
@@ -601,6 +718,96 @@ bool encodeFixture(const fs::path& out, bool aac, uint32_t rate, double seconds)
     if (FAILED(hr)) std::printf("        encoding %ls failed (hr=0x%08lX)\n", out.filename().c_str(), static_cast<unsigned long>(hr));
     return SUCCEEDED(hr);
 }
+#else
+// Stereo through a libavcodec encoder into a libavformat muxer: `notes` = notes changing every half second (as the
+// Windows fixtures), else a 440 Hz sine (the ffmpeg command line's lavfi sine). "" = the encoder is not in this FFmpeg.
+bool encodeAudio(const fs::path& out, const char* encoderName, const char* muxer, uint32_t rate, double seconds, bool notes,
+                 int64_t bitRate) {
+    const AVCodec* enc = avcodec_find_encoder_by_name(encoderName);
+    if (!enc) return false;
+    AVFormatContext* oc = nullptr;
+    if (avformat_alloc_output_context2(&oc, nullptr, muxer, out.c_str()) < 0 || !oc) return false;
+    AVCodecContext* c = avcodec_alloc_context3(enc);
+    AVStream* st = avformat_new_stream(oc, nullptr);
+    AVFrame* fr = av_frame_alloc();
+    AVPacket* pkt = av_packet_alloc();
+    bool ok = c && st && fr && pkt;
+    if (ok) {
+        c->sample_rate = static_cast<int>(rate);
+        av_channel_layout_default(&c->ch_layout, 2);
+        c->bit_rate = bitRate;
+        c->time_base = {1, static_cast<int>(rate)};
+        c->sample_fmt = enc->sample_fmts ? enc->sample_fmts[0] : AV_SAMPLE_FMT_FLTP;
+        if (oc->oformat->flags & AVFMT_GLOBALHEADER) c->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
+        ok = avcodec_open2(c, enc, nullptr) >= 0 && avcodec_parameters_from_context(st->codecpar, c) >= 0;
+    }
+    if (ok) {
+        st->time_base = c->time_base;
+        ok = avio_open(&oc->pb, out.c_str(), AVIO_FLAG_WRITE) >= 0;
+    }
+    AVDictionary* opts = nullptr;
+    if (std::string(muxer) == "mp3") {   // plain MPEG frames, as Media Foundation's MP3 sink writes them
+        av_dict_set(&opts, "id3v2_version", "0", 0);
+        av_dict_set(&opts, "write_xing", "0", 0);
+    }
+    ok = ok && avformat_write_header(oc, &opts) >= 0;
+    av_dict_free(&opts);
+    auto drain = [&] {
+        while (avcodec_receive_packet(c, pkt) == 0) {
+            av_packet_rescale_ts(pkt, c->time_base, st->time_base);
+            pkt->stream_index = st->index;
+            if (av_interleaved_write_frame(oc, pkt) < 0) ok = false;
+        }
+    };
+    static const double kNotes[] = {261.63, 329.63, 392.0, 523.25, 440.0, 349.23};
+    const int64_t total = static_cast<int64_t>(seconds * rate);
+    const int frameSize = c && c->frame_size > 0 ? c->frame_size : 1024;
+    double phase = 0;
+    for (int64_t done = 0; ok && done < total; done += frameSize) {
+        const int n = static_cast<int>(std::min<int64_t>(frameSize, total - done));
+        av_frame_unref(fr);
+        fr->format = c->sample_fmt;
+        fr->nb_samples = n;
+        fr->sample_rate = c->sample_rate;
+        ok = av_channel_layout_copy(&fr->ch_layout, &c->ch_layout) >= 0 && av_frame_get_buffer(fr, 0) >= 0;
+        for (int i = 0; ok && i < n; ++i) {
+            const double freq = notes ? kNotes[((done + i) / (rate / 2)) % std::size(kNotes)] : 440.0;
+            phase += 2 * 3.14159265358979 * freq / rate;
+            const double v = std::sin(phase) * (notes ? 9000.0 / 32768.0 : 0.5);
+            for (int ch = 0; ch < 2; ++ch) {
+                switch (c->sample_fmt) {
+                case AV_SAMPLE_FMT_FLTP: reinterpret_cast<float*>(fr->data[ch])[i] = static_cast<float>(v); break;
+                case AV_SAMPLE_FMT_FLT: reinterpret_cast<float*>(fr->data[0])[i * 2 + ch] = static_cast<float>(v); break;
+                case AV_SAMPLE_FMT_S16P: reinterpret_cast<int16_t*>(fr->data[ch])[i] = static_cast<int16_t>(v * 32767); break;
+                case AV_SAMPLE_FMT_S16: reinterpret_cast<int16_t*>(fr->data[0])[i * 2 + ch] = static_cast<int16_t>(v * 32767); break;
+                case AV_SAMPLE_FMT_S32P: reinterpret_cast<int32_t*>(fr->data[ch])[i] = static_cast<int32_t>(v * 2147483647.0); break;
+                default: ok = false; break;
+                }
+            }
+        }
+        fr->pts = done;
+        ok = ok && avcodec_send_frame(c, fr) >= 0;
+        drain();
+    }
+    if (ok) {
+        avcodec_send_frame(c, nullptr);
+        drain();
+        ok = av_write_trailer(oc) >= 0;
+    }
+    if (oc->pb) avio_closep(&oc->pb);
+    av_packet_free(&pkt);
+    av_frame_free(&fr);
+    avcodec_free_context(&c);
+    avformat_free_context(oc);
+    if (!ok) std::printf("        encoding %s with %s failed\n", out.filename().c_str(), encoderName);
+    return ok;
+}
+
+bool encodeFixture(const fs::path& out, bool aac, uint32_t rate, double seconds) {
+    return aac ? encodeAudio(out, "aac", "adts", rate, seconds, true, 128000)
+               : encodeAudio(out, "libmp3lame", "mp3", rate, seconds, true, 128000);
+}
+#endif
 
 // ---- engine harness ----------------------------------------------------------------------------------------------
 
@@ -981,12 +1188,16 @@ bool pumpUntil(F done, DWORD timeoutMs) {
     const ULONGLONG start = GetTickCount64();
     while (!done()) {
         if (GetTickCount64() - start > timeoutMs) return false;
+#ifdef _WIN32
         MsgWaitForMultipleObjects(0, nullptr, FALSE, 20, QS_ALLINPUT);
         MSG m;
         while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
             TranslateMessage(&m);
             DispatchMessageW(&m);
         }
+#else
+        pumpUiQueue(20);
+#endif
     }
     return true;
 }
@@ -1188,8 +1399,10 @@ int wmain(int argc, wchar_t** argv) {
     fs::create_directories(tmp / L"fixtures");
     SetEnvironmentVariableW(L"SHADETUBE_DATA_DIR", (tmp / L"profile").c_str());   // never the user's profile
     st::log::init();
+#ifdef _WIN32
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     MFStartup(MF_VERSION);
+#endif
 
     testParsers();
     if (liveMode && !offline) {
@@ -1201,9 +1414,14 @@ int wmain(int argc, wchar_t** argv) {
         CHECK(encodeFixture(dir / L"tone.mp3", false, 44100, 12));
         CHECK(encodeFixture(dir / L"tone48.mp3", false, 48000, 6));
         CHECK(encodeFixture(dir / L"tone.aac", true, 44100, 12));
+#ifdef _WIN32
         const std::wstring lavfi = L"ffmpeg -hide_banner -loglevel error -y -f lavfi -i \"sine=frequency=440:duration=12\" -ac 2 ";
         const bool haveOpus = runProcess(lavfi + L"-c:a libopus -b:a 96k \"" + (dir / L"tone.opus").wstring() + L"\"", 30000);
         const bool haveVorbis = runProcess(lavfi + L"-c:a libvorbis -b:a 128k \"" + (dir / L"tone.ogg").wstring() + L"\"", 30000);
+#else
+        const bool haveOpus = encodeAudio(dir / L"tone.opus", "libopus", "ogg", 48000, 12, false, 96000);
+        const bool haveVorbis = encodeAudio(dir / L"tone.ogg", "libvorbis", "ogg", 44100, 12, false, 128000);
+#endif
         std::printf("        ffmpeg fixtures: opus=%d vorbis=%d\n", haveOpus, haveVorbis);
 
         MockServer srv;
@@ -1217,8 +1435,10 @@ int wmain(int argc, wchar_t** argv) {
         }
         srv.stop();
     }
+#ifdef _WIN32
     MFShutdown();
     CoUninitialize();
+#endif
     st::log::shutdown();
     if (!g_failures) fs::remove_all(tmp, ec);   // kept after a failure: fixtures + profile\logs\shadetube.log
     std::printf(g_failures ? "\n%d FAILED\n" : "\nall passed\n", g_failures);
