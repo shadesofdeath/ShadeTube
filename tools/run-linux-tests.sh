@@ -43,7 +43,8 @@ for t in "${TESTS[@]}"; do
         profile="$(mktemp -d)"
         echo "::group::$t/$name ${ARGS[$name]:-}"
         # shellcheck disable=SC2086
-        SHADETUBE_DATA_DIR="$profile" SHADETUBE_AUDIO_BACKEND=null PULSE_SERVER=none ALSA_CARD=none             timeout 900 "$exe" ${ARGS[$name]:-}
+        SHADETUBE_DATA_DIR="$profile" SHADETUBE_AUDIO_BACKEND=null PULSE_SERVER=none ALSA_CARD=none \
+            timeout 900 "$exe" ${ARGS[$name]:-}
         code=$?
         echo "::endgroup::"
         rm -rf "$profile"
