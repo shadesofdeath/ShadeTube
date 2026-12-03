@@ -5274,7 +5274,7 @@ Direct2D / DirectWrite / D3D11 unchanged.
 - **Texts that name Windows** say what Linux does (`#ifdef _WIN32`, a Linux key after each Windows one in every
   language): "masaüstü bildirimi", the desktop's animation switch, its light / dark preference and font, "Sistem dili"
   (the session's language), the desktop's scale, the proxy (environment variables, else GNOME's setting), the shortcut
-  problems (the Super key, the media keys through MPRIS), the real XDG Music folder of the downloads (`~/Müzik/
+  problems (the Super key, the media keys through MPRIS), the real XDG Music folder of the downloads (`/home/…/Müzik/
   ShadeTube`), crash reports as `.log`. Rows that do nothing there are left out: the taskbar progress, the tray rows
   where the desktop shows no tray icons (the page is built again when the StatusNotifierWatcher's answer comes),
   "genel kısayollar" (`commands::globalHotkeysAvailable()`; no GlobalShortcuts portal client yet). The connect screen

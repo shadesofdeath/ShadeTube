@@ -67,13 +67,11 @@ namespace {
 
 #ifndef _WIN32
 // The default download folder as Linux names it (core/Paths_linux downloadsDir, without creating it): the desktop's
-// Music folder (XDG, e.g. ~/Müzik) / ShadeTube, the home folder written "~".
+// Music folder (XDG, e.g. /home/ada/Müzik) / ShadeTube, written in full (the UI font's small "~" reads as a dash).
 std::wstring defaultDownloadsShown() {
     const char* music = g_get_user_special_dir(G_USER_DIRECTORY_MUSIC);
-    const std::string home = g_get_home_dir();
-    std::string p = (music && *music ? std::string(music) : home + "/Music") + "/ShadeTube";
-    if (!home.empty() && home != "/" && p.starts_with(home + "/")) p = "~" + p.substr(home.size());
-    return toWide(p);
+    const std::string base = music && *music ? std::string(music) : std::string(g_get_home_dir()) + "/Music";
+    return toWide(base + "/ShadeTube");
 }
 #endif
 
