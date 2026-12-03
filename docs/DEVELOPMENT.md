@@ -5679,6 +5679,10 @@ FFmpeg, libcurl, OpenSSL, libsecret, ICU) build it. Windows and Linux build exac
     application and Window menus (Quit ⌘Q takes `quitApp`, Settings… ⌘,, Hide, Minimize, Zoom). The GtkApplication is
     never registered on macOS (no session bus), so GTK sets up no menu bar of its own; and since GTK reads key events
     before AppKit, `ui/Window_gtk` hands a ⌘ key press to the main menu (`ui/MacChrome performMenuKeyEquivalent`).
+    What the menu doesn't take, ⌘ does as the app's Ctrl (`commandAsCtrl`): ⌘C / ⌘V / ⌘X / ⌘A / ⌘Z in text fields,
+    the Ctrl shortcuts (⌘K, ⌘F...), ⌘-click and ⌘-scroll; the Control key still counts as Ctrl too. GTK reports ⌘ as
+    Meta (`GDK_KEY_Meta_L`, `GDK_META_MASK`), which the Linux mapping takes as Alt: on macOS it is `VK_CONTROL`, and ⌥
+    stays Alt. The shortcut list in Ayarlar › Klavye still names them "Ctrl".
   - `ui/MacChrome.mm`: the main window shows the system's traffic lights over its self-drawn title bar (transparent
     full-size title bar, an empty compact toolbar so they sit centered in the 40 px bar).
     `Window::leadingCaptionWidth()` (78 DIPs, 0 elsewhere and in full screen) tells the title bar, the visualizer and the
