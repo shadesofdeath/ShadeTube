@@ -5288,8 +5288,8 @@ split per platform (`Foo.cpp` shared, `Foo_win.cpp` / `Foo_linux.cpp`). Windows 
   decoding side works.
 - **Tests**: on Linux `audio` (YouTube end to end), `audiodsp`, `autoeq`, `automix` (with the real engine on the null
   backend), `codecs`, `downloads`, `key`, `liveaudio` (the same mock Icecast / HLS server; fixtures made with
-  libavcodec), `playback` (a write lease, `F_SETLEASE`, holds the file where Windows takes an oplock), `preview` (its
-  gesture part once gfx builds on Linux), `recognize` (offline; its `yt` mode recognized a YouTube song end to end),
+  libavcodec), `playback` (a write lease, `F_SETLEASE`, holds the file where Windows takes an oplock), `preview`,
+  `recognize` (offline; its `yt` mode recognized a YouTube song end to end),
   `tags` (`tags_test_linux.cpp`: FFmpeg-made files), `tempo`, `video` (H.264 in a fragmented MP4 with an edit list and
   VP9 in WebM, made with libavcodec: every frame's color and time, seeks, the player at 1x / 2x and after a jump; its
   `play` mode played a YouTube video end to end) and `visualizer` build and pass; they run with
@@ -5710,7 +5710,7 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   need iso-codes (else the station's English name). The metered check knows NetworkManager's flag only (no roaming
   or over-limit). The "find the lossy copy" lookup of the downloads has no Linux counterpart yet. The microphone
   privacy shortcut of song recognition is Windows-only.
-- **Linux port — ui** (3.84): video mode is not offered on Linux until st_video has a decoder there. The mini player
+- **Linux port — ui** (3.84): video mode is not offered on Linux until the window side draws st_video's pictures (3.85). The mini player
   cannot place itself (Wayland: no snapping, no remembered position, a mode switch resizes from where the desktop
   keeps the window) and cannot stay on top (GTK 4 has no such request). Text is drawn unhinted with grayscale
   antialiasing (no subpixel ClearType look); the Mica window backdrop is Windows-only (the menus' and dialogs' own
@@ -5723,8 +5723,7 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   listening run is followed only when the old one goes away. Only PulseAudio on WSLg was exercised, with null sinks:
   no real headphones, Bluetooth device, call or microphone, no PipeWire and no ALSA-only system (WSL has no ALSA
   card); the "headphones" guess of the device list is the name / Bluetooth, the watcher's the port type / form factor.
-  A freshly woken PulseAudio source took up to ~2 s to deliver its first samples there. `preview_test` skips its
-  gesture part until gfx builds on Linux.
+  A freshly woken PulseAudio source took up to ~2 s to deliver its first samples there.
 - **Linux port — os** (3.86): the tray needs a StatusNotifierItem watcher (stock GNOME has none: no tray icon, and the
   close / start to tray options are hidden there). No global hotkeys of our own (Wayland gives apps none; the
   desktop's shortcut settings can run `shadetube --command …`). No in-app update or uninstall. Whether a window is
