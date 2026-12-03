@@ -373,8 +373,13 @@ private:
         c = card("audio", "sliders", tr(L"Ses"), tr(L"Ses dengeleme, şarkı geçişi, ekolayzer, çıkış aygıtı"));
         buildAudioRows(c, rebuilder());
 
+#ifdef _WIN32
         c = card("appearance", "palette", tr(L"Görünüm"),
                  tr(L"Temalar, vurgu rengi, köşeler, yazı tipi, dil, ölçek, Mica"));
+#else
+        c = card("appearance", "palette", tr(L"Görünüm"),
+                 tr(L"Temalar, vurgu rengi, köşeler, yazı tipi, dil, ölçek"));   // no Mica on Linux (3.84)
+#endif
         {
             // Tema + the theme gallery, theme files, accent source + fixed color, corners, UI font (app/ThemeStudioUi.cpp).
             buildThemeStudioRows(c, rebuilder());
@@ -391,8 +396,9 @@ private:
                       L"sayfalar anında değişir."),
                    s.pageTransitions, [](bool v) { Settings::get().pageTransitions = v; });
             buildDisplayRows(c, rebuilder());   // "Arayüz ölçeği", "Liste yoğunluğu" (app/Display.cpp)
+#ifdef _WIN32
             // Mica (Windows 11 22H2+) behind the main window; the mini player stays opaque. Live once the window was
-            // created with it (ui::Window::backdropLive), else from the next start.
+            // created with it (ui::Window::backdropLive), else from the next start. Linux: no such material, no row.
             {
                 using Avail = ui::Window::BackdropAvailability;
                 const Avail avail = ui::Window::backdropAvailability();
@@ -430,6 +436,7 @@ private:
                     };
                 }
             }
+#endif
         }
 
 #ifdef _WIN32
