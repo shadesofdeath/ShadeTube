@@ -27,7 +27,8 @@ concurrency:
   group: linux-${{ github.ref }}
   cancel-in-progress: true
 env:
-  # Build dependencies (docs/DEVELOPMENT.md 1, Linux). Same list for Ubuntu 24.04 and 26.04.
+  # Build dependencies (docs/DEVELOPMENT.md 1, Linux). Same list for Ubuntu 24.04 and 26.04. The audio headers are
+  # miniaudio's two backends (external/miniaudio: PulseAudio, ALSA; their libraries are loaded at run time).
   APT_DEPS: >-
     build-essential cmake ninja-build pkg-config file dpkg-dev fakeroot
     libgtk-4-dev libwebkitgtk-6.0-dev libsecret-1-dev
@@ -35,7 +36,7 @@ env:
     libcurl4-openssl-dev libssl-dev zlib1g-dev libicu-dev
     libwebp-dev libjpeg-turbo8-dev libpng-dev librsvg2-dev
     libfontconfig-dev libfreetype-dev libharfbuzz-dev
-    libpulse-dev libasound2-dev libpipewire-0.3-dev
+    libpulse-dev libasound2-dev
 
 jobs:
   build:
