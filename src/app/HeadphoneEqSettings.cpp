@@ -19,9 +19,16 @@
 #include "ui/TextBox.h"
 #include "ui/Window.h"
 
+#ifdef _WIN32
 #include <shellapi.h>
 #include <shobjidl.h>
 #include <wrl/client.h>
+#else
+#include "app/WinCompat_linux.h"
+#include "ui/FileDialog.h"
+
+#include <glib.h>   // g_get_user_special_dir
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -33,7 +40,9 @@ namespace st::app {
 
 using gfx::accent;
 using gfx::colors;
+#ifdef _WIN32
 using Microsoft::WRL::ComPtr;
+#endif
 namespace type = gfx::type;
 
 namespace {
@@ -296,6 +305,13 @@ void showSearch(const Device& device) {
 // ---- import from a file -----------------------------------------------------------------------------------------
 
 std::wstring pickEqFile() {
+#ifndef _WIN32
+    ui::filedialog::Options o;
+    o.title = tr(L"Ekolayzer dosyası seç");
+    o.filters = {{tr(L"Ekolayzer ayarları (.txt, .cfg)"), {L"*.txt", L"*.cfg"}}, {tr(L"Tüm dosyalar"), {L"*"}}};
+    const auto files = ui::filedialog::open(ctx().window, o);
+    return files.empty() ? std::wstring() : files[0].wstring();
+#else
     ComPtr<IFileOpenDialog> dlg;
     if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dlg)))) return {};
     FILEOPENDIALOGOPTIONS opts = 0;
@@ -313,6 +329,7 @@ std::wstring pickEqFile() {
     std::wstring file = path;
     CoTaskMemFree(path);
     return file;
+#endif
 }
 
 struct Imported {

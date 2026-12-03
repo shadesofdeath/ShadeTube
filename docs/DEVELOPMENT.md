@@ -5134,10 +5134,24 @@ pass their offline tests on Linux; Windows builds exactly as before.
   Thai, Greek, Hebrew, Turkish letters), then the short words of the Latin-script languages the app translates; ""
   when unsure (Google detects the source). ANSI `.lrc` files are converted with GLib (Windows-1254 for a Turkish
   locale, else 1252).
+- **The app's own files** (everything in `src/app` that isn't window, desktop or audio code): Windows keeps its calls;
+  the shared code goes through portable helpers instead of Win32. Text: `core/Utf` (`isAlnum`, `toLowerSimple`,
+  `equalsIgnoreCase`, `compareText` with numbers in order, `sortKey`, `fromCodePage`, `fromUtf16`). Dates:
+  `core/I18n` (`dayAbbrev`, `monthDayPattern`, `formatDate` with Windows' date pictures, `longDate`; Linux carries the
+  11 languages' month and day names, matching Windows' output). Stores: `safefile::replace` / `move`. Dev switches
+  and timers: `app/WinCompat_linux.h` (ui's). File dialogs: `ui/FileDialog` (save dialogs start in the XDG Music /
+  Documents / Downloads folders as the Windows ones start in the known folders); the clipboard: `ui/Clipboard`
+  (pasting is asynchronous on Linux). Local time for the listening stats: GLib's `GTimeZone` (historic DST rules,
+  as Windows' dynamic time zones; the tests' Windows zone names map to tz names). The local library walks folders
+  with `readdir` / `fstatat` and reads tags with `audio/TagWriter`'s reader (MP3 / FLAC / MP4) and the Ogg reader,
+  the duration and the other formats through FFmpeg's demuxer; cover crops use GdkPixbuf. Podcasts' media transport
+  and the radio directory use libcurl through `http::prepareCurl` (WinHTTP's timeouts, redirect checks and size
+  limits kept); radio country names come from iso-codes (`dgettext("iso_3166-1")`); the metered-network check is
+  `GNetworkMonitor`; SponsorBlock's hash is GLib's SHA-256.
 - **Tests**: `tests/TestEnv.h` (console, temp folder, environment, executable path, command line, running the UI
   queue, a millisecond clock) and `tests/TestSocket.h` (the Winsock names over BSD sockets) let a test program build
   on both; `Dispatcher::pump` replaces hand-written message loops. On Linux: `accounts altsource coreport credits links
-  lyrics matching musicbrainz proxy ytmusic` (the lyrics folder's `translate_test`, `lyrictools_test`,
+  lyrics matching musicbrainz proxy scrobble ytmusic` (the lyrics folder's `translate_test`, `lyrictools_test`,
   `romanize_test`, `wordlyrics_test`), and once `st_audio` builds also `lyrics_test`, `queues_test`, `queueundo_test`
   and `audiocache_test` (run with `SHADETUBE_AUDIO_BACKEND=null`). `smartshuffle`, `playback` and `preview` compile app
   sources and Media Foundation code and wait for those ports.
@@ -5193,6 +5207,7 @@ Direct2D / DirectWrite / D3D11 unchanged.
   bundled fonts and hit testing, caret stops over clusters, an `Offscreen` render read back, and a gallery window in
   both themes with a menu, a toast and a dialog over it; `SHADETUBE_UIPORT_SHOTS` keeps the PNGs to compare the two
   platforms side by side).
+
 ### 3.85 Linux port — audio
 
 The playback engine, its DSP and everything around it run on Linux with the same code; what touches the system is
@@ -5653,8 +5668,14 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   property store are not read; language detection for translation knows fewer languages than ELS (Latin-script text
   outside en / de / es / fr / pt / it / nl / tr / id / pl is "unknown" and Google detects it); a crash leaves a text
   backtrace, not a minidump. Without a Secret Service, secrets fall back to the derived key (3.83): weaker than
-  DPAPI against other programs of the same user. The app's other DPAPI users (`app/JamCrypto`, `ProxySettings`,
-  `RemoteAuth`, `Scrobbler`) still call DPAPI directly and move to `core/Secret` with the app's port.
+  DPAPI against other programs of the same user. The app's own files on Linux: the local library treats names
+  that differ only in case as one file (paths are compared case-folded, as on Windows); cancelling a scan can't
+  interrupt a read stuck on a dead network mount; an unplugged drive is guessed from the mount folders (`/media`,
+  `/run/media`, `/mnt`, gvfs), not a volume check; tags of WAV / WMA / AAC depend on the installed FFmpeg and covers
+  on the GdkPixbuf loaders (WebP only with its loader); BPM analysis runs at normal priority. Radio country names
+  need iso-codes (else the station's English name). The metered check knows NetworkManager's flag only (no roaming
+  or over-limit). The "find the lossy copy" lookup of the downloads has no Linux counterpart yet. The microphone
+  privacy shortcut of song recognition is Windows-only.
 - **Linux port — ui** (3.84): video mode is not offered on Linux until st_video has a decoder there. The mini player
   cannot place itself (Wayland: no snapping, no remembered position, a mode switch resizes from where the desktop
   keeps the window) and cannot stay on top (GTK 4 has no such request). Text is drawn unhinted with grayscale

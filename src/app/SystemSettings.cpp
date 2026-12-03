@@ -10,6 +10,10 @@
 #include "ui/Popups.h"
 #include "ui/Window.h"
 
+#ifndef _WIN32
+#include "ui/Platform.h"   // ui::sys::keyDown (GetKeyState's stand-in)
+#endif
+
 namespace st::app {
 
 namespace {
@@ -71,7 +75,11 @@ public:
     bool onKeyDown(const ui::KeyEvent& e) override {
         if (!recording_) return false;
         if (shortcuts::isModifierKey(e.vk) || e.repeat) return true;
+#ifdef _WIN32
         const bool win = GetKeyState(VK_LWIN) < 0 || GetKeyState(VK_RWIN) < 0;
+#else
+        const bool win = ui::sys::keyDown(VK_LWIN) || ui::sys::keyDown(VK_RWIN);
+#endif
         const bool plain = !e.ctrl && !e.alt && !e.shift && !win;
         if (e.vk == VK_ESCAPE && plain) {
             stop();

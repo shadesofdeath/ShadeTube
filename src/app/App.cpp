@@ -581,6 +581,7 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
     session_->onExpired = [this](const std::string& accountId) { spotifyExpired(accountId); };
     // The network coming back: a connect / token renewal waiting for its next try goes at once.
     netWatch_ = std::make_unique<NetworkWatch>([this] {
+        http::networkChanged();   // Linux: drop pooled connections and cached names; Windows: nothing to do
         if (session_) session_->networkChanged();
     });
     c.showConnect = [this](bool on) {

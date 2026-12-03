@@ -17,6 +17,10 @@
 
 #include <nlohmann/json.hpp>
 
+#ifndef _WIN32
+#include "app/WinCompat_linux.h"   // GetUserDefaultGeoName
+#endif
+
 #include <algorithm>
 #include <cwctype>
 #include <deque>

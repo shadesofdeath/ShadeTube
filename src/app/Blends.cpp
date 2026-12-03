@@ -27,7 +27,17 @@
 
 #include <nlohmann/json.hpp>
 
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include "app/WinCompat_linux.h"
+
+#include <string.h>   // explicit_bzero
+
+namespace {
+inline void SecureZeroMemory(void* p, size_t n) { explicit_bzero(p, n); }
+} // namespace
+#endif
 
 #include <algorithm>
 #include <ctime>

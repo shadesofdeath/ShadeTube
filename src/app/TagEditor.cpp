@@ -18,7 +18,11 @@
 #include "ui/TextBox.h"
 #include "ui/Window.h"
 
+#ifdef _WIN32
 #include <objbase.h>
+#else
+#include "app/WinCompat_linux.h"   // the dev switch below: GetEnvironmentVariableW, _wtoi
+#endif
 
 #include <algorithm>
 #include <filesystem>
@@ -38,10 +42,14 @@ Lifetime g_life;          // reads and writes outlive the dialog
 bool g_busy = false;      // a read or a write is running
 
 struct ComScope {
+#ifdef _WIN32
     HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     ~ComScope() {
         if (SUCCEEDED(hr)) CoUninitialize();
     }
+#else
+    ComScope() {}   // Linux: nothing to set up (the tags are read without COM)
+#endif
 };
 
 // The picture shown in the open dialog (a temporary file gfx::ImageCache can load).

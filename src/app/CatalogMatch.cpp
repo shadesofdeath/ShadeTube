@@ -10,7 +10,9 @@
 
 #include <YoutubeExplode/Exceptions.hpp>
 
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -69,7 +71,7 @@ std::vector<std::wstring> splitWords(std::wstring_view w) {
     std::vector<std::wstring> out;
     std::wstring cur;
     for (wchar_t c : w) {
-        if (IsCharAlphaNumericW(c)) cur.push_back(c);
+        if (isAlnum(c)) cur.push_back(c);
         else if (!cur.empty()) out.push_back(std::exchange(cur, {}));
     }
     if (!cur.empty()) out.push_back(std::move(cur));
