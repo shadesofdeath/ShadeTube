@@ -199,8 +199,8 @@ yanındadır):
 
 | Dosya | Nerede | Kurulum |
 |---|---|---|
-| `shadetube_<sürüm>-1~ubuntu24.04_amd64.deb` | Ubuntu 24.04 ve ona dayanan dağıtımlar (Linux Mint 22, Pop!_OS 24.04...) | `sudo apt install ./shadetube_*_amd64.deb` |
-| `shadetube_<sürüm>-1~ubuntu26.04_amd64.deb` | Ubuntu 26.04 ve ona dayanan dağıtımlar (MelloraOS) | aynı |
+| `shadetube_<sürüm>-1.ubuntu24.04_amd64.deb` | Ubuntu 24.04 ve ona dayanan dağıtımlar (Linux Mint 22, Pop!_OS 24.04...) | `sudo apt install ./shadetube_*_amd64.deb` |
+| `shadetube_<sürüm>-1.ubuntu26.04_amd64.deb` | Ubuntu 26.04 ve ona dayanan dağıtımlar (MelloraOS) | aynı |
 | `ShadeTube-<sürüm>-x86_64.flatpak` | Flatpak olan her dağıtım (Fedora, Arch, openSUSE, Debian...) | `flatpak install --user ./ShadeTube-*-x86_64.flatpak` |
 | `ShadeTube-<sürüm>-x86_64.AppImage` | GTK 4.14 ve sonrası olan dağıtımlar | `chmod +x ShadeTube-*.AppImage`, sonra çalıştır |
 

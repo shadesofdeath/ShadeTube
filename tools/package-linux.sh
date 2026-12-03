@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds ShadeTube's Linux release packages into dist/ (docs/DEVELOPMENT.md 3.87 and 6):
-#   shadetube_<ver>-1~<distro><release>_amd64.deb   CPack, dependencies from dpkg-shlibdeps (fits that distro release)
+#   shadetube_<ver>-1.<distro><release>_amd64.deb   CPack (version 1~<distro><release>), dependencies from dpkg-shlibdeps (fits that distro release)
 #   shadetube-<ver>-1.x86_64.rpm                     only with --rpm: CPack on this (Debian-family) build, so its requires
 #                                                    carry Debian sonames: no Fedora installs it; not a release file
 #   ShadeTube-<ver>-x86_64.AppImage                  linuxdeploy; its own minimal FFmpeg, GTK / WebKitGTK from the system
@@ -94,7 +94,10 @@ if want deb || want rpm; then
         log ".deb"
         (cd "$BUILD" && cpack -G DEB -B "$BUILD/_packages")
         f="$(ls -t "$BUILD"/_packages/shadetube_*.deb | head -1)"
-        cp "$f" "$OUT/"; PRODUCED+=("$OUT/$(basename "$f")")
+        # The file is named as GitHub stores a release asset ('~' becomes '.'), so the name in the notes, the
+        # .sha256 and the download agree; the package's own version keeps its '~' (1~ubuntu24.04 sorts before 1).
+        n="$(basename "$f" | tr '~' '.')"
+        cp "$f" "$OUT/$n"; PRODUCED+=("$OUT/$n")
         dpkg-deb -f "$f" Package Version Depends Recommends
     fi
     if want rpm; then

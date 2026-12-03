@@ -5497,7 +5497,7 @@ desktop file, the metainfo, the icons, the Flatpak, the GTK application id; the 
   is checked too) and cached in `~/.cache/shadetube-packaging`.
 - **.deb** (CPack, `dpkg-shlibdeps` fills `Depends`): FFmpeg's sonames change between Ubuntu releases (24.04
   libavformat60, 26.04 libavformat62), so **one .deb per Ubuntu LTS**, built on that release; the revision says which
-  (`ST_DEB_RELEASE`, default `1~<os-release ID><VERSION_ID>`: `shadetube_0.14.0-1~ubuntu24.04_amd64.deb`). Recommends
+  (`ST_DEB_RELEASE`, default `1~<os-release ID><VERSION_ID>`; the file is `shadetube_0.14.0-1.ubuntu24.04_amd64.deb`, named as GitHub stores a release asset, which turns `~` into `.`). Recommends
   a Secret Service keyring, `xdg-desktop-portal` and `iso-codes` (the radio's country names) (and `libwebkitgtk-6.0-4`,
   which shlibdeps also puts in Depends while the login window links WebKitGTK directly). Debian 13 and Mint /
   Pop!_OS / Zorin use the build of their Ubuntu base. **.rpm**: CPack on the same Ubuntu build, so its automatic
@@ -5889,7 +5889,7 @@ change), `--installed` / `--updated` (notice after an install or update; the set
 7. **Linux** (3.87): on Ubuntu 24.04 run `tools/package-linux.sh --deb --appimage --flatpak`, and on Ubuntu 26.04
    (or in an `ubuntu:26.04` container) `tools/package-linux.sh --deb`; or push the tag and take the files from the
    `linux.yml` run's artifacts (`packages-noble`, `packages-resolute`, `flatpak`). Upload
-   `shadetube_x.y.z-1~ubuntu24.04_amd64.deb`, `shadetube_x.y.z-1~ubuntu26.04_amd64.deb`,
+   `shadetube_x.y.z-1.ubuntu24.04_amd64.deb`, `shadetube_x.y.z-1.ubuntu26.04_amd64.deb`,
    `ShadeTube-x.y.z-x86_64.AppImage`, `ShadeTube-x.y.z-x86_64.flatpak` and their `.sha256` to the same release and add
    their `sha256:` lines to the notes (the Windows updater only takes the zip, so the extra lines don't disturb it).
    The packages take the version from `project()` alone (file names, the .deb / .rpm version, the AppImage and the

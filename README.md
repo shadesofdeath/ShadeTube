@@ -198,8 +198,8 @@ ShadeTube also runs on Linux (x86_64): the same app, drawn the same way, on GTK 
 
 | File | For | Install |
 |---|---|---|
-| `shadetube_<version>-1~ubuntu24.04_amd64.deb` | Ubuntu 24.04 and distributions based on it (Linux Mint 22, Pop!_OS 24.04...) | `sudo apt install ./shadetube_*_amd64.deb` |
-| `shadetube_<version>-1~ubuntu26.04_amd64.deb` | Ubuntu 26.04 and distributions based on it (MelloraOS) | the same |
+| `shadetube_<version>-1.ubuntu24.04_amd64.deb` | Ubuntu 24.04 and distributions based on it (Linux Mint 22, Pop!_OS 24.04...) | `sudo apt install ./shadetube_*_amd64.deb` |
+| `shadetube_<version>-1.ubuntu26.04_amd64.deb` | Ubuntu 26.04 and distributions based on it (MelloraOS) | the same |
 | `ShadeTube-<version>-x86_64.flatpak` | any distribution with Flatpak (Fedora, Arch, openSUSE, Debian...) | `flatpak install --user ./ShadeTube-*-x86_64.flatpak` |
 | `ShadeTube-<version>-x86_64.AppImage` | distributions with GTK 4.14 or newer | `chmod +x ShadeTube-*.AppImage`, then run it |
 
