@@ -29,8 +29,8 @@
       <li>Themes, a mini player and a full-screen Now Playing view</li>
     </ul>
     <p>
-      The Linux version is a beta: a few Windows-only parts (the in-app updater, exclusive audio mode, taskbar
-      buttons) are not there; your package manager keeps ShadeTube up to date.
+      A few Windows-only parts are not on Linux: installing updates from inside the app (ShadeTube tells you when a
+      new version is out), exclusive audio mode and taskbar buttons.
     </p>
     <p>
       ShadeTube is an independent project, not affiliated with Spotify, YouTube or Google.
@@ -96,8 +96,12 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
-    <release version="0.13.0" date="2026-12-03">
-      <url>https://github.com/shadesofdeath/ShadeTube/releases/tag/v0.13.0</url>
+    <release version="0.14.0" date="2026-12-03">
+      <url>https://github.com/shadesofdeath/ShadeTube/releases/tag/v0.14.0</url>
+      <description>
+        <p>ShadeTube for Linux: the first release on Linux, as a .deb for Ubuntu 24.04 and 26.04, a Flatpak and an
+          AppImage.</p>
+      </description>
     </release>
   </releases>
 </component>

@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Builds ShadeTube's Linux release packages into dist/ (docs/DEVELOPMENT.md 3.87 and 6):
 #   shadetube_<ver>-1~<distro><release>_amd64.deb   CPack, dependencies from dpkg-shlibdeps (fits that distro release)
-#   shadetube-<ver>-1.x86_64.rpm                     CPack, dependencies from rpm's find-requires (needs rpmbuild)
+#   shadetube-<ver>-1.x86_64.rpm                     only with --rpm: CPack on this (Debian-family) build, so its requires
+#                                                    carry Debian sonames: no Fedora installs it; not a release file
 #   ShadeTube-<ver>-x86_64.AppImage                  linuxdeploy; its own minimal FFmpeg, GTK / WebKitGTK from the system
 #   ShadeTube-<ver>-x86_64.flatpak                   flatpak-builder (GNOME runtime), single-file bundle
 # and a .sha256 next to each, plus a "sha256: <hex>  <file>" line per file on stdout (for the release notes).
 #
 # Usage: tools/package-linux.sh [--deb] [--rpm] [--appimage] [--flatpak] [--all] [options]
-#   (no package option = --deb --rpm --appimage)
+#   (no package option = --deb --appimage; --all = --deb --appimage --flatpak, the release files)
 #   --build-dir DIR   Release build folder (default build/linux-release; the AppImage uses DIR-appimage)
 #   --out DIR         output folder (default dist)
 #   --skip-build      reuse the build folders as they are
@@ -31,18 +32,18 @@ WANT=()
 while [ $# -gt 0 ]; do
     case "$1" in
         --deb|--rpm|--appimage|--flatpak) WANT+=("${1#--}") ;;
-        --all) WANT=(deb rpm appimage flatpak) ;;
+        --all) WANT=(deb appimage flatpak) ;;
         --build-dir) BUILD="$(realpath -m "$2")"; shift ;;
         --out) OUT="$(realpath -m "$2")"; shift ;;
         --tools) TOOLS="$(realpath -m "$2")"; shift ;;
         --jobs) JOBS="$2"; shift ;;
         --skip-build) SKIP_BUILD=1 ;;
-        -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
         *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
     shift
 done
-[ ${#WANT[@]} -gt 0 ] || WANT=(deb rpm appimage)
+[ ${#WANT[@]} -gt 0 ] || WANT=(deb appimage)
 want() { [[ " ${WANT[*]} " == *" $1 "* ]]; }
 
 VERSION="$(sed -nE 's/^project\(ShadeTube VERSION ([0-9.]+).*/\1/p' "$ROOT/CMakeLists.txt")"

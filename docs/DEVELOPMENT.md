@@ -5488,7 +5488,7 @@ desktop file, the metainfo, the icons, the Flatpak, the GTK application id; the 
   else is embedded in the binary (`st_embed_assets`). The top-level CMakeLists includes `LinuxPackaging.cmake` on
   UNIX; without a `ShadeTube` target it installs the data files only. Checks: `desktop-file-validate`,
   `appstreamcli validate --no-net` (one pedantic note: the id has capitals, which Flathub accepts for existing ids).
-- **`tools/package-linux.sh`** `--deb --rpm --appimage --flatpak | --all` `[--build-dir D] [--out dist]
+- **`tools/package-linux.sh`** `--deb --appimage --flatpak | --all` (`--rpm` on request only) `[--build-dir D] [--out dist]
   [--skip-build] [--jobs 8]`: a Release build with `-DST_BUILD_TESTS=OFF`, then the packages in `dist/` with a `.sha256`
   each and a `sha256: <hex>  <file>` line per file (as `package.ps1`). Tools it downloads (linuxdeploy, appimagetool,
   the AppImage runtime, the FFmpeg and LAME sources) are pinned by version **and SHA-256** (the FFmpeg tarball's GPG signature
@@ -5500,8 +5500,8 @@ desktop file, the metainfo, the icons, the Flatpak, the GTK application id; the 
   which shlibdeps also puts in Depends while the login window links WebKitGTK directly). Debian 13 and Mint /
   Pop!_OS / Zorin use the build of their Ubuntu base. **.rpm**: CPack on the same Ubuntu build, so its automatic
   requires carry Debian sonames and symbol versions (`libavformat.so.60`, `libcurl.so.4(CURL_OPENSSL_4)`) and it
-  installs on no current Fedora; it is built for completeness, not shipped. A Fedora build (a `fedora:latest`
-  container running `--rpm`) would fix that.
+  installs on no current Fedora: it is built only with an explicit `--rpm` (not by default, `--all` or the CI) and is
+  not a release file. A Fedora build (a `fedora:latest` container running `--rpm`) would fix that.
 - **AppImage** (for distributions without a .deb that don't want Flatpak): built with linuxdeploy **without its GTK
   plugin**. Bundling GTK 4 breaks more than it fixes: the bundled GTK is then older than the system's theme, input
   methods (IBus / Fcitx modules are built against the system GTK) and above all WebKitGTK, which cannot be relocated
@@ -5539,7 +5539,7 @@ desktop file, the metainfo, the icons, the Flatpak, the GTK application id; the 
   desktop file and metainfo validated, an install into a staging dir) and `build-resolute`, the same build and tests in
   an `ubuntu:26.04` container (GCC 15, FFmpeg 8, GTK 4.22: what the 26.04 .deb and, nearly, the Flatpak use; the
   tests run as a normal user there, since the container's root ignores file modes); on `v*` tags and manual runs also
-  `packages-noble` (.deb + .rpm + AppImage), `packages-resolute` (an `ubuntu:26.04` container: the 26.04 .deb) and
+  `packages-noble` (.deb + AppImage), `packages-resolute` (an `ubuntu:26.04` container: the 26.04 .deb) and
   `flatpak`, each uploading its files as a workflow artifact (attach them to the release by hand, see 6). The Windows
   build is not in CI (it never was). `actionlint` passes.
 - **Tests on Linux**: `tools/run-linux-tests.sh [build-dir]` runs the programs named in `tests/CMakeLists.txt`'s

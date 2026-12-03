@@ -1,7 +1,7 @@
-# Linux: build + tests on every change to the code; the release packages (.deb for Ubuntu 24.04 and 26.04, .rpm,
-# AppImage, Flatpak bundle) on version tags or by hand (Actions > Linux > Run workflow). The packages are uploaded as
-# workflow artifacts; docs/DEVELOPMENT.md 6 attaches them to the GitHub release. The Windows build is not here (it is
-# built and released by hand, tools/package.ps1).
+# Linux: build + tests on every change to the code; the release packages (.deb for Ubuntu 24.04 and 26.04, AppImage,
+# Flatpak bundle; no .rpm: built on Ubuntu it would carry Debian sonames) on version tags or by hand (Actions > Linux >
+# Run workflow). The packages are uploaded as workflow artifacts; docs/DEVELOPMENT.md 6 attaches them to the GitHub
+# release. The Windows build is not here (it is built and released by hand, tools/package.ps1).
 name: Linux
 on:
   push:
@@ -91,7 +91,7 @@ jobs:
           runuser -u tester -- xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- tools/run-linux-tests.sh build/ci
 
   packages-noble:
-    name: .deb, .rpm, AppImage (Ubuntu 24.04)
+    name: .deb, AppImage (Ubuntu 24.04)
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     needs: [build, build-resolute]
     runs-on: ubuntu-24.04
@@ -101,9 +101,9 @@ jobs:
         run: |
           sudo apt-get update -q
           # shellcheck disable=SC2086  # APT_DEPS is a list of words
-          sudo apt-get install -y -q --no-install-recommends $APT_DEPS rpm nasm gnupg curl patchelf desktop-file-utils
+          sudo apt-get install -y -q --no-install-recommends $APT_DEPS nasm gnupg curl patchelf desktop-file-utils
       - name: Packages
-        run: tools/package-linux.sh --deb --rpm --appimage --jobs "$(nproc)" --out dist
+        run: tools/package-linux.sh --deb --appimage --jobs "$(nproc)" --out dist
       - uses: actions/upload-artifact@v4
         with:
           name: shadetube-linux-ubuntu24.04
