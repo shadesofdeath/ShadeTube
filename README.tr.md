@@ -4,7 +4,7 @@
 
 # ShadeTube
 
-**Spotify kitaplığın, YouTube'dan çalan sesle — hızlı, yerel bir Windows uygulamasında.**<br/>
+**Spotify kitaplığın, YouTube'dan çalan sesle — Windows ve Linux için hızlı, yerel bir uygulamada.**<br/>
 Reklam yok. Premium yok. Electron yok. Sıfırdan C++ ile yazılmış, yaklaşık 20 MB'lık tek bir exe.
 
 [![Sürüm](https://img.shields.io/github/v/release/shadesofdeath/ShadeTube?style=flat-square&color=DDFF47&labelColor=0F0D0B&label=s%C3%BCr%C3%BCm)](https://github.com/shadesofdeath/ShadeTube/releases/latest)

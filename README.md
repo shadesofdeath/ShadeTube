@@ -4,7 +4,7 @@
 
 # ShadeTube
 
-**Your Spotify library, played from YouTube — in a fast, native Windows app.**<br/>
+**Your Spotify library, played from YouTube — in a fast, native app for Windows and Linux.**<br/>
 No ads. No Premium. No Electron. One ~20 MB exe, written from scratch in C++.
 
 [![Release](https://img.shields.io/github/v/release/shadesofdeath/ShadeTube?style=flat-square&color=DDFF47&labelColor=0F0D0B)](https://github.com/shadesofdeath/ShadeTube/releases/latest)

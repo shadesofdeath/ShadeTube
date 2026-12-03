@@ -52,7 +52,7 @@ development use a sandbox profile instead ([5.1](#51-sandbox-profiles)).
 
 ### Linux
 
-The Linux port (0.14.0, in progress) builds the same sources with GCC 13+ (or Clang 17+), CMake 3.25+ and Ninja; it is
+The Linux version (since 0.14.0) builds the same sources with GCC 13+ (or Clang 17+), CMake 3.25+ and Ninja; it is
 developed on Ubuntu 24.04. Modules join one by one: `ST_LINUX_<module>` in the top-level `CMakeLists.txt` says which
 build there, the list in `tests/CMakeLists.txt` which test programs ([3.83](#383-linux-port--core)). Packages
 (Ubuntu / Debian names):
@@ -66,6 +66,8 @@ sudo apt-get install build-essential cmake ninja-build pkg-config \
 sudo apt-get install libavformat-dev libavcodec-dev libswresample-dev libswscale-dev libavutil-dev libpulse-dev
 # the desktop integration and the Spotify login window
 sudo apt-get install libgtk-4-dev librsvg2-dev libwebkitgtk-6.0-dev
+# the app: ICU (sorting), ALSA (miniaudio's fallback output), cover pictures
+sudo apt-get install libicu-dev libasound2-dev libwebp-dev libjpeg-turbo8-dev libpng-dev
 ```
 
 ```sh
