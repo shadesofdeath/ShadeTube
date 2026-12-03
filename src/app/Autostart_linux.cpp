@@ -224,7 +224,7 @@ bool remove() {
     if (!allowed()) return false;
     std::error_code ec;
     if (flatpak()) {
-        requestBackground(false, std::filesystem::read_symlink("/proc/self/exe", ec));
+        requestBackground(false, paths::executable());
         std::ofstream(portalMarker(), std::ios::trunc) << "0";
         return true;
     }

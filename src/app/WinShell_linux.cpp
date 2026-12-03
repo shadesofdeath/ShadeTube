@@ -2,9 +2,10 @@
 // toolbar, jump list or shell identity here: the desktop file and the GtkApplication id identify the app.
 #include "app/WinShell.h"
 
+#include "core/Paths.h"
+
 #include <cstdlib>
 #include <cwctype>
-#include <system_error>
 
 namespace st::app {
 
@@ -48,9 +49,7 @@ bool registrationAllowed() { return false; }
 // running binary.
 std::filesystem::path currentExe() {
     if (const char* appimage = std::getenv("APPIMAGE"); appimage && *appimage) return appimage;
-    std::error_code ec;
-    auto p = std::filesystem::read_symlink("/proc/self/exe", ec);
-    return ec ? std::filesystem::path() : p;
+    return paths::executable();
 }
 
 } // namespace winshell

@@ -5,8 +5,13 @@
 
 #include <sys/stat.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>   // _NSGetExecutablePath
+#endif
 
 #include <cstdlib>
+#include <cstring>
+#include <string>
 
 namespace st::paths {
 
@@ -77,6 +82,22 @@ fs::path runtimeDir() {
         return p;
     }();
     return dir;
+}
+
+fs::path executable() {
+    std::error_code ec;
+#ifdef __APPLE__
+    // No /proc on macOS: dyld's path of the main image (may hold symlinks or "./"), resolved like /proc/self/exe's link.
+    uint32_t size = 0;
+    _NSGetExecutablePath(nullptr, &size);
+    std::string buf(size, '\0');
+    if (_NSGetExecutablePath(buf.data(), &size) != 0) return {};
+    buf.resize(std::strlen(buf.c_str()));
+    fs::path p = fs::canonical(buf, ec);
+#else
+    fs::path p = fs::read_symlink("/proc/self/exe", ec);
+#endif
+    return ec ? fs::path{} : p;
 }
 
 } // namespace st::paths
