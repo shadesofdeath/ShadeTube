@@ -13,6 +13,7 @@
 #include <curl/curl.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdlib>
 #include <format>
@@ -37,11 +38,13 @@ void globalInit() {
     std::call_once(once, [] { curl_global_init(CURL_GLOBAL_DEFAULT); });
 }
 
-// The process-wide share, one per network: networkChanged() retires it (pooled connections and DNS answers of the old
-// network only make requests wait for dead sockets) and the next request starts a new one. A retired share is freed
-// once no handle is attached to it any more (curl_share_cleanup refuses one that is in use). Handles are attached under
-// the same lock, so a share is never freed between being handed out and being used. libcurl calls lock / unlock per
-// data kind; one mutex each.
+// The process-wide share (DNS answers and TLS sessions), one per network: networkChanged() retires it (the old
+// network's answers only make requests wait for dead addresses) and the next request starts a new one. A retired share
+// is freed once no handle is attached to it any more (curl_share_cleanup refuses one that is in use). Handles are
+// attached under the same lock, so a share is never freed between being handed out and being used. libcurl calls
+// lock / unlock per data kind; one mutex each. The connection cache is not shared: libcurl doesn't support sharing it
+// between concurrent threads (CURL_LOCK_DATA_CONNECT; parallel requests crashed in curl_multi_perform). Connections
+// are reused per thread instead (Easy below).
 class Share {
 public:
     static void attach(CURL* h) {
@@ -81,7 +84,6 @@ private:
         curl_share_setopt(share_, CURLSHOPT_USERDATA, this);
         curl_share_setopt(share_, CURLSHOPT_SHARE, CURL_LOCK_DATA_DNS);
         curl_share_setopt(share_, CURLSHOPT_SHARE, CURL_LOCK_DATA_SSL_SESSION);
-        curl_share_setopt(share_, CURLSHOPT_SHARE, CURL_LOCK_DATA_CONNECT);
     }
     static void lock(CURL*, curl_lock_data data, curl_lock_access, void* self) {
         static_cast<Share*>(self)->mutex_[static_cast<size_t>(data) % kLocks].lock();
@@ -94,15 +96,62 @@ private:
     std::mutex mutex_[kLocks];
 };
 
+// Bumped by networkChanged(): a thread's kept handle from an older network is dropped with its connections.
+std::atomic<uint64_t> g_network{0};
+
+// The handle a thread keeps between its requests: curl_easy_reset clears the options but keeps the live connections,
+// so the thread's next request to the same host reuses one (WinHTTP pools them per session).
+struct ThreadHandle {
+    CURL* h = nullptr;
+    uint64_t network = 0;
+    bool busy = false;
+    ~ThreadHandle() {
+        if (h) curl_easy_cleanup(h);
+    }
+};
+
+ThreadHandle& threadHandle() {
+    thread_local ThreadHandle t;
+    return t;
+}
+
+// One request's handle: the thread's kept one, or its own while that one is busy (a request made from a callback).
 struct Easy {
     CURL* h = nullptr;
     curl_slist* headers = nullptr;
+    bool kept = false;
     Easy() {
         globalInit();
+        ThreadHandle& t = threadHandle();
+        if (!t.busy) {
+            const uint64_t network = g_network.load();
+            if (t.h && t.network != network) {
+                curl_easy_cleanup(t.h);
+                t.h = nullptr;
+            }
+            if (t.h) {
+                curl_easy_reset(t.h);
+            } else {
+                t.h = curl_easy_init();
+                t.network = network;
+            }
+            if (t.h) {
+                t.busy = true;
+                h = t.h;
+                kept = true;
+                return;
+            }
+        }
         h = curl_easy_init();
     }
     ~Easy() {
-        if (h) curl_easy_cleanup(h);
+        if (kept) {
+            curl_easy_setopt(h, CURLOPT_SHARE, nullptr);   // a retired share can be freed while the handle waits
+            curl_easy_setopt(h, CURLOPT_HTTPHEADER, nullptr);   // freed below
+            threadHandle().busy = false;
+        } else if (h) {
+            curl_easy_cleanup(h);
+        }
         if (headers) curl_slist_free_all(headers);
     }
     Easy(const Easy&) = delete;
@@ -333,6 +382,7 @@ void prepareCurl(void* curl, const std::string& url) {
 
 void networkChanged() {
     globalInit();
+    g_network.fetch_add(1);
     Share::renew();
     ST_LOG_INFO("http", "network changed: pooled connections and cached names dropped");
 }

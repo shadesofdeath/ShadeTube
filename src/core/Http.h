@@ -90,7 +90,7 @@ void networkChanged();
 
 #ifndef _WIN32
 // Linux: a libcurl easy handle (CURL*) set up the way the shared transport's are, for modules with their own transfers
-// (streams, downloads, radio, podcasts): the process-wide share (DNS cache, TLS sessions, connection pool), no signals,
+// (streams, downloads, radio, podcasts): the process-wide share (DNS cache, TLS sessions), no signals,
 // http / https only (redirects too), the proxy's own CONNECT headers kept out of the header callback, and the app-wide
 // proxy for `url` (core/Proxy::applyToCurl). The caller adds the method, headers, callbacks, timeouts, decoding
 // (CURLOPT_ACCEPT_ENCODING) and redirects. SHADETUBE_OFFLINE is not applied (as with the private WinHTTP sessions on
