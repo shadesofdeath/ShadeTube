@@ -10,7 +10,8 @@
 // ignore list.
 //
 // Dev: SHADETUBE_LOGIN_URL (the start page) and SHADETUBE_LOGIN_COOKIE_URL (whose cookies are read) replace the Spotify
-// URLs, so a local test page can set a fake sp_dc (tests never sign in anywhere).
+// URLs, so a local test page can set a fake sp_dc (tests never sign in anywhere); a LoginSpec names its own variables
+// (the Google sign-in: SHADETUBE_YTM_LOGIN_URL / SHADETUBE_YTM_LOGIN_COOKIE_URL).
 #include "app/LoginWindow.h"
 
 #include "core/Dispatcher.h"
@@ -26,17 +27,30 @@
 #include <cstdlib>
 #include <filesystem>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace st::app {
 namespace {
 
-constexpr const char* kTag = "spotify";
 constexpr const char* kStartUrl = "https://accounts.spotify.com/en/login?continue=https%3A%2F%2Fopen.spotify.com%2F";
 constexpr const char* kCookieUrl = "https://open.spotify.com";
 
-std::string envOr(const char* name, const char* fallback) {
-    const char* v = std::getenv(name);
-    return v && *v ? std::string(v) : std::string(fallback);
+LoginSpec spotifySpec() {
+    LoginSpec s;
+    s.title = tr(L"Spotify ile bağlan");
+    s.startUrl = kStartUrl;
+    s.cookieUrl = kCookieUrl;
+    s.required = {"sp_dc"};
+    s.logTag = "spotify";
+    s.startUrlEnv = "SHADETUBE_LOGIN_URL";
+    s.cookieUrlEnv = "SHADETUBE_LOGIN_COOKIE_URL";
+    return s;
+}
+
+std::string envOr(const std::string& name, const std::string& fallback) {
+    const char* v = name.empty() ? nullptr : std::getenv(name.c_str());
+    return v && *v ? std::string(v) : fallback;
 }
 
 // user:password@ for a proxy URI, percent-encoded.
@@ -78,15 +92,15 @@ void applyProxy(WebKitNetworkSession* session) {
 // One live login session. Self-owning: frees itself (deferred) once finished.
 class Impl {
 public:
-    static void open(GtkWindow* parent, std::wstring userDataDir, std::function<void(std::string)> onDone) {
-        auto* self = new Impl(parent, std::move(userDataDir), std::move(onDone));
+    static void open(GtkWindow* parent, std::wstring userDataDir, LoginSpec spec, std::function<void(std::string)> onDone) {
+        auto* self = new Impl(parent, std::move(userDataDir), std::move(spec), std::move(onDone));
         if (!self->create()) self->finish({});
     }
 
 private:
-    Impl(GtkWindow* parent, std::wstring userDataDir, std::function<void(std::string)> onDone)
-        : parent_(parent), dir_(std::filesystem::path(userDataDir)), onDone_(std::move(onDone)),
-          startUrl_(envOr("SHADETUBE_LOGIN_URL", kStartUrl)), cookieUrl_(envOr("SHADETUBE_LOGIN_COOKIE_URL", kCookieUrl)) {
+    Impl(GtkWindow* parent, std::wstring userDataDir, LoginSpec spec, std::function<void(std::string)> onDone)
+        : parent_(parent), dir_(std::filesystem::path(userDataDir)), spec_(std::move(spec)), onDone_(std::move(onDone)),
+          startUrl_(envOr(spec_.startUrlEnv, spec_.startUrl)), cookieUrl_(envOr(spec_.cookieUrlEnv, spec_.cookieUrl)) {
         if (parent_) g_object_add_weak_pointer(G_OBJECT(parent_), reinterpret_cast<gpointer*>(&parent_));
     }
 
@@ -95,13 +109,13 @@ private:
     }
 
     bool create() {
-        if (startUrl_ != kStartUrl) ST_LOG_INFO(kTag, "login window: dev start page {}", startUrl_);
+        if (startUrl_ != spec_.startUrl) ST_LOG_INFO(spec_.logTag, "login window: dev start page {}", startUrl_);
         std::error_code ec;
         std::filesystem::create_directories(dir_ / "data", ec);
         std::filesystem::create_directories(dir_ / "cache", ec);
         session_ = webkit_network_session_new((dir_ / "data").c_str(), (dir_ / "cache").c_str());
         if (!session_) {
-            ST_LOG_ERROR(kTag, "WebKitGTK network session failed");
+            ST_LOG_ERROR(spec_.logTag, "WebKitGTK network session failed");
             return false;
         }
         applyProxy(session_);
@@ -126,7 +140,7 @@ private:
 
         window_ = GTK_WINDOW(gtk_window_new());
         g_object_ref(window_);   // ours until teardown (gtk_window_destroy drops GTK's own reference)
-        const std::string title = toUtf8(tr(L"Spotify ile bağlan"));
+        const std::string title = toUtf8(spec_.title);
         gtk_window_set_title(window_, title.c_str());
         gtk_window_set_default_size(window_, 520, 760);
         if (parent_) {
@@ -154,12 +168,15 @@ private:
                 GError* err = nullptr;
                 GList* list = webkit_cookie_manager_get_cookies_finish(WEBKIT_COOKIE_MANAGER(src), res, &err);
                 if (err) g_error_free(err);
-                std::string value;
+                std::vector<std::pair<std::string, std::string>> jar;
                 for (GList* it = list; it; it = it->next) {
                     auto* c = static_cast<SoupCookie*>(it->data);
-                    if (value.empty() && std::string_view(soup_cookie_get_name(c)) == "sp_dc") value = soup_cookie_get_value(c);
+                    const char* n = soup_cookie_get_name(c);
+                    const char* v = soup_cookie_get_value(c);
+                    if (n && *n) jar.emplace_back(n, v ? v : "");
                 }
                 g_list_free_full(list, reinterpret_cast<GDestroyNotify>(soup_cookie_free));
+                std::string value = self->finished_ ? std::string{} : loginCookies(self->spec_, jar);
                 --self->pending_;
                 // Several queries can be in flight (load-changed + cookie "changed"): once finished, whichever answers
                 // last must still tear down, even if it found sp_dc too (finish() returns early when already finished).
@@ -174,7 +191,8 @@ private:
         if (finished_) return;
         finished_ = true;
         cookie_ = std::move(cookie);
-        if (!cookie_.empty()) ST_LOG_INFO(kTag, "login: sp_dc captured");
+        if (!cookie_.empty())   // never the value itself
+            ST_LOG_INFO(spec_.logTag, "login: {} captured", spec_.wholeJar ? std::string("the session cookies") : spec_.required.front());
         teardownLater();
     }
 
@@ -213,6 +231,7 @@ private:
 
     GtkWindow* parent_ = nullptr;   // weak
     std::filesystem::path dir_;
+    LoginSpec spec_;
     std::function<void(std::string)> onDone_;
     std::string startUrl_, cookieUrl_;
     WebKitNetworkSession* session_ = nullptr;
@@ -231,7 +250,12 @@ private:
 void LoginWindow::open(void* parentWindow, std::wstring userDataDir, std::function<void(std::string)> onDone) {
     // `parentWindow` is the app window's GtkWindow (or null).
     GtkWindow* parent = parentWindow && GTK_IS_WINDOW(parentWindow) ? GTK_WINDOW(parentWindow) : nullptr;
-    Impl::open(parent, std::move(userDataDir), std::move(onDone));
+    Impl::open(parent, std::move(userDataDir), spotifySpec(), std::move(onDone));
+}
+
+void LoginWindow::open(void* parentWindow, std::wstring userDataDir, LoginSpec spec, std::function<void(std::string)> onDone) {
+    GtkWindow* parent = parentWindow && GTK_IS_WINDOW(parentWindow) ? GTK_WINDOW(parentWindow) : nullptr;
+    Impl::open(parent, std::move(userDataDir), std::move(spec), std::move(onDone));
 }
 
 } // namespace st::app

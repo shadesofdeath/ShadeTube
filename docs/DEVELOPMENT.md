@@ -186,7 +186,8 @@ ShadeTube/
 │                                Credits + CreditsUi (song credits), LyricsPicker ("Yanlış sözler mi?"; both 3.46),
 │                                LyricsSync (the lyrics synchronizer) + LyricSearch ("Sözden şarkı bul"; both 3.58),
 │                                LyricsRender (the lyrics views' drawing and motion, 3.62), LyricsRomanization (3.63),
-│                                SponsorBlock, Scrobbler, DiscordRpc, Smtc, Tray, Installer, Updater, Podcasts +
+│                                SponsorBlock, Scrobbler, YtmHistory + YtmHistoryUi (the YouTube Music history,
+│                                3.89), DiscordRpc, Smtc, Tray, Installer, Updater, Podcasts +
 │                                PodcastsSpotify (Spotify shows -> public feeds, 3.54), Links +
 │                                LinkOpener (pasted links), ServiceImport + CatalogMatch (Deezer / Apple Music / TIDAL
 │                                lists matched to the catalog, 3.60), WinShell (taskbar buttons / progress, jump list),
@@ -805,7 +806,8 @@ songs named in the title) qualify. A SoundCloud stand-in plays for this time onl
 
 - **SMTC** (`app/Smtc`, C++/WinRT): media flyout, lock screen, media keys (`RegisterHotKey` only if SMTC fails).
 - **Scrobbling** (`app/Scrobbler`): Last.fm (user's own API key + secret) and ListenBrainz (user token); rule: track
-  longer than 30 s and min(50 %, 4 min) really listened. Credentials DPAPI-encrypted in `scrobble.dat`.
+  longer than 30 s and min(50 %, 4 min) really listened. Credentials DPAPI-encrypted in `scrobble.dat`. The same rule
+  adds plays to the YouTube Music history when that is on (`onListened`, 3.89).
 - **Discord Rich Presence** (`app/DiscordRpc`): local IPC pipe, own thread, silent without Discord; off by default.
 - **Single instance**: a second launch posts `ShadeTube.Activate`; the running app restores itself (or its mini player).
   A second launch with `--open-link <link>` (a clicked `shadetube:` invite) hands the link over as `WM_COPYDATA` (3.24).
@@ -3018,7 +3020,8 @@ Several Spotify accounts on one PC, switched without logging in again (`spotify/
   leaves for an instant switch back (a reload follows); Home and the friend activity reload. Per PC (the root):
   settings, themes, downloads (`downloads.json`, the files), `sync.json`, local files, `library.json` (local likes and
   playlists, the local play history), podcasts, radio, lyrics offsets, caches, `palette-recent.json`,
-  `recent-searches.json`, Last.fm / ListenBrainz (`scrobble.dat`), the phone remote. **Decision for stats, smart lists
+  `recent-searches.json`, Last.fm / ListenBrainz (`scrobble.dat`), the YouTube Music history's session
+  (`ytmusic.dat`, 3.89), the phone remote. **Decision for stats, smart lists
   and the blocklist: per account** - they describe a person's listening (two people on one PC each get their own Wrapped,
   mixes and blocks); the cost is that one person with two accounts sees two histories. Sync rules stay in one
   `sync.json` (the downloaded files are shared) but a Spotify Liked Songs / playlist rule carries the Spotify user it
@@ -4485,9 +4488,9 @@ While it is on, plays leave no trace. `app/PrivateSession` (the rules and the st
 
 - **What stops** (each recorder asks `privsession::records()`): the play history (Kitaplık › Geçmiş, Home's recent
   shelf), the listening stats (and through them Senin için, kurallı listeler, Blend profiles and the year in review),
-  the Library's recently played collections, the Radyo page's recent stations, Last.fm / ListenBrainz scrobbling (a
-  scrobble in progress is dropped when it starts) and the Discord presence (cleared). ShadeTube never reports plays to
-  Spotify, so Spotify's recently played is untouched either way. Listen together, the queue, the song cache and
+  the Library's recently played collections, the Radyo page's recent stations, Last.fm / ListenBrainz scrobbling and
+  the YouTube Music history (3.89; a play in progress is dropped when it starts) and the Discord presence (cleared).
+  ShadeTube never reports plays to Spotify, so Spotify's recently played is untouched either way. Listen together, the queue, the song cache and
   podcast progress go on as usual.
 - **On / off**: the account menu (title bar), the tray menu and the command palette (*Gizli oturumu başlat / kapat*);
   a toast says what it does. While on, a *GİZLİ OTURUM* chip (lock, accent outline) sits next to the account tag; its
@@ -5509,7 +5512,9 @@ per platform in `src/app/CMakeLists.txt`, the binary is `shadetube`); shared fil
   accounts.spotify.com in a network session of its own, kept in the login's folder; after each load and cookie change
   the cookie manager is asked for open.spotify.com's cookies, and `sp_dc` closes the window. The app's proxy is given
   to the session (Sistem: the desktop's own setting). `SHADETUBE_LOGIN_URL` / `SHADETUBE_LOGIN_COOKIE_URL` point it at
-  a local page: `login_test` serves one that sets a fake `sp_dc`.
+  a local page: `login_test` serves one that sets a fake `sp_dc`. The window takes a `LoginSpec` (start page, the URL
+  whose cookies are read, the required names, the whole jar or one value), so the YouTube Music history (3.89)
+  signs in through it too.
 - **Start at sign-in** (`Autostart_linux.cpp`): an XDG autostart entry,
   `~/.config/autostart/io.github.shadesofdeath.ShadeTube.desktop` with `Exec="<exe>" --autostart` (`$APPIMAGE` or
   `/proc/self/exe`). The desktop's own switch for it (`Hidden` / `X-GNOME-Autostart-enabled=false`) shows in Ayarlar as
@@ -5696,6 +5701,60 @@ FFmpeg, libcurl, OpenSSL, libsecret, ICU) build it. Windows and Linux build exac
   play, the traffic lights and the title bar / visualizer layout next to them, ⌘Q and the menu items, the menu bar
   icon and its menu.
 
+### 3.89 YouTube Music listening history
+
+Ayarlar › Bağlantılar › YouTube Music (issue #3): songs really listened to in ShadeTube are added to the history of the
+user's Google account, so YouTube Music's own history, its recommendations and (as far as Google lets it) Recap see
+them. Optional and off by default (`Settings::ytmHistoryEnabled`); it needs a sign-in. `app/YtmHistory` (standalone:
+core + nlohmann::json, YoutubeExplode's `MusicClient::clientVersion`, `LoginSpec` from `app/LoginWindow.h`), the rows
+in `app/YtmHistoryUi.cpp`.
+
+- **What counts**: the Last.fm rule, from the same clock (`Scrobbler::onListened`: a track over 30 s, min(50 %, 4 min)
+  actually played, seeks not counted, a repeat is a new play). It fires whether scrobbling is on or not; `onScrobble`
+  and the Last.fm / ListenBrainz queues still need it on. `App::reportYtmHistory` sends only a song with a YouTube video:
+  the current match's (streamed or from the song cache), a YouTube Music song's own, a download's matched video
+  (`MatchService::cachedMatch`, as downloads play as local files). Never the user's own local files, the backup
+  server's stand-in (no video id), radio stations or podcast episodes (the scrobbler ignores them), or anything during
+  a private session (`privsession::Recorder::Scrobble`).
+- **What is sent** (what ytmusicapi's `add_history_item` does, and the web player at the start of a play): POST
+  `youtubei/v1/player` as WEB_REMIX with `videoId`, `racyCheckOk`, `contentCheckOk`; then a GET of its
+  `playbackTracking.videostatsPlaybackUrl.baseUrl` plus `ver=2&c=WEB_REMIX&cpn=<16 random chars of [A-Za-z0-9-_]>`.
+  No watch-time reports (`videostatsWatchtimeUrl`): the history entry is the documented effect; how Recap weighs a
+  play (its listening minutes in particular) is not documented, and Ayarlar says so.
+- **The session**: the youtube.com cookies of a signed-in browser. Two ways in: the sign-in window (`LoginWindow` with
+  `YtmHistory::loginSpec()`: accounts.google.com's ServiceLogin → youtube.com's sign-in handler → music.youtube.com;
+  `wholeJar` hands over every cookie of music.youtube.com once `SAPISID` and `SID` are set), or, when Google refuses
+  an embedded browser, the Cookie header pasted from the user's own browser (`ytmh::parseCookies` reads a bare
+  `a=b; c=d`, a `Cookie:` line, a block of request headers, or DevTools' "Copy as cURL" in bash or cmd quoting; the
+  field is masked). Either is checked with `account/account_menu` (the account's name and handle, shown in Ayarlar)
+  before it is kept. Every request carries the Cookie header and `Authorization: SAPISIDHASH
+  <unix seconds>_<sha1("<unix seconds> <SAPISID> https://music.youtube.com")>` (`SAPISID`, else `__Secure-3PAPISID`),
+  `Origin` / `X-Origin` / `Referer`, `X-Goog-AuthUser: 0` and a desktop Chrome user agent. Set-Cookie answers refresh
+  cookies the session already has (not new ones, not expiring ones). The plays go to the session's first signed-in
+  account and its default identity (no `X-Goog-PageId`: not a brand account's channel); Ayarlar names that account.
+- **The sign-in window's profile** is `<appData>\ytm-login`, removed before each sign-in, right after the window closes
+  (retried a few seconds later while WebView2's processes still hold it) and at startup, so the unencrypted browser
+  copy of the session lives only while the window is open. macOS has no window for this yet
+  (`LoginWindow_mac.mm` answers `""`; the row is hidden there): pasting works.
+- **Storage**: `ytmusic.dat`, JSON `{v, cookies, name, handle, refused}` sealed with `core/Secret` (DPAPI on Windows,
+  the keyring key on Linux), written through `core/SafeFile` without an `.old` copy; "Bağlantıyı kes" deletes it.
+  Cookie values are wiped from memory when dropped and never logged (the log says "the session cookies captured",
+  the account's handle, video ids and titles).
+- **Failures**: plays queue in memory (at most 50, the oldest dropped) and go one at a time on a worker. A 401 or a
+  "logged out" answer marks the session refused: it is kept, Ayarlar shows "Oturum sona erdi" with the sign-in rows
+  again, and the queued plays go out after the next sign-in. A 429, 5xx or no answer is retried a minute later (at
+  most 3 timed retries in a row) and with every new play; a play that failed 5 times is dropped so it cannot hold up
+  the rest. Any other answer (an unplayable video, no tracking URL) drops that play with a log line. Answers for a
+  session that was replaced or disconnected meanwhile are ignored.
+- **Requests stay apart**: core/Http never keeps cookies (WinHTTP's automatic cookies are off, curl has no cookie
+  engine), so the session only goes where `YtmHistory` puts it; streams, search and covers stay anonymous.
+- **Unofficial**: these are the web player's own endpoints, not a public API; a change on Google's side can stop it
+  until an update, and Ayarlar says that too.
+- **Dev / tests**: `SHADETUBE_YTM_BASE` replaces `https://music.youtube.com` as the address asked (the ping goes where
+  the player answer says); `SHADETUBE_YTM_LOGIN_URL` / `SHADETUBE_YTM_LOGIN_COOKIE_URL` point the sign-in window at a
+  local page. `ytmhistory_test` (5.2) runs the service against a fake music.youtube.com; `login_test` checks the
+  whole-jar capture on both platforms.
+
 ## 4. Coding conventions
 
 - C++20, MSVC `/W4 /permissive- /utf-8`. Namespace `st::<module>`. Files `PascalCase.h/.cpp`.
@@ -5763,7 +5822,9 @@ Console programs under `build\<Config>\tests\<module>\`; they print each check a
 | `playback_test` | blocklist store + rules, `Player::localMimeType`, a real `Player` on generated WAVs (skips, endless hooks, crossfade vs. gapless album, silent ending, 2x speed, a preloaded next track failing after the handoff before it is heard (its file held by an oplock, then empty): followed and skipped; a simulated device outage: one toast, Buffering on the same item and position, an item started meanwhile waits too, no skip, plays on after it), decoding to 48 kHz | offline; `[<audio dir>]`; needs an audio device |
 | `audiodsp_test` | equalizer response / headroom / processing, presets, ReplayGain tag parsing (ID3 / FLAC / MP4), limiter (ceiling, latency, release), time stretch (length, pitch, positions, flush), output-device enumeration, the parametric EQ (the HD 600 profile against scipy and AutoEq's curve at 44.1 / 48 / 96 kHz, clipping safety, rate changes), ParametricEQ.txt / Equalizer APO parsing, silence trimming on synthetic speech (pauses, positions, the saved time), the voice boost | offline |
 | `autoeq_test` | the AutoEq index parser (`app/AutoEq`, 3.66), search (folding, order, sources together), profile / page URLs, the per-device store (`autoeq.json`: set, replace, enable, remove, the engine's map, persistence, a damaged file) | offline; `live` (the real index from GitHub and the HD 600 profile) |
-| `scrobble_test` | MD5 / Last.fm signatures, listened-time rule, DPAPI store, Discord IPC framing | offline + bogus-credential live checks; `SHADETUBE_DISCORD_APPID` shows a real presence |
+| `scrobble_test` | MD5 / Last.fm signatures, listened-time rule (and `onListened` with scrobbling off), DPAPI store, Discord IPC framing | offline + bogus-credential live checks; `SHADETUBE_DISCORD_APPID` shows a real presence |
+| `ytmhistory_test` | the YouTube Music history (3.89): pasted sessions (Cookie header, header block, cURL in bash / cmd quoting), the signed-in check, Set-Cookie refreshes, SHA-1 / SAPISIDHASH known answers, the cpn, player / account answers, the sign-in spec; the service against a local fake music.youtube.com (refused and accepted sessions, the encrypted store, the requests' headers and ping parameters, repeats, an unplayable video, an outage retried with the next play, a play dropped after 5 failures, a refused session holding plays until the next sign-in, disconnecting) | offline |
+| `login_test` | the sign-in window against a local fake page (Windows: WebView2; Linux: WebKitGTK, 3.86): Spotify's `sp_dc` (the value only), a whole-jar spec over two pages (every cookie once `SAPISID` and `SID` are set, HttpOnly ones too), closing the window first | offline; needs a desktop session (Linux: a display; `--shot <png>`) |
 | `smtc_test` | SMTC against the real Windows media session service | default; `--no-verify`; `--hotkey-probe` |
 | `sponsorblock_test` | hash prefix, parsing, skip state machine, live lookups | default (network); `--offline` |
 | `podcasts_test` | XML reader, RSS / directory parsing, dates, durations, episode model, download names, `podcasts.json` store, Spotify show → directory matching and the kept links, chapters (JSON, ID3 CHAP / CTOC v2.3 / 2.4 incl. a real Buzzcast tag, MP4 `chpl`), transcripts (SRT, VTT, JSON, HTML, text; as lyrics, long cues split), feed extras and per-show speech settings | offline; `live` (Apple search / charts / lookup, a real feed, redirects, partial + resumed and full downloads, `findFeed` and its request spacing, Buzzcast's JSON chapters = its audio's ID3 chapters through range requests, a transcript) |
@@ -5897,7 +5958,9 @@ change), `--installed` / `--updated` (notice after an install or update; the set
 | `SHADETUBE_DISCORD_APPID` | Discord application id for `scrobble_test`'s live presence |
 | `SHADETUBE_APP_ID` | Linux: the GtkApplication / D-Bus name instead of `io.github.shadesofdeath.ShadeTube` (a second instance beside a running one, tests; 3.86) |
 | `SHADETUBE_AUTOSTART_DIR` | Linux: the folder of the autostart entry instead of `~/.config/autostart` (3.86); without it a sandbox profile never touches the real entry |
-| `SHADETUBE_LOGIN_URL`, `SHADETUBE_LOGIN_COOKIE_URL` | Linux: the sign-in window's start page and the URL whose cookies are read, instead of Spotify's (a local test page; 3.86) |
+| `SHADETUBE_LOGIN_URL`, `SHADETUBE_LOGIN_COOKIE_URL` | the Spotify sign-in window's start page and the URL whose cookies are read, instead of Spotify's (a local test page; 3.86) |
+| `SHADETUBE_YTM_LOGIN_URL`, `SHADETUBE_YTM_LOGIN_COOKIE_URL` | the same for the YouTube Music history's Google sign-in window (3.89) |
+| `SHADETUBE_YTM_BASE` | replaces `https://music.youtube.com` as the address the YouTube Music history asks (a mock server; 3.89) |
 | `SHADETUBE_RUN_KEY` | HKCU key used instead of `…\CurrentVersion\Run` for *Start with Windows* (its `StartupApproved` stand-in is a subkey); without it a sandbox profile never touches the real value |
 | `SHADETUBE_DRAG_DEMO` | `x,y[,queue][,drop]`: 2.5 s after startup drags the first Liked Songs to window DIPs x,y and holds (for `--screenshot`) or drops them a second later; `queue` opens the queue panel first |
 | `SHADETUBE_DRAG_DEMO_FILES` | `path\|path`: with `SHADETUBE_DRAG_DEMO`, drags these files / folders as if from Explorer (a playlist file opens the import preview) |

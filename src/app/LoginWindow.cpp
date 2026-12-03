@@ -1,6 +1,7 @@
 #include "app/LoginWindow.h"
 
 #include "core/Dispatcher.h"
+#include "core/Env.h"
 #include "core/I18n.h"
 #include "core/Log.h"
 #include "core/Paths.h"
@@ -14,6 +15,8 @@
 #include <WebView2EnvironmentOptions.h>
 
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace st::app {
 namespace {
@@ -23,8 +26,20 @@ using Microsoft::WRL::ComPtr;
 
 constexpr wchar_t kClassName[] = L"ShadeTube.LoginWindow";
 // Spotify sets sp_dc on .spotify.com after sign-in; open.spotify.com can read it. We land the WebView there.
-constexpr wchar_t kStartUrl[] = L"https://accounts.spotify.com/en/login?continue=https%3A%2F%2Fopen.spotify.com%2F";
-constexpr wchar_t kCookieUrl[] = L"https://open.spotify.com";
+constexpr char kStartUrl[] = "https://accounts.spotify.com/en/login?continue=https%3A%2F%2Fopen.spotify.com%2F";
+constexpr char kCookieUrl[] = "https://open.spotify.com";
+
+LoginSpec spotifySpec() {
+    LoginSpec s;
+    s.title = tr(L"Spotify ile bağlan");
+    s.startUrl = kStartUrl;
+    s.cookieUrl = kCookieUrl;
+    s.required = {"sp_dc"};
+    s.logTag = "spotify";
+    s.startUrlEnv = "SHADETUBE_LOGIN_URL";
+    s.cookieUrlEnv = "SHADETUBE_LOGIN_COOKIE_URL";
+    return s;
+}
 
 std::string takeUtf8(LPWSTR s) {
     if (!s) return {};
@@ -36,16 +51,25 @@ std::string takeUtf8(LPWSTR s) {
 // One live login session. Self-owning: frees itself (deferred) once finished.
 class Impl {
 public:
-    static void open(HWND parent, std::wstring userDataDir, std::function<void(std::string)> onDone) {
-        auto* self = new Impl(parent, std::move(userDataDir), std::move(onDone));
+    static void open(HWND parent, std::wstring userDataDir, LoginSpec spec, std::function<void(std::string)> onDone) {
+        auto* self = new Impl(parent, std::move(userDataDir), std::move(spec), std::move(onDone));
         if (!self->createWindow()) {
             self->finish({}); // finish() defers deletion
         }
     }
 
 private:
-    Impl(HWND parent, std::wstring userDataDir, std::function<void(std::string)> onDone)
-        : parent_(parent), userDataDir_(std::move(userDataDir)), onDone_(std::move(onDone)) {}
+    Impl(HWND parent, std::wstring userDataDir, LoginSpec spec, std::function<void(std::string)> onDone)
+        : parent_(parent), userDataDir_(std::move(userDataDir)), spec_(std::move(spec)), onDone_(std::move(onDone)) {
+        // Dev / tests: a local page instead of the real sign-in (tests never sign in anywhere).
+        if (!spec_.startUrlEnv.empty())
+            if (std::string v = envVar(spec_.startUrlEnv.c_str()); !v.empty()) {
+                ST_LOG_INFO(spec_.logTag, "login window: dev start page {}", v);
+                spec_.startUrl = std::move(v);
+            }
+        if (!spec_.cookieUrlEnv.empty())
+            if (std::string v = envVar(spec_.cookieUrlEnv.c_str()); !v.empty()) spec_.cookieUrl = std::move(v);
+    }
 
     bool createWindow() {
         static const ATOM atom = [] {
@@ -72,7 +96,7 @@ private:
         const int x = pr.left + ((pr.right - pr.left) - w) / 2;
         const int y = pr.top + ((pr.bottom - pr.top) - h) / 2;
 
-        hwnd_ = CreateWindowExW(0, kClassName, tr(L"Spotify ile bağlan"), WS_OVERLAPPEDWINDOW, x, y, w, h, parent_, nullptr,
+        hwnd_ = CreateWindowExW(0, kClassName, spec_.title.c_str(), WS_OVERLAPPEDWINDOW, x, y, w, h, parent_, nullptr,
                                 GetModuleHandleW(nullptr), this);
         if (!hwnd_) return false;
         if (parent_) EnableWindow(parent_, FALSE); // modal
@@ -100,7 +124,7 @@ private:
                     if (FAILED(r) || !env) {
                         // ERROR_INVALID_STATE: a browser of this profile still runs with other arguments (an older
                         // proxy setting); it ends with its last window.
-                        ST_LOG_ERROR("spotify", "WebView2 environment failed: 0x{:08x}", static_cast<unsigned>(r));
+                        ST_LOG_ERROR(spec_.logTag, "WebView2 environment failed: 0x{:08x}", static_cast<unsigned>(r));
                         finish({});
                         return S_OK;
                     }
@@ -114,7 +138,7 @@ private:
                 })
                 .Get());
         if (FAILED(hr)) {
-            ST_LOG_ERROR("spotify",
+            ST_LOG_ERROR(spec_.logTag,
                          "WebView2 not available (0x{:08x}). Install the Evergreen WebView2 Runtime.",
                          static_cast<unsigned>(hr));
             finish({});
@@ -158,7 +182,7 @@ private:
                 })
                 .Get(),
             &nwr);
-        webview_->Navigate(kStartUrl);
+        webview_->Navigate(toWide(spec_.startUrl).c_str());
         return S_OK;
     }
 
@@ -167,10 +191,11 @@ private:
         if (FAILED(webview_.As(&wv2)) || !wv2) return;
         ComPtr<ICoreWebView2CookieManager> mgr;
         if (FAILED(wv2->get_CookieManager(&mgr)) || !mgr) return;
-        mgr->GetCookies(kCookieUrl,
+        mgr->GetCookies(toWide(spec_.cookieUrl).c_str(),
                         Callback<ICoreWebView2GetCookiesCompletedHandler>(
                             [this](HRESULT r, ICoreWebView2CookieList* list) -> HRESULT {
-                                if (FAILED(r) || !list) return S_OK;
+                                if (FAILED(r) || !list || finished_) return S_OK;
+                                std::vector<std::pair<std::string, std::string>> jar;
                                 UINT count = 0;
                                 list->get_Count(&count);
                                 for (UINT i = 0; i < count; ++i) {
@@ -178,14 +203,13 @@ private:
                                     if (FAILED(list->GetValueAtIndex(i, &ck)) || !ck) continue;
                                     LPWSTR name = nullptr;
                                     ck->get_Name(&name);
-                                    const std::string n = takeUtf8(name);
-                                    if (n != "sp_dc") continue;
                                     LPWSTR value = nullptr;
                                     ck->get_Value(&value);
-                                    const std::string v = takeUtf8(value);
-                                    if (!v.empty()) finish(v);
-                                    return S_OK;
+                                    std::string n = takeUtf8(name);
+                                    std::string v = takeUtf8(value);
+                                    if (!n.empty()) jar.emplace_back(std::move(n), std::move(v));
                                 }
+                                if (std::string got = loginCookies(spec_, jar); !got.empty()) finish(std::move(got));
                                 return S_OK;
                             })
                             .Get());
@@ -202,6 +226,8 @@ private:
         if (finished_) return;
         finished_ = true;
         cookie_ = std::move(cookie);
+        if (!cookie_.empty())   // never the value itself
+            ST_LOG_INFO(spec_.logTag, "login: {} captured", spec_.wholeJar ? std::string("the session cookies") : spec_.required.front());
         // Tear down OUTSIDE the WebView2 event handler we're likely inside. Closing the controller synchronously
         // from a cookie/navigation callback makes EmbeddedBrowserWebView.dll fault (0xC0000005): it keeps using
         // the controller after our handler returns. Posting defers teardown to a clean UI-thread turn.
@@ -248,6 +274,7 @@ private:
 
     HWND parent_ = nullptr;
     std::wstring userDataDir_;
+    LoginSpec spec_;
     HWND hwnd_ = nullptr;
     ComPtr<ICoreWebView2Controller> controller_;
     ComPtr<ICoreWebView2> webview_;
@@ -259,7 +286,11 @@ private:
 } // namespace
 
 void LoginWindow::open(void* parentHwnd, std::wstring userDataDir, std::function<void(std::string)> onDone) {
-    Impl::open(reinterpret_cast<HWND>(parentHwnd), std::move(userDataDir), std::move(onDone));
+    Impl::open(reinterpret_cast<HWND>(parentHwnd), std::move(userDataDir), spotifySpec(), std::move(onDone));
+}
+
+void LoginWindow::open(void* parentHwnd, std::wstring userDataDir, LoginSpec spec, std::function<void(std::string)> onDone) {
+    Impl::open(reinterpret_cast<HWND>(parentHwnd), std::move(userDataDir), std::move(spec), std::move(onDone));
 }
 
 } // namespace st::app

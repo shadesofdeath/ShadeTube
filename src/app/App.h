@@ -6,6 +6,7 @@
 #include "app/NetworkWatch.h"
 #include "app/Router.h"
 #include "app/Scrobbler.h"
+#include "app/YtmHistory.h"
 #include "app/SponsorBlock.h"
 #include "app/Tray.h"
 #include "app/WinShell.h"
@@ -85,6 +86,7 @@ private:
     void wirePlayer();
     void wireSession();
     void startLogin();
+    void reportYtmHistory(const ScrobbleTrack& t);   // Scrobbler::onListened -> app/YtmHistory
     void onAccountSwitched();    // the active Spotify account changed (app/Accounts)
     void spotifyExpired(const std::string& accountId);   // Spotify refused the account's cookie: "Tekrar bağlan" prompt
     void syncAccent(const catalog::Track& t);
@@ -132,6 +134,7 @@ private:
     std::unique_ptr<Smtc> smtc_;         // Windows media flyout / lock screen / media keys
     bool mediaHotkeys_ = false;          // RegisterHotKey fallback, only when SMTC is unavailable
     std::unique_ptr<Scrobbler> scrobbler_;
+    std::unique_ptr<YtmHistory> ytmHistory_;   // after scrobbler_: its onListened reports here
     std::unique_ptr<DiscordRpc> discord_;
     std::unique_ptr<MiniPlayer> mini_;   // only while the mini player is open
     std::unique_ptr<Tray> tray_;         // notification-area icon, for the whole app lifetime

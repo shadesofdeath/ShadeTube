@@ -688,11 +688,14 @@ void Scrobbler::onProgress(int64_t positionMs, bool playing, int64_t durationMs)
             startedAtUnix_ = unixNow() - (positionMs > 0 && positionMs < 10'000 ? positionMs / 1000 : 0);
             if (enabled) sendNowPlaying();
         }
-        if (listen_.update(positionMs, playing, nowMonotonic()) && enabled) {
+        if (listen_.update(positionMs, playing, nowMonotonic())) {
             if (startedAtUnix_ == 0) startedAtUnix_ = unixNow();
-            ST_LOG_INFO(kTag, "scrobble: {} - {} (listened {} s)", track_.artist, track_.title, listen_.listenedMs() / 1000);
-            submitScrobble();
-            if (onScrobble) onScrobble(track_, startedAtUnix_);
+            if (enabled) {
+                ST_LOG_INFO(kTag, "scrobble: {} - {} (listened {} s)", track_.artist, track_.title, listen_.listenedMs() / 1000);
+                submitScrobble();
+                if (onScrobble) onScrobble(track_, startedAtUnix_);
+            }
+            if (onListened) onListened(track_, startedAtUnix_);
         }
     } catch (const std::exception& e) {
         ST_LOG_WARN(kTag, "progress: {}", e.what());

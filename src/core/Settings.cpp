@@ -79,6 +79,7 @@ void Settings::load() {
     read(j, "lyricsRomanize", lyricsRomanize);
     read(j, "lyricsSources", lyricsSources);
     read(j, "scrobbleEnabled", scrobbleEnabled);
+    read(j, "ytmHistoryEnabled", ytmHistoryEnabled);
     read(j, "discordEnabled", discordEnabled);
     read(j, "discordAppId", discordAppId);
     read(j, "sponsorBlockEnabled", sponsorBlockEnabled);
@@ -231,6 +232,7 @@ void Settings::save() const {
         {"lyricsRomanize", lyricsRomanize},
         {"lyricsSources", lyricsSources},
         {"scrobbleEnabled", scrobbleEnabled},
+        {"ytmHistoryEnabled", ytmHistoryEnabled},
         {"discordEnabled", discordEnabled},
         {"discordAppId", discordAppId},
         {"sponsorBlockEnabled", sponsorBlockEnabled},

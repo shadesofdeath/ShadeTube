@@ -149,4 +149,12 @@ void LoginWindow::open(void* /*parentWindow*/, std::wstring /*userDataDir*/, std
     [c show];
 }
 
+// Any other sign-in (a LoginSpec: the YouTube Music history's Google sign-in): not on macOS yet. The caller offers its
+// other way in (the YouTube Music history: a session pasted from the browser).
+// TODO(macOS): the window above with spec.startUrl / cookieUrl / required / wholeJar (loginCookies() in LoginWindow.h).
+void LoginWindow::open(void* /*parentWindow*/, std::wstring /*userDataDir*/, LoginSpec spec, std::function<void(std::string)> onDone) {
+    ST_LOG_INFO(spec.logTag, "login: this sign-in window is not on macOS yet");
+    if (onDone) st::Dispatcher::post([onDone = std::move(onDone)]() mutable { onDone(std::string{}); });
+}
+
 } // namespace st::app

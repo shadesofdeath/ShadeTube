@@ -138,6 +138,9 @@ public:
     // UI-thread notifications.
     std::function<void()> onChanged;           // a connection changed (e.g. a revoked session was dropped)
     std::function<void(const ScrobbleTrack&, int64_t timestamp)> onScrobble;   // a play qualified (while enabled)
+    // A play qualified, whether scrobbling is on and any service connected or not: the YouTube Music history
+    // (app/YtmHistory) follows the same rule. After onScrobble.
+    std::function<void(const ScrobbleTrack&, int64_t timestamp)> onListened;
     // Monotonic milliseconds used for seek detection. Default: steady_clock. Tests inject their own.
     std::function<int64_t()> clock;
 

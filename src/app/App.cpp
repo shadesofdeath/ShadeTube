@@ -243,6 +243,13 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
     scrobbler_->load();
     scrobbler_->enabled = Settings::get().scrobbleEnabled;
     c.scrobbler = scrobbler_.get();
+    // The YouTube Music history (issue #3): the same "really listened" moment as the scrobbles, for the song's YouTube
+    // video. The scrobbler already leaves out radio, podcasts and private sessions (onStopped below).
+    ytmHistory_ = std::make_unique<YtmHistory>();
+    ytmHistory_->load();
+    ytmHistory_->enabled = Settings::get().ytmHistoryEnabled;
+    c.ytmHistory = ytmHistory_.get();
+    scrobbler_->onListened = [this](const ScrobbleTrack& t, int64_t) { reportYtmHistory(t); };
     discord_ = std::make_unique<DiscordRpc>();
     c.discord = discord_.get();
     c.syncDiscord = [this] { syncDiscord(); };
@@ -671,6 +678,26 @@ void App::startLogin() {
     });
 }
 
+// A play qualified (Scrobbler::onListened): into the YouTube Music history when it is on, for the YouTube video the song
+// played from. Only songs with a video: the user's own local files and the backup server's stand-in (no video id) stay
+// out, and so does anything during a private session (radio and podcasts never get here: the scrobbler ignores them).
+void App::reportYtmHistory(const ScrobbleTrack& t) {
+    if (!ytmHistory_ || !ytmHistory_->enabled || !ytmHistory_->connected()) return;
+    if (!privsession::records(privsession::Recorder::Scrobble)) return;
+    const catalog::Track* cur = player_ ? player_->current() : nullptr;
+    if (!cur || cur->id != t.id) return;
+    std::string videoId;
+    if (const auto m = player_->currentMatch(); m && !m->videoId.empty())
+        videoId = m->videoId;           // streamed, or from the song cache
+    else if (!cur->videoId.empty())
+        videoId = cur->videoId;         // a YouTube Music song (always its own video)
+    else if (matcher_)
+        if (const auto cm = matcher_->cachedMatch(t.id); cm && !cm->videoId.empty())
+            videoId = cm->videoId;      // a download: the video it was matched to
+    if (videoId.empty()) return;
+    ytmHistory_->report(std::move(videoId), t.artist.empty() ? t.title : t.artist + " - " + t.title);
+}
+
 // Spotify refused an account's cookie (spotify/Session::onExpired): a prompt that stays out of the way, with the login
 // as its action (signing in as the same Spotify user brings that account back with its data). The title bar chip, the
 // account menu and Ayarlar keep saying it until then.
@@ -784,8 +811,11 @@ App::~App() {
     c.syncDiscord = nullptr;
     c.applyTrayIcon = nullptr;
     c.scrobbler = nullptr;
+    c.ytmHistory = nullptr;
     c.discord = nullptr;
+    if (scrobbler_) scrobbler_->onListened = nullptr;
     scrobbler_.reset();
+    ytmHistory_.reset();
     discord_.reset();   // joins the RPC thread promptly; closing the pipe removes the presence
     // Pool tasks still running may use the services freed below through raw pointers (MatchService, AudioCache, the
     // Spotify Api): wait for them. The pages are gone (their queued work is skipped) and the long jobs were cancelled
@@ -1011,7 +1041,8 @@ void App::wirePlayer() {
         const bool station = radio::isStationId(t.id);
         // A podcast episode is no song either: not in the play history, never scrobbled.
         const bool episode = catalog::isPodcastId(t.id);
-        // Gizli oturum (app/PrivateSession): nothing of it goes into the history, nor to Last.fm / ListenBrainz.
+        // Gizli oturum (app/PrivateSession): nothing of it goes into the history, nor to Last.fm / ListenBrainz or the
+        // YouTube Music history.
         const bool unrecorded = !privsession::records(privsession::Recorder::History);
         if (!station && !episode && !unrecorded) ctx().library.recordPlay(t);
         if (shell_) {
@@ -1026,7 +1057,8 @@ void App::wirePlayer() {
         for (auto& hook : ctx().trackChangedHooks) hook(t);
     };
     player_->onError = [](const std::wstring& msg) { toast(msg, true); };
-    // A private session started: the song playing now stops counting for Last.fm / ListenBrainz and leaves Discord.
+    // A private session started: the song playing now stops counting for Last.fm / ListenBrainz and the YouTube Music
+    // history, and leaves Discord.
     privsession::onChanged([this] {
         if (privsession::active() && scrobbler_) scrobbler_->onStopped();
         syncDiscord();

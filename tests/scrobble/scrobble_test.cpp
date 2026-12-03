@@ -243,6 +243,9 @@ static void testScrobblerRule() {
     s.clock = [&wall] { return wall; };
     std::vector<std::pair<std::string, int64_t>> scrobbles;
     s.onScrobble = [&](const ScrobbleTrack& t, int64_t ts) { scrobbles.emplace_back(t.title, ts); };
+    // The same rule for the YouTube Music history (app/YtmHistory), whether scrobbling is on or not.
+    std::vector<std::string> listened;
+    s.onListened = [&](const ScrobbleTrack& t, int64_t) { listened.push_back(t.id); };
 
     catalog::Track ct;
     ct.id = "spotify:track:1";
@@ -292,6 +295,7 @@ static void testScrobblerRule() {
     pos = 0;
     play(120);
     CHECK(scrobbles.size() == 2);
+    CHECK(listened.size() == 3 && listened.back() == "spotify:track:2");   // still a qualified play
     s.enabled = true;
 
     // Unknown catalog duration learned from the player; stopped plays never scrobble.
@@ -337,6 +341,7 @@ static void testScrobblerRule() {
     CHECK(scrobbles.size() == 4);
     play(30);   // 90 s of the new play = 50% of 180 s
     CHECK(scrobbles.size() == 5);
+    CHECK(listened.size() == 6);   // every scrobble + the one while disabled, never more
     CHECK(s.pendingLastfm() == 0 && s.pendingListenbrainz() == 0);   // nothing connected -> nothing queued
     std::filesystem::remove(file, ec);
 }

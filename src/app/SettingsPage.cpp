@@ -6,6 +6,7 @@
 #include "app/PageWidgets.h"
 #include "app/Pages.h"
 #include "app/Scrobbler.h"
+#include "app/YtmHistory.h"
 #include "app/SettingsCards.h"
 #include "app/SettingsWidgets.h"
 #ifndef _WIN32
@@ -161,6 +162,13 @@ public:
         // The page takes over the Scrobbler's single change slot while it is alive (connect / disconnect).
         if (auto* sc = ctx().scrobbler)
             sc->onChanged = [this, ref = life_.ref()] {
+                Dispatcher::post([this, ref] {
+                    if (!ref.expired()) build();
+                });
+            };
+        // ... and the YouTube Music history's (connected, refused, a play added).
+        if (auto* yh = ctx().ytmHistory)
+            yh->onChanged = [this, ref = life_.ref()] {
                 Dispatcher::post([this, ref] {
                     if (!ref.expired()) build();
                 });
@@ -367,7 +375,7 @@ private:
             };
         }
 
-        c = card("connections", "link", tr(L"Bağlantılar"), tr(L"Last.fm ve ListenBrainz scrobble, Discord durumu, proxy"));
+        c = card("connections", "link", tr(L"Bağlantılar"), tr(L"Last.fm ve ListenBrainz scrobble, YouTube Music geçmişi, Discord durumu, proxy"));
         buildConnections(c);
         buildPrivateSessionRows(c, rebuilder());   // Gizli oturum: when it ends (app/PrivateSessionUi.cpp)
         buildArtistEventsRows(c, rebuilder());   // concerts and upcoming releases (app/ArtistEventsUi)
@@ -915,6 +923,8 @@ private:
                 tok->onSubmit = [submit](const std::wstring&) { submit(); };
             }
         }
+
+        buildYtmHistoryRows(c, rebuilder());   // the YouTube Music history (app/YtmHistoryUi.cpp)
 
         settingsSubheading(c, L"Discord");
         toggle(c, tr(L"Discord'da göster"),

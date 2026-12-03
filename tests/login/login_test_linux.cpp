@@ -6,7 +6,9 @@
 //   2. the cookie set by a later page is captured, onDone gets it, the window goes away, the profile is in the
 //      login's own folder;
 //   3. a cookie of another name is not taken;
-//   4. closing the window first calls onDone("").
+//   4. closing the window first calls onDone("");
+//   5. a whole-jar spec (the YouTube Music history's): cookies set over two pages; onDone gets every cookie of the site
+//      once SAPISID and SID are both there, not before.
 // Needs a display (Wayland / X11; WSLg works). Exit codes: 0 ok, 1 no display / setup failed, 3 a check failed.
 #include "app/LoginWindow.h"
 #include "core/Dispatcher.h"
@@ -25,6 +27,7 @@
 #include <filesystem>
 #include <netinet/in.h>
 #include <optional>
+#include <set>
 #include <string>
 #include <sys/socket.h>
 #include <thread>
@@ -42,12 +45,13 @@ void check(bool ok, const std::string& what) {
     if (!ok) ++g_failures;
 }
 
-// One request per connection; /login: the test page, /other: an unrelated cookie, /set: the fake sp_dc.
+// One request per connection; /login: the test page, /other: an unrelated cookie, /set: the fake sp_dc, /yt: PREF and
+// SID then on to /yt2: SAPISID.
 struct FakeServer {
     int ls = -1;
     uint16_t port = 0;
     std::thread th;
-    std::atomic<int> logins{0}, sets{0};
+    std::atomic<int> logins{0}, sets{0}, yt2{0};
     bool start() {
         ls = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
         sockaddr_in a{};
@@ -84,6 +88,13 @@ font-weight:bold}</style></head><body><h2>ShadeTube login test</h2><p>A local fa
             } else if (path == "/other") {
                 extra = "Set-Cookie: not_sp_dc=other; Path=/\r\n";
                 body = "<html><body>other</body></html>";
+            } else if (path == "/yt") {
+                extra = "Set-Cookie: PREF=f6=40000000; Path=/\r\nSet-Cookie: SID=fake-sid; Path=/; HttpOnly\r\n";
+                body = "<html><body>step 1<script>setTimeout(() => location.href = '/yt2', 400)</script></body></html>";
+            } else if (path == "/yt2") {
+                ++yt2;
+                extra = "Set-Cookie: SAPISID=fake-sapisid/A; Path=/\r\n";
+                body = "<html><body>step 2</body></html>";
             } else if (path == "/set") {
                 ++sets;
                 extra = std::string("Set-Cookie: sp_dc=") + kFakeCookie + "; Path=/; HttpOnly; Max-Age=3600\r\n";
@@ -123,6 +134,17 @@ bool startPageShown(WebKitWebView* v) {
     if (!v || webkit_web_view_is_loading(v)) return false;
     const char* title = webkit_web_view_get_title(v);
     return title && std::string(title) == "Fake login";
+}
+
+std::set<std::string> parts(const std::string& jar) {
+    std::set<std::string> out;
+    for (size_t at = 0; at <= jar.size();) {
+        size_t end = jar.find("; ", at);
+        if (end == std::string::npos) end = jar.size();
+        if (end > at) out.insert(jar.substr(at, end - at));
+        at = end + 2;
+    }
+    return out;
 }
 
 bool pumpUntil(const std::function<bool()>& cond, std::chrono::milliseconds limit) {
@@ -220,6 +242,24 @@ int main(int argc, char** argv) {
         gtk_window_close(w);
         check(pumpUntil([&] { return result.has_value(); }, 5s), "onDone called");
         check(result && result->empty(), "with an empty cookie (a fresh profile has none)");
+        check(pumpUntil([] { return loginWindow() == nullptr; }, 3s), "window closed");
+    }
+
+    std::printf("whole jar (SAPISID + SID):\n");
+    {
+        std::optional<std::string> result;
+        st::app::LoginSpec spec;
+        spec.title = L"login_test";
+        spec.startUrl = server.url("/yt");
+        spec.cookieUrl = server.url("/");
+        spec.required = {"SAPISID", "SID"};
+        spec.wholeJar = true;
+        spec.logTag = "login_test";
+        st::app::LoginWindow::open(nullptr, (dir / "login-yt").wstring(), spec, [&](std::string c) { result = std::move(c); });
+        check(pumpUntil([&] { return result.has_value(); }, 20s), "onDone called");
+        check(server.yt2 > 0, "not finished on the first page (SAPISID came with the second)");
+        check(result && parts(*result) == std::set<std::string>{"PREF=f6=40000000", "SID=fake-sid", "SAPISID=fake-sapisid/A"},
+              "every cookie of the site, HttpOnly ones too");
         check(pumpUntil([] { return loginWindow() == nullptr; }, 3s), "window closed");
     }
 

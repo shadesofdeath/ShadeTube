@@ -76,7 +76,8 @@ ui::MenuItem privateSessionMenuItem() {
     ui::MenuItem m{tr(L"Gizli oturum"), "lock", L"", [] { togglePrivateSession(); }};
     m.checked = privsession::active();
     m.tooltip = m.checked ? endsText()
-                          : std::wstring(tr(L"Çaldıkların geçmişe, istatistiklere, Last.fm / ListenBrainz'e ve Discord'a yazılmaz."));
+                          : std::wstring(tr(L"Çaldıkların geçmişe, istatistiklere, Last.fm / ListenBrainz'e, YouTube Music "
+                                            L"geçmişine ve Discord'a yazılmaz."));
     return m;
 }
 
@@ -138,8 +139,9 @@ void PrivateSessionChip::open() {
 void buildPrivateSessionRows(ui::Column* c, const std::function<void()>&) {
     settingsSubheading(c, tr(L"Gizlilik"));
     auto* row = c->add<SettingRow>(tr(L"Gizli oturum"),
-                                   tr(L"Açıkken çaldıkların geçmişe, istatistiklere, önerilere, Last.fm / ListenBrainz'e ve "
-                                      L"Discord'a yazılmaz. Hesap menüsünden, tepsiden ya da komut paletinden açılır."));
+                                   tr(L"Açıkken çaldıkların geçmişe, istatistiklere, önerilere, Last.fm / ListenBrainz'e, YouTube "
+                                      L"Music geçmişine ve Discord'a yazılmaz. Hesap menüsünden, tepsiden ya da komut "
+                                      L"paletinden açılır."));
     const int selected = endsSetting() == privsession::Ends::AtRestart ? 1 : 0;
     auto* seg = row->control<Segmented>(240.f, std::vector<std::wstring>{tr(L"6 saat sonra biter"), tr(L"Uygulama kapanınca biter")},
                                         selected);

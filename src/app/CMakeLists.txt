@@ -172,6 +172,8 @@ add_executable(ShadeTube WIN32
     TogetherPanel.cpp
     Router.cpp Router.h
     Scrobbler.cpp Scrobbler.h
+    YtmHistory.cpp YtmHistory.h     # the YouTube Music listening history (standalone)
+    YtmHistoryUi.cpp
     ScrobbleImport.cpp ScrobbleImport.h
     SettingsCards.cpp SettingsCards.h
     SearchPage.cpp

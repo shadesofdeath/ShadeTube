@@ -33,6 +33,7 @@ namespace st::app {
 
 class Router;
 class Scrobbler;
+class YtmHistory;
 class DiscordRpc;
 
 struct HistoryItem {
@@ -126,6 +127,7 @@ struct AppContext {
     Router* router = nullptr;
     spotify::Session* session = nullptr;        // the user's Spotify session (nullptr only during teardown)
     Scrobbler* scrobbler = nullptr;             // Last.fm / ListenBrainz scrobbling (owned by App)
+    YtmHistory* ytmHistory = nullptr;           // YouTube Music listening history (owned by App; app/YtmHistory)
     DiscordRpc* discord = nullptr;              // Discord Rich Presence (owned by App)
     Library library;
     DownloadManager downloads;
