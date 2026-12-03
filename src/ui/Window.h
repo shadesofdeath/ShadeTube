@@ -227,6 +227,10 @@ public:
     // A new content size (DIPs at the current zoom): GTK resizes the window around it; the desktop keeps where it is.
     // A non-resizable window gets exactly that size.
     void resizeClient(float widthDip, float heightDip);
+    // Dev (SHADETUBE_OVERLAY_DEMO): a key press dispatched like a real one (its modifiers held meanwhile; one nobody
+    // takes types its control / printable character), and text typed into the focused field.
+    void simulateKey(const KeyEvent& e);
+    void simulateText(std::wstring_view text);
 #endif
 
     // Tooltip support (Window draws it in the overlay layer).
