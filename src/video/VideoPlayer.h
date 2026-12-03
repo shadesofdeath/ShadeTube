@@ -18,11 +18,20 @@
 // Resources: the player holds the decoder thread, its slots, the decoder's surface pool, the display texture and the
 // download. Destroying it frees all of them. The device's release hook (idle release, device loss) also drops them and
 // marks the player lost(): the owner makes a new one at the clock's position once the video is on screen again.
-#include "gfx/Device.h"
+//
+// Linux (VideoPlayer_linux.cpp): no graphics device here. The decoder hands BGRA rows (FFmpeg, software); the frame the
+// scheduler picks is copied once into the player's picture, which frame() returns: B, G, R, 255 per pixel, rows of
+// width * 4 bytes, which is cairo's CAIRO_FORMAT_RGB24 (and an opaque ARGB32) on little-endian, so the window side wraps
+// it with cairo_image_surface_create_for_data and calls cairo_surface_mark_dirty when Picture::serial changes. Never
+// lost(), never hardware().
 #include "video/SyncScheduler.h"
 #include "video/VideoDecoder.h"
 
+#ifdef _WIN32
+#include "gfx/Device.h"
+
 #include <d3d11.h>
+#endif
 
 #include <memory>
 #include <string>
@@ -33,17 +42,31 @@ namespace st::video {
 class VideoPlayer {
 public:
     // Opens the stream (decoder thread) at `startUs` on gfx::Device's device (hardware) or in software when there is
-    // none or `software` is set.
+    // none or `software` is set (Linux: always software).
     VideoPlayer(Source source, int64_t startUs, bool software = false);
     ~VideoPlayer();
     VideoPlayer(const VideoPlayer&) = delete;
     VideoPlayer& operator=(const VideoPlayer&) = delete;
 
+#ifdef _WIN32
     // The picture for the audio clock at this paint (`clockUs` = the heard media time when the frame is shown,
     // `rate` its speed, `nowMs` real time). nullptr until the first frame is there. Call inside a paint (BeginDraw).
     ID2D1Bitmap1* frame(ID2D1DeviceContext* dc, int64_t clockUs, double rate, double nowMs);
     // The visible picture in the bitmap's pixels (the decoder's surfaces can be taller: 1088 rows for 1080p).
     D2D1_RECT_F sourceRect() const;
+#else
+    struct Picture {
+        const uint8_t* pixels = nullptr;   // BGRA rows, alpha 255 (cairo RGB24 / opaque ARGB32 on little-endian)
+        int width = 0, height = 0;         // the visible picture: all of it
+        int stride = 0;                    // bytes per row: width * 4
+        uint64_t serial = 0;               // bumped whenever the pixels change
+    };
+    // The picture for the audio clock at this paint (`clockUs` = the heard media time when the frame is shown,
+    // `rate` its speed, `nowMs` real time, the clock of AudioEngine::qpcNowMs). nullptr until the first frame is
+    // there; else the player's own picture, valid (and unchanged) until the next frame() call or its destruction. UI
+    // thread.
+    const Picture* frame(int64_t clockUs, double rate, double nowMs);
+#endif
     int width() const { return format_.width; }
     int height() const { return format_.height; }
     double fps() const { return format_.fps > 0 ? format_.fps : 30; }
@@ -56,15 +79,24 @@ public:
     bool expired() const { return decoder_ && decoder_->expired(); }
     std::string error() const { return decoder_ ? decoder_->error() : std::string("released"); }
     bool lost() const { return lost_; }                   // the device went: make a new player
+#ifdef _WIN32
     bool needsSoftware() const { return processorFailed_; }   // lost because the GPU can't convert: reopen in software
+#else
+    bool needsSoftware() const { return false; }
+#endif
     bool hardware() const { return format_.hardware; }
     const SchedulerStats& stats() const { return sched_.stats(); }
-    size_t gpuBytes() const;                              // slots + display texture (not the decoder's own pool)
+    size_t gpuBytes() const;                              // slots + display texture (not the decoder's own pool);
+                                                          // Linux: the slots and the picture, in memory
     float bufferedFraction() const { return decoder_ ? decoder_->bufferedFraction() : 0.f; }   // of the stream downloaded
 
 private:
+#ifdef _WIN32
     bool convert(ID2D1DeviceContext* dc, const VideoDecoder::Frame& f);
     bool ensureProcessor();
+#else
+    void convert(const VideoDecoder::Frame& f);
+#endif
     void releaseAll();
 
     std::unique_ptr<VideoDecoder> decoder_;
@@ -75,6 +107,7 @@ private:
     uint64_t generation_ = 0;
     bool lost_ = false;
 
+#ifdef _WIN32
     // Hardware conversion (NV12 slot -> BGRA display texture).
     Microsoft::WRL::ComPtr<ID3D11VideoDevice> vdev_;
     Microsoft::WRL::ComPtr<ID3D11VideoContext> vctx_;
@@ -92,9 +125,14 @@ private:
         releaseAll();
         lost_ = true;
     }};
+#else
+    std::vector<uint8_t> display_;   // the frame on screen (BGRA)
+    Picture picture_;
+#endif
 };
 
 // Which optional codecs Media Foundation can decode here (VP9 with the WebM source, AV1). Cached after the first call.
+// Linux: what the system's FFmpeg decodes in software (VP9; AV1 with libdav1d or libaom).
 struct OptionalDecoders {
     bool vp9 = false, av1 = false;
 };

@@ -110,7 +110,7 @@ set(ST_LINUX_player ON)   # links st_audio: a Linux program using st_player need
 
 set(ST_LINUX_gfx ON)
 
-set(ST_LINUX_video OFF)
+set(ST_LINUX_video ON)    # FFmpeg decoding; video mode itself stays off on Linux (video/Available.h)
 
 set(ST_LINUX_ui ON)
 

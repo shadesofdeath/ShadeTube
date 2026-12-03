@@ -260,7 +260,11 @@ HRESULT Decoder::open(const std::shared_ptr<ProgressiveBuffer>& buffer, const st
     else if (st->duration > 0 && st->duration != AV_NOPTS_VALUE)
         durationHns_ = av_rescale_q(st->duration, st->time_base, AVRational{1, 10'000'000});
     const std::string container = ff->fmt->iformat && ff->fmt->iformat->name ? ff->fmt->iformat->name : "";
-    if (container == "mp3" && ff->originHns > 0) durationHns_ = std::max<int64_t>(0, durationHns_ - ff->originHns);   // the delay is in it
+    // An MP3 with a LAME / Info header: FFmpeg 8's demuxer (libavformat 62) gives the exact length (the frames minus
+    // the encoder delay and padding); older ones the whole frames, the delay included. The run-time library decides
+    // (an AppImage or Flatpak brings its own FFmpeg).
+    if (container == "mp3" && ff->originHns > 0 && (avformat_version() >> 16) < 62)
+        durationHns_ = std::max<int64_t>(0, durationHns_ - ff->originHns);
     if (editHns_ > 0) durationHns_ = std::max<int64_t>(0, durationHns_ - editHns_);
     // MP4 / M4A: the container's duration is exact (its edit list, or the samples' durations): what an encoder padded
     // the last packet with is dropped (gapless ends), as long as that is less than a few packets (a duration that

@@ -612,7 +612,11 @@ private:
                 break;
             case Failure::AccessDenied:
                 title = tr(L"Mikrofon izni kapalı");
+#ifdef _WIN32
                 line = tr(L"Windows Ayarları › Gizlilik ve güvenlik › Mikrofon'da masaüstü uygulamalarının mikrofona erişimini aç.");
+#else   // recognize/Capture_linux: PulseAudio's PA_ERR_ACCESS
+                line = tr(L"Ses sunucusu mikrofona erişimi reddetti. Sistem ayarlarında ShadeTube'un mikrofonu kullanmasına izin ver.");
+#endif
 #ifdef _WIN32
                 action = tr(L"Ayarları aç");
                 actionIcon = "external-link";

@@ -18,10 +18,19 @@
 //
 // Threading: public methods are UI thread (any thread for the getters). stop() / the destructor cancel the download
 // (a blocked read fails at once) and join the thread, which releases every Media Foundation and D3D object it made.
+//
+// Linux (VideoDecoder_linux.cpp): the same download through st_audio's FfmpegIo into libavformat, libavcodec's
+// software decoders (H.264, VP9, AV1 through libdav1d / libaom when the system's FFmpeg has them; frame threads), and
+// libswscale to BGRA in the slots' memory (the stream's matrix and range, full-range RGB): always the software path, no
+// textures. Seeks go through av_seek_frame (a fragmented MP4's sidx, WebM's cues); a fragmented MP4's edit list is
+// freed and its offset subtracted as on Windows, so both platforms put the frames at the same times. The queue, the
+// slots and the seek / skip rules are the same code (VideoDecoder.cpp).
 #include "video/Fmp4Index.h"
 
+#ifdef _WIN32
 #include <d3d11.h>
 #include <wrl/client.h>
+#endif
 
 #include <atomic>
 #include <condition_variable>
@@ -32,7 +41,9 @@
 #include <thread>
 #include <vector>
 
+#ifdef _WIN32
 struct ID2D1Multithread;
+#endif
 
 namespace st::audio {
 class ProgressiveBuffer;
@@ -55,7 +66,7 @@ struct VideoFormat {
     int width = 0, height = 0;         // visible picture (aperture), pixels
     int texWidth = 0, texHeight = 0;   // decoded surface (H.264 1080p decodes to 1088 rows)
     double fps = 0;
-    bool hardware = false;             // NV12 textures (else BGRA in memory)
+    bool hardware = false;             // NV12 textures (else BGRA in memory; always on Linux)
     bool bt709 = true;                 // YUV matrix (BT.601 otherwise)
     bool fullRange = false;            // 0-255 luma (else 16-235)
 };
@@ -67,13 +78,20 @@ public:
         int slot = -1;
     };
     struct Slot {
+#ifdef _WIN32
         Microsoft::WRL::ComPtr<ID3D11Texture2D> texture;   // hardware: NV12
+#endif
         std::vector<uint8_t> pixels;                         // software: BGRA, width * 4 per row
     };
 
+#ifdef _WIN32
     // `device` / `d2dLock`: the app's device (multithread protected) and its Direct2D factory's lock, or nullptr for
     // software decoding. Starts the thread at once; frames begin at `startUs`.
     VideoDecoder(Source source, ID3D11Device* device, ID2D1Multithread* d2dLock, int64_t startUs);
+#else
+    // Linux: software decoding (FFmpeg) into BGRA slots. Starts the thread at once; frames begin at `startUs`.
+    VideoDecoder(Source source, int64_t startUs);
+#endif
     ~VideoDecoder();
     VideoDecoder(const VideoDecoder&) = delete;
     VideoDecoder& operator=(const VideoDecoder&) = delete;
@@ -104,21 +122,35 @@ public:
     static constexpr int kSlots = 6;
 
 private:
+    void start(int64_t startUs);    // the constructors' common part: the free slots, the first seek, the thread
     void run();
     bool open();                    // the download (and the segment index), then openReader()
+#ifdef _WIN32
     // A Source Reader on the buffer (hardware: DXVA, falling back to software); with a segment index, on a view that
     // starts at the segment holding `atUs`.
     bool openReader(bool hardware, int64_t atUs);
+#else
+    bool seekTo(int64_t us);        // av_seek_frame to the key frame at or before `us`, the decoder flushed
+    bool deliver(int64_t ptsUs, int64_t durUs, uint32_t gen);   // the decoded frame into a free slot (BGRA)
+#endif
     bool decodeOne();
     void flushQueueLocked();
+    void releaseSlots();            // stop(): the slots' textures / memory (the thread is gone)
     void fail(std::string message);
 
     Source source_;
+#ifdef _WIN32
     Microsoft::WRL::ComPtr<ID3D11Device> device_;
     Microsoft::WRL::ComPtr<ID2D1Multithread> d2dLock_;
+#endif
     std::shared_ptr<audio::ProgressiveBuffer> buffer_;
+#ifdef _WIN32
     struct Mf;   // Media Foundation objects (decode thread only)
     std::unique_ptr<Mf> mf_;
+#else
+    struct Ff;   // FFmpeg objects (decode thread only)
+    std::unique_ptr<Ff> ff_;
+#endif
     // Decode thread only: the segment index (fragmented MP4), where the current view starts, the decoder's position.
     Fmp4Index index_;
     int64_t viewStartUs_ = 0;
@@ -134,7 +166,7 @@ private:
     int64_t seekTo_ = -1;            // a seek waiting for the decode thread
     int64_t discardUntilUs_ = 0;     // frames ending before it are skipped (the way from the key frame)
     uint32_t seekGen_ = 0;
-    uint64_t seekStartedAt_ = 0;     // GetTickCount64 of the seek whose first frame is awaited (log, seek latency)
+    uint64_t seekStartedAt_ = 0;     // tick (ms) of the seek whose first frame is awaited (log, seek latency)
     uint64_t seekRequestedAt_ = 0;   // when seek() was called (the start counts from the constructor: 0 = open time)
     int64_t seekTarget_ = 0;
     VideoFormat format_;

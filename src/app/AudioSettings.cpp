@@ -317,6 +317,15 @@ std::wstring transitionText(int mode) {
     }
 }
 
+// The default output device's name: Windows' own default, on Linux the sound server's (PulseAudio / PipeWire).
+std::wstring defaultDeviceName() {
+#ifdef _WIN32
+    return tr(L"Windows varsayılanı");
+#else
+    return tr(L"Sistem varsayılanı");
+#endif
+}
+
 // The output device picker: the list is enumerated (on a worker) when the menu opens.
 class DevicePicker : public ui::Button {
 public:
@@ -329,7 +338,7 @@ public:
 private:
     static std::wstring currentName() {
         const auto& s = Settings::get();
-        if (s.outputDeviceId.empty()) return tr(L"Windows varsayılanı");
+        if (s.outputDeviceId.empty()) return defaultDeviceName();
         return s.outputDeviceName.empty() ? tr(L"Seçili aygıt") : toWide(s.outputDeviceName);
     }
     void open() {
@@ -346,7 +355,7 @@ private:
                       };
                   };
                   std::vector<ui::MenuItem> items;
-                  ui::MenuItem def{tr(L"Windows varsayılanı"), "volume-2", L"", choose("", "")};
+                  ui::MenuItem def{defaultDeviceName(), "volume-2", L"", choose("", "")};
                   def.checked = cur.empty();
                   items.push_back(std::move(def));
                   if (r && !r->empty()) {
@@ -553,9 +562,15 @@ void buildAudioRows(ui::Column* c, const std::function<void()>& rebuild) {
 
     // Output device.
     {
+#ifdef _WIN32
         auto* row = c->add<SettingRow>(tr(L"Çıkış aygıtı"),
                                        tr(L"Sesin çalınacağı aygıt. Seçtiğin aygıt çıkarılırsa Windows varsayılanına "
                                           L"geçilir ve geri takılınca ona dönülür."));
+#else
+        auto* row = c->add<SettingRow>(tr(L"Çıkış aygıtı"),
+                                       tr(L"Sesin çalınacağı aygıt. Seçtiğin aygıt çıkarılırsa sistemin varsayılan "
+                                          L"aygıtına geçilir ve geri takılınca ona dönülür."));
+#endif
         row->control<DevicePicker>(240.f, rebuild);
     }
 

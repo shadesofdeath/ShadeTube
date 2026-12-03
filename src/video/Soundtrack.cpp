@@ -4,7 +4,9 @@
 #include "audio/ProgressiveBuffer.h"
 #include "core/Log.h"
 
+#ifdef _WIN32
 #include <mfapi.h>
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -18,6 +20,7 @@ namespace st::video {
 
 namespace {
 
+#ifdef _WIN32
 // COM + Media Foundation for this call (both reference counted, so nesting with the engine's own is fine).
 struct MfScope {
     HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
@@ -27,6 +30,7 @@ struct MfScope {
         if (SUCCEEDED(co)) CoUninitialize();
     }
 };
+#endif
 
 // A plain decimation to kSoundtrackRate when a decoder kept another rate: each output sample averages the input
 // samples around its position (a box low-pass, enough for features up to ~5 kHz).
@@ -50,8 +54,10 @@ std::vector<float> resample(const std::vector<float>& in, int inRate) {
 } // namespace
 
 Soundtrack decodeSoundtrack(const SoundtrackSource& source, const std::function<bool()>& cancelled) {
+#ifdef _WIN32
     MfScope mf;
     if (FAILED(mf.mf)) throw std::runtime_error("Media Foundation unavailable");
+#endif
     auto buffer = std::make_shared<audio::ProgressiveBuffer>(source.url, source.localPath, source.contentLength, nullptr);
     buffer->start();
     struct Stop {
