@@ -5155,7 +5155,9 @@ per platform in `src/app/CMakeLists.txt`, the binary is `shadetube`); shared fil
   waits for them. On the way out (`quit()`, and the first lines of `~App` like `kExitingProp` on Windows)
   `instance::beginExit()` gives the name up, so a later launch becomes the next instance and waits up to 20 s for the
   old process's `instance.lock`. `restart()` starts the program with `--restart-after <pid>` (an AppImage from its own
-  file, `$APPIMAGE`).
+  file, `$APPIMAGE`). SIGTERM (the session ending, systemd, `kill`), SIGINT and SIGHUP quit like "Çıkış" (GLib's
+  `g_unix_signal_add` on the UI loop → `quitApp`: settings, queue and window placements saved); a second signal, or one
+  before App exists, ends the process the default way.
 - **Media controls** (`app/Smtc`, `Smtc_linux.cpp`): an MPRIS 2.2 player, `org.mpris.MediaPlayer2.ShadeTube` (a
   second copy, e.g. `--preview`: `.instance<pid>`), seen by GNOME's media card and lock screen, the media keys
   (gsd-media-keys), KDE, waybar and playerctl. It publishes the metadata (title, artists, album, length, track id, the
