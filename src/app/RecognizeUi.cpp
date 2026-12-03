@@ -621,6 +621,8 @@ private:
                 action = tr(L"Ayarları aç");
                 actionIcon = "external-link";
                 act = [] { sysopen::url(std::wstring_view(L"ms-settings:privacy-microphone")); };
+#else   // recognize/Capture_linux: PulseAudio's PA_ERR_ACCESS
+                line = tr(L"Ses sunucusu mikrofona erişimi reddetti. Sistem ayarlarında ShadeTube'un mikrofonu kullanmasına izin ver.");
 #endif
                 break;
             case Failure::Network:

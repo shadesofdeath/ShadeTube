@@ -5371,7 +5371,10 @@ split per platform (`Foo.cpp` shared, `Foo_win.cpp` / `Foo_linux.cpp`). Windows 
   the frame out as `VideoPlayer::Picture` (BGRA, alpha 255, `stride = width * 4`, a `serial` that changes with the
   picture: on little-endian this is cairo's `CAIRO_FORMAT_RGB24`); it is never lost and never needs a software
   fallback. The official video's soundtrack and alignment (`Soundtrack`, `AudioAlign`, 3.42) decode with the audio
-  module's FFmpeg decoder.
+  module's FFmpeg decoder. Cost (720p H.264 at 25 fps, 4 CPUs): the four frame threads take ~1.3 % of a core each, the
+  BGRA conversion ~0.4 ms a frame, and the decode thread waits for a free slot 99 % of the time; FFmpeg 6.1, 7.1 and
+  8 measured alike. A frame dropped on a slow machine is a paint that came late (the window side, the compositor),
+  not the decoder.
 - **Video mode** on Linux: the window side draws `VideoPlayer::Picture` (app/VideoMode, 3.84); `video/Available.h`'s
   `kAvailable` is the switch the app hides every way into video mode with, `kDecoderAvailable` says the decoding side
   works.
@@ -5383,7 +5386,8 @@ split per platform (`Foo.cpp` shared, `Foo_win.cpp` / `Foo_linux.cpp`). Windows 
   VP9 in WebM, made with libavcodec: every frame's color and time, seeks, the player at 1x / 2x and after a jump; its
   `play` mode played a YouTube video end to end) and `visualizer` build and pass; they run with
   `SHADETUBE_AUDIO_BACKEND=null`. `tests/common/TestPlatform.h` gives test programs the few Windows names they use
-  (process id, ticks, `Sleep`, temp folder, environment, `wmain`, the UI queue's pump).
+  (process id, ticks, `Sleep`, temp folder, environment, `wmain`, the UI queue's pump); `FfSampleFormats.h` asks an
+  encoder's sample formats through `avcodec_get_supported_config` from FFmpeg 7.1 on (`AVCodec::sample_fmts` before).
 - **Checked on WSLg's PulseAudio server**, silently: playback into a temporary null sink at volume 0 (a "ShadeTube"
   sink input, 32-bit float, position advancing), capture from a null sink's monitor fed with a test tone (440 Hz read
   back, the microphone path through `PULSE_SOURCE`), the AudioFocus watcher with a null sink of headphone form factor

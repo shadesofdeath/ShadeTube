@@ -135,7 +135,7 @@ void writeReport(int sig, const siginfo_t* info) {
     // The load addresses, so the frames can be resolved later (the executable is position-independent).
     if (const int maps = ::open("/proc/self/maps", O_RDONLY | O_CLOEXEC); maps >= 0) {
         char chunk[4096];
-        for (ssize_t got; (got = ::read(maps, chunk, sizeof chunk)) > 0;) ::write(fd, chunk, static_cast<size_t>(got));
+        for (ssize_t got; (got = ::read(maps, chunk, sizeof chunk)) > 0;) (void)!::write(fd, chunk, static_cast<size_t>(got));
         ::close(maps);
     }
     ::close(fd);

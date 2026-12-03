@@ -48,6 +48,7 @@ extern "C" {
 #include <libavformat/avformat.h>
 #include <libavutil/channel_layout.h>
 }
+#include "../common/FfSampleFormats.h"
 
 #include <csignal>
 #include <cwctype>
@@ -737,7 +738,8 @@ bool encodeAudio(const fs::path& out, const char* encoderName, const char* muxer
         av_channel_layout_default(&c->ch_layout, 2);
         c->bit_rate = bitRate;
         c->time_base = {1, static_cast<int>(rate)};
-        c->sample_fmt = enc->sample_fmts ? enc->sample_fmts[0] : AV_SAMPLE_FMT_FLTP;
+        const AVSampleFormat* formats = encoderSampleFormats(c, enc);
+        c->sample_fmt = formats && formats[0] != AV_SAMPLE_FMT_NONE ? formats[0] : AV_SAMPLE_FMT_FLTP;
         if (oc->oformat->flags & AVFMT_GLOBALHEADER) c->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
         ok = avcodec_open2(c, enc, nullptr) >= 0 && avcodec_parameters_from_context(st->codecpar, c) >= 0;
     }

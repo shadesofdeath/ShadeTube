@@ -2,43 +2,31 @@
 
 All notable changes to ShadeTube, newest first.
 
-## 0.14.0 — unreleased
+## 0.14.0 — 2026-12-03
 
-- **Linux (beta)**: ShadeTube now comes for Linux (x86_64) too: a .deb for Ubuntu 24.04 and 26.04 (and the
-  distributions based on them), a Flatpak for every distribution and an AppImage, on the releases page. It installs
-  with its icon and app menu entry and shows up in software centers with its description and screenshots. Not there
-  yet on Linux: the in-app updater (install the new package instead), exclusive-mode audio, taskbar buttons and global
-  hotkeys.
-- **Linux port, first steps**: the parts of ShadeTube under the window now build and pass their tests on Linux: the
-  Spotify, YouTube Music and MusicBrainz catalogs, matching songs to YouTube, lyrics with translation and
-  romanization, the song cache and the proxy. On Linux, saved sign-ins go to the system keyring (GNOME Keyring,
-  KWallet) and the app uses the usual Linux folders for its data, settings, cache and logs. Japanese lyrics are
-  romanized there without kanji readings. Local files (the library, tags and covers), podcasts, internet radio,
-  playlist import and export, themes and the listening stats are ported as well.
-- **Linux port: playback**: on Linux, ShadeTube plays through PulseAudio or PipeWire (or ALSA) with everything the
-  Windows player does — gapless playback, crossfade and AutoMix, the equalizer, headphone correction, loudness
-  normalization, playback speed, the podcast speech tools, song previews, live radio and the song cache. Local MP3,
-  M4A, FLAC, WAV and Ogg files play, downloads are saved as MP3, the tag editor works on MP3 / FLAC / M4A files, song
-  recognition listens to the system sound or the microphone, and pausing when headphones are unplugged or a call
-  starts works there too. Exclusive mode and video mode stay Windows-only for now.
-- **Linux port, the desktop side**: the parts that connect ShadeTube to a Linux desktop are ready and tested. The
-  playing song shows in the desktop's media controls (GNOME's media card and lock screen, KDE, the media keys,
-  playerctl), which can also pause, skip, seek, change the volume, shuffle and repeat. Song notifications have "Next"
-  and "Like"; the tray icon appears on desktops that show tray icons (KDE, Cinnamon, XFCE; GNOME with the AppIndicator
-  extension); ShadeTube can start at sign-in. Spotify sign-in opens in its own window, links open in the running
-  ShadeTube, and Discord shows what you listen to. Casting, the phone remote and Listen Together work as on Windows.
-  Updates come from your package manager, Flathub or a new AppImage; ShadeTube tells you when a new version is out.
-- **Linux port, the window**: ShadeTube's screens draw on Linux the way they do on Windows (same layout, fonts, icons,
-  themes and animations) in a GTK 4 window with ShadeTube's own title bar. The clipboard, file dialogs and files
-  dropped from the file manager work the Linux way, the "Sistem" theme follows the desktop's light / dark setting,
-  and the mini player has a native menu. Video mode works on Linux too: the music video in Now Playing and in its own
-  window, full screen included. On Linux the mini player and the video window can't keep themselves on top or
-  remember where they were (the desktop places them), and Mica is Windows-only.
-- **Linux port: lighter and sharper**: on Linux ShadeTube draws with far less CPU and memory (scrolling a 5 000-song
-  list took a whole core on a software-rendered desktop, now about a seventh of one; while a song plays, only the
-  player bar is redrawn; full-screen Now Playing runs smoother), stays sharp on HiDPI and fractional scaling, and its
-  settings describe what Linux does (the desktop's notifications, language, scale, proxy and Super key, the real Music
-  folder) instead of Windows, hiding rows that do nothing there.
+- **ShadeTube for Linux**: ShadeTube now runs on Linux (x86_64) too, from the releases page: a Flatpak for any
+  distribution, an AppImage, and a .deb for Ubuntu 24.04 / 26.04 and the distributions based on them. It is
+  the same app as on Windows: the same screens, fonts, themes and animations in a GTK 4 window with ShadeTube's own
+  title bar, and the same player (gapless playback, crossfade and AutoMix, the equalizer, headphone correction,
+  loudness normalization, speed, the podcast tools, live radio, downloads, local files and the tag editor, song
+  recognition, video mode, casting, the phone remote and Listen Together). It plays through PipeWire, PulseAudio or
+  ALSA and decodes with FFmpeg.
+- **At home on the Linux desktop**: the playing song shows in the desktop's media controls with its cover (GNOME's
+  media card and lock screen, KDE, the media keys, playerctl), which can pause, skip, seek, change the volume, shuffle
+  and repeat. Song notifications have "Next" and "Like"; the tray icon appears where the desktop shows tray icons
+  (KDE, Cinnamon, XFCE; GNOME with the AppIndicator extension); ShadeTube can start at sign-in; Spotify sign-in opens
+  in its own window and the session is kept in the system keyring; `shadetube:` links open in the running ShadeTube;
+  Discord shows what you listen to. The "Sistem" theme follows the desktop's light / dark setting, and Settings
+  describes what Linux does (the desktop's language, scale, proxy and Super key, your Music folder).
+- **Light on Linux too**: about 0 % CPU while nothing moves, roughly 150 MB of memory, only the player bar redrawn
+  while a song plays, and sharp text and icons on HiDPI screens.
+- **One music folder for both systems**: downloads get the same file names on Windows and Linux, so a library on a
+  USB drive (exFAT, NTFS, FAT) or a network share works on both; playlists exported on Windows import on Linux.
+- **Not on Linux yet**: installing updates from inside the app (ShadeTube tells you when a new version is out; install
+  the new package), exclusive-mode audio, taskbar buttons and jump lists, global hotkeys (the media keys work through
+  the desktop), and keeping the mini player or the video window on top.
+- **Windows**: quitting right after start no longer waits for covers that are still loading, and a crash report now
+  keeps the last log lines before the crash.
 
 ## 0.13.0 — 2026-12-03
 
