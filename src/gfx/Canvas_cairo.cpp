@@ -376,15 +376,27 @@ void Canvas::fillRadialGradient(const Rect& r, Point c, float radius, const Colo
 
 // --- text ----------------------------------------------------------------------------------------
 
-void Canvas::drawLayout(TextLayout* layout, float x, float y) {
+void Canvas::drawLayout(TextLayout* layout, float x, float y, bool snapLines) {
     const float lh = layout->lineHeight(), base = layout->baseline();
     const auto& lines = layout->lines();
+    // Direct2D puts each line's baseline on a whole device pixel (DrawTextLayout without NO_SNAP); the snapped path
+    // does the same here, else a paragraph whose line height isn't whole pixels gets every other line blurred
+    // vertically. Only under an axis-aligned transform (a rotated one has no pixel rows to snap to).
+    cairo_matrix_t m;
+    cairo_get_matrix(cr_, &m);
+    const bool snap = snapLines && m.xy == 0 && m.yx == 0 && m.yy > 0;
     // Lines outside the visible area are skipped (long lyrics, wrapped descriptions).
     const Rect& vis = clips_.back().r;
     for (size_t i = 0; i < lines.size(); ++i) {
         const float top = y + lh * static_cast<float>(i);
         if (top > vis.bottom() + lh * 2 || top + lh * 2 < vis.y) continue;
-        cairo_move_to(cr_, x + lines[i].x, top + base);
+        double bx = x + lines[i].x, by = top + base;
+        if (snap) {
+            cairo_user_to_device(cr_, &bx, &by);
+            by = std::round(by);
+            cairo_device_to_user(cr_, &bx, &by);
+        }
+        cairo_move_to(cr_, bx, by);
         pango_cairo_show_layout_line(cr_, static_cast<PangoLayoutLine*>(lines[i].line));
     }
     cairo_new_path(cr_);
@@ -396,7 +408,7 @@ void Canvas::text(TextLayout* layout, float x, float y, const Color& c) {
     x = std::round(x * scale_) / scale_;
     y = std::round(y * scale_) / scale_;
     setSource(c);
-    drawLayout(layout, x, y);
+    drawLayout(layout, x, y, true);
 }
 
 void Canvas::textUnsnapped(TextLayout* layout, Point origin, const Color& c) {

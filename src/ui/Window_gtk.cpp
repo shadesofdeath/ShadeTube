@@ -32,8 +32,9 @@
 
 #include <algorithm>
 #include <climits>
-#include <cstdio>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -1493,7 +1494,9 @@ void Window::stopHoldTimer() {
 }
 
 // The ScrollDemo dev check drives Win32 messages (ui/ScrollDemo.cpp): not on Linux, nor its frame trace.
-void startScrollDemo(Window&) { ST_LOG_WARN("ui", "SHADETUBE_SCROLL_DEMO is Windows only"); }
+void startScrollDemo(Window&) {
+    if (std::getenv("SHADETUBE_SCROLL_DEMO")) ST_LOG_WARN("ui", "SHADETUBE_SCROLL_DEMO is Windows only");
+}
 bool scrollTraceOn() { return false; }
 void traceScrollFrame(const ScrollView*, float, float, float, ScrollFeel, bool) {}
 
