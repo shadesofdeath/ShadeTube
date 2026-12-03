@@ -161,7 +161,9 @@ private:
                 }
                 g_list_free_full(list, reinterpret_cast<GDestroyNotify>(soup_cookie_free));
                 --self->pending_;
-                if (!value.empty()) self->finish(std::move(value));
+                // Several queries can be in flight (load-changed + cookie "changed"): once finished, whichever answers
+                // last must still tear down, even if it found sp_dc too (finish() returns early when already finished).
+                if (!value.empty() && !self->finished_) self->finish(std::move(value));
                 else if (self->finished_ && self->pending_ == 0) self->teardownLater();
             },
             this);
