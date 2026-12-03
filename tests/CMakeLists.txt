@@ -27,15 +27,19 @@ set(_linux_tests
     downloads
     key
     links
+    liveaudio
     lyrics
     matching
     musicbrainz
+    playback
+    preview
     proxy
     queues
     queueundo
     recognize
     tags
     tempo
+    video
     visualizer
     ytmusic
 )

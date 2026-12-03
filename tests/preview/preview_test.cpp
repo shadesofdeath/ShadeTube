@@ -15,13 +15,20 @@
 //      and onTrackChanged are untouched throughout.
 //   preview_test
 // Runs in a temporary profile (SHADETUBE_DATA_DIR) and needs an audio output device for part 4.
+// Linux: the same (the null audio backend will do); part 1 only once gfx builds there (ST_PREVIEW_GESTURE, CMake).
 #include "app/PreviewSession.h"
 #include "core/Dispatcher.h"
 #include "player/Player.h"
+#if defined(_WIN32) || defined(ST_PREVIEW_GESTURE)
 #include "ui/HoldGesture.h"
+#endif
 #include "youtube/MatchService.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include "../common/TestPlatform.h"
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -61,6 +68,7 @@ Track T(const std::string& id, int durationMs = 200000) {
 }
 
 // ---- 1. Hold gesture ---------------------------------------------------------------------------------------------------
+#if defined(_WIN32) || defined(ST_PREVIEW_GESTURE)
 void testGesture() {
     std::printf("hold gesture\n");
     using st::ui::HoldGesture;
@@ -101,6 +109,10 @@ void testGesture() {
 }
 
 // ---- 2. Start point -----------------------------------------------------------------------------------------------------
+#else
+void testGesture() { std::printf("gesture: skipped (gfx does not build on Linux yet)\n"); }
+#endif
+
 void testStartPoint() {
     std::printf("start point\n");
     CHECK(pv::startPoint(0) == 0);
@@ -375,12 +387,16 @@ bool pumpUntil(F done, DWORD timeoutMs) {
     const DWORD start = GetTickCount();
     while (!done()) {
         if (GetTickCount() - start > timeoutMs) return false;
+#ifdef _WIN32
         MsgWaitForMultipleObjects(0, nullptr, FALSE, 10, QS_ALLINPUT);
         MSG m;
         while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
             TranslateMessage(&m);
             DispatchMessageW(&m);
         }
+#else
+        pumpUiQueue(10);
+#endif
     }
     return true;
 }
@@ -565,7 +581,11 @@ void testPlayer(const fs::path& tmp) {
 
 } // namespace
 
+#ifdef _WIN32
 int wmain() {
+#else
+int main() {
+#endif
     // Per process: parallel runs (several checkouts) must not delete each other's files.
     const fs::path tmp = fs::temp_directory_path() / (L"shadetube_preview_test_" + std::to_wstring(GetCurrentProcessId()));
     std::error_code ec;

@@ -22,18 +22,34 @@
 //      and plays on once the device is back.
 //   playback_test [<audio dir>]
 // Runs in a temporary profile (SHADETUBE_DATA_DIR) and needs an audio output device for parts 4 and 5.
+// Linux: the same, decoding with FFmpeg, the output on miniaudio (the null backend will do; its simulated outage), and
+// a write lease (F_SETLEASE) holding the file in part 5 where Windows takes an oplock.
 #include "app/Blacklist.h"
 #include "audio/Decoder.h"
 #include "audio/ProgressiveBuffer.h"
+#ifdef _WIN32
 #include "audio/WasapiOutput.h"
+#else
+#include "audio/MiniaudioOutput.h"
+#endif
 #include "core/Dispatcher.h"
 #include "player/Player.h"
 #include "youtube/MatchService.h"
 
+#ifdef _WIN32
 #include <windows.h>
 #include <winioctl.h>
 
 #include <mfapi.h>
+#else
+#define ST_TEST_WMAIN   // TestPlatform.h's main() hands the arguments over as wide strings
+#include "../common/TestPlatform.h"
+
+#include <atomic>
+
+#include <fcntl.h>
+#include <signal.h>
+#endif
 
 #include <nlohmann/json.hpp>
 
@@ -311,8 +327,10 @@ bool decodes(const fs::path& file, std::string& info, uint32_t targetRate = 0, u
 
 void testDecode(const fs::path& tmp, const fs::path& samples) {
     std::printf("local decode\n");
+#ifdef _WIN32
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     MFStartup(MF_VERSION, MFSTARTUP_LITE);
+#endif
     const fs::path wav = tmp / L"sine.wav";
     writeWav(wav);
     std::string info;
@@ -337,7 +355,11 @@ void testDecode(const fs::path& tmp, const fs::path& samples) {
             auto& [okCount, total] = byType[mime];
             okCount += decoded ? 1 : 0;
             ++total;
+#ifdef _WIN32
             std::printf("        %s %-28ls %s\n", decoded ? "+" : "-", e.path().filename().c_str(), info.c_str());
+#else
+            std::printf("        %s %-28s %s\n", decoded ? "+" : "-", e.path().filename().c_str(), info.c_str());
+#endif
         }
         for (const auto& [mime, counts] : byType) {
             std::printf("  %s  %-18s %d/%d decoded\n", counts.first > 0 ? "ok   " : mime == "audio/ogg" ? "skip " : "FAIL ",
@@ -345,7 +367,9 @@ void testDecode(const fs::path& tmp, const fs::path& samples) {
             if (counts.first == 0 && mime != "audio/ogg") ++g_failures;
         }
     }
+#ifdef _WIN32
     MFShutdown();
+#endif
 }
 
 // Pumps the UI thread (Dispatcher posts, the player's WM_TIMER prefetch tick) until `done()` or the timeout.
@@ -354,16 +378,21 @@ bool pumpUntil(F done, DWORD timeoutMs) {
     const DWORD start = GetTickCount();
     while (!done()) {
         if (GetTickCount() - start > timeoutMs) return false;
+#ifdef _WIN32
         MsgWaitForMultipleObjects(0, nullptr, FALSE, 20, QS_ALLINPUT);
         MSG m;
         while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
             TranslateMessage(&m);
             DispatchMessageW(&m);
         }
+#else
+        pumpUiQueue(20);
+#endif
     }
     return true;
 }
 
+#ifdef _WIN32
 // Holds a read-write-handle oplock on a file: another open of it (the engine's, inside CreateFile on its download
 // thread) waits until releaseEmptied(), which empties the file first. A preload that is still opening its file when the
 // current track ends and then fails: a stream request that hangs and is refused, made deterministic.
@@ -415,6 +444,47 @@ private:
     REQUEST_OPLOCK_OUTPUT_BUFFER out_{};
     bool granted_ = false;
 };
+using TestOutput = st::audio::WasapiOutput;   // its simulated device outage
+#else
+// Linux: a write lease (F_SETLEASE) instead of the oplock. Another open of the file (the engine's, on its download
+// thread) blocks in the kernel until the lease is given up; the kernel tells the holder with SIGIO. releaseEmptied()
+// truncates the file through the holder's own descriptor (ftruncate breaks no lease), then gives the lease up.
+std::atomic<bool> g_leaseBroken{false};
+
+class OplockedFile {
+public:
+    explicit OplockedFile(const fs::path& path) {
+        static const bool handler = [] {
+            struct sigaction sa {};
+            sa.sa_handler = [](int) { g_leaseBroken.store(true); };
+            sigemptyset(&sa.sa_mask);
+            return sigaction(SIGIO, &sa, nullptr) == 0;
+        }();
+        g_leaseBroken = false;
+        fd_ = ::open(path.c_str(), O_RDWR | O_CLOEXEC);
+        granted_ = handler && fd_ >= 0 && fcntl(fd_, F_SETLEASE, F_WRLCK) == 0;
+    }
+    ~OplockedFile() { close(); }
+    bool granted() const { return granted_; }
+    // Someone opened the file and waits for the lease to be given up.
+    bool breaking() const { return granted_ && g_leaseBroken.load(); }
+    void releaseEmptied() {
+        if (fd_ >= 0 && ftruncate(fd_, 0) != 0) std::printf("        ftruncate failed\n");
+        close();
+    }
+
+private:
+    void close() {
+        if (fd_ < 0) return;
+        if (granted_) fcntl(fd_, F_SETLEASE, F_UNLCK);
+        ::close(fd_);
+        fd_ = -1;
+    }
+    int fd_ = -1;
+    bool granted_ = false;
+};
+using TestOutput = st::audio::MiniaudioOutput;   // its simulated device outage
+#endif
 
 void testPlayer(const fs::path& tmp) {
     std::printf("player: skips + endless hooks (local WAVs, volume 0)\n");
@@ -631,7 +701,7 @@ void testPlayer(const fs::path& tmp) {
             player.playContext({d1, d2}, 0, {"device", L"Test"});
             CHECK(pumpUntil([&] { return player.status() == Status::Playing; }, 5000));
             pumpUntil([] { return false; }, 700);
-            st::audio::WasapiOutput::simulateOutage(true);
+            TestOutput::simulateOutage(true);
             CHECK(pumpUntil([&] { return errors >= 1; }, 4000));
             CHECK(error == L"Ses aygıtı açılamadı — aygıt kullanılabilir olunca çalma sürecek");
             CHECK(pumpUntil([&] { return player.status() == Status::Buffering; }, 3000));
@@ -648,7 +718,7 @@ void testPlayer(const fs::path& tmp) {
             CHECK(player.status() == Status::Buffering);   // not "playing" at 0:00
             CHECK(player.positionMs() < 150);
             CHECK(errors == 1);   // one toast per outage
-            st::audio::WasapiOutput::simulateOutage(false);
+            TestOutput::simulateOutage(false);
             CHECK(pumpUntil([&] { return player.status() == Status::Playing; }, 4000));
             pumpUntil([] { return false; }, 800);
             std::printf("        d2 at %lld ms, 0.8 s after the device came back\n", static_cast<long long>(player.positionMs()));
