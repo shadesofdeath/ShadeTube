@@ -96,8 +96,24 @@ std::string coverUrl(const catalog::Track& t) {
     const auto* img = catalog::pickImage(t.album.images, 480);
     if (!img) return {};
     const std::string& u = img->url;
-    if (u.rfind("https://", 0) == 0 || u.rfind("http://", 0) == 0) return u;
+    if (u.rfind("https://", 0) == 0 || u.rfind("http://", 0) == 0 || u.rfind("file://", 0) == 0) return u;
     return {};
+}
+
+// A local cover (the local library's file:// URL of a folder image or an extracted one): the shell reads the file
+// itself, nothing to fetch. "" when it isn't a file:// URL or the file isn't there (then no artUrl).
+std::string localCoverUri(const std::string& cover) {
+    if (cover.rfind("file://", 0) != 0) return {};
+    gchar* path = g_filename_from_uri(cover.c_str(), nullptr, nullptr);
+    if (!path) return {};
+    std::string uri;
+    if (g_file_test(path, G_FILE_TEST_IS_REGULAR))
+        if (gchar* u = g_filename_to_uri(path, nullptr, nullptr)) {
+            uri = u;
+            g_free(u);
+        }
+    g_free(path);
+    return uri;
 }
 
 // FNV-1a: a stable, path-safe name for a track id or a cover URL.
@@ -525,8 +541,9 @@ void Smtc::setTrack(const catalog::Track& t) {
         d.artUrl.clear();
         d.coverFor = cover;
     }
+    if (d.artUrl.empty() && cover.rfind("file://", 0) == 0) d.artUrl = localCoverUri(cover);
     d.markChanged({"Metadata", "PlaybackStatus", "CanGoNext", "CanGoPrevious", "CanPlay", "CanPause", "CanSeek"});
-    if (cover.empty() || !d.artUrl.empty()) return;
+    if (cover.empty() || !d.artUrl.empty() || cover.rfind("file://", 0) == 0) return;
 
     // The cover to a local file (see the top): <cache>/mpris/<hash>.img, reused while it is there.
     const std::filesystem::path dir = paths::cacheDir() / "mpris";
