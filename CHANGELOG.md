@@ -2,6 +2,23 @@
 
 All notable changes to ShadeTube, newest first.
 
+## 0.14.5 — 2026-12-03
+
+- **New: smart shuffle plays Spotify's own picks on Spotify playlists and Liked Songs** (signed in). Turning smart
+  shuffle on asks Spotify for a fresh set of its Smart Shuffle recommendations for the list. ShadeTube mixes them in
+  as before, after every 3-4 of the list's own songs. Everywhere else (YouTube Music, local lists, albums, not
+  signed in, or when Spotify doesn't answer) the recommendations come from the same sources as before. A recommended
+  song in the queue or its menu now has **"Bu şarkıyı önerme"**: it leaves the queue at once and Spotify is told, so
+  it stays out. Both change the list's Smart Shuffle picks in your Spotify account too, so the Spotify apps see the
+  same set. By [@BlackSoul1337](https://github.com/BlackSoul1337) in
+  [#15](https://github.com/shadesofdeath/ShadeTube/pull/15) ([#10](https://github.com/shadesofdeath/ShadeTube/issues/10)).
+- **Fixed on Linux: songs that stopped at YouTube's "Sign in to confirm you're not a bot".** On some networks YouTube
+  flags the IPv6 address and not the IPv4 one, or the other way round. ShadeTube now tries the other one and keeps
+  the one that works for the session (not through a proxy: the proxy decides the route). Windows is unchanged. By
+  [@bastiman85](https://github.com/bastiman85) in [#13](https://github.com/shadesofdeath/ShadeTube/pull/13).
+- For contributors: a [contributing guide](CONTRIBUTING.md), a pull request template and bug report / feature request
+  forms.
+
 ## 0.14.4 — 2026-12-03
 
 - **Fixed: "Karıştır" in a list's header paused the list instead of shuffling it.** On a list that was playing (Liked

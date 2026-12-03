@@ -68,7 +68,7 @@ kalır.
 - 🚫 **Reklam ve Premium yok** — ses YouTube'dan, otomatik eşleşmeyle gelir; yanlışsa "Yanlış eşleşme?" ile başka
   bir video seçersin.
 - ✨ **Akıllı karıştırma ve Geliştir** — Spotify Premium'un önerileri ücretsiz: akıllı karıştırma sıraya uyan şarkıları
-  karıştırır, Geliştir onları çalma listesinin arasına ekler; beğendiğini tek tıkla listeye kat.
+  karıştırır (Spotify listelerinde ve Beğenilen Şarkılar'da Spotify'ın kendi akıllı karıştırma önerileri), Geliştir onları çalma listesinin arasına ekler; beğendiğini tek tıkla listeye kat.
 - 📻 **Radyo ve sonsuz çalma** — şarkıdan, sanatçıdan, albümden ya da listeden radyo başlat; sıra bitince benzer
   şarkılarla devam eder.
 - 🛠️ **Radyo oluştur ve birden fazla kuyruk** — beşe kadar sanatçı, şarkı, tür ve ruh halinden kendi sonsuz
@@ -297,8 +297,9 @@ C++ akış kütüphanesinin tasarımını izlediği [YoutubeExplode](https://git
 Ayrıntılar: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Koda katkı veren herkese teşekkürler: [@andrsrjld](https://github.com/andrsrjld) (Linux giriş düzeltmesi),
-[@BlackSoul1337](https://github.com/BlackSoul1337) (karıştırma düğmesi düzeltmesi) ve
-[@bastiman85](https://github.com/bastiman85) (macOS'un temeli). Hataları ve fikirleri
+[@BlackSoul1337](https://github.com/BlackSoul1337) (karıştırma düğmesi düzeltmesi, Spotify'ın kendi akıllı karıştırma
+önerileri) ve [@bastiman85](https://github.com/bastiman85) (macOS'un temeli, YouTube bot kontrolünde IPv4 / IPv6 yeniden
+deneme). Hataları ve fikirleri
 [issue'larda](https://github.com/shadesofdeath/ShadeTube/issues) bildiren herkese de teşekkürler. Tüm katkıda
 bulunanlar: [contributors](https://github.com/shadesofdeath/ShadeTube/graphs/contributors).
 
