@@ -295,6 +295,12 @@ C++ akış kütüphanesinin tasarımını izlediği [YoutubeExplode](https://git
 [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) ve [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) yazı tipleri.
 Ayrıntılar: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
+Koda katkı veren herkese teşekkürler: [@andrsrjld](https://github.com/andrsrjld) (Linux giriş düzeltmesi),
+[@BlackSoul1337](https://github.com/BlackSoul1337) (karıştırma düğmesi düzeltmesi) ve
+[@bastiman85](https://github.com/bastiman85) (macOS'un temeli). Hataları ve fikirleri
+[issue'larda](https://github.com/shadesofdeath/ShadeTube/issues) bildiren herkese de teşekkürler. Tüm katkıda
+bulunanlar: [contributors](https://github.com/shadesofdeath/ShadeTube/graphs/contributors).
+
 ## 📄 Lisans
 
 [BSD 4-Clause](LICENSE) © shadesofdeath

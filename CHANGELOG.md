@@ -2,6 +2,19 @@
 
 All notable changes to ShadeTube, newest first.
 
+## 0.14.4 — 2026-12-03
+
+- **Fixed: "Karıştır" in a list's header paused the list instead of shuffling it.** On a list that was playing (Liked
+  Songs, a playlist, a Blend, a smart or rule-based list) the button paused it, and on a paused one it resumed in the
+  old order. Shuffle never turned on. Now it turns shuffle on and starts the list again from a random song; the play
+  button works as before. Fixed by [@BlackSoul1337](https://github.com/BlackSoul1337) in
+  [#9](https://github.com/shadesofdeath/ShadeTube/pull/9).
+- **For developers: the groundwork for macOS.** The modules now build on macOS on top of the Linux sources, with
+  Homebrew's libraries (`build-mac.sh`, docs/DEVELOPMENT.md). The app itself is not on macOS yet. Windows and Linux
+  are unchanged. By [@bastiman85](https://github.com/bastiman85) in
+  [#14](https://github.com/shadesofdeath/ShadeTube/pull/14).
+- The README thanks the people who contributed code.
+
 ## 0.14.3 — 2026-12-03
 
 - **Fixed on Linux: the Spotify sign-in window could stay open** and the account was never saved

@@ -96,6 +96,12 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.14.4" date="2026-12-03">
+      <url>https://github.com/shadesofdeath/ShadeTube/releases/tag/v0.14.4</url>
+      <description>
+        <p>Fixed: the shuffle button in a list's header paused the list instead of shuffling it.</p>
+      </description>
+    </release>
     <release version="0.14.3" date="2026-12-03">
       <url>https://github.com/shadesofdeath/ShadeTube/releases/tag/v0.14.3</url>
       <description>

@@ -294,6 +294,12 @@ The app has the same link on Home (a small card you can close), in Settings › 
 [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) & [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) fonts.
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
+Thanks to everyone who contributed code: [@andrsrjld](https://github.com/andrsrjld) (the Linux sign-in fix),
+[@BlackSoul1337](https://github.com/BlackSoul1337) (the shuffle button fix) and [@bastiman85](https://github.com/bastiman85)
+(the groundwork for macOS). Thanks also to everyone who reports bugs and ideas in the
+[issues](https://github.com/shadesofdeath/ShadeTube/issues). See all
+[contributors](https://github.com/shadesofdeath/ShadeTube/graphs/contributors).
+
 ## 📄 License
 
 [BSD 4-Clause](LICENSE) © shadesofdeath
