@@ -95,18 +95,29 @@ void TitleBar::setNowPlayingMode(bool on) {
     requestLayout();
 }
 
+float TitleBar::captionWidth() const {
+    // Windows' own buttons when a theming mod keeps the DWM frame extended into the window (ui/Window, issue #6).
+    const float system = ctx().window ? ctx().window->systemCaptionWidth() : 0.f;
+    return system > 0 ? system : 8 + 120;
+}
+
 void TitleBar::layout() {
     const Rect r = rect();
+    const float caption = captionWidth();
+    const bool own = !(ctx().window && ctx().window->systemCaptionWidth() > 0);
+    min_->setVisible(own);
+    max_->setVisible(own);
+    close_->setVisible(own);
     close_->setRect({r.w - 8 - 40, 6, 40, 28});
     max_->setRect({r.w - 8 - 80, 6, 40, 28});
     min_->setRect({r.w - 8 - 120, 6, 40, 28});
-    friends_->setRect({r.w - 8 - 120 - 12 - 28, 6, 28, 28});
+    friends_->setRect({r.w - caption - 12 - 28, 6, 28, 28});
     back_->setRect({130, 8, 24, 24});
     forward_->setRect({156, 8, 24, 24});
     collapse_->setRect({8, 4, collapse_->naturalWidth(), 32});
     // Where the source tag was painted (x 196), up to the friend activity button.
     auto* chip = static_cast<accounts::AccountChip*>(account_);
-    const float maxW = std::max(0.f, r.w - 8 - 120 - 12 - 28 - 16 - 188);
+    const float maxW = std::max(0.f, r.w - caption - 12 - 28 - 16 - 188);
     account_->setRect({188, 6, std::min(chip->naturalWidth(), maxW), 28});
     // Gizli oturum: right after the account chip while there is room for it.
     auto* priv = static_cast<PrivateSessionChip*>(private_);
@@ -137,7 +148,7 @@ void TitleBar::paint(Canvas& c) {
         if (auto* p = ctx().player; p && !p->context().name.empty()) label += L" · " + toUpperTr(p->context().name);
         // After "Küçült" (its width follows the language: "Einklappen", "Свернуть"), up to the caption buttons.
         const float lx = std::max(108.f, collapse_->rect().right() + 16);
-        const float lw = std::max(0.f, std::min(500.f, r.w - 8 - 120 - 16 - lx));
+        const float lw = std::max(0.f, std::min(500.f, r.w - captionWidth() - 16 - lx));
         c.text(label, type::monoLabel, {r.x + lx, r.y, lw, r.h}, col.fgTertiary, gfx::TextAlign::Leading, gfx::VAlign::Center);
         // Cast to device: "· SALON TV" after it in the accent while a device plays.
         if (cast::active()) {

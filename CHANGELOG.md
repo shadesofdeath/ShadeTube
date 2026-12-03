@@ -2,6 +2,14 @@
 
 All notable changes to ShadeTube, newest first.
 
+## 0.14.2 — 2026-12-03
+
+- **Fixed: Windows' own window buttons over ShadeTube's, with Windhawk** ([#6](https://github.com/shadesofdeath/ShadeTube/issues/6)).
+  Theming mods that work from inside every app (Windhawk's Translucent Windows) keep the window's frame extended,
+  which 0.14.1 could not undo, so with Mica on Windows' minimize, maximize and close buttons still showed next to
+  ShadeTube's. ShadeTube now notices this and uses Windows' buttons in place of its own: one set of buttons that
+  work as on any window (snap layouts included). Without such a mod nothing changes.
+
 ## 0.14.1 — 2026-12-03
 
 - **Fixed: Windows' own window buttons over ShadeTube's** ([#4](https://github.com/shadesofdeath/ShadeTube/issues/4)).

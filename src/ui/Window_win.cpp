@@ -20,6 +20,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <cstring>
 #include <cwchar>
 #include <typeinfo>
 
@@ -103,9 +105,10 @@ void registerClass() {
 }
 
 constexpr UINT_PTR kHoldTimerId = 0x486F6C64;   // press and hold (onHold)
-// While Mica is on: the frame is put back every few seconds (unextendFrame). Theming tools (Mica For Everyone and the
+// While Mica is on: the frame is put back every few seconds (checkFrame). Theming tools (Mica For Everyone and the
 // like) extend the DWM frame of every window from outside, at times of their own choosing; DWM then draws its caption
-// buttons behind the window, and the translucent title bar shows them next to ours (issue #4).
+// buttons behind the window, and the translucent title bar shows them next to ours (issue #4). Tools that do it from
+// inside the process cannot be undone: the window then uses DWM's buttons instead of its own (issue #6).
 constexpr UINT_PTR kFrameGuardTimerId = 0x46726D47;
 constexpr UINT kFrameGuardMs = 2000;
 
@@ -443,6 +446,7 @@ void Window::updateBackdrop() {
     dwmOffPending_ = false;
     if (on || !target_->hasSwapChain()) setDwmBackdrop(on);
     else dwmOffPending_ = true;
+    if (!on) checkFrame();   // opaque from the next frame: the window's own caption buttons again
     invalidate();
 }
 
@@ -456,18 +460,93 @@ void Window::setDwmBackdrop(bool on) {
     applyFrameColors();
     // Opaque, the window covers whatever DWM draws behind it; translucent, an extended frame's caption buttons show.
     if (on) {
-        unextendFrame();
+        checkFrame();
         SetTimer(hwnd_, kFrameGuardTimerId, kFrameGuardMs, nullptr);
     } else {
         KillTimer(hwnd_, kFrameGuardTimerId);
     }
 }
 
+// Dev (SHADETUBE_FRAME_TEST=extend): unextendFrame extends instead and frameFunctionHooked says yes, as with a theming
+// mod that hooks DwmExtendFrameIntoClientArea in the process (issue #6), to see the system caption buttons take over.
+static bool frameTestExtend() {
+    static const bool on = [] {
+        wchar_t v[16]{};
+        return GetEnvironmentVariableW(L"SHADETUBE_FRAME_TEST", v, 16) > 0 && std::wstring_view(v) == L"extend";
+    }();
+    return on;
+}
+
+// Whether DwmExtendFrameIntoClientArea starts with a jump out of the system's code: an inline hook (Windhawk mods set
+// them), which can turn the margins the window asks for into others.
+static bool frameFunctionHooked() {
+    if (frameTestExtend()) return true;
+    HMODULE dwm = GetModuleHandleW(L"dwmapi.dll");
+    const auto* f = dwm ? reinterpret_cast<const uint8_t*>(GetProcAddress(dwm, "DwmExtendFrameIntoClientArea")) : nullptr;
+    if (!f) return false;
+    uintptr_t target = 0;
+    const auto rel32 = [](const uint8_t* p) { int32_t v; std::memcpy(&v, p, 4); return static_cast<intptr_t>(v); };
+    const auto abs64 = [](const uint8_t* p) { uint64_t v; std::memcpy(&v, p, 8); return static_cast<uintptr_t>(v); };
+    if (f[0] == 0xE9) target = reinterpret_cast<uintptr_t>(f + 5 + rel32(f + 1));                       // jmp rel32
+    else if (f[0] == 0xEB) target = reinterpret_cast<uintptr_t>(f + 2 + static_cast<int8_t>(f[1]));   // jmp rel8
+    else if (f[0] == 0xFF && f[1] == 0x25) target = abs64(f + 6 + rel32(f + 2));                       // jmp [rip+x]
+    else if (f[0] == 0x48 && f[1] == 0xFF && f[2] == 0x25) target = abs64(f + 7 + rel32(f + 3));
+    else if (f[0] == 0x48 && f[1] == 0xB8 && f[10] == 0xFF && f[11] == 0xE0) target = abs64(f + 2);   // mov rax; jmp rax
+    else return false;   // an ordinary prologue
+    // Into a module in the system folder (a forwarder) is no hook; into memory of no module, or another module, is.
+    HMODULE owner = nullptr;
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                            reinterpret_cast<LPCWSTR>(target), &owner))
+        return true;
+    wchar_t path[MAX_PATH]{}, sys[MAX_PATH]{};
+    const UINT n = GetSystemDirectoryW(sys, MAX_PATH);
+    return !GetModuleFileNameW(owner, path, MAX_PATH) || n == 0 || _wcsnicmp(path, sys, n) != 0;
+}
+
 void Window::unextendFrame() {
-    // DWM has no getter for the margins: setting them is the check (a no-op when nobody changed them).
+    // Setting the margins is the only way to know them (a no-op when nobody changed them).
     if (!options_.customChrome) return;
-    const MARGINS none{};
-    DwmExtendFrameIntoClientArea(hwnd_, &none);
+    const MARGINS none{}, all{-1, -1, -1, -1};
+    DwmExtendFrameIntoClientArea(hwnd_, frameTestExtend() ? &all : &none);
+}
+
+void Window::checkFrame() {
+    if (!options_.customChrome || !IsWindowVisible(hwnd_) || IsIconic(hwnd_)) return;
+    RECT b{}, wr{};
+    bool system = false;
+    if (backdropOn_ && !fullscreen_ && GetWindowRect(hwnd_, &wr) &&
+        SUCCEEDED(DwmGetWindowAttribute(hwnd_, DWMWA_CAPTION_BUTTON_BOUNDS, &b, sizeof b)) && b.right > b.left) {
+        unextendFrame();   // a tool that extends the frame from outside (Mica For Everyone, issue #4): undone here
+        // Still extended right after unextendFrame: something inside the process extends it again on every call
+        // (Windhawk's Translucent Windows hooks DwmExtendFrameIntoClientArea, issue #6). DWM's buttons then show
+        // through the translucent title bar and become the window's: the title bar leaves out its own
+        // (systemCaptionWidth) and they work as on a standard frame. DWM's hit test finds them only while the frame is
+        // extended over them, but not on a maximized window (the client is inset there): then what was seen before
+        // holds, or, from a window first shown maximized, the hook itself.
+        if (!isMaximized()) {
+            LRESULT ht = 0;
+            const int x = wr.left + b.right - (b.right - b.left) / 6, y = wr.top + (b.top + b.bottom) / 2;   // close
+            system = DwmDefWindowProc(hwnd_, WM_NCHITTEST, 0, MAKELPARAM(x, y), &ht) && ht == HTCLOSE;
+        } else {
+            system = systemCaption_ > 0 || frameFunctionHooked();
+        }
+    }
+    float width = 0;
+    if (system) {
+        POINT origin{0, 0};
+        ClientToScreen(hwnd_, &origin);
+        captionButtons_ = {wr.left + b.left - origin.x, wr.top + b.top - origin.y, wr.left + b.right - origin.x,
+                           wr.top + b.bottom - origin.y};
+        RECT cr;
+        GetClientRect(hwnd_, &cr);
+        width = std::max(1.f, static_cast<float>(cr.right - captionButtons_.left) / scale());
+    }
+    if (std::abs(width - systemCaption_) < 0.5f) return;
+    if ((width > 0) != (systemCaption_ > 0))
+        ST_LOG_INFO("ui", "caption buttons: {}", width > 0 ? "the system's (the DWM frame stays extended)" : "own");
+    systemCaption_ = width;
+    relayoutAll();
+    invalidate();
 }
 
 bool Window::isShown() const { return IsWindowVisible(hwnd_) && !IsIconic(hwnd_); }
@@ -868,6 +947,16 @@ LRESULT Window::hitTestNc(POINT screen) {
         if (top) return HTTOP;
         if (bottom) return HTBOTTOM;
     }
+    if (systemCaption_ > 0) {   // DWM's caption buttons (checkFrame): HTMINBUTTON / HTMAXBUTTON / HTCLOSE
+        LRESULT ht = 0;
+        if (DwmDefWindowProc(hwnd_, WM_NCHITTEST, 0, MAKELPARAM(screen.x, screen.y), &ht)) return ht;
+        // Maximized, DWM draws them but leaves the hit test to the window: three equal buttons.
+        const RECT& cb = captionButtons_;
+        if (pt.x >= cb.left && pt.x < cb.right && pt.y < cb.bottom && cb.right > cb.left) {
+            const int third = (pt.x - cb.left) * 3 / (cb.right - cb.left);
+            return third == 0 ? HTMINBUTTON : third == 1 ? HTMAXBUTTON : HTCLOSE;
+        }
+    }
     const float s = scale();
     Widget* hit = hitTest({pt.x / s, pt.y / s});
     if (hit) {
@@ -899,7 +988,10 @@ LRESULT Window::handleMessage(UINT msg, WPARAM wp, LPARAM lp) {
     case WM_NCHITTEST:
         if (options_.customChrome) return hitTestNc({GET_X_LPARAM(lp), GET_Y_LPARAM(lp)});
         break;
+    // HTMAXBUTTON is the title bar's own maximize button (Windows 11 snap layouts) unless DWM's caption buttons are the
+    // window's (checkFrame): theirs work through DefWindowProc as on a standard frame.
     case WM_NCMOUSEMOVE:
+        if (systemCaption_ > 0) break;
         if (wp == HTMAXBUTTON) {
             TRACKMOUSEEVENT tme{sizeof tme, TME_LEAVE | TME_NONCLIENT, hwnd_, 0};
             TrackMouseEvent(&tme);
@@ -920,14 +1012,14 @@ LRESULT Window::handleMessage(UINT msg, WPARAM wp, LPARAM lp) {
         }
         break;
     case WM_NCLBUTTONDOWN:
-        if (wp == HTMAXBUTTON) {
+        if (wp == HTMAXBUTTON && systemCaption_ <= 0) {
             if (hover_) hover_->pressed_ = true;
             invalidate();
             return 0;
         }
         break;
     case WM_NCLBUTTONUP:
-        if (wp == HTMAXBUTTON) {
+        if (wp == HTMAXBUTTON && systemCaption_ <= 0) {
             if (hover_) hover_->pressed_ = false;
             toggleMaximize();
             return 0;
@@ -963,6 +1055,7 @@ LRESULT Window::handleMessage(UINT msg, WPARAM wp, LPARAM lp) {
         // The constructor's SetWindowPos can move a new window (mini player at its remembered spot) onto a
         // monitor with another DPI before target_ exists; the constructor's own resized() covers that case.
         if (target_) resized();
+        if (backdropOn_) checkFrame();   // DWM's caption buttons (if they are the window's) have another size
         return 0;
     }
     case WM_SIZE:
@@ -971,6 +1064,7 @@ LRESULT Window::handleMessage(UINT msg, WPARAM wp, LPARAM lp) {
             if (onMinimizeChanged) onMinimizeChanged(minimized);
             if (!minimized) {
                 resized();
+                if (systemCaption_ > 0) checkFrame();   // DWM's caption buttons move with maximize / restore
                 frameNow();   // live resize runs a modal loop: paint synchronously
             }
         }
@@ -1036,7 +1130,7 @@ LRESULT Window::handleMessage(UINT msg, WPARAM wp, LPARAM lp) {
         active_ = LOWORD(wp) != WA_INACTIVE;
         if (active_) {
             setOccluded(false);   // brought to the front: draw at once
-            if (backdropOn_) unextendFrame();
+            if (backdropOn_) checkFrame();
         } else {
             consumedVk_ = 0;   // its key-up goes to another window
             // Another window came to the front, maybe over this one: look once it has opened.
@@ -1066,7 +1160,7 @@ LRESULT Window::handleMessage(UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
         if (wp == kFrameGuardTimerId) {
-            unextendFrame();
+            checkFrame();
             return 0;
         }
         break;

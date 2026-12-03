@@ -85,6 +85,15 @@ public:
     void setBackdrop(bool on);
     bool backdropActive() const { return backdropOn_; }
     bool backdropLive() const;   // the window can show Mica now (composition swap chain)
+    // Room (DIPs from the right edge) the system's own caption buttons take; 0 while the window draws its own. Only on
+    // Windows under Mica, when something inside the process keeps the DWM frame extended into the window (a theming
+    // mod hooking DwmExtendFrameIntoClientArea, issue #6): DWM's buttons then show through the translucent title bar,
+    // so they become the buttons (they work as on a standard frame) and the title bar leaves out its own.
+#ifdef _WIN32
+    float systemCaptionWidth() const { return systemCaption_; }
+#else
+    float systemCaptionWidth() const { return 0.f; }
+#endif
     enum class BackdropAvailability { Available, NeedsWindows11, TransparencyOff, HighContrast };
     static BackdropAvailability backdropAvailability();
 
@@ -314,6 +323,7 @@ private:
     void setDwmBackdrop(bool on);
     void applyFrameColors();   // DWM border + caption color (bg.base; no caption color under Mica)
     void unextendFrame();      // the DWM frame back to the window's edges (a theming tool may have extended it)
+    void checkFrame();         // unextendFrame, then whose caption buttons the title bar shows (systemCaptionWidth)
 #endif
     void placeImeWindows();          // the input method's composition / candidate windows at the focused caret
     Widget* hitTest(Point p);
@@ -384,6 +394,8 @@ private:
 #ifdef _WIN32
     LONG savedStyle_ = 0;
     RECT savedRect_{};
+    float systemCaption_ = 0;       // systemCaptionWidth()
+    RECT captionButtons_{};         // DWM's caption buttons in client pixels, while they are the window's
 #endif
     double wakeAt_ = 1e300;
     double lastFrameAt_ = 0;   // frame time of the last render (frameTime())

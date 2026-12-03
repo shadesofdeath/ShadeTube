@@ -393,8 +393,18 @@ gets `src/<module>/CMakeLists.txt`, links only what it uses and is added to this
   draws Mica behind the entire window. There is no `DwmExtendFrameIntoClientArea` (DWM would then draw its own
   caption buttons under the title bar) and no caption color while it is on. Theming tools that change every window
   (Mica For Everyone and the like) extend the frame from outside, and the translucent title bar then shows Windows'
-  buttons next to ours (issue #4); DWM has no getter for the margins, so while Mica is on `Window::unextendFrame()`
-  sets them back to 0 on activation and every 2 s (`kFrameGuardTimerId`; a no-op when nobody changed them). Painting (`Canvas::translucent()`): the
+  buttons next to ours (issue #4); DWM has no getter for the margins, so while Mica is on `Window::checkFrame()`
+  sets them back to 0 (`unextendFrame()`) on activation, on a DPI change and every 2 s (`kFrameGuardTimerId`; a no-op
+  when nobody changed them). Tools that work inside the process cannot be undone that way: Windhawk's Translucent
+  Windows hooks `DwmExtendFrameIntoClientArea` and turns every call into `-1` margins (issue #6). `checkFrame()` sees
+  that through DWM's hit test, which only finds its caption buttons (`DwmDefWindowProc(WM_NCHITTEST)` = `HTCLOSE` at
+  `DWMWA_CAPTION_BUTTON_BOUNDS`) while the frame is extended over them; a maximized window (client inset in
+  `WM_NCCALCSIZE`) gets no answer there, so then the earlier result holds or, first shown maximized, a jump at the
+  function's entry out of the system folder's code (`frameFunctionHooked()`) decides. DWM's buttons then become the
+  window's: `Window::systemCaptionWidth()` gives the title bar their room and it leaves out its own (`TitleBar::
+  captionWidth()`), `hitTestNc()` answers `HTMINBUTTON` / `HTMAXBUTTON` / `HTCLOSE` there (DWM's hit test, or the
+  button bounds in thirds when maximized) and DefWindowProc runs them as on a standard frame (hover, snap layouts;
+  maximized, DWM shows no hover). `SHADETUBE_FRAME_TEST=extend` simulates such a hook. Painting (`Canvas::translucent()`): the
   frame is cleared to `Canvas::surface()`, `bg.base` at 55 % (dark) / 50 % (light) (`Palette::bgBackdrop`), instead
   of `bg.base`. Surfaces that cover content use `Canvas::fillSurface()`, which replaces the pixels instead of blending
   over them (sticky headers, player bar, connect screen). Content that dissolves into the background uses
@@ -5799,6 +5809,7 @@ change), `--installed` / `--updated` (notice after an install or update; the set
 | `SHADETUBE_MEMLOG=1` | logs where the memory is every 2 s (`mem` lines; see 3.2) |
 | `SHADETUBE_MEM_DEMO` | `<action>@<ms>[=<arg>];…` or the path of a file of such steps (`;` or new lines, `#` comments), each run `<ms>` after startup (app/MemDemo.h): `route=<r>` (the `--route` forms), `back`, `forward`, `wheel=<n>` (n notches down, negative up), `np`, `npclose`, `next`, `viz` (the visualizer opened / closed), `fullscreen`, `windowed`, `tray`, `show`, `minimize`, `restore`, `mini`, `miniclose`, `trim` (App::trimMemory), `gputrim` (`Device::trimPool`), `gpuclear` (Direct2D's `ClearResources`), `d2dcache=<MB>`, `report[=<label>]` (a categorized report appended to `logs\memreport.txt`, 3.2), `frames=<label>` (only the frame times since the last report), `quit`. E.g. `route@4000=local:songs;wheel@5000=40;report@20000=songs;quit@21000` |
 | `SHADETUBE_MEMPROFILE=1` | in a `-DST_MEMPROFILE=ON` build only: tallies the live `operator new` bytes by call stack; `report` steps then list them by allocating function and stack (3.2). Absolute numbers of such a run are inflated (headers, the table, DbgHelp's symbols after the first report) |
+| `SHADETUBE_FRAME_TEST=extend` | Every `DwmExtendFrameIntoClientArea` of the app extends the frame over the whole window and the hook check says yes, as with Windhawk's Translucent Windows (3.3, issue #6): with Mica on, Windows' own caption buttons take the place of ShadeTube's |
 | `SHADETUBE_BACKDROP=force` | Mica (3.3) also with transparency effects off or high contrast on (Windows 11 22H2+, the setting still on): DWM then draws Mica's solid fallback color, which still shows the translucent rendering. With Mica on, `--screenshot` PNGs carry the translucent alpha |
 | `SHADETUBE_CAST_DEVICES` | `dlna:<description URL>;cast:<ip>[:port][=Name];…`: these devices instead of discovery (mock renderers: nothing on the network is searched or touched; 3.74). A DLNA entry is described at the search, a Cast entry is taken as given |
 | `SHADETUBE_CAST_BIND` | the cast media server listens on (and announces) this IPv4 address instead of the one that routes to the device (`127.0.0.1` with local mocks: no Windows Firewall prompt) |

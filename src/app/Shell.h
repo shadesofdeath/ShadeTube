@@ -45,6 +45,7 @@ public:
     void paint(Canvas& c) override;
 
 private:
+    float captionWidth() const;   // room for the caption buttons at the right: ours, or Windows' (Window::systemCaptionWidth)
     ui::Button *back_, *forward_, *collapse_;
     ui::Button* friends_;   // "Arkadaş etkinliği" (only with a Spotify session)
     ui::Button *min_, *max_, *close_;
