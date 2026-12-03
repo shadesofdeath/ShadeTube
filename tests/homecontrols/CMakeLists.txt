@@ -5,4 +5,4 @@ add_executable(homecontrols_test homecontrols_test.cpp
     ${CMAKE_SOURCE_DIR}/src/app/Snooze.cpp
     ${CMAKE_SOURCE_DIR}/src/app/PrivateSession.cpp
     ${CMAKE_SOURCE_DIR}/src/app/AudioFocus.cpp)
-target_link_libraries(homecontrols_test PRIVATE st_catalog st_core ole32)
+target_link_libraries(homecontrols_test PRIVATE st_catalog st_core "$<$<PLATFORM_ID:Windows>:ole32>")

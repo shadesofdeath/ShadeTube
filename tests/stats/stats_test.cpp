@@ -25,7 +25,7 @@
 #include "core/Dispatcher.h"
 #include "core/ThreadPool.h"
 
-#include <windows.h>
+#include "../TestEnv.h"
 
 #include <chrono>
 #include <cstdio>
@@ -68,6 +68,7 @@ static catalog::Track track(std::string id, std::string name, std::string artist
 // Runs the UI-thread dispatcher (st::async continuations) until pred() or the timeout.
 template <class Pred>
 static bool pumpUntil(Pred pred, int timeoutMs) {
+#ifdef _WIN32
     const ULONGLONG end = GetTickCount64() + static_cast<ULONGLONG>(timeoutMs);
     MSG msg;
     while (!pred()) {
@@ -79,6 +80,15 @@ static bool pumpUntil(Pred pred, int timeoutMs) {
         if (pred()) break;
         MsgWaitForMultipleObjects(0, nullptr, FALSE, 20, QS_ALLINPUT);
     }
+#else
+    const auto end = st::testenv::tickMs() + static_cast<unsigned long long>(timeoutMs);
+    while (!pred()) {
+        if (st::testenv::tickMs() >= end) return false;
+        st::testenv::pumpUi();
+        if (pred()) break;
+        st::testenv::sleepMs(5);
+    }
+#endif
     return true;
 }
 
@@ -556,10 +566,17 @@ static void testPersistence() {
             CHECK(s.save());
         }
         const auto sizeBefore = fs::file_size(lockedFile);
+#ifdef _WIN32
         HANDLE h = CreateFileW(lockedFile.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
         CHECK(h != INVALID_HANDLE_VALUE);
         auto snap = ListenStats::readFile(lockedFile);   // retries ~400 ms, then gives up
         CloseHandle(h);
+#else
+        // Linux has no share modes: a file the user may not read is the one that cannot be opened.
+        fs::permissions(lockedFile, fs::perms::none);
+        auto snap = ListenStats::readFile(lockedFile);   // retries ~400 ms, then gives up
+        fs::permissions(lockedFile, fs::perms::owner_read | fs::perms::owner_write);
+#endif
         CHECK(snap.keepFile && snap.plays.empty());
         ListenStats s(lockedFile);
         s.adopt(std::move(snap));
@@ -993,9 +1010,15 @@ static void testImport() {
         const auto snap = ListenStats::readFile(f2);
         CHECK(snap.importedFiles[0].corrupt && !snap.importedFiles[0].keepFile && countImported(snap.plays) == 7 && snap.plays.size() == 8);
         CHECK(fs::exists(fs::path(imp).concat(L".bak")));
+#ifdef _WIN32
         HANDLE h = CreateFileW(imp.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
         const auto locked = ListenStats::readFile(f2);
         CloseHandle(h);
+#else
+        fs::permissions(imp, fs::perms::none);
+        const auto locked = ListenStats::readFile(f2);
+        fs::permissions(imp, fs::perms::owner_read | fs::perms::owner_write);
+#endif
         CHECK(locked.importedFiles[0].keepFile && locked.plays.size() == 1);
         ListenStats l(f2);
         l.adopt(locked);
@@ -1093,16 +1116,14 @@ static void testImportTiming() {
 }
 
 int main() {
-    SetConsoleOutputCP(CP_UTF8);
+    st::testenv::utf8Console();
     setvbuf(stdout, nullptr, _IONBF, 0);   // progress stays visible when redirected (and if a check hangs)
-    wchar_t tmp[MAX_PATH];
-    GetTempPathW(MAX_PATH, tmp);
     // Per process: two checkouts running their tests at the same time must not share (and wipe) one folder.
-    g_dir = fs::path(tmp) / (L"shadetube_stats_test_" + std::to_wstring(GetCurrentProcessId()));
+    g_dir = st::testenv::tempDir() / (L"shadetube_stats_test_" + std::to_wstring(st::testenv::pid()));
     std::error_code ec;
     fs::remove_all(g_dir, ec);
     fs::create_directories(g_dir, ec);
-    SetEnvironmentVariableW(L"SHADETUBE_DATA_DIR", g_dir.c_str());   // before anything asks paths::appData()
+    st::testenv::setEnv("SHADETUBE_DATA_DIR", g_dir);   // before anything asks paths::appData()
     ThreadPool pool(2);   // saveAsync
     ThreadPool::setShared(&pool);
     Dispatcher::init();

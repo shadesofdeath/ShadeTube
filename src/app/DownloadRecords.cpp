@@ -5,6 +5,9 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#else
+#include <dirent.h>
+#include <sys/stat.h>
 #endif
 
 #include <algorithm>
@@ -16,6 +19,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
+#ifdef _WIN32
 bool isHigh(wchar_t c) { return c >= 0xD800 && c <= 0xDBFF; }
 bool isLow(wchar_t c) { return c >= 0xDC00 && c <= 0xDFFF; }
 
@@ -44,7 +48,6 @@ std::wstring withoutUnpaired(std::wstring_view s) {
     return out;
 }
 
-#ifdef _WIN32
 // Windows compares file names case-insensitively (ordinal, upper-cased).
 bool samePath(std::wstring_view a, std::wstring_view b) {
     return CompareStringOrdinal(a.data(), static_cast<int>(a.size()), b.data(), static_cast<int>(b.size()), TRUE) == CSTR_EQUAL;
@@ -54,6 +57,60 @@ bool present(const fs::path& p) { return GetFileAttributesW(p.c_str()) != INVALI
 #else
 // Linux file systems tell names apart by case.
 bool samePath(std::wstring_view a, std::wstring_view b) { return a == b; }
+
+bool present(const fs::path& p) {
+    struct stat st{};
+    return ::lstat(p.c_str(), &st) == 0;
+}
+
+// The length of the well-formed UTF-8 sequence at s[i] (RFC 3629: no overlong forms, no surrogates), 0 if none is.
+size_t sequenceAt(std::string_view s, size_t i) {
+    const auto at = [&](size_t k) { return static_cast<unsigned char>(s[k]); };
+    const unsigned char c = at(i);
+    if (c < 0x80) return 1;
+    size_t n = 0;
+    unsigned char lo = 0x80, hi = 0xBF;   // the second byte's range
+    if (c >= 0xC2 && c <= 0xDF) n = 2;
+    else if (c >= 0xE0 && c <= 0xEF) {
+        n = 3;
+        if (c == 0xE0) lo = 0xA0;
+        if (c == 0xED) hi = 0x9F;
+    } else if (c >= 0xF0 && c <= 0xF4) {
+        n = 4;
+        if (c == 0xF0) lo = 0x90;
+        if (c == 0xF4) hi = 0x8F;
+    } else {
+        return 0;
+    }
+    if (i + n > s.size() || at(i + 1) < lo || at(i + 1) > hi) return 0;
+    for (size_t k = 2; k < n; ++k)
+        if (at(i + k) < 0x80 || at(i + k) > 0xBF) return 0;
+    return n;
+}
+
+// A name that isn't valid UTF-8 (another tool wrote it, or a Windows name cut inside an emoji on a shared drive).
+bool notUtf8(std::string_view s) {
+    for (size_t i = 0; i < s.size();) {
+        const size_t n = sequenceAt(s, i);
+        if (n == 0) return true;
+        i += n;
+    }
+    return false;
+}
+
+std::string withoutInvalid(std::string_view s) {
+    std::string out;
+    out.reserve(s.size());
+    for (size_t i = 0; i < s.size();) {
+        if (const size_t n = sequenceAt(s, i); n > 0) {
+            out.append(s.substr(i, n));
+            i += n;
+        } else {
+            ++i;
+        }
+    }
+    return out;
+}
 #endif
 
 } // namespace
@@ -162,9 +219,35 @@ const DownloadItem* doneWithFile(const std::vector<DownloadItem>& items, const s
 
 std::optional<fs::path> findLossyPath(const std::string& utf8Path) {
 #ifndef _WIN32
-    // Linux: names are bytes, and the ones this app makes are valid UTF-8: nothing is stored lossily.
-    (void)utf8Path;
-    return std::nullopt;
+    // Linux: names are bytes. A record that holds a name not valid as UTF-8 the way it reads back (U+FFFD for each bad
+    // sequence) names no file; the entry that reads back as it is the one.
+    const fs::path stored(utf8Path);
+    if (utf8Path.find("\xEF\xBF\xBD") == std::string::npos || !stored.is_absolute() || present(stored)) return std::nullopt;
+    fs::path at = stored.root_path();
+    for (const auto& part : stored.relative_path()) {
+        const std::string& name = part.native();
+        if (name.empty()) continue;
+        if (present(at / part)) {
+            at /= part;
+            continue;
+        }
+        if (name.find("\xEF\xBF\xBD") == std::string::npos) return std::nullopt;
+        DIR* dir = ::opendir(at.c_str());
+        if (!dir) return std::nullopt;
+        bool found = false;
+        while (const dirent* e = ::readdir(dir)) {
+            const std::string_view entry = e->d_name;
+            if (entry == "." || entry == "..") continue;
+            if (notUtf8(entry) && toUtf8(toWide(entry)) == name) {
+                at /= std::string(entry);
+                found = true;
+                break;
+            }
+        }
+        ::closedir(dir);
+        if (!found) return std::nullopt;
+    }
+    return at;
 #else
     const fs::path stored(toWide(utf8Path));
     if (utf8Path.find("\xEF\xBF\xBD") == std::string::npos || !stored.is_absolute() || present(stored)) return std::nullopt;
@@ -204,6 +287,21 @@ fs::path cleanedPath(const fs::path& actual) {
     const fs::path rel = actual.relative_path();
     size_t n = 0;
     const size_t count = static_cast<size_t>(std::distance(rel.begin(), rel.end()));
+#ifndef _WIN32
+    // The bytes as they are (a path's wide form throws on a name that isn't UTF-8); the bad sequences go.
+    for (const auto& part : rel) {
+        ++n;
+        std::string name = part.native();
+        if (notUtf8(name)) {
+            const std::string ext = n < count ? std::string() : part.extension().native();
+            std::string stem = withoutInvalid(std::string_view(name).substr(0, name.size() - ext.size()));
+            while (!stem.empty() && (stem.back() == ' ' || stem.back() == '.')) stem.pop_back();
+            name = (stem.empty() ? "_" : stem) + withoutInvalid(ext);
+        }
+        out /= name;
+    }
+    return out;
+#else
     for (const auto& part : rel) {
         ++n;
         std::wstring name = part.wstring();
@@ -217,6 +315,7 @@ fs::path cleanedPath(const fs::path& actual) {
         out /= name;
     }
     return out;
+#endif
 }
 
 } // namespace st::app::dlrec

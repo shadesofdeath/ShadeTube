@@ -604,7 +604,9 @@ shifted by the cuts: lyrics are timed to the song, which is what the trimmed fil
   get a `_` in front. Records store absolute paths, so files named by older versions keep resolving. 0.12 cut long
   names inside an emoji: the name on the disk ends in half a surrogate pair, which the UTF-8 record holds as U+FFFD,
   so the record named no file. At load such a record is matched to its file component by component
-  (`dlrec::findLossyPath`) and the file (with its `.lrc`) is moved to the name the sanitizer gives now.
+  (`dlrec::findLossyPath`) and the file (with its `.lrc`) is moved to the name the sanitizer gives now. Linux: the same
+  for a name whose bytes aren't valid UTF-8 (another tool's, or a Windows name on a shared drive), which reads back
+  with U+FFFD for each bad sequence.
 - **One file, two records**: the same song from two catalogs (a Spotify and a MusicBrainz id) names the same file.
   The second download takes the first one's file instead of downloading over it, and "İndirileni sil" deletes the file
   only when no other record uses it (`dlrec::fileShared`); the other record keeps playing.
@@ -4127,7 +4129,8 @@ The tempo of songs, for the track tables (a column, sorting, a range filter), No
   over up to 8 harmonics' peaks (0.1 BPM resolution); a held tone / noise gives no tempo (mean onset strength, the
   autocorrelation as the confidence).
 - **Worker** (`app/Bpm`, UI-thread scheduling from the housekeeping tick, one job at a time, Low priority, the thread at
-  below-normal priority while it runs): nothing in the first minute, nothing while the player resolves / buffers a song;
+  below-normal priority while it runs; Linux: a thread of its own at nice +10): nothing in the first minute, nothing
+  while the player resolves / buffers a song;
   tags in batches of 25 files every 3 s; one analysis (70 s of the song from 20 % in) every 12 s at most (≈ 5 a minute);
   `Settings.bpmAnalysis` off (*Ayarlar › Yerel müzik › Tempo (BPM) analizi*) = tags only. Candidates are listed again
   when the local library's generation, the downloads or the song cache change (and every 30 min); a file is done when
@@ -5126,9 +5129,12 @@ pass their offline tests on Linux; Windows builds exactly as before.
   A sandbox profile (`SHADETUBE_DATA_DIR`), `SHADETUBE_SECRET_BACKEND=file` and `secret::useDerivedKeyOnly` (tests)
   never touch the user's keyring (`SHADETUBE_SECRET_BACKEND=keyring` tries it anyway, e.g. under a private
   `dbus-run-session`).
-- **Files**: `SafeFile` writes with fsync + rename + a directory fsync, mode 0600. `sanitizeFileName` on Linux replaces
-  only `/`, NUL and control characters, keeps names within 200 UTF-8 bytes and turns a leading dot into `_` (no hidden
-  files). `envVar()` (`core/Env`) reads the environment the same way on both (Windows: `GetEnvironmentVariableW`, which
+- **Files**: `SafeFile` writes with fsync + rename + a directory fsync, mode 0600. `sanitizeFileName` makes portable
+  names on Linux too (downloads, podcast episodes): Windows' characters and control characters become `_`, trailing
+  spaces / dots go and the cut counts UTF-16 units, so a library on an exFAT / NTFS / FAT drive or a Samba share works
+  and moves between the systems under the same names; device names (`CON`...) stay ordinary names there, a leading
+  dot becomes `_` (no hidden files) and a name keeps within 200 UTF-8 bytes. Existing files are read and scanned by
+  the bytes of their names. `envVar()` (`core/Env`) reads the environment the same way on both (Windows: `GetEnvironmentVariableW`, which
   also sees variables set at run time). The song cache (`player/AudioCache`) has small per-platform file helpers.
 - **Diagnostics**: a fatal signal writes a text report with a backtrace to `<appData>/crashes/` (no minidump);
   `MemoryStats` reads `/proc/self` and glibc's allocator.
@@ -5151,15 +5157,24 @@ pass their offline tests on Linux; Windows builds exactly as before.
   kept as written. Local time for the listening stats: GLib's `GTimeZone` (historic DST rules,
   as Windows' dynamic time zones; the tests' Windows zone names map to tz names). The local library walks folders
   with `readdir` / `fstatat` and reads tags with `audio/TagWriter`'s reader (MP3 / FLAC / MP4) and the Ogg reader,
-  the duration and the other formats through FFmpeg's demuxer; cover crops use GdkPixbuf. Podcasts' media transport
-  and the radio directory use libcurl through `http::prepareCurl` (WinHTTP's timeouts, redirect checks and size
-  limits kept); radio country names come from iso-codes (`dgettext("iso_3166-1")`); the metered-network check is
+  the duration and the other formats through FFmpeg's demuxer; cover crops use GdkPixbuf. Paths are told apart
+  exactly there (the index, `local:` track ids, dropped files, a folder's play context): `Song.mp3` and `song.mp3` are
+  two files, while names and extensions still match without case. A folder on an `/etc/fstab` mount point that
+  `/proc/self/mounts` doesn't list (`local::FstabMounts`, read once per scan) is unreachable and keeps its tracks:
+  the mount folder an unplugged drive leaves behind lists fine but empty, with no error to go by. A BPM batch runs
+  on a thread of its own at nice +10 (the pool's threads are shared, and a raised nice value can't be lowered again
+  without privileges). A download record holding U+FFFD finds the file whose name isn't valid UTF-8 but reads back
+  as it (`dlrec::findLossyPath` with `readdir`), and the file gets the valid name (`cleanedPath` drops the bad
+  bytes). Podcasts' media transport and the radio directory use libcurl through `http::prepareCurl` (WinHTTP's
+  timeouts, redirect checks and size limits kept); radio country names come from iso-codes (`dgettext("iso_3166-1")`); the metered-network check is
   `GNetworkMonitor`; SponsorBlock's hash is GLib's SHA-256.
 - **Tests**: `tests/TestEnv.h` (console, temp folder, environment, executable path, command line, running the UI
   queue, a millisecond clock) and `tests/TestSocket.h` (the Winsock names over BSD sockets) let a test program build
   on both; `Dispatcher::pump` replaces hand-written message loops. On Linux: `accounts altsource coreport credits links
   lyrics matching musicbrainz proxy scrobble ytmusic`, the app logic's `browse collections contentfilter library
-  newreleases review rules smartlists` (the lyrics folder's `translate_test`, `lyrictools_test`,
+  newreleases review rules smartlists`, then `history homecontrols network podcasts radio services sponsorblock stats
+  userdata` and `collections`' `playlist_edit_test` (covers through GdkPixbuf), plus the Linux-only `localscan`
+  (exact-case paths, fstab mount points) (the lyrics folder's `translate_test`, `lyrictools_test`,
   `romanize_test`, `wordlyrics_test`), and once `st_audio` builds also `lyrics_test`, `queues_test`, `queueundo_test`
   and `audiocache_test` (run with `SHADETUBE_AUDIO_BACKEND=null`). `smartshuffle`, `playback` and `preview` compile app
   sources and Media Foundation code and wait for those ports.
@@ -5303,8 +5318,8 @@ split per platform (`Foo.cpp` shared, `Foo_win.cpp` / `Foo_linux.cpp`). Windows 
   frames, from which the encoder delay is subtracted (the library loaded at run time decides). `codecs_test` checks AAC and ALAC in M4A, MP3, FLAC and WAV made with FFmpeg's encoders: exact length,
   frame 0 first, seeks landing on the sample.
 - **Network**: `ProgressiveBuffer_linux` and `HttpStream_linux` on libcurl (multi interface, `curl_multi_poll` woken by
-  the cancel event). Their handles are set up by core's `http::prepareCurl` (the process-wide connection pool, DNS
-  cache and TLS sessions, dropped on a network change; the proxy setting) and report each finished transfer to
+  the cancel event). Their handles are set up by core's `http::prepareCurl` (the process-wide DNS cache and TLS
+  sessions, dropped on a network change; the proxy setting) and report each finished transfer to
   `proxy::reportCurl` (the proxy status in Ayarlar); a proxy change reconnects a running download or stream.
   "ICY 200 OK" answers are accepted (`CURLOPT_HTTP200ALIASES`).
 - **Live radio** (3.18): `LiveDecoder_linux` decodes MP3 / MP2 / AAC with FFmpeg (Opus / Vorbis built in), HLS AES-128
@@ -5340,9 +5355,9 @@ split per platform (`Foo.cpp` shared, `Foo_win.cpp` / `Foo_linux.cpp`). Windows 
   picture: on little-endian this is cairo's `CAIRO_FORMAT_RGB24`); it is never lost and never needs a software
   fallback. The official video's soundtrack and alignment (`Soundtrack`, `AudioAlign`, 3.42) decode with the audio
   module's FFmpeg decoder.
-- **Video mode** is still not offered on Linux: `video/Available.h`'s `kAvailable` (the switch the app hides every way
-  into video mode with) stays false until the window side draws `VideoPlayer::Picture`; `kDecoderAvailable` says the
-  decoding side works.
+- **Video mode** on Linux: the window side draws `VideoPlayer::Picture` (app/VideoMode, 3.84); `video/Available.h`'s
+  `kAvailable` is the switch the app hides every way into video mode with, `kDecoderAvailable` says the decoding side
+  works.
 - **Tests**: on Linux `audio` (YouTube end to end), `audiodsp`, `autoeq`, `automix` (with the real engine on the null
   backend), `codecs`, `downloads`, `key`, `liveaudio` (the same mock Icecast / HLS server; fixtures made with
   libavcodec), `playback` (a write lease, `F_SETLEASE`, holds the file where Windows takes an oplock), `preview`,
@@ -5497,6 +5512,7 @@ Console programs under `build\<Config>\tests\<module>\`; they print each check a
 | `mp3_probe` | can Media Foundation encode MP3 on this machine | offline |
 | `downloads_test` | MP3 transcode + SponsorBlock trimming on a generated WAV | offline; `--keep` |
 | `localfiles_test` | scanner, tags, covers, index, incremental rescan, `refreshEntry` = what a scan stores, folder tree (natural order, covers, nested / drive roots, 50 000 files timed), files dropped from Explorer + drop rules, MF decode + short playback | offline; `[parent-folder] [--keep]`; extra formats when `ffmpeg` is on PATH |
+| `localscan_test` | Linux only (3.83): the local library's exact-case paths (`Song.wav` and `song.wav`: two ids, two files scanned, both reused by a rescan, one removed alone; folders `Music` and `music`; dropped files and `mergeRemembered`), `local::FstabMounts` over fstab / mounts files of its own (nested mount points, `\040`, swap and `/` entries, no fstab) | offline; `--offline <dir>`: a scan of a folder on an fstab mount point that isn't mounted keeps its entry (run in a mount namespace whose `/etc/fstab` names it: see `tests/localscan/CMakeLists.txt`) |
 | `tags_test` | tag editor core (`audio/TagWriter`) on generated files (every field, the BPM and the key too: ID3 TBPM / TKEY, MP4 tmpo / initialkey, Vorbis BPM / INITIALKEY, changed and removed): MP3 (MF download with APIC / USLT / SYLT / TXXX, hand-built v2.4 + ID3v1, v2.2, no tag, ID3v1 only, padding, unsynchronisation, junk), FLAC (MF encoder, else ffmpeg, plus a hand-built one; padding used / rewritten, no comment block), M4A (MF AAC / ALAC, moov before / after mdat, free box absorbing a change, fragmented MF / ffmpeg files, injected freeform items); Turkish / Japanese text, covers up to ~2 MB, PNG, every other frame / block / item kept, payload SHA-256, the result decodes to the same PCM, the property system's view; corrupt, read-only, in-use, playing (mapped), tampered and changed-meanwhile files, no leftovers | offline; `--keep`; ffmpeg variants when on PATH |
 | `playback_test` | blocklist store + rules, `Player::localMimeType`, a real `Player` on generated WAVs (skips, endless hooks, crossfade vs. gapless album, silent ending, 2x speed, a preloaded next track failing after the handoff before it is heard (its file held by an oplock, then empty): followed and skipped; a simulated device outage: one toast, Buffering on the same item and position, an item started meanwhile waits too, no skip, plays on after it), decoding to 48 kHz | offline; `[<audio dir>]`; needs an audio device |
 | `audiodsp_test` | equalizer response / headroom / processing, presets, ReplayGain tag parsing (ID3 / FLAC / MP4), limiter (ceiling, latency, release), time stretch (length, pitch, positions, flush), output-device enumeration, the parametric EQ (the HD 600 profile against scipy and AutoEq's curve at 44.1 / 48 / 96 kHz, clipping safety, rate changes), ParametricEQ.txt / Equalizer APO parsing, silence trimming on synthetic speech (pauses, positions, the saved time), the voice boost | offline |
@@ -5760,14 +5776,13 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   property store are not read; language detection for translation knows fewer languages than ELS (Latin-script text
   outside en / de / es / fr / pt / it / nl / tr / id / pl is "unknown" and Google detects it); a crash leaves a text
   backtrace, not a minidump. Without a Secret Service, secrets fall back to the derived key (3.83): weaker than
-  DPAPI against other programs of the same user. The app's own files on Linux: the local library treats names
-  that differ only in case as one file (paths are compared case-folded, as on Windows); cancelling a scan can't
-  interrupt a read stuck on a dead network mount; an unplugged drive is guessed from the mount folders (`/media`,
-  `/run/media`, `/mnt`, gvfs), not a volume check; tags of WAV / WMA / AAC depend on the installed FFmpeg and covers
-  on the GdkPixbuf loaders (WebP only with its loader); BPM analysis runs at normal priority. Radio country names
-  need iso-codes (else the station's English name). The metered check knows NetworkManager's flag only (no roaming
-  or over-limit). The "find the lossy copy" lookup of the downloads has no Linux counterpart yet. The microphone
-  privacy shortcut of song recognition is Windows-only.
+  DPAPI against other programs of the same user. The app's own files on Linux: cancelling a scan can't interrupt a
+  read stuck on a dead network mount; an unplugged drive is recognized by its fstab mount point not being mounted or
+  by the mount folders (`/media`, `/run/media`, `/mnt`, gvfs) — one mounted elsewhere without an fstab entry, whose
+  empty folder stays behind, reads as emptied; tags of WAV / WMA / AAC depend on the installed FFmpeg and covers on
+  the GdkPixbuf loaders (WebP only with its loader). Radio country names need iso-codes (else the station's English
+  name). The metered check knows NetworkManager's flag only (no roaming or over-limit). The microphone privacy
+  shortcut of song recognition is Windows-only.
 - **Linux port — ui** (3.84): the mini player cannot place itself (Wayland: no snapping, no remembered position, a
   mode switch resizes from where the desktop keeps the window); neither it nor the video window can stay on top (GTK 4
   has no such request), and the video window remembers only its size. Video pictures are copied once per frame into
@@ -5778,9 +5793,8 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   redraw only what changed); only the player bar's wave asks for partial frames so far (the playing rows' equalizer and
   Now Playing still repaint the whole window). Fractional scales were reasoned through, not seen (WSLg has none). No
   global shortcuts: an `org.freedesktop.portal.GlobalShortcuts` client (GNOME 48+, KDE) is not written yet.
-- **Linux port — audio** (3.85): no exclusive mode; video mode is not offered yet (the FFmpeg decoder works, the
-  window side does not draw its pictures yet); video decodes in software only (no VAAPI: a 1080p60 VP9 / AV1 stream
-  needs a few cores); the system sound that song recognition hears
+- **Linux port — audio** (3.85): no exclusive mode; video decodes in software only (no VAAPI: a 1080p60 VP9 / AV1
+  stream needs a few cores); the system sound that song recognition hears
   includes ShadeTube's own playback (no per-process exclusion on PulseAudio), and a default device changed during a
   listening run is followed only when the old one goes away. Only PulseAudio on WSLg was exercised, with null sinks:
   no real headphones, Bluetooth device, call or microphone, no PipeWire and no ALSA-only system (WSL has no ALSA

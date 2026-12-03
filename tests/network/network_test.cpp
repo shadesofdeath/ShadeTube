@@ -10,9 +10,8 @@
 
 #include <YoutubeExplode/Exceptions.hpp>
 
-#include <winsock2.h>
-#include <ws2tcpip.h>
-#include <windows.h>
+#include "../TestSocket.h"
+#include "../TestEnv.h"
 
 #include <atomic>
 #include <cstdio>
@@ -61,7 +60,7 @@ public:
         inet_pton(AF_INET, "127.0.0.1", &a.sin_addr);
         if (listen_ == INVALID_SOCKET || bind(listen_, reinterpret_cast<sockaddr*>(&a), sizeof a) != 0 || listen(listen_, 32) != 0)
             return false;
-        int len = sizeof a;
+        socklen_type len = sizeof a;
         getsockname(listen_, reinterpret_cast<sockaddr*>(&a), &len);
         port_ = ntohs(a.sin_port);
         thread_ = std::thread([this] { loop(); });
@@ -290,9 +289,9 @@ void testLive() {
 } // namespace
 
 int main(int argc, char** argv) {
-    SetConsoleOutputCP(CP_UTF8);
+    st::testenv::utf8Console();
     const bool live = argc > 1 && std::string(argv[1]) == "live";
-    const fs::path dir = fs::temp_directory_path() / std::format("network_test-{}", GetCurrentProcessId());
+    const fs::path dir = fs::temp_directory_path() / std::format("network_test-{}", st::testenv::pid());
     fs::create_directories(dir);
     Server server;
     if (!server.start()) {
