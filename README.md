@@ -310,7 +310,7 @@ See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Thanks to everyone who contributed code: [@andrsrjld](https://github.com/andrsrjld) (the Linux sign-in fix),
 [@BlackSoul1337](https://github.com/BlackSoul1337) (the shuffle button fix, Spotify's own smart shuffle picks) and
-[@bastiman85](https://github.com/bastiman85) (the groundwork for macOS, the IPv4 / IPv6 retry on YouTube's bot check). Thanks also to everyone who reports bugs and ideas in the
+[@bastiman85](https://github.com/bastiman85) (the macOS port, the IPv4 / IPv6 retry on YouTube's bot check). Thanks also to everyone who reports bugs and ideas in the
 [issues](https://github.com/shadesofdeath/ShadeTube/issues). See all
 [contributors](https://github.com/shadesofdeath/ShadeTube/graphs/contributors).
 

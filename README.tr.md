@@ -215,6 +215,16 @@ kipte ses (Windows'ta WASAPI özel kip), görev çubuğu düğmeleri ve atlama l
 tuşları masaüstü üzerinden çalışır), mini oynatıcıyı ya da video penceresini üstte tutmak, Japonca şarkı sözü
 romanizasyonunda kanji okunuşları (kana romanize edilir).
 
+### macOS (kendin derle)
+
+ShadeTube macOS'ta (Apple Silicon) kaynaktan derlenip çalışıyor: Linux'la aynı GTK 4 kodu, Homebrew kütüphaneleriyle.
+Gereken Homebrew paketleri ve derleme adımları [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#macos)'de, neyin çalışıp
+neyin henüz boş olduğu [3.88](docs/DEVELOPMENT.md#388-macos-port)'de. Henüz indirilebilir sürüm yok: uygulama
+derlendiği Homebrew kütüphanelerine bağlı ve imzasız. macOS pencere düğmeleri, menü çubuğu (⌘Q, ⌘,), menü çubuğu
+simgesi, Denetim Merkezi'nde Şimdi Çalıyor ve medya tuşları var. macOS'ta henüz olmayanlar: şarkı tanıma, kulaklık /
+arama kuralları, bildirimler ve güncellemeleri uygulamanın içinden kurmak. macOS desteği
+[@bastiman85](https://github.com/bastiman85)'in katkısıdır.
+
 ## ❓ SSS
 
 **Spotify Premium gerekir mi?** Hayır. Spotify kitaplığını ve bilgileri verir; ses YouTube'dan çalar.
@@ -237,7 +247,7 @@ Taşınabilir kullanımda: `ShadeTube.exe`'yi ve `%LOCALAPPDATA%\ShadeTube` klas
 `~/.config/ShadeTube`, önbellek `~/.cache/ShadeTube` içindedir (Flatpak bunları
 `~/.var/app/io.github.shadesofdeath.ShadeTube/` altında tutar), indirilenler `~/Müzik/ShadeTube` (ya da `~/Music`)
 içinde. Kaldırmak için `sudo apt remove shadetube` ya da `flatpak uninstall io.github.shadesofdeath.ShadeTube`.
-macOS sürümü yok.
+macOS'ta kendin derlersin, bkz. [macOS](#macos-kendin-derle).
 
 **ShadeTube'u yapay zekâ mı yazıyor?** Evet. Kodun çoğunu Anthropic'in yapay zekâ modeli Claude yazıyor; commit'lerde
 de ortak yazar olarak görünüyor. ShadeTube'un ne olacağına ben karar veriyorum ve her değişikliği yayından önce test
@@ -265,7 +275,9 @@ build.bat Release
 
 Tek exe `build\Release\bin\ShadeTube.exe` olarak çıkar. Linux'ta [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#1-build-and-run)'deki
 derleme bağımlılıklarını kur, sonra `cmake -S . -B build/release -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build/release`;
-`.deb`, AppImage ve Flatpak'i `tools/package-linux.sh` yapar. Mimari, kurallar, testler ve sürüm yayınlama
+`.deb`, AppImage ve Flatpak'i `tools/package-linux.sh` yapar. macOS'ta orada listelenen Homebrew paketlerini kur,
+sonra `./build-mac.sh Release && packaging/macos/make-app.sh build/mac-release` komutu
+`build/mac-release/ShadeTube.app`'i yapar. Mimari, kurallar, testler ve sürüm yayınlama
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)'de; sürüm notları [CHANGELOG.md](CHANGELOG.md)'de. Çeviriler
 [`assets/i18n`](assets/i18n) klasöründe (anahtar Türkçe metindir) — düzeltmelere açığız.
 Katkı vermek ister misin? Hata bildirimi ve PR'lar için [CONTRIBUTING.md](CONTRIBUTING.md)'ye bak.
@@ -298,7 +310,7 @@ Ayrıntılar: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Koda katkı veren herkese teşekkürler: [@andrsrjld](https://github.com/andrsrjld) (Linux giriş düzeltmesi),
 [@BlackSoul1337](https://github.com/BlackSoul1337) (karıştırma düğmesi düzeltmesi, Spotify'ın kendi akıllı karıştırma
-önerileri) ve [@bastiman85](https://github.com/bastiman85) (macOS'un temeli, YouTube bot kontrolünde IPv4 / IPv6 yeniden
+önerileri) ve [@bastiman85](https://github.com/bastiman85) (macOS sürümü, YouTube bot kontrolünde IPv4 / IPv6 yeniden
 deneme). Hataları ve fikirleri
 [issue'larda](https://github.com/shadesofdeath/ShadeTube/issues) bildiren herkese de teşekkürler. Tüm katkıda
 bulunanlar: [contributors](https://github.com/shadesofdeath/ShadeTube/graphs/contributors).
