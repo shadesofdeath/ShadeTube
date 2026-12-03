@@ -74,8 +74,11 @@ bool Exclusions::contains(const catalog::Track& t) const {
     return !k.empty() && keys.contains(k);
 }
 
-std::vector<catalog::Track> candidates(const std::vector<catalog::Track>& pool, const Exclusions& exclude,
-                                       const std::function<bool(const catalog::Track&)>& blocked, uint64_t seed) {
+namespace {
+
+// Playable, titled, not excluded, not blocked, each song once (the first time it comes).
+std::vector<catalog::Track> usableOf(const std::vector<catalog::Track>& pool, const Exclusions& exclude,
+                                     const std::function<bool(const catalog::Track&)>& blocked) {
     std::vector<catalog::Track> usable;
     Exclusions seen;
     for (const auto& t : pool) {
@@ -85,6 +88,14 @@ std::vector<catalog::Track> candidates(const std::vector<catalog::Track>& pool, 
         seen.add(t);
         usable.push_back(t);
     }
+    return usable;
+}
+
+} // namespace
+
+std::vector<catalog::Track> candidates(const std::vector<catalog::Track>& pool, const Exclusions& exclude,
+                                       const std::function<bool(const catalog::Track&)>& blocked, uint64_t seed) {
+    std::vector<catalog::Track> usable = usableOf(pool, exclude, blocked);
     std::mt19937_64 rng(seed);
     std::shuffle(usable.begin(), usable.end(), rng);
     // Spread the artists: take the next song whose first artist differs from the last one taken, when there is one.
@@ -98,6 +109,13 @@ std::vector<catalog::Track> candidates(const std::vector<catalog::Track>& pool, 
         out.push_back(std::move(*it));
         usable.erase(it);
     }
+    for (auto& t : out) t.recommended = true;
+    return out;
+}
+
+std::vector<catalog::Track> inOrder(const std::vector<catalog::Track>& picks, const Exclusions& exclude,
+                                    const std::function<bool(const catalog::Track&)>& blocked) {
+    std::vector<catalog::Track> out = usableOf(picks, exclude, blocked);
     for (auto& t : out) t.recommended = true;
     return out;
 }

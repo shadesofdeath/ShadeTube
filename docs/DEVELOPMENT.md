@@ -1087,10 +1087,30 @@ the flag (session.json `"rec"`), the badges (`smartshuffle::drawBadge`) and menu
   the heart. Playing the list plays them in order. The track menus (table, queue, player bar) offer "Bu öneriyi listeye
   ekle" and "Önerileri gösterme"; anything else the menu does with a recommendation (queue, playlist, download, drag)
   makes it an ordinary song.
-- **Sources** (`recommend()`, a worker per collection, cached 30 minutes, at most 12 collections): Spotify's song radios
-  of up to 3 of the collection's Spotify songs (logged in; a 429 pauses them for 10 minutes); below 20 candidates the
-  popular recordings of ListenBrainz's similar artists for its 2 most frequent MusicBrainz artists; then local-library
-  songs by its artists.
+- **Spotify's own smart shuffle** (`spotify/Enhance.cpp`, the `Lens` state in `app/SmartShuffle`): smart shuffle on a
+  Spotify playlist or Liked Songs, logged in, takes the picks Spotify's web player gets. `context-resolve/v1/<uri>?
+  spotify-apply-lenses=enhance` returns the list (one page, 649 items included) with its own songs and the picks
+  (`metadata.provider` "enhanced_recommendation") and `metadata["shuffle.distribution"]` "d(N)", each item's slot in
+  Spotify's order;
+  the lens works only as a query parameter, and the web player's token of a free account is enough (no
+  `client-token`). Liked Songs answer 404 with the lens, so they go through the web player's mirror playlist
+  `Api::kLikedSongsMirror` (one id for everyone, resolved to the token owner's Liked Songs). Turning smart shuffle on
+  (`setMode`) sends `"reset"` to `playlist/v2/playlist/<id>/signals?spotify-apply-lenses=enhance` for the playing list
+  (a new set, as the web player does) and then one resolve; any other list gets one resolve the first time it plays
+  in that turn-on. The picks keep Spotify's order (`Api::enhancedPicks`: by slot, those without one after them) and
+  pass `smartmix::inOrder` (the filter of `candidates()` without its reordering); `Api::track` fetches their metadata
+  8 at a time, as the next `kWindow` slots need them; `insertionPoints` places them like any recommendation. An
+  error, an empty answer, picks that ran out or a 429 (which also starts the 10-minute pause of `recommend()`) send
+  the collection to `recommend()` until smart shuffle is turned on again; nothing goes to Spotify while logged out
+  or with smart shuffle off. "Bu şarkıyı önerme" on a pick (queue and track menus) is `hide()`: in smart shuffle the
+  pick leaves the upcoming queue at once and the local hide keeps it out; a Spotify pick is also sent as `"minus"`
+  (`SignalData{1: "enhance", 3: the row uid's bytes}`, base64) and the list is resolved once more for Spotify's new
+  set (the metadata fetched so far stays). "+" (`add()`) is unchanged: it adds the song to the collection and sends
+  no `"plus"` signal.
+- **Sources** (`recommend()`, a worker per collection, cached 30 minutes, at most 12 collections; for Spotify lists in
+  smart shuffle only when Spotify's own picks aren't to be had): Spotify's song radios of up to 3 of the collection's
+  Spotify songs (logged in; a 429 pauses them for 10 minutes); below 20 candidates the popular recordings of
+  ListenBrainz's similar artists for its 2 most frequent MusicBrainz artists; then local-library songs by its artists.
 
 ### 3.20 Smart lists
 
@@ -5695,7 +5715,7 @@ Console programs under `build\<Config>\tests\<module>\`; they print each check a
 | `radio_test` | radio-browser.info parsing (fixtures), codec filter, station -> track mapping, genre labels, `radio.json` store | offline; `live` (discovery, lists, failover; never counts a click) |
 | `liveaudio_test` | live-stream parsers (MPEG / ADTS / ICY / Ogg / TS / playlists / HLS), the engine against `mock_icecast.py` (reconnects, stalls, format changes, HLS, Ogg Opus and Ogg Vorbis when ffmpeg is on PATH), the Player with live items | offline (Python on PATH); `--long`; `live [count]` (real stations, a few of every codec family incl. OGG / OPUS) |
 | `winshell_test` | jump-list commands, glyph icons, thumbnail buttons, taskbar progress states, the accent-tinted app icon (sizes, colors, the logo's color against `app.ico`, `WindowIcon` on a test window: sizes, no re-render, no leaked handles, class icon back), AUMID / Start menu identity under a test id | default; `--start-menu`; `--icons <dir> [RRGGBB…]` (writes the tinted icon as `.ico` files to look at) |
-| `smartshuffle_test` | track keys and exclusions, candidate filter, queue insertion points (spacing, window, idempotence), `interleave`, a real `Player` (insert / drop / clear recommendations, session flag) | offline; needs an audio device |
+| `smartshuffle_test` | track keys and exclusions, candidate filter, `inOrder` (Spotify's picks keep their order), queue insertion points (spacing, window, idempotence), `interleave`, Spotify's smart shuffle (`parseEnhancedContext`: `metadata.provider`, `shuffle.distribution` slots, missing / unreadable slots, items without a uri; `enhancedPicks` order and duplicates; the requests on a recording transport: URLs, headers, the reset / minus bodies, a 429 with Retry-After, a refused URI), a real `Player` (insert / drop / clear recommendations, session flag) | offline; needs an audio device (Linux: the null backend) |
 | `queues_test` | several queues (3.77): `QueueSet` (add / rename / activate / remove, limits, numbers), its `session.json` part (round trip, damaged lists), a real `Player` on generated WAVs (switch while playing / paused, empty queues, new, move the upcoming songs, delete the active one, shuffle order and repeat per queue, restore after a restart, unshuffle by saved ranks) | offline; needs an audio device |
 | `stations_test` | radio builder (3.78): the LB Radio prompt, knob → mode → popularity, LB answers from fixtures (JSPF, the 401 body, tag / artist radio, recording metadata), the batch mix (share, era, blocklist, exclusions, duplicates, artist rules, determinism), `stations.json` (round trip, damage, limits), names and keys | offline; `live` (artist / tag radio, metadata, explore's 401 without a token) |
 | `shortcuts_test` | key combo text form, default bindings, conflicts / reset / normalize, reserved keys, palette fuzzy ranking, the zoom keys' fallbacks on US / Turkish Q / German layouts (layouts it loads are unloaded again) and the zoom steps, the Run value (in a test key) | offline |

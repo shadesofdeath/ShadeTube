@@ -1003,6 +1003,8 @@ void showTrackMenu(const std::vector<Track>& picked, gfx::Point windowPos, const
         if (smartshuffle::canAdd(recommendKey, recommendation))
             items.push_back({tr(L"Bu öneriyi listeye ekle"), "plus", L"",
                              [recommendKey, recommendation] { smartshuffle::add(recommendKey, recommendation); }});
+        items.push_back({tr(L"Bu şarkıyı önerme"), "minus", L"",
+                         [recommendKey, recommendation] { smartshuffle::hide(recommendKey, recommendation); }});
         items.push_back({tr(L"Önerileri gösterme"), "close", L"", [recommendKey] { smartshuffle::stop(recommendKey); }});
         items.push_back(ui::MenuItem::sep());
     }

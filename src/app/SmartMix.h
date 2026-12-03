@@ -39,6 +39,10 @@ struct Exclusions {
 // that avoids the same first artist twice in a row when it can.
 std::vector<catalog::Track> candidates(const std::vector<catalog::Track>& pool, const Exclusions& exclude,
                                        const std::function<bool(const catalog::Track&)>& blocked, uint64_t seed);
+// The same filter for picks that come in an order of their own (Spotify's smart shuffle): what candidates() keeps, in
+// the order of `picks`, marked recommended.
+std::vector<catalog::Track> inOrder(const std::vector<catalog::Track>& picks, const Exclusions& exclude,
+                                    const std::function<bool(const catalog::Track&)>& blocked);
 
 // Where to put recommendations in a play order: `isRec` flags every slot, `pos` is the playing one. Returns the order
 // indices (as they are before any insertion, ascending) to insert one recommendation at each; only the `window` slots
