@@ -5283,9 +5283,9 @@ split per platform (`Foo.cpp` shared, `Foo_win.cpp` / `Foo_linux.cpp`). Windows 
   picture: on little-endian this is cairo's `CAIRO_FORMAT_RGB24`); it is never lost and never needs a software
   fallback. The official video's soundtrack and alignment (`Soundtrack`, `AudioAlign`, 3.42) decode with the audio
   module's FFmpeg decoder.
-- **Video mode** is still not offered on Linux: `video/Available.h`'s `kAvailable` (the switch the app hides every way
-  into video mode with) stays false until the window side draws `VideoPlayer::Picture`; `kDecoderAvailable` says the
-  decoding side works.
+- **Video mode** on Linux: the window side draws `VideoPlayer::Picture` (app/VideoMode, 3.84); `video/Available.h`'s
+  `kAvailable` is the switch the app hides every way into video mode with, `kDecoderAvailable` says the decoding side
+  works.
 - **Tests**: on Linux `audio` (YouTube end to end), `audiodsp`, `autoeq`, `automix` (with the real engine on the null
   backend), `codecs`, `downloads`, `key`, `liveaudio` (the same mock Icecast / HLS server; fixtures made with
   libavcodec), `playback` (a write lease, `F_SETLEASE`, holds the file where Windows takes an oplock), `preview`,
@@ -5710,15 +5710,15 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   need iso-codes (else the station's English name). The metered check knows NetworkManager's flag only (no roaming
   or over-limit). The "find the lossy copy" lookup of the downloads has no Linux counterpart yet. The microphone
   privacy shortcut of song recognition is Windows-only.
-- **Linux port — ui** (3.84): video mode is not offered on Linux until the window side draws st_video's pictures (3.85). The mini player
-  cannot place itself (Wayland: no snapping, no remembered position, a mode switch resizes from where the desktop
-  keeps the window) and cannot stay on top (GTK 4 has no such request). Text is drawn unhinted with grayscale
+- **Linux port — ui** (3.84): the mini player cannot place itself (Wayland: no snapping, no remembered position, a
+  mode switch resizes from where the desktop keeps the window); neither it nor the video window can stay on top (GTK 4
+  has no such request), and the video window remembers only its size. Video pictures are copied once per frame into
+  a cairo bitmap and scaled on the CPU (no GPU path: a 1080p video in a large window costs CPU time). Text is drawn unhinted with grayscale
   antialiasing (no subpixel ClearType look); the Mica window backdrop is Windows-only (the menus' and dialogs' own
   acrylic is drawn on both). `SHADETUBE_MEM_DEMO` and the pointer steps of `SHADETUBE_PREVIEW_DEMO` only log on
   Linux.
-- **Linux port — audio** (3.85): no exclusive mode; video mode is not offered yet (the FFmpeg decoder works, the
-  window side does not draw its pictures yet); video decodes in software only (no VAAPI: a 1080p60 VP9 / AV1 stream
-  needs a few cores); the system sound that song recognition hears
+- **Linux port — audio** (3.85): no exclusive mode; video decodes in software only (no VAAPI: a 1080p60 VP9 / AV1
+  stream needs a few cores); the system sound that song recognition hears
   includes ShadeTube's own playback (no per-process exclusion on PulseAudio), and a default device changed during a
   listening run is followed only when the old one goes away. Only PulseAudio on WSLg was exercised, with null sinks:
   no real headphones, Bluetooth device, call or microphone, no PipeWire and no ALSA-only system (WSL has no ALSA
