@@ -310,6 +310,21 @@ void testAccentIcons() {
         if (own) DestroyIcon(own);
         if (tinted) DestroyIcon(tinted);
     }
+    // The tray's one-color mark (issue #5): the color asked for on the filled left half and the center dot, the right
+    // half's inside see-through, at the tray's sizes.
+    for (int want : {16, 20, 24, 32}) {
+        int px = 0;
+        const HICON mark = ws::trayMarkIcon(want, 0xFFFFFF);
+        const auto p = iconPixels(mark, px);
+        const auto at = [&](double fx, double fy) {
+            return p[static_cast<size_t>(fy * px) * px + static_cast<size_t>(fx * px)];
+        };
+        const bool ok = px == want && p.size() == static_cast<size_t>(px) * px && (at(0.25, 0.5) >> 24) == 0xFF &&
+                        channelDiff(at(0.25, 0.5), 0xFFFFFF) <= 2 && (at(0.75, 0.5) >> 24) == 0 &&
+                        (at(0.5, 0.5) >> 24) > 0x80 && (at(0.3, 0.2) >> 24) == 0xFF;
+        check(ok, std::format("trayMarkIcon({} px): white half disc and dot, the other half open", want));
+        if (mark) DestroyIcon(mark);
+    }
 
     // WindowIcon on a hidden window: WM_SETICON big + small at the window's DPI, nothing for the logo's color, no
     // handles left behind by repeated changes, the class icon back afterwards.

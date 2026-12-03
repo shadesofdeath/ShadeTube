@@ -586,6 +586,8 @@
   "Sayfa geçişleri ve mikro animasyonlar anında gerçekleşir.": "Переходы между страницами и микроанимации выполняются мгновенно.",
   "Kapatınca sistem tepsisine küçült": "Сворачивать в трей при закрытии",
   "Pencereyi kapattığında ShadeTube bildirim alanında çalmaya devam eder. Tamamen çıkmak için tepsi simgesine sağ tıklayıp Çıkış'ı seç.": "Когда ты закрываешь окно, ShadeTube продолжает играть в области уведомлений. Чтобы выйти полностью, нажми правой кнопкой на значок в трее и выбери «Выход».",
+  "Tek renk tepsi simgesi": "Одноцветный значок в трее",
+  "Bildirim alanındaki simge, Windows'un kendi simgeleri gibi beyaz olur; açık görev çubuğunda koyu.": "Значок в области уведомлений становится белым, как собственные значки Windows; на светлой панели задач — тёмным.",
   "Mini oynatıcı": "Мини-плеер",
   "Her zaman üstte duran küçük pencere; ana pencere gizlenir. Büyüt ile tam pencereye dönersin, konumu hatırlanır.": "Маленькое окно поверх остальных; главное окно скрывается. Кнопка «Развернуть» возвращает полное окно, положение запоминается.",
   "Küçük bir pencere; ana pencere gizlenir. Büyüt ile tam pencereye dönersin.": "Маленькое окно; главное окно скрывается. Кнопка «Развернуть» возвращает полное окно.",

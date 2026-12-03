@@ -503,6 +503,13 @@ private:
                    tr(L"Pencereyi kapattığında ShadeTube bildirim alanında çalmaya devam eder. Tamamen çıkmak için "
                       L"tepsi simgesine sağ tıklayıp Çıkış'ı seç."),
                    s.closeToTray, [](bool v) { Settings::get().closeToTray = v; });
+            toggle(c, tr(L"Tek renk tepsi simgesi"),
+                   tr(L"Bildirim alanındaki simge, Windows'un kendi simgeleri gibi beyaz olur; açık görev çubuğunda "
+                      L"koyu."),
+                   s.trayIconMono, [](bool v) {
+                       Settings::get().trayIconMono = v;
+                       if (ctx().applyTrayIcon) ctx().applyTrayIcon();
+                   });
 #else
             // Only where the desktop shows tray icons (a StatusNotifierWatcher; stock GNOME has none).
             if (Tray::shownInDesktop())

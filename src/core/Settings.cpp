@@ -138,6 +138,7 @@ void Settings::load() {
     podcastSpeed = std::clamp(podcastSpeed, 0.5f, 3.f);
     read(j, "startWithWindows", startWithWindows);
     read(j, "startInTray", startInTray);
+    read(j, "trayIconMono", trayIconMono);
     read(j, "shortcuts", shortcuts);
     read(j, "closeToTray", closeToTray);
     read(j, "language", language);
@@ -280,6 +281,7 @@ void Settings::save() const {
         {"podcastVoiceBoost", podcastVoiceBoost},
         {"startWithWindows", startWithWindows},
         {"startInTray", startInTray},
+        {"trayIconMono", trayIconMono},
         {"shortcuts", shortcuts},
         {"closeToTray", closeToTray},
         {"language", language},

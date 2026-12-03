@@ -395,6 +395,26 @@ HICON appIcon(int px, uint32_t rgb) {
     return static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(1), IMAGE_ICON, px, px, LR_DEFAULTCOLOR));
 }
 
+HICON trayMarkIcon(int px, uint32_t rgb) {
+    if (px <= 0 || px > 256) return nullptr;
+    // logo/logo-mark.svg in one color: its bright half a filled half disc with the center's notch, its dark half the
+    // ring alone, the center dot a little larger so it survives 16 px. Only the coverage matters, the color is ours.
+    constexpr std::string_view svg =
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"64\" height=\"64\" viewBox=\"0 0 64 64\">"
+        "<circle cx=\"32\" cy=\"32\" r=\"28.5\" fill=\"none\" stroke=\"#000\" stroke-width=\"5\"></circle>"
+        "<path d=\"M32 3.5A28.5 28.5 0 0 0 32 60.5V42A10 10 0 0 1 32 22Z\" fill=\"#000\"></path>"
+        "<circle cx=\"32\" cy=\"32\" r=\"4.5\" fill=\"#000\"></circle></svg>";
+    std::vector<uint32_t> argb(static_cast<size_t>(px) * px);
+    const bool ok = rasterizeSvg(svg, px, [&](const BYTE* pixels, size_t stride) {
+        for (int y = 0; y < px; ++y)
+            for (int x = 0; x < px; ++x) {
+                const uint32_t a = pixels[static_cast<size_t>(y) * stride + static_cast<size_t>(x) * 4 + 3];
+                argb[static_cast<size_t>(y) * px + x] = a ? (a << 24) | (rgb & 0xFFFFFF) : 0;
+            }
+    });
+    return ok ? makeIcon(argb, px) : nullptr;
+}
+
 WindowIcon::~WindowIcon() {
     if (hwnd_ && IsWindow(hwnd_) && (big_ || small_)) {   // back to the class icon before ours go
         SendMessageW(hwnd_, WM_SETICON, ICON_BIG, 0);

@@ -243,6 +243,11 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
     discord_ = std::make_unique<DiscordRpc>();
     c.discord = discord_.get();
     c.syncDiscord = [this] { syncDiscord(); };
+#ifdef _WIN32
+    c.applyTrayIcon = [this] {
+        if (tray_) tray_->setMono(Settings::get().trayIconMono);
+    };
+#endif
 
     const auto& s = Settings::get();
     ui::WindowOptions wo;
@@ -771,6 +776,7 @@ App::~App() {
     player_.reset();
     c.player = nullptr;
     c.syncDiscord = nullptr;
+    c.applyTrayIcon = nullptr;
     c.scrobbler = nullptr;
     c.discord = nullptr;
     scrobbler_.reset();

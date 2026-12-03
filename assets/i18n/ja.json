@@ -456,6 +456,8 @@
   "Sayfa geçişleri ve mikro animasyonlar anında gerçekleşir.": "ページの切り替えや細かなアニメーションを省き、すぐに表示します。",
   "Kapatınca sistem tepsisine küçült": "閉じたときにシステムトレイに格納",
   "Pencereyi kapattığında ShadeTube bildirim alanında çalmaya devam eder. Tamamen çıkmak için tepsi simgesine sağ tıklayıp Çıkış'ı seç.": "ウィンドウを閉じても、ShadeTubeは通知領域で再生を続けます。完全に終了するには、トレイアイコンを右クリックして「終了」を選んでください。",
+  "Tek renk tepsi simgesi": "単色のトレイアイコン",
+  "Bildirim alanındaki simge, Windows'un kendi simgeleri gibi beyaz olur; açık görev çubuğunda koyu.": "通知領域のアイコンが Windows 標準のアイコンと同じ白になります。明るいタスクバーでは暗い色になります。",
   "Mini oynatıcı": "ミニプレーヤー",
   "Her zaman üstte duran küçük pencere; ana pencere gizlenir. Büyüt ile tam pencereye dönersin, konumu hatırlanır.": "常に手前に表示される小さなウィンドウで、メインウィンドウは非表示になります。「拡大」で元のウィンドウに戻り、位置は記憶されます。",
   "Küçük bir pencere; ana pencere gizlenir. Büyüt ile tam pencereye dönersin.": "小さなウィンドウで、メインウィンドウは非表示になります。「拡大」で元のウィンドウに戻ります。",

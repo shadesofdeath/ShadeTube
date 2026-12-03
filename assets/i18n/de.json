@@ -534,6 +534,8 @@
   "Sayfa geçişleri ve mikro animasyonlar anında gerçekleşir.": "Seitenübergänge und Mikroanimationen erfolgen sofort.",
   "Kapatınca sistem tepsisine küçült": "Beim Schließen in den Infobereich minimieren",
   "Pencereyi kapattığında ShadeTube bildirim alanında çalmaya devam eder. Tamamen çıkmak için tepsi simgesine sağ tıklayıp Çıkış'ı seç.": "Wenn du das Fenster schließt, spielt ShadeTube im Infobereich weiter. Zum Beenden klicke mit der rechten Maustaste auf das Symbol und wähle „Beenden“.",
+  "Tek renk tepsi simgesi": "Einfarbiges Symbol im Infobereich",
+  "Bildirim alanındaki simge, Windows'un kendi simgeleri gibi beyaz olur; açık görev çubuğunda koyu.": "Das Symbol im Infobereich wird weiß wie die Symbole von Windows selbst; auf einer hellen Taskleiste dunkel.",
   "Mini oynatıcı": "Miniplayer",
   "Her zaman üstte duran küçük pencere; ana pencere gizlenir. Büyüt ile tam pencereye dönersin, konumu hatırlanır.": "Kleines Fenster, das immer im Vordergrund bleibt; das Hauptfenster wird ausgeblendet. Mit „Vergrößern“ kehrst du zum vollen Fenster zurück; die Position wird gespeichert.",
   "Küçük bir pencere; ana pencere gizlenir. Büyüt ile tam pencereye dönersin.": "Kleines Fenster; das Hauptfenster wird ausgeblendet. Mit „Vergrößern“ kehrst du zum vollen Fenster zurück.",

@@ -141,6 +141,7 @@ struct Settings {
     bool closeToTray = false;
     bool startWithWindows = false;       // HKCU Run entry
     bool startInTray = false;            // launched by Windows at sign-in: start hidden in the tray
+    bool trayIconMono = false;           // Windows: a one-color tray icon like Windows' own (app/Tray, issue #5)
     // Keyboard shortcuts: action id -> key combo ("Ctrl+Shift+Right"); missing = the built-in default.
     std::map<std::string, std::string> shortcuts;
     std::string language;                // UI language code (core/I18n); "" = Windows' display language

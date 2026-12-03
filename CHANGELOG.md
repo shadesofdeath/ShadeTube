@@ -2,6 +2,16 @@
 
 All notable changes to ShadeTube, newest first.
 
+## 0.14.1 — 2026-12-03
+
+- **Fixed: Windows' own window buttons over ShadeTube's** ([#4](https://github.com/shadesofdeath/ShadeTube/issues/4)).
+  With Mica on, theming tools that change every window (Mica For Everyone and the like) made Windows draw its
+  minimize, maximize and close buttons behind ShadeTube's translucent title bar, where they showed next to ShadeTube's
+  own. ShadeTube now keeps its window's frame as it set it, so only its own buttons show.
+- **One-color tray icon** ([#5](https://github.com/shadesofdeath/ShadeTube/issues/5)): *Settings → Window and system*
+  can show the ShadeTube icon in the notification area in white like Windows' own icons (dark on a light taskbar, and
+  it follows when Windows switches).
+
 ## 0.14.0 — 2026-12-03
 
 - **ShadeTube for Linux**: ShadeTube now runs on Linux (x86_64) too, from the releases page: a Flatpak for any

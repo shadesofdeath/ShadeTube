@@ -103,6 +103,11 @@ void registerClass() {
 }
 
 constexpr UINT_PTR kHoldTimerId = 0x486F6C64;   // press and hold (onHold)
+// While Mica is on: the frame is put back every few seconds (unextendFrame). Theming tools (Mica For Everyone and the
+// like) extend the DWM frame of every window from outside, at times of their own choosing; DWM then draws its caption
+// buttons behind the window, and the translucent title bar shows them next to ours (issue #4).
+constexpr UINT_PTR kFrameGuardTimerId = 0x46726D47;
+constexpr UINT kFrameGuardMs = 2000;
 
 // Who can see the windows at all, process-wide: the session's lock and the console display. Every Window registers for
 // both notifications (any of them updates these) and is listed for visibilityChanged() and the cloak hook.
@@ -449,6 +454,20 @@ void Window::setDwmBackdrop(bool on) {
     if (FAILED(DwmSetWindowAttribute(hwnd_, kDwmSystemBackdropType, &type, sizeof type)))
         ST_LOG_WARN("ui", "DWMWA_SYSTEMBACKDROP_TYPE refused");
     applyFrameColors();
+    // Opaque, the window covers whatever DWM draws behind it; translucent, an extended frame's caption buttons show.
+    if (on) {
+        unextendFrame();
+        SetTimer(hwnd_, kFrameGuardTimerId, kFrameGuardMs, nullptr);
+    } else {
+        KillTimer(hwnd_, kFrameGuardTimerId);
+    }
+}
+
+void Window::unextendFrame() {
+    // DWM has no getter for the margins: setting them is the check (a no-op when nobody changed them).
+    if (!options_.customChrome) return;
+    const MARGINS none{};
+    DwmExtendFrameIntoClientArea(hwnd_, &none);
 }
 
 bool Window::isShown() const { return IsWindowVisible(hwnd_) && !IsIconic(hwnd_); }
@@ -1017,6 +1036,7 @@ LRESULT Window::handleMessage(UINT msg, WPARAM wp, LPARAM lp) {
         active_ = LOWORD(wp) != WA_INACTIVE;
         if (active_) {
             setOccluded(false);   // brought to the front: draw at once
+            if (backdropOn_) unextendFrame();
         } else {
             consumedVk_ = 0;   // its key-up goes to another window
             // Another window came to the front, maybe over this one: look once it has opened.
@@ -1043,6 +1063,10 @@ LRESULT Window::handleMessage(UINT msg, WPARAM wp, LPARAM lp) {
     case WM_TIMER:
         if (wp == kHoldTimerId) {
             holdTimer();
+            return 0;
+        }
+        if (wp == kFrameGuardTimerId) {
+            unextendFrame();
             return 0;
         }
         break;

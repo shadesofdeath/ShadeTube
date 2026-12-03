@@ -391,7 +391,10 @@ gets `src/<module>/CMakeLists.txt`, links only what it uses and is added to this
   `CreateSwapChainForComposition`, premultiplied alpha, one `IDCompositionVisual` on the HWND; these objects go with
   the swap chain on device loss and idle release) and sets `DWMWA_SYSTEMBACKDROP_TYPE = DWMSBT_MAINWINDOW`, which
   draws Mica behind the entire window. There is no `DwmExtendFrameIntoClientArea` (DWM would then draw its own
-  caption buttons under the title bar) and no caption color while it is on. Painting (`Canvas::translucent()`): the
+  caption buttons under the title bar) and no caption color while it is on. Theming tools that change every window
+  (Mica For Everyone and the like) extend the frame from outside, and the translucent title bar then shows Windows'
+  buttons next to ours (issue #4); DWM has no getter for the margins, so while Mica is on `Window::unextendFrame()`
+  sets them back to 0 on activation and every 2 s (`kFrameGuardTimerId`; a no-op when nobody changed them). Painting (`Canvas::translucent()`): the
   frame is cleared to `Canvas::surface()`, `bg.base` at 55 % (dark) / 50 % (light) (`Palette::bgBackdrop`), instead
   of `bg.base`. Surfaces that cover content use `Canvas::fillSurface()`, which replaces the pixels instead of blending
   over them (sticky headers, player bar, connect screen). Content that dissolves into the background uses
@@ -1388,6 +1391,10 @@ feature files' `build*Rows()` hooks.
   its fills are set when the color changes, so the 600 ms cross-fade costs no rasterization). The close caption
   button's hover is the accent (pressed: `accent.pressed`) with an ink or white glyph, whichever contrasts more; the
   tokens' `chrome.closeHover` red is no longer used.
+- **One-color tray icon** (`Settings::trayIconMono`, *Ayarlar → Pencere ve sistem*; issue #5): `winshell::trayMarkIcon`
+  draws the mark as a flat glyph (the bright half filled with the center's notch, the dark half as the ring, a larger
+  dot) in `glyphColor(systemUsesLightTheme())`, white on a dark taskbar like Windows' own icons; the tray redraws it on
+  `WM_SETTINGCHANGE` "ImmersiveColorSet" when the taskbar's mode changed. The accent doesn't apply to it.
 - **Window and tray icons** (`winshell::renderAppIcon` / `appIcon` / `WindowIcon`, `Tray::setAccent`): the design's
   app icon (the mark on its dark tile) rendered with the requested accent (`Theme::requestedAccent()`: the cover's or
   the fixed color before the light theme darkens it, since Windows draws these on its own surfaces) into 32-bit icons:

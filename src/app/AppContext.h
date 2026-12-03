@@ -139,6 +139,7 @@ struct AppContext {
     std::function<void()> logoutSpotify;        // signs the active account out (another one takes over, else the connect screen)
     std::function<void(bool)> showConnect;      // toggles the full-window Spotify connect overlay
     std::function<void()> syncDiscord;          // re-apply Settings (enabled / app id) + the playing track
+    std::function<void()> applyTrayIcon;        // re-apply Settings::trayIconMono to the tray icon (Windows)
     std::function<void()> applyTheme;           // re-resolve the theme mode (+ Windows app mode) and switch live
     std::function<void()> restartApp;           // quit and start again (UI language change)
     std::function<void()> quitApp;              // "Çıkış" (App::quit): updater / installer relaunch

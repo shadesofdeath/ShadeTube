@@ -96,6 +96,12 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.14.1" date="2026-12-03">
+      <url>https://github.com/shadesofdeath/ShadeTube/releases/tag/v0.14.1</url>
+      <description>
+        <p>Fixes for Windows; on Linux the same as 0.14.0.</p>
+      </description>
+    </release>
     <release version="0.14.0" date="2026-12-03">
       <url>https://github.com/shadesofdeath/ShadeTube/releases/tag/v0.14.0</url>
       <description>

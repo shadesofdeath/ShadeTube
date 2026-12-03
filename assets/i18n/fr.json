@@ -534,6 +534,8 @@
   "Sayfa geçişleri ve mikro animasyonlar anında gerçekleşir.": "Les transitions de page et les micro-animations sont instantanées.",
   "Kapatınca sistem tepsisine küçült": "Fermer dans la zone de notification",
   "Pencereyi kapattığında ShadeTube bildirim alanında çalmaya devam eder. Tamamen çıkmak için tepsi simgesine sağ tıklayıp Çıkış'ı seç.": "Quand tu fermes la fenêtre, ShadeTube continue de jouer dans la zone de notification. Pour quitter complètement, fais un clic droit sur son icône et choisis Quitter.",
+  "Tek renk tepsi simgesi": "Icône de notification monochrome",
+  "Bildirim alanındaki simge, Windows'un kendi simgeleri gibi beyaz olur; açık görev çubuğunda koyu.": "L'icône de la zone de notification devient blanche comme celles de Windows ; foncée sur une barre des tâches claire.",
   "Mini oynatıcı": "Mini-lecteur",
   "Her zaman üstte duran küçük pencere; ana pencere gizlenir. Büyüt ile tam pencereye dönersin, konumu hatırlanır.": "Petite fenêtre toujours au premier plan ; la fenêtre principale est masquée. Le bouton Agrandir te ramène à la fenêtre complète ; sa position est mémorisée.",
   "Küçük bir pencere; ana pencere gizlenir. Büyüt ile tam pencereye dönersin.": "Petite fenêtre ; la fenêtre principale est masquée. Le bouton Agrandir te ramène à la fenêtre complète.",

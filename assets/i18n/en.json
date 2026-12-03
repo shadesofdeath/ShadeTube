@@ -534,6 +534,8 @@
   "Sayfa geçişleri ve mikro animasyonlar anında gerçekleşir.": "Page transitions and micro-animations happen instantly.",
   "Kapatınca sistem tepsisine küçült": "Minimize to tray on close",
   "Pencereyi kapattığında ShadeTube bildirim alanında çalmaya devam eder. Tamamen çıkmak için tepsi simgesine sağ tıklayıp Çıkış'ı seç.": "When you close the window, ShadeTube keeps playing in the notification area. To quit completely, right-click the tray icon and choose Exit.",
+  "Tek renk tepsi simgesi": "One-color tray icon",
+  "Bildirim alanındaki simge, Windows'un kendi simgeleri gibi beyaz olur; açık görev çubuğunda koyu.": "The icon in the notification area turns white like Windows' own icons; dark on a light taskbar.",
   "Mini oynatıcı": "Mini player",
   "Her zaman üstte duran küçük pencere; ana pencere gizlenir. Büyüt ile tam pencereye dönersin, konumu hatırlanır.": "A small always-on-top window; the main window hides. Expand takes you back to the full window, and its position is remembered.",
   "Küçük bir pencere; ana pencere gizlenir. Büyüt ile tam pencereye dönersin.": "A small window; the main window hides. Expand takes you back to the full window.",

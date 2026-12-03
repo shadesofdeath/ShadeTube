@@ -3,6 +3,7 @@
 #include "app/WinShell.h"
 #include "core/I18n.h"
 #include "core/Log.h"
+#include "core/Settings.h"
 
 #include <shellapi.h>
 #include <windowsx.h>
@@ -56,6 +57,7 @@ Tray::Tray(bool darkMenus) : accent_(winshell::kLogoAccent) {
     // An elevated instance would otherwise never see Explorer's broadcast.
     ChangeWindowMessageFilterEx(hwnd_, taskbarCreated_, MSGFLT_ALLOW, nullptr);
     tip_ = L"ShadeTube";
+    mono_ = Settings::get().trayIconMono;
     loadIcon();
     add();   // may fail while Explorer is still starting (autostart): TaskbarCreated retries
 }
@@ -76,8 +78,12 @@ Tray::~Tray() {
 
 void Tray::loadIcon() {
     const UINT dpi = hwnd_ ? GetDpiForWindow(hwnd_) : 96;
-    // The app icon in the accent at the small-icon size (the exe's own icon for the logo's color).
-    HICON icon = winshell::appIcon(GetSystemMetricsForDpi(SM_CXSMICON, dpi), accent_);
+    const int px = GetSystemMetricsForDpi(SM_CXSMICON, dpi);
+    // One color like Windows' own icons, or the app icon in the accent at the small-icon size (the exe's own icon for
+    // the logo's color).
+    monoLight_ = winshell::systemUsesLightTheme();
+    HICON icon = mono_ ? winshell::trayMarkIcon(px, winshell::glyphColor(monoLight_)) : nullptr;
+    if (!icon) icon = winshell::appIcon(px, accent_);
     if (!icon) icon = static_cast<HICON>(CopyIcon(LoadIconW(nullptr, IDI_APPLICATION)));
     // The shell keeps its own copy of what NIM_ADD / NIM_MODIFY handed it: the old icon can go once replaced.
     if (icon_) DestroyIcon(icon_);
@@ -88,6 +94,16 @@ void Tray::setAccent(uint32_t rgb) {
     rgb &= 0xFFFFFF;
     if (rgb == accent_) return;
     accent_ = rgb;
+    if (!mono_) refreshIcon();   // the one-color icon has no accent
+}
+
+void Tray::setMono(bool on) {
+    if (on == mono_) return;
+    mono_ = on;
+    refreshIcon();
+}
+
+void Tray::refreshIcon() {
     const HICON old = std::exchange(icon_, nullptr);
     loadIcon();
     if (added_) {
@@ -223,6 +239,12 @@ LRESULT Tray::handle(UINT msg, WPARAM wp, LPARAM lp) {
         }
         default: break;
         }
+        return 0;
+    }
+    if (msg == WM_SETTINGCHANGE && mono_ && lp &&
+        std::wstring_view(reinterpret_cast<const wchar_t*>(lp)) == L"ImmersiveColorSet" &&
+        winshell::systemUsesLightTheme() != monoLight_) {
+        refreshIcon();   // Windows' mode changed: white on a dark taskbar, dark on a light one
         return 0;
     }
     if (taskbarCreated_ && msg == taskbarCreated_) {

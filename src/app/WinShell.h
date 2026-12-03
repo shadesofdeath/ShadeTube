@@ -101,6 +101,9 @@ std::vector<uint32_t> renderAppIcon(int px, uint32_t rgb);
 // That icon as an HICON: kLogoAccent loads the exe's own icon (resource 1) at that size, so the default look is the
 // .ico itself; any other color renders renderAppIcon() (falling back to the .ico). nullptr on failure; DestroyIcon.
 HICON appIcon(int px, uint32_t rgb);
+// The tray's one-color mark (Settings::trayIconMono, issue #5): the logo as a flat glyph in `rgb`, like Windows' own
+// tray icons (white on a dark taskbar: glyphColor(systemUsesLightTheme())). nullptr on failure; DestroyIcon.
+HICON trayMarkIcon(int px, uint32_t rgb);
 
 // A window's own icon (WM_SETICON big + small: title bar, taskbar button, Alt+Tab) in an accent, sized for the window's
 // DPI (SM_CXICON / SM_CXSMICON). apply() renders only when the color or the DPI changed (call it again after

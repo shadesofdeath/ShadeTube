@@ -56,6 +56,11 @@ public:
     // The icon's accent (0xRRGGBB; winshell::kLogoAccent = the exe's own icon): re-rendered and swapped in place
     // (NIM_MODIFY) when it changes.
     void setAccent(uint32_t rgb);
+#ifdef _WIN32
+    // One-color icon (Settings::trayIconMono): white on a dark taskbar, near-black on a light one, following Windows'
+    // mode live. Off: the app icon in the accent.
+    void setMono(bool on);
+#endif
 
     std::function<void()> onActivate;              // left click / keyboard select
     std::function<MenuState()> menuState;          // queried right before the menu opens
@@ -67,12 +72,15 @@ private:
     LRESULT handle(UINT msg, WPARAM wp, LPARAM lp);
     bool add();                                    // NIM_ADD + NIM_SETVERSION (logs the result)
     void loadIcon();
+    void refreshIcon();                            // loadIcon + NIM_MODIFY
     void showMenu(POINT anchor);
     void run(const std::function<void()>& fn) const;   // exceptions never escape into the shell
 
     HWND hwnd_ = nullptr;
     HICON icon_ = nullptr;
     UINT taskbarCreated_ = 0;
+    bool mono_ = false;                            // setMono
+    bool monoLight_ = false;                       // the light taskbar the mono icon was drawn for
 #else
 public:
     struct Impl;

@@ -313,6 +313,7 @@ private:
     Point toDip(LPARAM lp) const;
     void setDwmBackdrop(bool on);
     void applyFrameColors();   // DWM border + caption color (bg.base; no caption color under Mica)
+    void unextendFrame();      // the DWM frame back to the window's edges (a theming tool may have extended it)
 #endif
     void placeImeWindows();          // the input method's composition / candidate windows at the focused caret
     Widget* hitTest(Point p);

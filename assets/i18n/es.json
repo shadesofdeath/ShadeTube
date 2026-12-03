@@ -534,6 +534,8 @@
   "Sayfa geçişleri ve mikro animasyonlar anında gerçekleşir.": "Las transiciones de página y las microanimaciones son instantáneas.",
   "Kapatınca sistem tepsisine küçült": "Minimizar en la bandeja del sistema al cerrar",
   "Pencereyi kapattığında ShadeTube bildirim alanında çalmaya devam eder. Tamamen çıkmak için tepsi simgesine sağ tıklayıp Çıkış'ı seç.": "Al cerrar la ventana, ShadeTube sigue sonando en el área de notificación. Para salir del todo, haz clic derecho en el icono de la bandeja y elige Salir.",
+  "Tek renk tepsi simgesi": "Icono de bandeja monocromo",
+  "Bildirim alanındaki simge, Windows'un kendi simgeleri gibi beyaz olur; açık görev çubuğunda koyu.": "El icono del área de notificación se vuelve blanco como los iconos del propio Windows; oscuro en una barra de tareas clara.",
   "Mini oynatıcı": "Minirreproductor",
   "Her zaman üstte duran küçük pencere; ana pencere gizlenir. Büyüt ile tam pencereye dönersin, konumu hatırlanır.": "Una ventana pequeña siempre visible encima de las demás; la ventana principal se oculta. Con Expandir vuelves a la ventana completa y se recuerda su posición.",
   "Küçük bir pencere; ana pencere gizlenir. Büyüt ile tam pencereye dönersin.": "Una ventana pequeña; la ventana principal se oculta. Con Expandir vuelves a la ventana completa.",
