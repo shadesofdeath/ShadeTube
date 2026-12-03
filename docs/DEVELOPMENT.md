@@ -5150,6 +5150,16 @@ pass their offline tests on Linux; Windows builds exactly as before.
   network drops them. A module with its own CURL handle (alternative
   sources, radio, podcasts) calls `http::prepareCurl(handle, url)` for the shared pool and proxy, and
   `proxy::reportCurl(handle, code)` after the transfer.
+- **Address family (YouTube's bot check)**: "Sign in to confirm you're not a bot" is per address, and on some
+  networks YouTube flags the IPv6 address and not the IPv4 one, or the other way round. When the stream manifest fails
+  with it, `MatchService` (`manifestOverFamilies`) tries IPv4, then IPv6, once each; the first that plays is kept for
+  the session (`http::setYoutubeFamily`, not saved), else the family goes back and the first error stands. Not with a
+  named proxy (it decides the route). `prepare()` sets `CURLOPT_IPRESOLVE` on every handle: YouTube's own hosts
+  (youtube.com, youtu.be, googlevideo.com) use that family, a googlevideo URL always the family of the address it was
+  handed out to (`ip=<addr>` / `/ip/<addr>/`, `http::familyOfUrl`), so a playing stream keeps working across a switch;
+  every other host is unchanged (any family). YoutubeExplode's "not available" error now carries the player's reason,
+  which is how the bot check is told apart from a removed video. Dev: `SHADETUBE_YOUTUBE_FAMILY=v4|v6` starts on that
+  family. Windows (WinHTTP) has no per-request family: unchanged there.
 - **Proxy**: libcurl speaks HTTP and SOCKS5 (`socks5h`, the proxy resolves names) itself, so Linux has no local bridge;
   `proxy::openConnection` gives a socket tunnelled through the proxy for raw TCP. Every transfer through the named proxy
   reports success or the kind of problem (name not found, unreachable, timeout, refused, credentials wanted or

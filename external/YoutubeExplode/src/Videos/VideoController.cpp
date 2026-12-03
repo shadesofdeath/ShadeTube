@@ -63,8 +63,12 @@ PlayerResponse VideoController::requestPlayer(const std::string& videoId, const 
         headers.emplace_back("X-Goog-Visitor-Id", *visitorData);
     auto raw = context_.postJson(kPlayerEndpoint, body, ct, headers);
     auto response = PlayerResponse::parse(raw);
-    if (!response.isAvailable())
-        throw Exceptions::VideoUnavailableException("Video '" + videoId + "' is not available.");
+    if (!response.isAvailable()) {
+        // The reason tells YouTube's bot check ("Sign in to confirm you're not a bot") apart from a removed video.
+        const auto reason = response.playabilityError();
+        throw Exceptions::VideoUnavailableException("Video '" + videoId + "' is not available." +
+                                                    (reason ? " Reason: '" + *reason + "'." : std::string()));
+    }
     ensurePlayable(videoId, response);
     return response;
 }

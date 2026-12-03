@@ -104,6 +104,19 @@ void cancelAll();
 // (CURLOPT_ACCEPT_ENCODING) and redirects. SHADETUBE_OFFLINE is not applied (as with the private WinHTTP sessions on
 // Windows). Any thread; call it again for a new URL on a reused handle.
 void prepareCurl(void* curl, const std::string& url);
+
+// Linux / macOS: YouTube's bot check ("Sign in to confirm you're not a bot") is per address, and on some networks it
+// flags the IPv6 address and not the IPv4 one, or the other way round. Requests to YouTube's own hosts go over the
+// address family set here (Any until a bot check makes the caller try another one; kept for the session, not saved).
+// googlevideo stream URLs carry the address they were handed out to (ip=<addr> / .../ip/<addr>/...) and only play
+// from it, so every transfer of such a URL goes over that address's family: a playing stream keeps working across a
+// switch. Any thread.
+enum class IpFamily { Any, V4, V6 };
+IpFamily youtubeFamily();
+void setYoutubeFamily(IpFamily family);
+const char* familyName(IpFamily family);       // "any" | "IPv4" | "IPv6"
+// The family a googlevideo URL is bound to (its ip= / /ip/ part); Any when it names none.
+IpFamily familyOfUrl(std::string_view url);
 #endif
 
 } // namespace st::http

@@ -158,8 +158,41 @@ struct Easy {
     Easy& operator=(const Easy&) = delete;
 };
 
+// Dev: SHADETUBE_YOUTUBE_FAMILY=v4|v6 starts YouTube requests on that family (to try the bot-check switch on a
+// network that flags one of them).
+IpFamily initialYoutubeFamily() {
+    const char* v = std::getenv("SHADETUBE_YOUTUBE_FAMILY");
+    const std::string_view s = v ? v : "";
+    return s == "v4" ? IpFamily::V4 : s == "v6" ? IpFamily::V6 : IpFamily::Any;
+}
+
+std::atomic<IpFamily> gYoutubeFamily{initialYoutubeFamily()};
+
+// youtube.com, its subdomains, youtu.be, googlevideo.com (Innertube, watch pages, manifests, streams).
+bool youtubeHost(std::string_view url) {
+    size_t start = url.find("://");
+    start = start == std::string_view::npos ? 0 : start + 3;
+    std::string_view host = url.substr(start, url.find_first_of("/:?#", start) - start);
+    auto endsWith = [&](std::string_view d) {
+        return host == d || (host.size() > d.size() && host.ends_with(d) && host[host.size() - d.size() - 1] == '.');
+    };
+    return endsWith("youtube.com") || endsWith("youtu.be") || endsWith("googlevideo.com");
+}
+
+long curlResolve(IpFamily f) {
+    return f == IpFamily::V4 ? CURL_IPRESOLVE_V4 : f == IpFamily::V6 ? CURL_IPRESOLVE_V6 : CURL_IPRESOLVE_WHATEVER;
+}
+
+// The address family for a transfer of `url` (see Http.h): a stream URL's own, else YouTube's, else any.
+long resolveFor(const std::string& url) {
+    if (!youtubeHost(url)) return CURL_IPRESOLVE_WHATEVER;
+    if (const IpFamily bound = familyOfUrl(url); bound != IpFamily::Any) return curlResolve(bound);
+    return curlResolve(gYoutubeFamily.load(std::memory_order_relaxed));
+}
+
 void prepare(CURL* h, const std::string& url) {
     Share::attach(h);
+    curl_easy_setopt(h, CURLOPT_IPRESOLVE, resolveFor(url));   // set every time: handles are reused
     curl_easy_setopt(h, CURLOPT_URL, url.c_str());
     curl_easy_setopt(h, CURLOPT_NOSIGNAL, 1L);
 #if LIBCURL_VERSION_NUM >= 0x075500
@@ -385,6 +418,34 @@ bool simulatedOffline() {
 std::shared_ptr<YoutubeExplode::Http::IHttpClient> client() {
     static const auto instance = std::make_shared<CurlClient>();
     return instance;
+}
+
+IpFamily youtubeFamily() { return gYoutubeFamily.load(std::memory_order_relaxed); }
+
+void setYoutubeFamily(IpFamily family) { gYoutubeFamily.store(family, std::memory_order_relaxed); }
+
+const char* familyName(IpFamily family) {
+    return family == IpFamily::V4 ? "IPv4" : family == IpFamily::V6 ? "IPv6" : "any";
+}
+
+IpFamily familyOfUrl(std::string_view url) {
+    std::string_view ip;
+    for (std::string_view key : {"?ip=", "&ip="}) {
+        if (const size_t at = url.find(key); at != std::string_view::npos) {
+            ip = url.substr(at + key.size());
+            break;
+        }
+    }
+    if (ip.empty()) {
+        if (const size_t at = url.find("/ip/"); at != std::string_view::npos) ip = url.substr(at + 4);
+    }
+    ip = ip.substr(0, ip.find_first_of("/&?#"));
+    if (ip.empty()) return IpFamily::Any;
+    if (ip.find(':') != std::string_view::npos || ip.find("%3A") != std::string_view::npos ||
+        ip.find("%3a") != std::string_view::npos)
+        return IpFamily::V6;
+    return std::all_of(ip.begin(), ip.end(), [](char c) { return (c >= '0' && c <= '9') || c == '.'; }) ? IpFamily::V4
+                                                                                                         : IpFamily::Any;
 }
 
 void prepareCurl(void* curl, const std::string& url) {

@@ -4,6 +4,7 @@
 #include "core/Log.h"
 #include "core/SafeFile.h"
 #include "core/Paths.h"
+#include "core/Proxy.h"
 #include "core/Settings.h"
 
 #include <YoutubeExplode/Exceptions.hpp>
@@ -11,6 +12,8 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cctype>
+#include <mutex>
 #include <format>
 #include <cstdlib>
 #include <exception>
@@ -74,6 +77,64 @@ constexpr auto kYoutubeLimitedFor = std::chrono::minutes(3);
 
 bool isRateLimit(const std::exception& e) {
     return dynamic_cast<const yte::Exceptions::RequestLimitExceededException*>(&e) != nullptr;
+}
+
+#ifndef _WIN32
+// YouTube's bot check ("Sign in to confirm you're not a bot"): it is per address (core/Http.h, IpFamily).
+bool botCheck(const std::exception& e) {
+    std::string what = e.what();
+    std::transform(what.begin(), what.end(), what.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return what.find("not a bot") != std::string::npos;
+}
+#endif
+
+// The stream manifest of `videoId`. Linux / macOS: when YouTube's bot check refuses it, the other address families are
+// tried once each (IPv4, then IPv6); the first that plays is kept for the rest of the session, else the family goes
+// back and the first error stands. One switch at a time: a request refused meanwhile retries on the switched family.
+// Not with a named proxy (it decides the route). Windows (WinHTTP) has no per-request family.
+yte::Videos::Streams::StreamManifest manifestOverFamilies(yte::YoutubeClient& client, const std::string& videoId,
+                                                          const yte::CancellationToken& ct) {
+#ifdef _WIN32
+    return client.videos().streams().getManifest(videoId, ct);
+#else
+    const http::IpFamily before = http::youtubeFamily();
+    try {
+        return client.videos().streams().getManifest(videoId, ct);
+    } catch (const yte::Exceptions::OperationCanceledException&) {
+        throw;
+    } catch (const std::exception& e) {
+        if (!botCheck(e) || proxy::named()) throw;
+        static std::mutex switching;
+        std::lock_guard lock(switching);
+        const auto original = std::current_exception();
+        if (const http::IpFamily now = http::youtubeFamily(); now != before) {
+            try {
+                return client.videos().streams().getManifest(videoId, ct);   // another request switched meanwhile
+            } catch (const yte::Exceptions::OperationCanceledException&) {
+                throw;
+            } catch (const std::exception&) {
+                std::rethrow_exception(original);
+            }
+        }
+        for (const http::IpFamily other : {http::IpFamily::V4, http::IpFamily::V6}) {
+            if (other == before) continue;
+            http::setYoutubeFamily(other);
+            try {
+                auto manifest = client.videos().streams().getManifest(videoId, ct);
+                ST_LOG_WARN("youtube", "bot check over {}: {} plays over {}, which YouTube requests use from now on",
+                            http::familyName(before), videoId, http::familyName(other));
+                return manifest;
+            } catch (const yte::Exceptions::OperationCanceledException&) {
+                http::setYoutubeFamily(before);
+                throw;
+            } catch (const std::exception& retry) {
+                ST_LOG_INFO("youtube", "{} over {} failed too: {}", videoId, http::familyName(other), retry.what());
+            }
+        }
+        http::setYoutubeFamily(before);
+        std::rethrow_exception(original);
+    }
+#endif
 }
 
 // A new YouTube session at most this often: a refused URL from a session this young is not the session's fault.
@@ -336,7 +397,7 @@ StreamInfo MatchService::youtubeStream(const std::string& videoId, bool allowWeb
 StreamInfo MatchService::pickYoutubeStream(const std::string& videoId, bool allowWebm, bool lowQuality, const CT& ct,
                                            const std::string* smallestOf) {
     const auto started = std::chrono::system_clock::now();   // the session this manifest belongs to was current then
-    const auto manifest = client_.videos().streams().getManifest(videoId, ct);
+    const auto manifest = manifestOverFamilies(client_, videoId, ct);
     std::shared_ptr<const yte::Videos::Streams::IAudioStreamInfo> best;
 
     auto audioOnly = manifest.getAudioOnlyStreams();
@@ -402,7 +463,7 @@ VideoStreamInfo MatchService::videoStream(const std::string& videoId, int maxRow
     if (failedFresh) renewYoutubeSession(failedFetched, "a fresh video stream of " + videoId + " failed");
     for (int attempt = 0;; ++attempt) {
         const auto started = std::chrono::system_clock::now();
-        const auto manifest = client_.videos().streams().getManifest(videoId, ct);
+        const auto manifest = manifestOverFamilies(client_, videoId, ct);
         std::vector<VideoCandidate> candidates;
         std::vector<std::shared_ptr<const yte::Videos::Streams::IVideoStreamInfo>> sources;
         for (const auto& s : manifest.getVideoStreams()) {
