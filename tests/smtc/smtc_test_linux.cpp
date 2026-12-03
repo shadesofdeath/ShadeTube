@@ -7,6 +7,9 @@
 //                       clear() stops it; destroying the object gives the bus name up.
 //   smtc_test --hold N  exports a playing track and keeps it there for N seconds (for gdbus / dbus-monitor from outside).
 //
+// The checks run on a private bus of their own (GTestDBus: a dbus-daemon started for the test), so a ShadeTube that
+// runs meanwhile (it owns org.mpris.MediaPlayer2.ShadeTube on the session bus) can't answer in the test player's
+// place; without dbus-daemon, and with --hold, the session bus.
 // Exit codes: 0 ok, 1 init failed, 3 a check failed. Needs a session bus (DBUS_SESSION_BUS_ADDRESS); plays nothing.
 #include "app/Smtc.h"
 #include "catalog/Models.h"
@@ -381,6 +384,15 @@ void runClient(Smtc& smtc, Received& rx, CoverServer& cover, std::atomic<bool>& 
 } // namespace
 
 int main(int argc, char** argv) {
+    const bool hold = argc > 2 && std::strcmp(argv[1], "--hold") == 0;
+    // The private bus, before anything connects to "the session bus" (DBUS_SESSION_BUS_ADDRESS points at it from here).
+    GTestDBus* privateBus = nullptr;
+    if (gchar* daemon = hold ? nullptr : g_find_program_in_path("dbus-daemon")) {
+        g_free(daemon);
+        privateBus = g_test_dbus_new(G_TEST_DBUS_NONE);
+        g_test_dbus_up(privateBus);
+        std::printf("(a private bus: %s)\n", g_test_dbus_get_bus_address(privateBus));
+    }
     const std::filesystem::path dir = std::filesystem::temp_directory_path() / ("shadetube-smtc-test-" + std::to_string(getpid()));
     std::filesystem::create_directories(dir);
     setenv("SHADETUBE_DATA_DIR", dir.c_str(), 1);
@@ -454,7 +466,7 @@ int main(int argc, char** argv) {
         smtc->setLoop(Smtc::Loop::Playlist);
         smtc->setPlaying(true);
 
-        if (argc > 2 && std::strcmp(argv[1], "--hold") == 0) {
+        if (hold) {
             const int secs = std::atoi(argv[2]);
             std::printf("holding the player for %d s\n", secs);
             st::Dispatcher::pump(std::chrono::seconds(secs));
@@ -474,5 +486,9 @@ int main(int argc, char** argv) {
     st::log::shutdown();
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
+    if (privateBus) {
+        g_test_dbus_stop(privateBus);   // not _down: GLib's shared session connection lives to the end
+        g_object_unref(privateBus);
+    }
     return rc;
 }
