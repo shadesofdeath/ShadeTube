@@ -941,7 +941,10 @@ Window::Window(const WindowOptions& options) : gtk_(std::make_unique<Gtk>()), op
     gtk_window_set_resizable(GTK_WINDOW(g.window), options.resizable);
     if (options.customChrome) {
         // Client-side decorations without a title bar: GTK keeps the shadow and the resize edges outside the content.
+        // The stand-in title bar is hidden: shown, the theme's .titlebar min-height (46 px in GTK's default theme) put
+        // an empty strip above the content and took it from the window's size.
         GtkWidget* none = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+        gtk_widget_set_visible(none, FALSE);
         gtk_window_set_titlebar(GTK_WINDOW(g.window), none);
     }
     // The size in logical pixels (GTK's DIPs; the window keeps it whatever the zoom). Too large for the screen: 92 %

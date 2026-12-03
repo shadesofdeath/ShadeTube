@@ -5190,9 +5190,12 @@ Direct2D / DirectWrite / D3D11 unchanged.
   `ImageDecode_linux.cpp` (libjpeg-turbo / libpng / libwebp, gdk-pixbuf for the rest), `Bitmap_cairo.cpp`. The app
   sees one API: `gfx::Matrix`, `gfx::Bitmap` / `BitmapPtr`, `gfx::TextLayout`, `Offscreen` (draw into a picture, read
   its pixels back: the share card, the cover palette, blurred backdrops), `encodePng`. A few Linux-only helpers stand in
-  for Direct2D effects (`fillLinearGradient` with stops, `textGradient`).
-- **ui::Window** (`Window_gtk.cpp`): one GtkDrawingArea in a GtkWindow with client-side decorations and an empty title
-  bar (the app draws its own, as on Windows). A press on a drag region moves the window (`gdk_toplevel_begin_move`;
+  for Direct2D effects (`fillLinearGradient` with stops, `textGradient`). `Canvas::text` puts every line's baseline on
+  a whole device pixel, as `DrawTextLayout` does without `NO_SNAP` (else a paragraph whose line height isn't whole
+  pixels blurs every other line).
+- **ui::Window** (`Window_gtk.cpp`): one GtkDrawingArea in a GtkWindow with client-side decorations and a hidden
+  stand-in title bar (the app draws its own, as on Windows; a visible empty one gets the theme's `.titlebar`
+  min-height, 46 px in GTK's default theme, above the content). A press on a drag region moves the window (`gdk_toplevel_begin_move`;
   double click maximizes, right click the window menu, unless `onDragRegionDoubleClick` / `onDragRegionMenu` are set);
   an 8 px band inside the edges resizes it. Frames on demand: a GLib source looks at every window before the loop
   sleeps and queues a draw for one that needs a frame, painted at the frame clock's tick; an idle window costs no CPU.
@@ -5217,11 +5220,17 @@ Direct2D / DirectWrite / D3D11 unchanged.
   resizes the window while the content cross-fades, the square grows from its right / bottom edges, the saved place
   keeps the size. The menu is native (`ui/NativeMenu`), a double click on the surface goes back to the main window.
   GTK 4 has no "always on top": the menu entry and the `mini-on-top` action are left out.
-- **Gated on Linux** (no dead buttons): video mode (`video::kAvailable` false; `VideoMode_linux_stub.cpp` answers "not
-  offered", so the player bar, Now Playing, the palette and Ayarlar › OYNATMA show no way into it, and the
-  `video-mode` / `video-window` actions are left out of the shortcut table), the dev demos built on Win32 messages
-  and process counters (`SHADETUBE_MEM_DEMO`, the pointer steps of `SHADETUBE_PREVIEW_DEMO`), Windows' touch
-  press-and-hold switch. `SHADETUBE_OVERLAY_DEMO` runs on both: its `key=` / `type=` steps go through
+- **Video mode on Linux** (3.41, on audio's FFmpeg decoder, 3.85): `VideoPlayer::frame()` hands the picture as BGRA
+  rows in memory; `app/VideoMode` copies it into one cairo bitmap per new frame (`Picture::serial`), shared by the
+  views that show it, and draws it with cairo's GOOD filter (a box filter when smaller, so no shimmer in Now Playing).
+  The video window (`VideoWindow.cpp`) is a `ui::Window` on GTK: the picture is a drag region (moves the window; a
+  double click toggles full screen through `Window::setFullscreen`, where the surface is client area as on Windows),
+  F / Esc / Ctrl+W as on Windows. Only its size is remembered (the desktop places it); no "always on top" button.
+  `SHADETUBE_VIDEO_DEMO` runs (`minimize` / `restore` through `Window::show`, `captiondblclick` through the drag
+  region's double click; `nchit` is Windows-only).
+- **Gated on Linux** (no dead buttons): the Mica row of Ayarlar › Görünüm (and "Mica" in that card's subtitle), the
+  mini player's and the video window's "always on top", the dev demos built on Win32 messages and process counters
+  (`SHADETUBE_MEM_DEMO`, the pointer steps of `SHADETUBE_PREVIEW_DEMO`), Windows' touch press-and-hold switch. `SHADETUBE_OVERLAY_DEMO` runs on both: its `key=` / `type=` steps go through
   `Window::simulateKey` / `simulateText` on Linux.
 - **Packages**: `libgtk-4-dev librsvg2-dev libpango1.0-dev libcairo2-dev libharfbuzz-dev libfontconfig-dev
   libjpeg-turbo8-dev libpng-dev libwebp-dev` (most come with GTK). Tests on both: `uiport_test` (text layouts of the
@@ -5722,9 +5731,10 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   the GdkPixbuf loaders (WebP only with its loader). Radio country names need iso-codes (else the station's English
   name). The metered check knows NetworkManager's flag only (no roaming or over-limit). The microphone privacy
   shortcut of song recognition is Windows-only.
-- **Linux port — ui** (3.84): video mode is not offered on Linux until the window side draws st_video's pictures (3.85). The mini player
-  cannot place itself (Wayland: no snapping, no remembered position, a mode switch resizes from where the desktop
-  keeps the window) and cannot stay on top (GTK 4 has no such request). Text is drawn unhinted with grayscale
+- **Linux port — ui** (3.84): the mini player cannot place itself (Wayland: no snapping, no remembered position, a
+  mode switch resizes from where the desktop keeps the window); neither it nor the video window can stay on top (GTK 4
+  has no such request), and the video window remembers only its size. Video pictures are copied once per frame into
+  a cairo bitmap and scaled on the CPU (no GPU path: a 1080p video in a large window costs CPU time). Text is drawn unhinted with grayscale
   antialiasing (no subpixel ClearType look); the Mica window backdrop is Windows-only (the menus' and dialogs' own
   acrylic is drawn on both). `SHADETUBE_MEM_DEMO` and the pointer steps of `SHADETUBE_PREVIEW_DEMO` only log on
   Linux.
