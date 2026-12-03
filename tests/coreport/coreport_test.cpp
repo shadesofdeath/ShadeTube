@@ -123,6 +123,8 @@ static void utf() {
     CHECK(equalsIgnoreCase(L"Çay Saati", L"çAY sAATİ") == false);   // İ is not I in the simple mappings
     CHECK(equalsIgnoreCase(L"Çay Saati", L"çAY sAATI"));
     CHECK(!equalsIgnoreCase(L"Straße", L"STRASSE"));
+    CHECK(!equalsIgnoreCase(L"ısık", L"isik") && !equalsIgnoreCase(L"ısık", L"ISIK"));   // ı is not i / I ordinally
+    CHECK(equalsIgnoreCase(L"ısık", L"ıSıK"));
     CHECK(compareText(L"Mix 2", L"Mix 10", true) < 0);
     CHECK(compareText(L"Mix 2", L"Mix 10") > 0);
     CHECK(compareText(L"abc", L"ABD") < 0);
