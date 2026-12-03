@@ -221,6 +221,35 @@ public:
     // playlistTracks(). "" when Spotify has no radio for the seed. Throws ApiError.
     std::string radioPlaylist(const std::string& seedUri, const CT& ct = {});
 
+    // ---- Smart shuffle (spotify/Enhance.cpp) --------------------------------------------------------------------
+    // What the web player's Smart Shuffle plays: a playlist resolved through the "enhance" lens (spclient
+    // context-resolve/v1/<uri>?spotify-apply-lenses=enhance) holds its own songs and Spotify's recommendations
+    // (provider "enhanced_recommendation"), and metadata["shuffle.distribution"] "d(N)" is each item's slot in
+    // Spotify's shuffled order. Liked Songs have to go through the web player's mirror playlist (kLikedSongsMirror):
+    // the collection URI answers 404 with the lens. Works with the web-player token of a free account.
+    struct EnhancedItem {
+        std::string uri;            // spotify:track:...
+        std::string uid;            // the row uid ("minus" names the pick by it)
+        bool recommended = false;   // metadata.provider "enhanced_recommendation"
+        int slot = 0;               // shuffle.distribution "d(N)" -> N; 0 = missing or unreadable
+    };
+    // The playlist (a spotify:playlist: URI) through the lens. Throws ApiError.
+    std::vector<EnhancedItem> enhancedContext(const std::string& playlistUri, const CT& ct = {});
+    // The answer -> its items, in the answer's order. Items without a uri are skipped.
+    static std::vector<EnhancedItem> parseEnhancedContext(const nlohmann::json& j);
+    // Spotify's picks only, in its order: the recommended items by slot, those without one after them (in the answer's
+    // order), each uri once.
+    static std::vector<EnhancedItem> enhancedPicks(const std::vector<EnhancedItem>& items);
+    // POST playlist/v2/playlist/<id>/signals?spotify-apply-lenses=enhance with one signal, as the web player sends it:
+    // "reset" (a new set of picks, sent when Smart Shuffle is turned on; no uid) or "minus" (the pick with row `uid` is
+    // dropped and Spotify plans the list again). Throws ApiError.
+    void sendEnhanceSignal(const std::string& playlistUri, const std::string& identifier, const std::string& uid = {},
+                           const CT& ct = {});
+    // The signal's `data`: SignalData{1: lensIdentifier "enhance", 3: itemId = the uid's hex digits as bytes}, base64.
+    // An empty (or not hex) uid leaves the item id out ("reset").
+    static std::string enhanceSignalData(const std::string& uid);
+    static constexpr const char* kLikedSongsMirror = "spotify:playlist:37i9dQZF1F5p3rmiWPIYgZ";
+
     // One track (spotify:track: URI or base62 id) from the web player's metadata service (spclient metadata/4, JSON):
     // name, artists, album (URI, name, cover) and duration, e.g. for a pasted track link. Throws ApiError (404 when
     // Spotify doesn't know the id).

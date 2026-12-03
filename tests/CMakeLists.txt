@@ -60,6 +60,7 @@ set(_linux_tests
     scrobble
     services
     smartlists
+    smartshuffle
     smtc
     sponsorblock
     stats

@@ -1720,6 +1720,7 @@ void QueuePanel::showRowMenu(int i, gfx::Point windowPos) {
         items.push_back(ui::MenuItem::sep());
         if (smartshuffle::canAdd({}, track))
             items.push_back({tr(L"Bu öneriyi listeye ekle"), "plus", L"", [track] { smartshuffle::add({}, track); }});
+        items.push_back({tr(L"Bu şarkıyı önerme"), "minus", L"", [track] { smartshuffle::hide({}, track); }});
         items.push_back({tr(L"Önerileri gösterme"), "close", L"", [] { smartshuffle::stop({}); }});
     }
     items.push_back(ui::MenuItem::sep());

@@ -4,24 +4,35 @@
 //      recommended), the queue's insertion points (3-4 own songs apart, never two recommendations in a row, never right
 //      after the playing song, only within the window, deterministic, planning again after inserting adds nothing,
 //      existing recommendations respected, the run before the playing song counted) and interleave() for "Geliştir".
-//   2. A real player::Player on generated WAVs (volume 0, like playback_test): recommendations inserted into the queue
+//      inOrder() filters Spotify's smart shuffle picks the same way and keeps their order.
+//   2. Spotify's smart shuffle (spotify/Enhance.cpp, offline): context-resolve through the "enhance" lens parsed
+//      (metadata.provider, shuffle.distribution "d(N)", missing / unreadable slots, items without a uri), the picks in
+//      Spotify's order (slots first, the rest behind in the answer's order, each uri once), and the requests on a
+//      recording transport (URLs, headers, the "reset" / "minus" bodies, a 429 with Retry-After, a refused URI).
+//   3. A real player::Player on generated WAVs (volume 0, like playback_test): recommendations inserted into the queue
 //      keep their flag, dropRecommendations() takes only the upcoming ones out for good (a reshuffle doesn't bring them
 //      back, the playing one stays), clearRecommended() turns one into an ordinary item, and the session keeps the flag.
 //   smartshuffle_test
-// Runs in a temporary profile (SHADETUBE_DATA_DIR) and needs an audio output device for part 2.
+// Runs in a temporary profile (SHADETUBE_DATA_DIR) and needs an audio output device for part 3 (Linux: the null
+// backend of tools/run-linux-tests.sh does).
 #include "app/SmartMix.h"
 #include "core/Dispatcher.h"
 #include "player/Player.h"
+#include "spotify/SpotifyApi.h"
 #include "youtube/MatchService.h"
 
-#include <windows.h>
+#include "../TestEnv.h"
+
+#include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <clocale>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <vector>
@@ -128,6 +139,30 @@ void testCandidates() {
     CHECK(spread);   // 6 + 6: the artists alternate
 }
 
+void testInOrder() {
+    std::printf("picks in their own order (Spotify's smart shuffle)\n");
+    std::vector<Track> picks = {T("s5", "Five", "A"), T("s1", "One", "A"), T("s9", "Nine", "B"), T("s2", "Two", "A")};
+    Track unplayable = T("s7", "Seven", "C");
+    unplayable.playable = false;
+    picks.insert(picks.begin() + 2, unplayable);
+    picks.push_back(T("s3", "Five - Remastered", "A"));   // the same song as s5
+    picks.push_back(T("s4", "Already Here", "D"));
+    picks.push_back(T("s6", "Blocked Song", "E"));
+    picks.push_back(T("", "No id", "F"));
+    mix::Exclusions ex;
+    ex.add(T("own", "Already Here", "D"));
+    const auto out = mix::inOrder(picks, ex, [](const Track& t) { return t.id == "s6"; });
+    std::vector<std::string> ids;
+    bool allRec = true;
+    for (const auto& t : out) {
+        ids.push_back(t.id);
+        allRec = allRec && t.recommended;
+    }
+    CHECK((ids == std::vector<std::string>{"s5", "s1", "s9", "s2"}));   // the given order, two A's in a row included
+    CHECK(allRec);
+    CHECK(mix::inOrder({}, ex, nullptr).empty());
+}
+
 void testInsertionPoints() {
     std::printf("insertion points\n");
     // A plain 20-song queue, playing the first.
@@ -203,6 +238,115 @@ void testInterleave() {
     CHECK(mix::interleave(own, {}, 5).size() == own.size());
 }
 
+// ---- Spotify's smart shuffle answers --------------------------------------------------------------------------------
+
+void testEnhancedParsing() {
+    std::printf("Spotify smart shuffle: context-resolve through the enhance lens\n");
+    using st::spotify::Api;
+    // The shape of a live answer (made-up ids): own songs and picks with slots, a pick without a slot, one with an
+    // unreadable slot, a duplicate pick and an item without a uri.
+    const auto j = nlohmann::json::parse(R"json({
+      "metadata": {"context_description": "Test", "enhanced_context": "true"},
+      "pages": [{"tracks": [
+        {"uri": "spotify:track:own0000000000000000001", "uid": "a1", "metadata": {"shuffle.distribution": "d(2.0)"}},
+        {"uri": "spotify:track:own0000000000000000002", "uid": "a2", "metadata": {}},
+        {"uri": "spotify:track:rec0000000000000000009", "uid": "b9",
+         "metadata": {"provider": "enhanced_recommendation", "shuffle.distribution": "d(9.0)"}},
+        {"uri": "spotify:track:rec0000000000000000003", "uid": "b3",
+         "metadata": {"provider": "enhanced_recommendation", "shuffle.distribution": "d(3.0)"}},
+        {"uri": "spotify:track:rec0000000000000000000", "uid": "b0", "metadata": {"provider": "enhanced_recommendation"}},
+        {"uri": "spotify:track:recbad000000000000000", "uid": "bx",
+         "metadata": {"provider": "enhanced_recommendation", "shuffle.distribution": "d(soon)"}},
+        {"uri": "spotify:track:rec0000000000000000003", "uid": "b3again",
+         "metadata": {"provider": "enhanced_recommendation", "shuffle.distribution": "d(12.0)"}},
+        {"uid": "nouri", "metadata": {"provider": "enhanced_recommendation"}}
+      ]}]
+    })json");
+    const auto items = Api::parseEnhancedContext(j);
+    CHECK(items.size() == 7);   // the item without a uri is skipped
+    CHECK(!items[0].recommended && items[0].slot == 2 && items[1].slot == 0);
+    CHECK(items[2].recommended && items[2].slot == 9 && items[2].uid == "b9");
+    CHECK(items[4].slot == 0 && items[5].slot == 0);   // no slot / "d(soon)"
+    const auto picks = Api::enhancedPicks(items);
+    std::vector<std::string> order;
+    for (const auto& p : picks) order.push_back(p.uri.substr(14));
+    // By slot, then the ones without a slot in the answer's order; the duplicate keeps its first row.
+    CHECK((order == std::vector<std::string>{"rec0000000000000000003", "rec0000000000000000009", "rec0000000000000000000",
+                                             "recbad000000000000000"}));
+    CHECK(!picks.empty() && picks.front().uid == "b3");
+    // The slots don't depend on the C locale (GTK sets the user's; Russian, German... write "49,0").
+    if (const char* was = std::setlocale(LC_NUMERIC, nullptr); std::setlocale(LC_NUMERIC, "ru_RU.UTF-8")) {
+        const std::string saved = was ? was : "C";
+        CHECK(Api::parseEnhancedContext(j)[2].slot == 9);
+        std::setlocale(LC_NUMERIC, saved.c_str());
+    } else {
+        std::printf("  (no ru_RU.UTF-8 locale here: the locale check is skipped)\n");
+    }
+    CHECK(Api::parseEnhancedContext(nlohmann::json::array()).empty());
+    CHECK(Api::parseEnhancedContext(nlohmann::json::parse(R"({"pages": [{"tracks": "none"}]})")).empty());
+}
+
+// What goes over the wire: a transport that records the requests and answers from a script.
+struct FakeSpotify : YoutubeExplode::Http::IHttpClient {
+    std::vector<YoutubeExplode::Http::HttpRequest> sent;
+    int status = 200;
+    std::string body = R"json({"pages": [{"tracks": [{"uri": "spotify:track:rec0000000000000000001", "uid": "c1",
+        "metadata": {"provider": "enhanced_recommendation", "shuffle.distribution": "d(3.0)"}}]}]})json";
+    YoutubeExplode::Http::HttpResponse send(const YoutubeExplode::Http::HttpRequest& r, const YoutubeExplode::CancellationToken&) override {
+        sent.push_back(r);
+        YoutubeExplode::Http::HttpResponse resp;
+        resp.statusCode = status;
+        resp.body = status == 200 ? body : "{}";
+        if (status == 429) resp.headers.push_back({"Retry-After", "30"});
+        return resp;
+    }
+};
+
+void testEnhancedRequests() {
+    std::printf("Spotify smart shuffle: the requests\n");
+    using st::spotify::Api;
+    auto fake = std::make_shared<FakeSpotify>();
+    Api api;
+    api.setCredentials("test-token", "test-cookie");
+    api.setTransport(fake);
+    const std::string base = "https://spclient.wg.spotify.com";
+    // The resolve: the web player's URL, the lens as a query parameter, the usual headers.
+    const auto items = api.enhancedContext(Api::kLikedSongsMirror);
+    CHECK(fake->sent.size() == 1 && fake->sent[0].method == "GET");
+    CHECK(fake->sent[0].url == base + "/context-resolve/v1/spotify:playlist:37i9dQZF1F5p3rmiWPIYgZ?spotify-apply-lenses=enhance");
+    CHECK(fake->sent[0].header("Authorization") == "Bearer test-token" && fake->sent[0].header("App-Platform") == "WebPlayer");
+    CHECK(items.size() == 1 && items[0].recommended && items[0].slot == 3 && items[0].uid == "c1");
+    // The signals: "reset" is byte for byte what the web player sends; "minus" names the row by its uid.
+    api.sendEnhanceSignal("spotify:playlist:37i9dQZF1DX18jTM2l2fJY", "reset");
+    api.sendEnhanceSignal("spotify:playlist:37i9dQZF1DX18jTM2l2fJY", "minus", "0123456789abcdef");
+    CHECK(fake->sent.size() == 3 && fake->sent[1].method == "POST");
+    CHECK(fake->sent[1].url == base + "/playlist/v2/playlist/37i9dQZF1DX18jTM2l2fJY/signals?spotify-apply-lenses=enhance");
+    using nlohmann::json;
+    CHECK(json::parse(fake->sent[1].body) ==
+          json::parse(R"({"emittedSignals":[{"identifier":"reset","data":"CgdlbmhhbmNl"}]})"));
+    CHECK(json::parse(fake->sent[2].body) ==
+          json::parse(R"({"emittedSignals":[{"identifier":"minus","data":"CgdlbmhhbmNlGggBI0VniavN7w=="}]})"));
+    CHECK(Api::enhanceSignalData("xyz") == "CgdlbmhhbmNl");   // not a hex uid: no item id
+    // A 429 comes back as an ApiError with Retry-After; anything but a playlist URI is refused before any request.
+    fake->status = 429;
+    int status = 0, retryAfter = 0;
+    try {
+        api.enhancedContext("spotify:playlist:37i9dQZF1DX18jTM2l2fJY");
+    } catch (const st::spotify::ApiError& e) {
+        status = e.status;
+        retryAfter = e.retryAfterSec;
+    }
+    CHECK(status == 429 && retryAfter == 30);
+    const size_t before = fake->sent.size();
+    bool refused = false;
+    try {
+        api.sendEnhanceSignal("spotify:collection:tracks", "reset");
+    } catch (const st::spotify::ApiError&) {
+        refused = true;
+    }
+    CHECK(refused && fake->sent.size() == before);
+}
+
 // ---- the real Player ------------------------------------------------------------------------------------------------
 void writeWav(const fs::path& path, uint32_t ms) {
     constexpr uint32_t rate = 44100, channels = 2;
@@ -230,18 +374,8 @@ void writeWav(const fs::path& path, uint32_t ms) {
 }
 
 template <class F>
-bool pumpUntil(F done, DWORD timeoutMs) {
-    const DWORD start = GetTickCount();
-    while (!done()) {
-        if (GetTickCount() - start > timeoutMs) return false;
-        MsgWaitForMultipleObjects(0, nullptr, FALSE, 20, QS_ALLINPUT);
-        MSG m;
-        while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
-            TranslateMessage(&m);
-            DispatchMessageW(&m);
-        }
-    }
-    return true;
+bool pumpUntil(F done, unsigned timeoutMs) {
+    return done() || st::Dispatcher::pump(std::chrono::milliseconds(timeoutMs), done);
 }
 
 std::vector<std::string> upcomingIds(const st::player::Player& p) {
@@ -339,16 +473,20 @@ void testPlayer(const fs::path& tmp) {
 
 } // namespace
 
-int wmain() {
-    const fs::path tmp = fs::temp_directory_path() / (L"shadetube_smartshuffle_test_" + std::to_wstring(GetCurrentProcessId()));
+int main() {
+    st::testenv::utf8Console();
+    const fs::path tmp = st::testenv::tempDir() / ("shadetube_smartshuffle_test_" + std::to_string(st::testenv::pid()));
     std::error_code ec;
     fs::remove_all(tmp, ec);
-    fs::create_directories(tmp);
-    SetEnvironmentVariableW(L"SHADETUBE_DATA_DIR", (tmp / L"profile").c_str());   // never the user's profile
+    fs::create_directories(tmp / L"profile");
+    st::testenv::setEnv("SHADETUBE_DATA_DIR", tmp / L"profile");   // never the user's profile
     testKeys();
     testCandidates();
+    testInOrder();
     testInsertionPoints();
     testInterleave();
+    testEnhancedParsing();
+    testEnhancedRequests();
     testPlayer(tmp);
     fs::remove_all(tmp, ec);
     std::printf(g_failures ? "\n%d FAILED\n" : "\nall passed\n", g_failures);
