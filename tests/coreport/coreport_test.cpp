@@ -8,7 +8,8 @@
 //   i18n       : month / weekday names and digit grouping of a few UI languages
 //   secret     : protect / unprotect round trips; a changed or foreign blob is refused (Linux: the derived key only,
 //                never the user's keyring; the salt file is 0600)
-//   filename   : sanitizeFileName's rules of the platform (Windows: reserved names / characters; Linux: "/" and NUL)
+//   filename   : sanitizeFileName: Windows' characters on both (portable names); reserved names on Windows only,
+//                a leading "." and the 200-byte cap on Linux only
 //   http       : networkChanged() (Linux: a new libcurl share) is harmless at any time; local URLs are told apart;
 //                parallel requests from many threads to a local keep-alive server while the network "changes"
 //                (Linux: libcurl's connection cache can't be shared between threads); one thread reuses its connection
@@ -251,22 +252,23 @@ static void fileNameTest() {
     CHECK(sanitizeFileName(std::string("tab\there  two"), 120) == L"tab here two");
     CHECK(sanitizeFileName(std::string(""), 120) == L"_");
     CHECK(sanitizeFileName(std::string("\xF0\x9F\x8E\xB5 \xC5\x9E" "arki"), 120) == toWide("\xF0\x9F\x8E\xB5 \xC5\x9E" "arki"));
-#ifdef _WIN32
-    CHECK(sanitizeFileName(std::string("a:b?c*"), 120) == L"a_b_c_");
-    CHECK(sanitizeFileName(std::string("CON.mp3"), 120) == L"_CON.mp3");
+    // Portable names: Linux refuses Windows' characters too and drops trailing dots / spaces.
+    CHECK(sanitizeFileName(std::string("a:b?c*\\d"), 120) == L"a_b_c__d");
     CHECK(sanitizeFileName(std::string("name. "), 120) == L"name");
+#ifdef _WIN32
+    CHECK(sanitizeFileName(std::string("CON.mp3"), 120) == L"_CON.mp3");
 #else
-    CHECK(sanitizeFileName(std::string("a:b?c*\\d"), 120) == L"a:b?c*\\d");   // legal on Linux file systems
     CHECK(sanitizeFileName(std::string("CON.mp3"), 120) == L"CON.mp3");
     CHECK(sanitizeFileName(std::string(".hidden"), 120) == L"_hidden");
-    CHECK(sanitizeFileName(std::string(".."), 120) == L"_.");
-    // 101 x "ş" (2 bytes each) is cut to 200 UTF-8 bytes; 80 emoji (one code point each here) to `maxChars`.
+    CHECK(sanitizeFileName(std::string(".."), 120) == L"_");
+    // 101 x "ş" (2 bytes each) is cut to 200 UTF-8 bytes; emoji count two UTF-16 units each, as on Windows: 30 units
+    // keep 15 of them, and 500 units stop at the 200-byte cap (50 emoji).
     std::string longName;
     for (int i = 0; i < 101; ++i) longName += "\xC5\x9F";
     CHECK(toUtf8(sanitizeFileName(longName, 500)).size() == 200);
     std::string emoji;
     for (int i = 0; i < 80; ++i) emoji += "\xF0\x9F\x8E\xB5";
-    CHECK(sanitizeFileName(emoji, 30).size() == 30);
+    CHECK(sanitizeFileName(emoji, 30).size() == 15);
     CHECK(toUtf8(sanitizeFileName(emoji, 500)).size() == 200);
 #endif
 }
