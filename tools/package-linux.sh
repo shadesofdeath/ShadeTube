@@ -76,6 +76,8 @@ FFMPEG_KEY=FCF986EA15E6E293A5644F10B4322F04D67658D8   # FFmpeg release signing k
 FFMPEG_CONF=2   # bump when build_ffmpeg's configuration changes (the cached build is keyed by it)
 LAME_VER=3.100
 LAME_SHA=ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e
+LIBJPEG_VER=3.2.1   # libjpeg-turbo, linked into the AppImage's binary (build_libjpeg)
+LIBJPEG_SHA=c27ad72a68da151177929aa969ae773a2da5ac2af9ce946079314fdac8cece7f
 
 configure() {   # configure <build dir> [extra cmake args...]
     local dir="$1"; shift
@@ -116,8 +118,10 @@ fi
 # ---- AppImage ------------------------------------------------------------------------------------------------------
 # What is inside: the app (assets are embedded) and a small FFmpeg of its own (decoders and demuxers for the audio and
 # video formats the app plays, the MP3 muxer + LAME encoder for MP3 downloads - LAME linked in statically, LGPL like
-# FFmpeg - sonames renamed by --build-suffix so they never clash with the system's FFmpeg) and the build machine's ICU
-# (versioned sonames). What comes from the system: glibc, GTK 4 (4.14+) with GLib, cairo, Pango, librsvg, libcurl,
+# FFmpeg - sonames renamed by --build-suffix so they never clash with the system's FFmpeg), the build machine's ICU
+# (versioned sonames) and libjpeg-turbo linked into the binary with its symbols kept private (build_libjpeg: a
+# bundled libjpeg.so.8 would also be the one the system's GTK and libtiff get, and libtiff on Arch needs libjpeg-turbo
+# 3's 12-bit functions, issue #7). What comes from the system: glibc, GTK 4 (4.14+) with GLib, cairo, Pango, librsvg, libcurl,
 # OpenSSL, libsecret, libpulse and, for the Spotify login, WebKitGTK 6.0 - what every current GNOME / KDE desktop has.
 # Bundling GTK (linuxdeploy-plugin-gtk) is deliberately not done: a bundled GTK older than the system's breaks the
 # system's WebKitGTK (the login window), input methods and themes, and WebKitGTK itself cannot be relocated into an
@@ -168,14 +172,43 @@ build_ffmpeg() {
     touch "$FFPREFIX/.done"
 }
 
+# libjpeg-turbo for the AppImage: static and position-independent, linked into the binary (ST_LIBJPEG_STATIC,
+# src/gfx/CMakeLists.txt) with --exclude-libs keeping its symbols out of the binary's dynamic symbol table. The
+# system's GTK and libtiff then always get the system's own libjpeg, whatever its version (libjpeg.so.8 or .62).
+build_libjpeg() {
+    JPEGPREFIX="$TOOLS/libjpeg-turbo-$LIBJPEG_VER-static"
+    [ -f "$JPEGPREFIX/.done" ] && return 0
+    log "libjpeg-turbo $LIBJPEG_VER (static) -> $JPEGPREFIX"
+    local tar="$TOOLS/libjpeg-turbo-$LIBJPEG_VER.tar.gz" src="$TOOLS/libjpeg-turbo-$LIBJPEG_VER-src"
+    fetch "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/$LIBJPEG_VER/libjpeg-turbo-$LIBJPEG_VER.tar.gz" \
+        "$LIBJPEG_SHA" "$tar"
+    rm -rf "$src" "$JPEGPREFIX"; mkdir -p "$src"
+    tar -xzf "$tar" -C "$src" --strip-components=1
+    cmake -S "$src" -B "$src/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$JPEGPREFIX" \
+        -DCMAKE_INSTALL_LIBDIR=lib -DENABLE_SHARED=OFF -DENABLE_STATIC=ON -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+        -DWITH_TURBOJPEG=OFF >/dev/null
+    cmake --build "$src/build" -j "$JOBS" >/dev/null
+    cmake --install "$src/build" >/dev/null
+    cp "$src/LICENSE.md" "$JPEGPREFIX/LICENSE.md"
+    cp "$src/README.ijg" "$JPEGPREFIX/README.ijg"
+    touch "$JPEGPREFIX/.done"
+}
+
 if want appimage; then
     ABUILD="$BUILD-appimage"
     build_ffmpeg
+    build_libjpeg
     if [ "$SKIP_BUILD" = 0 ] || [ ! -f "$ABUILD/build.ninja" ]; then
-        log "Release build for the AppImage ($ABUILD, FFmpeg from $FFPREFIX)"
-        PKG_CONFIG_PATH="$FFPREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" configure "$ABUILD"
+        log "Release build for the AppImage ($ABUILD, FFmpeg from $FFPREFIX, libjpeg-turbo from $JPEGPREFIX)"
+        PKG_CONFIG_PATH="$FFPREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" configure "$ABUILD" \
+            -DST_LIBJPEG_STATIC="$JPEGPREFIX"
     fi
     PKG_CONFIG_PATH="$FFPREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" cmake --build "$ABUILD" -j "$JOBS"
+    # libjpeg linked in and private (build_libjpeg): no libjpeg.so needed, no jpeg_* exported.
+    if readelf -d "$ABUILD/bin/shadetube" 2>/dev/null | grep -q 'NEEDED.*libjpeg' ||
+       nm -D --defined-only "$ABUILD/bin/shadetube" | grep -q ' jpeg_'; then
+        echo "the AppImage binary still uses or exports libjpeg" >&2; exit 1
+    fi
     log "AppImage"
     APPDIR="$ABUILD/AppDir"
     rm -rf "$APPDIR"
@@ -190,19 +223,18 @@ if want appimage; then
         strip --strip-unneeded "$APPDIR/usr/lib/$so"
         patchelf --set-rpath '$ORIGIN' "$APPDIR/usr/lib/$so"   # libavformat-st -> libavutil-st next to it
     done
-    # Libraries whose soname differs between distributions come from the build machine too: ICU (the library sort's
-    # collation; libicuuc.so.74 on Ubuntu 24.04, 76+ later) and libjpeg (libjpeg.so.8 on Debian / Ubuntu / Arch,
-    # libjpeg.so.62 on Fedora / openSUSE). Their symbols are versioned (u_strlen_74, LIBJPEG_8.0), so they live next
-    # to the system's own that GTK / WebKitGTK load.
+    # ICU comes from the build machine too (the library sort's collation): its soname differs between distributions
+    # (libicuuc.so.74 on Ubuntu 24.04, 76+ later) and so do its symbols (u_strlen_74), so it lives next to the system's
+    # own that other libraries load. A library under the same soname as the system's would not: the process loads one
+    # libjpeg.so.8, and the system's GTK and libtiff would get the bundled one (issue #7; libjpeg is linked in instead).
     patchelf --set-rpath '$ORIGIN/../lib' "$APPDIR/usr/bin/shadetube"
-    mapfile -t extra < <(ldd "$APPDIR/usr/bin/shadetube" |
-        awk '$1 ~ /^(libicu|libjpeg\.so\.)/ && $3 ~ /^\// { print $1 " " $3 }')
+    mapfile -t extra < <(ldd "$APPDIR/usr/bin/shadetube" | awk '$1 ~ /^libicu/ && $3 ~ /^\// { print $1 " " $3 }')
     for entry in "${extra[@]}"; do
         so="${entry%% *}"; path="$(readlink -f "${entry#* }")"
         install -m755 "$path" "$APPDIR/usr/lib/$so"
         strip --strip-unneeded "$APPDIR/usr/lib/$so"
         patchelf --set-rpath '$ORIGIN' "$APPDIR/usr/lib/$so"   # libicui18n -> libicuuc -> libicudata next to it
-        # its license from the package it came from (ICU: Unicode-3.0; libjpeg-turbo: IJG + BSD)
+        # its license from the package it came from (ICU: Unicode-3.0)
         pkg="$(dpkg-query -S "$path" 2>/dev/null | head -1 | cut -d: -f1 || true)"
         if [ -n "$pkg" ] && [ -f "/usr/share/doc/$pkg/copyright" ]; then
             install -Dm644 "/usr/share/doc/$pkg/copyright" "$APPDIR/usr/share/doc/shadetube/$pkg-copyright"
@@ -210,6 +242,8 @@ if want appimage; then
     done
     install -Dm644 "$FFPREFIX/COPYING.LGPLv2.1" "$APPDIR/usr/share/doc/shadetube/FFmpeg-COPYING.LGPLv2.1"
     install -Dm644 "$FFPREFIX/LAME-COPYING" "$APPDIR/usr/share/doc/shadetube/LAME-COPYING"
+    install -Dm644 "$JPEGPREFIX/LICENSE.md" "$APPDIR/usr/share/doc/shadetube/libjpeg-turbo-LICENSE.md"   # IJG + BSD
+    install -Dm644 "$JPEGPREFIX/README.ijg" "$APPDIR/usr/share/doc/shadetube/libjpeg-turbo-README.ijg"
     printf '%s\n' "FFmpeg $FFMPEG_VER: https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VER.tar.xz (sha256 $FFMPEG_SHA)" \
         "LAME $LAME_VER, linked into libavcodec-st: https://downloads.sourceforge.net/project/lame/lame/$LAME_VER/lame-$LAME_VER.tar.gz (sha256 $LAME_SHA)" \
         "Both unmodified, LGPL; built by tools/package-linux.sh (build_ffmpeg) of this ShadeTube version." \

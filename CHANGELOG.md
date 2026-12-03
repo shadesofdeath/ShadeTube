@@ -2,6 +2,18 @@
 
 All notable changes to ShadeTube, newest first.
 
+## 0.14.3 — 2026-12-03
+
+- **Fixed on Linux: the Spotify sign-in window could stay open** and the account was never saved
+  ([#7](https://github.com/shadesofdeath/ShadeTube/issues/7)). When two checks of the login cookie answered at once,
+  the window was not closed. Fixed by [@andrsrjld](https://github.com/andrsrjld) in
+  [#8](https://github.com/shadesofdeath/ShadeTube/pull/8).
+- **Fixed on Linux: the AppImage did not start on Arch and other distributions with libjpeg-turbo 3**
+  ([#7](https://github.com/shadesofdeath/ShadeTube/issues/7)). It carried a libjpeg of its own, which the system's
+  GTK and libtiff then used too. ShadeTube's JPEG decoder is now built into the app, so the system's libraries keep
+  their own. The AppImage's system requirements (GTK 4, WebKitGTK 6.0) are listed in the README for Ubuntu, Arch and
+  Fedora.
+
 ## 0.14.2 — 2026-12-03
 
 - **Fixed: Windows' own window buttons over ShadeTube's, with Windhawk** ([#6](https://github.com/shadesofdeath/ShadeTube/issues/6)).

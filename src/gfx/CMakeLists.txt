@@ -28,9 +28,22 @@ if(WIN32)
 else()
     # cairo (drawing), Pango + HarfBuzz + fontconfig (text, the bundled fonts), librsvg (icons), libjpeg-turbo / libpng /
     # libwebp (artwork), GIO (the network monitor).
+    # ST_LIBJPEG_STATIC: the install prefix of a static libjpeg-turbo to link in instead of the system's libjpeg, its
+    # symbols kept private to the binary (the AppImage, tools/package-linux.sh build_libjpeg: a bundled libjpeg.so.8
+    # would also be the one the system's GTK and libtiff get, issue #7).
+    set(ST_LIBJPEG_STATIC "" CACHE PATH "static libjpeg-turbo prefix to link in (AppImage)")
+    set(_st_jpeg_pc libjpeg)
+    if(ST_LIBJPEG_STATIC)
+        set(_st_jpeg_pc "")
+    endif()
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(ST_GFX_DEPS REQUIRED IMPORTED_TARGET
-        cairo pangocairo pangoft2 fontconfig harfbuzz librsvg-2.0 libpng libjpeg libwebp gdk-pixbuf-2.0 gio-2.0)
+        cairo pangocairo pangoft2 fontconfig harfbuzz librsvg-2.0 libpng ${_st_jpeg_pc} libwebp gdk-pixbuf-2.0 gio-2.0)
+    if(ST_LIBJPEG_STATIC)
+        target_include_directories(st_gfx BEFORE PRIVATE "${ST_LIBJPEG_STATIC}/include")
+        target_link_libraries(st_gfx PRIVATE "${ST_LIBJPEG_STATIC}/lib/libjpeg.a")
+        target_link_options(st_gfx INTERFACE "LINKER:--exclude-libs,libjpeg.a")
+    endif()
     target_sources(st_gfx PRIVATE
         Bitmap_cairo.cpp
         Blur.cpp Blur.h

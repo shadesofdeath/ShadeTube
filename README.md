@@ -201,11 +201,12 @@ ShadeTube also runs on Linux (x86_64): the same app, drawn the same way, on GTK 
 | `shadetube_<version>-1.ubuntu24.04_amd64.deb` | Ubuntu 24.04 and distributions based on it (Linux Mint 22, Pop!_OS 24.04...) | `sudo apt install ./shadetube_*_amd64.deb` |
 | `shadetube_<version>-1.ubuntu26.04_amd64.deb` | Ubuntu 26.04 and distributions based on it (MelloraOS) | the same |
 | `ShadeTube-<version>-x86_64.flatpak` | any distribution with Flatpak (Fedora, Arch, openSUSE, Debian...) | `flatpak install --user ./ShadeTube-*-x86_64.flatpak` |
-| `ShadeTube-<version>-x86_64.AppImage` | distributions with GTK 4.14 or newer | `chmod +x ShadeTube-*.AppImage`, then run it |
+| `ShadeTube-<version>-x86_64.AppImage` | distributions with GTK 4.14 or newer and WebKitGTK 6.0 | `chmod +x ShadeTube-*.AppImage`, then run it |
 
 apt installs what the `.deb` needs. The Flatpak installs the GNOME runtime from Flathub the first time (about
 450 MB). The AppImage carries its own FFmpeg and uses the system's GTK 4, WebKitGTK 6.0 (the Spotify login), libcurl
-and libsecret: on Ubuntu, `sudo apt install libgtk-4-1 libwebkitgtk-6.0-4 libsecret-1-0` if they are missing. To update,
+and libsecret, which must be installed: on Ubuntu `sudo apt install libgtk-4-1 libwebkitgtk-6.0-4 libsecret-1-0`, on
+Arch `sudo pacman -S gtk4 webkitgtk-6.0 libsecret`, on Fedora `sudo dnf install gtk4 webkitgtk6.0 libsecret`. To update,
 install the newer package the same way: the in-app updater is Windows-only.
 
 Not on Linux yet: installing updates from inside the app (ShadeTube tells you when a new version is out),

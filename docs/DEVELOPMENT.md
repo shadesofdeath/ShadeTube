@@ -5532,10 +5532,14 @@ desktop file, the metainfo, the icons, the Flatpak, the GTK application id; the 
   and parsers for what the app plays, plus the MP3 muxer and LAME 3.100 linked in statically for MP3 downloads; no
   network, no other external library, no AV1 decoder (video mode then picks VP9 / H.264): LGPL, the licenses and a
   source note with both tarballs' SHA-256 under `usr/share/doc/shadetube`; `FFMPEG_CONF` in the script keys the cached
-  build, bump it when the configuration changes), and the build machine's **ICU** (the library sort's collator) and
-  **libjpeg**: their sonames differ between distributions (`libicuuc.so.74` on 24.04, newer later; `libjpeg.so.8` on
-  Debian / Ubuntu / Arch, `.62` on Fedora) and their symbols are versioned, so the bundled ones live next to the
-  system's that GTK and WebKitGTK load (their Debian copyright files as `<package>-copyright`). RUNPATH `$ORIGIN/../lib` (binary) and `$ORIGIN` (the libraries) are set with
+  build, bump it when the configuration changes), and the build machine's **ICU** (the library sort's collator): its
+  soname differs between distributions (`libicuuc.so.74` on 24.04, newer later) and so do its symbols, so the bundled
+  one lives next to the system's that other libraries load (its Debian copyright file as `<package>-copyright`).
+  **libjpeg-turbo 3.2** is linked into the binary instead (`build_libjpeg`: static, PIC; CMake
+  `-DST_LIBJPEG_STATIC=<prefix>` in `src/gfx`, with `--exclude-libs,libjpeg.a` so no `jpeg_*` is exported; the script
+  stops if the binary still needs or exports libjpeg). A bundled `libjpeg.so.8` under the system's soname would be the
+  one the process loads for everybody: Arch's libtiff (via GTK) then missed libjpeg-turbo 3's `jpeg12_*` and the
+  AppImage did not start (issue #7). Its license (IJG + BSD) is under `usr/share/doc/shadetube`. RUNPATH `$ORIGIN/../lib` (binary) and `$ORIGIN` (the libraries) are set with
   `patchelf`; linuxdeploy runs with `--exclude-library '*'` so nothing else is pulled in, and its `AppRun` symlink is
   replaced by a script that `exec`s `usr/bin/shadetube` (the process is then called `shadetube`, not `AppRun`); appimagetool 1.9.1 with the
   pinned type-2 runtime (static, no libfuse2 needed; `fusermount3` must exist, or run it with

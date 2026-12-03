@@ -202,11 +202,12 @@ yanındadır):
 | `shadetube_<sürüm>-1.ubuntu24.04_amd64.deb` | Ubuntu 24.04 ve ona dayanan dağıtımlar (Linux Mint 22, Pop!_OS 24.04...) | `sudo apt install ./shadetube_*_amd64.deb` |
 | `shadetube_<sürüm>-1.ubuntu26.04_amd64.deb` | Ubuntu 26.04 ve ona dayanan dağıtımlar (MelloraOS) | aynı |
 | `ShadeTube-<sürüm>-x86_64.flatpak` | Flatpak olan her dağıtım (Fedora, Arch, openSUSE, Debian...) | `flatpak install --user ./ShadeTube-*-x86_64.flatpak` |
-| `ShadeTube-<sürüm>-x86_64.AppImage` | GTK 4.14 ve sonrası olan dağıtımlar | `chmod +x ShadeTube-*.AppImage`, sonra çalıştır |
+| `ShadeTube-<sürüm>-x86_64.AppImage` | GTK 4.14 ve sonrası ile WebKitGTK 6.0 olan dağıtımlar | `chmod +x ShadeTube-*.AppImage`, sonra çalıştır |
 
 `.deb`'in ihtiyaç duyduklarını apt kurar. Flatpak ilk seferde GNOME çalışma ortamını Flathub'dan kurar (yaklaşık
 450 MB). AppImage kendi FFmpeg'ini taşır; GTK 4, WebKitGTK 6.0 (Spotify girişi), libcurl ve libsecret'i sistemden
-kullanır: Ubuntu'da eksikse `sudo apt install libgtk-4-1 libwebkitgtk-6.0-4 libsecret-1-0`. Güncellemek için yeni paketi
+kullanır, bunların kurulu olması gerekir: Ubuntu'da `sudo apt install libgtk-4-1 libwebkitgtk-6.0-4 libsecret-1-0`,
+Arch'ta `sudo pacman -S gtk4 webkitgtk-6.0 libsecret`, Fedora'da `sudo dnf install gtk4 webkitgtk6.0 libsecret`. Güncellemek için yeni paketi
 aynı şekilde kur: uygulama içi güncelleyici yalnızca Windows'ta.
 
 Linux'ta henüz olmayanlar: güncellemeleri uygulamanın içinden kurmak (yeni sürüm çıkınca ShadeTube haber verir), özel
