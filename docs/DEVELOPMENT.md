@@ -5685,9 +5685,17 @@ FFmpeg, libcurl, OpenSSL, libsecret, ICU) build it. Windows and Linux build exac
     full-screen lyrics to start after them; the title bar's own caption buttons are left out. The mini player keeps its
     own.
   - Audio: miniaudio's Core Audio backend (`MA_ENABLE_COREAUDIO`, linked, not loaded at run time).
+  - `app/MacNotify.mm`: the song-change notification (3.49: `SongNotifier_linux.cpp` decides as on Linux and hands the
+    notification over here instead of to GNotification, which needs the registered application) through
+    UserNotifications: title, artist · album, the cover as an attachment (a copy with the extension its bytes say),
+    "Sonraki" / "Beğen" as the actions of a category per button set, the body brings the window back. Only from an app
+    bundle (`available()`: a bare build-dir binary has no bundle identifier); the first notification asks for
+    permission, one request at a time (macOS answers a second one with "not allowed" while its prompt is open), and
+    until the answer only the latest notification waits. macOS refuses permission outright to a bundle under
+    `/private/tmp`; one under `build/` gets the prompt. The tray's balloon() is still only logged.
   - Stubs: `recognize/Capture_mac.cpp` (`start()` reports NoDevice: song recognition says there is no device) and
     `app/AudioFocus_mac.cpp` (Init with the device unknown, then quiet: no headphone / call rules), as on a Linux
-    without PulseAudio. Notifications (GNotification needs the registered application) are only logged.
+    without PulseAudio.
 - **Packaging**: `packaging/macos/make-app.sh` wraps a build into `ShadeTube.app` (Info.plist with the bundle id
   `io.github.shadesofdeath.ShadeTube`, the icon from the Linux 512 px PNG, an ad-hoc signature). Not yet: bundling the
   Homebrew libraries, a Developer ID signature, notarization, a `.dmg`.
