@@ -170,11 +170,19 @@ void prepare(CURL* h, const std::string& url) {
     proxy::applyToCurl(h, url);
 }
 
+using detail::quitting;
+using YoutubeExplode::Exceptions::OperationCanceledException;
+
 // The shared transport's requests: decoding on, the dead proxy for SHADETUBE_OFFLINE.
 void common(CURL* h, const std::string& url) {
     prepare(h, url);
     curl_easy_setopt(h, CURLOPT_ACCEPT_ENCODING, "");   // decode whatever comes; our Accept-Encoding header says what
     if (simulatedOffline()) curl_easy_setopt(h, CURLOPT_PROXY, kDeadProxy);
+#if LIBCURL_VERSION_NUM >= 0x075700
+    // A transfer stopped while its name is still being looked up (cancelled, cancelAll) does not wait for the lookup:
+    // libcurl leaves its resolver thread to end by itself.
+    curl_easy_setopt(h, CURLOPT_QUICK_EXIT, 1L);
+#endif
 }
 
 // ---- the shared transport ---------------------------------------------------------------------------------------
@@ -182,6 +190,9 @@ void common(CURL* h, const std::string& url) {
 struct Transfer {
     HttpResponse* response;
     const CancellationToken* ct;
+    bool readOnly;   // cancelAll() stops it
+
+    bool stopped() const { return ct->isCancellationRequested() || (readOnly && quitting()); }
 };
 
 size_t onHeader(char* data, size_t size, size_t count, void* user) {
@@ -206,23 +217,24 @@ size_t onHeader(char* data, size_t size, size_t count, void* user) {
 
 size_t onBody(char* data, size_t size, size_t count, void* user) {
     auto* t = static_cast<Transfer*>(user);
-    if (t->ct->isCancellationRequested()) return 0;
+    if (t->stopped()) return 0;
     t->response->body.append(data, size * count);
     return size * count;
 }
 
 int onProgress(void* user, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
-    return static_cast<Transfer*>(user)->ct->isCancellationRequested() ? 1 : 0;
+    return static_cast<Transfer*>(user)->stopped() ? 1 : 0;
 }
 
 class CurlClient final : public YoutubeExplode::Http::IHttpClient {
 public:
     HttpResponse send(const HttpRequest& request, const CancellationToken& ct) override {
         ct.throwIfCancellationRequested();
+        HttpResponse response;
+        Transfer t{&response, &ct, detail::readOnly(request.method)};
+        if (t.stopped()) throw OperationCanceledException();
         Easy e;
         if (!e.h) throw YoutubeExplode::Exceptions::HttpRequestException("libcurl unavailable");
-        HttpResponse response;
-        Transfer t{&response, &ct};
         for (const auto& [name, value] : request.headers) e.headers = curl_slist_append(e.headers, (name + ": " + value).c_str());
         e.headers = curl_slist_append(e.headers, "Expect:");   // no "100-continue" round trip for POST bodies
         CURL* h = e.h;
@@ -263,7 +275,7 @@ public:
         long status = 0;
         curl_easy_getinfo(h, CURLINFO_RESPONSE_CODE, &status);
         response.statusCode = static_cast<int>(status);
-        if (ct.isCancellationRequested()) throw YoutubeExplode::Exceptions::OperationCanceledException();
+        if (ct.isCancellationRequested() || (code != CURLE_OK && t.stopped())) throw OperationCanceledException();
         if (code != CURLE_OK)
             throw YoutubeExplode::Exceptions::HttpRequestException(
                 std::format("HTTP request to '{}' failed: {}", request.url, curl_easy_strerror(code)), response.statusCode);
@@ -325,7 +337,7 @@ size_t limitedHeader(char* data, size_t size, size_t count, void* user) {
 size_t limitedBody(char* data, size_t size, size_t count, void* user) {
     auto* l = static_cast<Limited*>(user);
     const size_t n = size * count;
-    if (l->ct->isCancellationRequested()) return 0;
+    if (l->ct->isCancellationRequested() || quitting()) return 0;
     if (l->response.body.size() + n > l->limits->maxBytes) {
         l->stop = Limited::Stop::TooLarge;
         return 0;
@@ -335,7 +347,7 @@ size_t limitedBody(char* data, size_t size, size_t count, void* user) {
 }
 
 int limitedProgress(void* user, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
-    return static_cast<Limited*>(user)->ct->isCancellationRequested() ? 1 : 0;
+    return static_cast<Limited*>(user)->ct->isCancellationRequested() || quitting() ? 1 : 0;
 }
 
 // The scheme and host of an http(s) URL as libcurl's URL parser reads them; false for anything else.
@@ -407,11 +419,14 @@ HttpResponse getLimited(const std::string& firstUrl, const Limits& limits, const
     // goes to it (a public favicon or feed answering 302 to http://192.168.1.1/... must not reach the user's network).
     std::string url = firstUrl;
     for (int hop = 0;; ++hop) {
+        if (quitting()) throw OperationCanceledException();
         std::string host;
         bool secure = false;
         if (!crack(url, host, secure)) throw std::runtime_error(hop == 0 ? "invalid URL" : "invalid redirect");
-        if (limits.allowUrl && !limits.allowUrl(url))
+        if (limits.allowUrl && !limits.allowUrl(url)) {
+            if (quitting()) throw OperationCanceledException();   // the check gave up on the name's lookup
             throw RefusedUrl(std::format("{}{} refused", hop == 0 ? "" : "redirect to ", host));
+        }
 
         Easy e;
         if (!e.h) throw std::runtime_error("libcurl unavailable");
@@ -443,6 +458,7 @@ HttpResponse getLimited(const std::string& firstUrl, const Limits& limits, const
         const CURLcode code = curl_easy_perform(h);
         proxy::reportCurl(h, code);
         ct.throwIfCancellationRequested();
+        if (code != CURLE_OK && l.stop == Limited::Stop::None && quitting()) throw OperationCanceledException();
         HttpResponse& response = l.response;
         switch (l.stop) {
         case Limited::Stop::Redirect: {
