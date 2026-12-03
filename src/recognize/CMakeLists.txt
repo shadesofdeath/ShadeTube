@@ -10,6 +10,9 @@ add_library(st_recognize STATIC
 if(WIN32)
     target_sources(st_recognize PRIVATE Capture_win.cpp)   # WASAPI process / endpoint loopback, microphone
     target_link_libraries(st_recognize PUBLIC st_core PRIVATE st_audio ole32 avrt mmdevapi)
+elseif(ST_MAC)
+    target_sources(st_recognize PRIVATE Capture_mac.cpp)     # not implemented yet (start() -> NoDevice)
+    target_link_libraries(st_recognize PUBLIC st_core PRIVATE st_audio)
 else()
     pkg_check_modules(ST_PULSE_SIMPLE REQUIRED IMPORTED_TARGET libpulse-simple libpulse)
     target_sources(st_recognize PRIVATE Capture_linux.cpp)   # libpulse-simple: the default sink's monitor, the default source

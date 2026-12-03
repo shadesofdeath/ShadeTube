@@ -722,8 +722,11 @@ void Visualizer::paintTop(Canvas& c, const Rect& r) {
     label_.setText(toUpperTr(tr(L"Görselleştirici")) + L" · " + toUpperTr(modeName(mode_)));
     float left = r.w;
     for (auto* b : modeBtns_) left = std::min(left, b->rect().x);
-    const float lw = std::max(0.f, left - 24 - pad);
-    if (lw > 60) c.text(label_, {pad, 24, lw, 16}, backdrop_.labelColor(), gfx::VAlign::Center);
+    // macOS: the label starts after the traffic lights (ui::Window::leadingCaptionWidth).
+    const float lead = window() ? window()->leadingCaptionWidth() : 0.f;
+    const float lx = lead > 0 ? std::max(pad, lead + 16) : pad;   // the title bar's gap after them
+    const float lw = std::max(0.f, left - 24 - lx);
+    if (lw > 60) c.text(label_, {lx, 24, lw, 16}, backdrop_.labelColor(), gfx::VAlign::Center);
 }
 
 void Visualizer::paint(Canvas& c) {

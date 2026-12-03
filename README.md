@@ -214,6 +214,15 @@ exclusive-mode audio (WASAPI exclusive on Windows), taskbar buttons and jump lis
 work through the desktop), keeping the mini player or the video window on top, and the kanji readings of Japanese
 lyrics romanization (kana is romanized).
 
+### macOS (build it yourself)
+
+ShadeTube builds and runs on macOS (Apple Silicon) from source, on the same GTK 4 code as Linux, with Homebrew's
+libraries: the Homebrew packages and the build steps are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#macos), what
+works and what is stubbed in [3.88](docs/DEVELOPMENT.md#388-macos-port). There is no download yet: the app links the Homebrew
+libraries it was built with, and it isn't signed. It has the macOS window buttons, a menu bar (⌘Q, ⌘,), a menu bar
+icon, Now Playing in Control Center and the media keys. Not on macOS yet: song recognition, the headphone / call
+rules, notifications and installing updates from inside the app.
+
 ## ❓ FAQ
 
 **Do I need Spotify Premium?** No. Spotify provides your library and metadata; the audio is streamed from YouTube.
@@ -235,7 +244,8 @@ The portable copy: delete `ShadeTube.exe` and `%LOCALAPPDATA%\ShadeTube`.
 a Flatpak and an AppImage, on the releases page; see [Linux](#linux) for what is not there yet. On Linux your library and session are in
 `~/.local/share/ShadeTube`, settings in `~/.config/ShadeTube`, the cache in `~/.cache/ShadeTube` (the Flatpak keeps
 them under `~/.var/app/io.github.shadesofdeath.ShadeTube/`), downloads in `~/Music/ShadeTube`. Uninstall with
-`sudo apt remove shadetube` or `flatpak uninstall io.github.shadesofdeath.ShadeTube`. There is no macOS version.
+`sudo apt remove shadetube` or `flatpak uninstall io.github.shadesofdeath.ShadeTube`. macOS: build it yourself, see
+[macOS](#macos-build-it-yourself).
 
 **Is ShadeTube written by AI?** Yes. Most of the code is written by Claude, Anthropic's AI model, and the commits
 name it as co-author. I decide what ShadeTube becomes and test every change before it ships, and the full source is
@@ -264,7 +274,9 @@ build.bat Release
 The single exe ends up in `build\Release\bin\ShadeTube.exe`. On Linux, install the build dependencies listed in
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#1-build-and-run), then
 `cmake -S . -B build/release -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build/release`;
-`tools/package-linux.sh` makes the `.deb`, the AppImage and the Flatpak. Architecture, conventions, tests and the release
+`tools/package-linux.sh` makes the `.deb`, the AppImage and the Flatpak. On macOS, install the Homebrew packages listed
+there, then `./build-mac.sh Release && packaging/macos/make-app.sh build/mac-release` makes
+`build/mac-release/ShadeTube.app`. Architecture, conventions, tests and the release
 process are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md); changes per version in [CHANGELOG.md](CHANGELOG.md).
 Translations live in [`assets/i18n`](assets/i18n) (the Turkish text is the key) — corrections are welcome.
 Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md) for bug reports and pull requests.

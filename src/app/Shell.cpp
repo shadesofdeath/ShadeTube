@@ -98,13 +98,15 @@ void TitleBar::setNowPlayingMode(bool on) {
 float TitleBar::captionWidth() const {
     // Windows' own buttons when a theming mod keeps the DWM frame extended into the window (ui/Window, issue #6).
     const float system = ctx().window ? ctx().window->systemCaptionWidth() : 0.f;
+    if (ctx().window && ctx().window->leadingCaptionWidth() > 0) return 8;   // macOS: the buttons are at the left
     return system > 0 ? system : 8 + 120;
 }
 
 void TitleBar::layout() {
     const Rect r = rect();
     const float caption = captionWidth();
-    const bool own = !(ctx().window && ctx().window->systemCaptionWidth() > 0);
+    const float lead = ctx().window ? ctx().window->leadingCaptionWidth() : 0.f;   // macOS: the traffic lights
+    const bool own = !(ctx().window && ctx().window->systemCaptionWidth() > 0) && lead == 0;
     min_->setVisible(own);
     max_->setVisible(own);
     close_->setVisible(own);
@@ -112,17 +114,17 @@ void TitleBar::layout() {
     max_->setRect({r.w - 8 - 80, 6, 40, 28});
     min_->setRect({r.w - 8 - 120, 6, 40, 28});
     friends_->setRect({r.w - caption - 12 - 28, 6, 28, 28});
-    back_->setRect({130, 8, 24, 24});
-    forward_->setRect({156, 8, 24, 24});
-    collapse_->setRect({8, 4, collapse_->naturalWidth(), 32});
+    back_->setRect({lead + 130, 8, 24, 24});
+    forward_->setRect({lead + 156, 8, 24, 24});
+    collapse_->setRect({lead + 8, 4, collapse_->naturalWidth(), 32});
     // Where the source tag was painted (x 196), up to the friend activity button.
     auto* chip = static_cast<accounts::AccountChip*>(account_);
-    const float maxW = std::max(0.f, r.w - caption - 12 - 28 - 16 - 188);
-    account_->setRect({188, 6, std::min(chip->naturalWidth(), maxW), 28});
+    const float maxW = std::max(0.f, r.w - caption - 12 - 28 - 16 - 188 - lead);
+    account_->setRect({lead + 188, 6, std::min(chip->naturalWidth(), maxW), 28});
     // Gizli oturum: right after the account chip while there is room for it.
     auto* priv = static_cast<PrivateSessionChip*>(private_);
     const float px = account_->rect().right() + 8, pw = priv->naturalWidth();
-    private_->setRect({px, 8, px + pw <= 188 + maxW ? pw : 0.f, 24});
+    private_->setRect({px, 8, px + pw <= lead + 188 + maxW ? pw : 0.f, 24});
 }
 
 void TitleBar::paint(Canvas& c) {
@@ -137,17 +139,18 @@ void TitleBar::paint(Canvas& c) {
         friends_->setActive(shell->friendsOpen());
     }
     private_->setVisible(!nowPlaying_ && PrivateSessionChip::visibleNow() && private_->rect().w > 0);
+    const float lead = ctx().window ? ctx().window->leadingCaptionWidth() : 0.f;   // macOS: the traffic lights
     if (!nowPlaying_) {
         // The mark in the accent (it follows the playing song's cover, cross-fading with the rest of the UI).
-        c.iconRecolored("logo/logo-mark", {r.x + 16, r.y + 11, 18, 18}, Color::rgb(winshell::kLogoAccent), accent().base);
-        c.text(L"ShadeTube", type::body.withSize(13).withWeight(700), {r.x + 42, r.y, 90, r.h}, col.fgPrimary,
+        c.iconRecolored("logo/logo-mark", {r.x + lead + 16, r.y + 11, 18, 18}, Color::rgb(winshell::kLogoAccent), accent().base);
+        c.text(L"ShadeTube", type::body.withSize(13).withWeight(700), {r.x + lead + 42, r.y, 90, r.h}, col.fgPrimary,
                gfx::TextAlign::Leading, gfx::VAlign::Center);
         // The source tag ("SPOTIFY · <NAME>") is the account chip, a child (app/Accounts).
     } else {
         std::wstring label = tr(L"ŞİMDİ ÇALIYOR");
         if (auto* p = ctx().player; p && !p->context().name.empty()) label += L" · " + toUpperTr(p->context().name);
         // After "Küçült" (its width follows the language: "Einklappen", "Свернуть"), up to the caption buttons.
-        const float lx = std::max(108.f, collapse_->rect().right() + 16);
+        const float lx = std::max(lead + 108.f, collapse_->rect().right() + 16);
         const float lw = std::max(0.f, std::min(500.f, r.w - captionWidth() - 16 - lx));
         c.text(label, type::monoLabel, {r.x + lx, r.y, lw, r.h}, col.fgTertiary, gfx::TextAlign::Leading, gfx::VAlign::Center);
         // Cast to device: "· SALON TV" after it in the accent while a device plays.

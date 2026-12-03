@@ -1,4 +1,7 @@
 #include "ui/Window.h"
+#ifdef __APPLE__
+#include "ui/MacChrome.h"
+#endif
 
 // ui::Window on Linux: a GTK 4 window holding one GtkDrawingArea. Frames are painted with cairo into the window's own
 // image (device pixels) and the drawing area shows that image; the widgets, layout and painting are the same code as
@@ -419,6 +422,11 @@ struct WindowGtkAccess {
         auto& g = *w.gtk_;
         g.surface = gtk_native_get_surface(GTK_NATIVE(widget));
         if (!g.surface) return;
+#ifdef __APPLE__
+        // macOS: the system's traffic lights instead of the title bar's caption buttons (not on tool windows: the mini
+        // player keeps its own).
+        if (w.options_.customChrome && !w.options_.toolWindow) w.macTrafficLights_ = mac::showTrafficLights(g.surface);
+#endif
         g_signal_connect(g.surface, "notify::state", G_CALLBACK(stateChanged), &w);
         g_signal_connect(g.surface, "notify::scale", G_CALLBACK(scaleChanged), &w);
         g_signal_connect(g.surface, "notify::scale-factor", G_CALLBACK(scaleChanged), &w);
@@ -870,6 +878,10 @@ struct WindowGtkAccess {
         noteModifiers(state);
         // While the input method composes, its keys are its own.
         if (g.preediting && g.im && ev && gtk_im_context_filter_keypress(g.im, ev)) return TRUE;
+#ifdef __APPLE__
+        // macOS: GTK takes the key events before AppKit, so the menu bar's shortcuts (⌘Q, ⌘,, ⌘H, ⌘M) are asked here.
+        if ((state & GDK_META_MASK) && mac::performMenuKeyEquivalent(keyval, state)) return TRUE;
+#endif
         GdkDisplay* display = g.window ? gtk_widget_get_display(g.window) : gdk_display_get_default();
         const guint layout = ev ? gdk_key_event_get_layout(ev) : 0;
         g_layout = layout;

@@ -65,7 +65,11 @@ Context& context() {
         if (want == "null") backends = {ma_backend_null};
         else if (want == "pulse" || want == "pulseaudio") backends = {ma_backend_pulseaudio};
         else if (want == "alsa") backends = {ma_backend_alsa};
+#ifdef __APPLE__
+        else backends = {ma_backend_coreaudio};
+#else
         else backends = {ma_backend_pulseaudio, ma_backend_alsa};
+#endif
         ma_context_config cfg = ma_context_config_init();
         cfg.pulse.pApplicationName = "ShadeTube";
         cfg.alsa.useVerboseDeviceEnumeration = MA_FALSE;
@@ -82,6 +86,7 @@ std::string idToString(const ma_device_id& id) {
     case ma_backend_pulseaudio: return std::string(id.pulse, strnlen(id.pulse, sizeof id.pulse));
     case ma_backend_alsa: return std::string(id.alsa, strnlen(id.alsa, sizeof id.alsa));
     case ma_backend_null: return std::to_string(id.nullbackend);
+    case ma_backend_coreaudio: return std::string(id.coreaudio, strnlen(id.coreaudio, sizeof id.coreaudio));
     default: return {};
     }
 }

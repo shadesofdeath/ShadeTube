@@ -133,13 +133,6 @@ set(ST_LINUX_ui ON)
 
 set(ST_LINUX_app ON)
 
-# macOS (ST_MAC) builds the modules above on the Linux sources; song recognition (PulseAudio) and the app (WebKitGTK,
-# D-Bus: MPRIS, the tray) wait for their macOS counterparts.
-if(ST_MAC)
-    set(ST_LINUX_recognize OFF)
-    set(ST_LINUX_app OFF)
-endif()
-
 function(st_add_module name)
     if(WIN32 OR ST_LINUX_${name})
         add_subdirectory(src/${name})

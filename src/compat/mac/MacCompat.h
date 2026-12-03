@@ -51,6 +51,9 @@ inline int st_mac_socket(int domain, int type, int protocol) {
 inline int accept4(int fd, sockaddr* addr, socklen_t* len, int flags) {
     return st_mac_sockflags(::accept(fd, addr, len), flags);
 }
+// Careful: this function-like macro rewrites every three-argument call spelled `socket(`, so a member function or a
+// variable of that name called with three arguments (`x.socket(a, b, c)`) would become st_mac_socket too (macOS
+// only). Nothing in the tree has one; a new one would need another name, or the call made as `(socket)(...)`.
 #define socket(domain, type, protocol) st_mac_socket(domain, type, protocol)
 
 #endif
