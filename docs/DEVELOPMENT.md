@@ -5691,7 +5691,8 @@ FFmpeg, libcurl, OpenSSL, libsecret, ICU) build it. Windows and Linux build exac
     "Sonraki" / "Beğen" as the actions of a category per button set, the body brings the window back. Only from an app
     bundle (`available()`: a bare build-dir binary has no bundle identifier); the first notification asks for
     permission, one request at a time (macOS answers a second one with "not allowed" while its prompt is open), and
-    until the answer only the latest notification waits. macOS refuses permission outright to a bundle under
+    until the answer only the latest notification waits. A change from the media keys / Control Center notifies too
+    (`noteMediaControl()` is a no-op: macOS shows no media overlay of its own). macOS refuses permission outright to a bundle under
     `/private/tmp`; one under `build/` gets the prompt. The tray's balloon() is still only logged.
   - Stubs: `recognize/Capture_mac.cpp` (`start()` reports NoDevice: song recognition says there is no device) and
     `app/AudioFocus_mac.cpp` (Init with the device unknown, then quiet: no headphone / call rules), as on a Linux
@@ -5702,7 +5703,8 @@ FFmpeg, libcurl, OpenSSL, libsecret, ICU) build it. Windows and Linux build exac
 - **Checked**: on macOS 27 (Apple Silicon, Apple clang 21, Homebrew GTK 4.24), Debug and Release: Spotify login and
   library, YouTube and internet radio playback through Core Audio, Now Playing read back from the system, F8 pause /
   play, the traffic lights and the title bar / visualizer layout next to them, ⌘Q and the menu items, the menu bar
-  icon and its menu.
+  icon and its menu; from ShadeTube.app with a sandbox profile, the song notifications (permission prompt, cover,
+  Next skips, Like saves to Spotify, after a song's end and after F9).
 
 ## 4. Coding conventions
 

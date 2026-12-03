@@ -10,7 +10,8 @@
 // window covers it). Busy: left to the desktop (GNOME's Do Not Disturb holds the banner back itself).
 //
 // macOS: the same, shown through UserNotifications (app/MacNotify; GNotification needs the registered application,
-// never there): only from ShadeTube.app, after macOS's permission prompt. Focus is left to macOS too.
+// never there): only from ShadeTube.app, after macOS's permission prompt. Focus is left to macOS too. A media key's
+// change notifies too (no system overlay shows the song there).
 #include "app/SongNotification.h"
 
 #include "app/AppContext.h"
@@ -278,7 +279,13 @@ void onTrackChanged(const catalog::Track& t) {
 
 } // namespace
 
+#ifdef __APPLE__
+// macOS shows no overlay for a media key (F7-F9, the headphones' buttons): nothing else shows the new song, so a change
+// from them notifies, as ShadeTube's own hotkeys do on Windows.
+void noteMediaControl() {}
+#else
 void noteMediaControl() { state().mediaControlAt = static_cast<double>(steadyMs()); }
+#endif
 
 } // namespace songnotify
 
