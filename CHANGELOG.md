@@ -16,7 +16,7 @@ All notable changes to ShadeTube, newest first.
   flags the IPv6 address and not the IPv4 one, or the other way round. ShadeTube now tries the other one and keeps
   the one that works for the session (not through a proxy: the proxy decides the route). Windows is unchanged. By
   [@bastiman85](https://github.com/bastiman85) in [#13](https://github.com/shadesofdeath/ShadeTube/pull/13).
-- For contributors: a [contributing guide](CONTRIBUTING.md), a pull request template and bug report / feature request
+- For contributors: a [contributing guide](https://github.com/shadesofdeath/ShadeTube/blob/main/CONTRIBUTING.md), a pull request template and bug report / feature request
   forms.
 
 ## 0.14.4 — 2026-12-03
