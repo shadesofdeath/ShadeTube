@@ -13,9 +13,11 @@
 #include "app/CoverGradient.h"
 #include "core/Async.h"
 #include "gfx/Bitmap.h"
+#include "gfx/Canvas.h"
 #include "gfx/Device.h"
 #include "ui/Anim.h"
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -74,11 +76,25 @@ private:
 
     gfx::BitmapPtr field_;
     uint64_t fieldGen_ = 0;
+    uint64_t fieldRenders_ = 0;    // renders of the field so far
     gfx::BitmapPtr grainTile_;
     uint64_t grainGen_ = 0;
+#ifndef _WIN32
+    // Linux draws on the CPU: the field stretched over the view (bilinear) and the grain over it cost ~6 ms a frame
+    // at 2560 x 1440, though they change only when the field is rendered again (~12 times a second while it drifts).
+    // They are baked into one picture at the view's device size then, which every frame copies (paintPlate).
+    bool paintPlate(Canvas& c, const Rect& r, bool grain);
+    std::unique_ptr<gfx::Offscreen> plate_;
+    float plateScale_ = 0;
+    uint64_t plateRenders_ = ~0ull, plateGrainGen_ = 0;
+    bool plateGrain_ = false;
+#endif
     gfx::DeviceHook deviceHook_{[this] {   // idle release: nothing may keep the device alive
         field_.Reset();
         grainTile_.Reset();
+#ifndef _WIN32
+        plate_.reset();
+#endif
     }};
 };
 

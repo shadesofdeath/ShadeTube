@@ -375,6 +375,10 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
     memdemo::schedule({[this] { hideMainToTray(); }, [this] { mini_ ? closeMini() : showMain(); }, [this] { openMini(); },
                        [this] { closeMini(); }, [this] { trimMemory(); }, [this] { quit(); },
                        [this] { return mini_ ? mini_->window() : nullptr; }});
+#ifndef _WIN32
+    // Its frame times: GTK draws the frames (Windows' loop below times its own render() calls).
+    window_->onFramePainted = [](double cpuMs) { memdemo::noteFrame(cpuMs); };
+#endif
     window_->onNavButton = [](ui::MouseButton b) {
         if (!ctx().router) return;
         if (b == ui::MouseButton::Back) ctx().router->back();
@@ -775,6 +779,9 @@ App::~App() {
     // Spotify Api): wait for them. The pages are gone (their queued work is skipped) and the long jobs were cancelled
     // above, so what is left are single requests. One still running after a few seconds keeps the services alive
     // rather than having them freed under it; main then ends the process.
+    // Reads still under way (covers, lookups) are of no use any more: they stop now (core/Http) instead of keeping the
+    // exit waiting for a slow DNS server. Requests that send something are left to finish.
+    http::cancelAll();
     const auto waitStart = std::chrono::steady_clock::now();
     if (!ThreadPool::shared().waitIdle(std::chrono::seconds(4))) {
         g_servicesKept = true;

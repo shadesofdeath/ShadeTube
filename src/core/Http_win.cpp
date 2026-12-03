@@ -27,7 +27,9 @@ namespace st::http {
 namespace {
 
 using detail::kUserAgent;
+using detail::quitting;
 using detail::startsWithNoCase;
+using YoutubeExplode::Exceptions::OperationCanceledException;
 
 struct Handle {
     HINTERNET h;
@@ -59,7 +61,12 @@ HINTERNET limitedSession() {
 // request: a change of the setting applies to the next request.
 class ProxiedClient final : public YoutubeExplode::Http::IHttpClient {
 public:
-    HttpResponse send(const HttpRequest& request, const CancellationToken& ct) override { return pick()->send(request, ct); }
+    HttpResponse send(const HttpRequest& request, const CancellationToken& ct) override {
+        // cancelAll: a read is not started any more (one under way finishes: YoutubeExplode's WinHTTP client has no
+        // way in).
+        if (quitting() && detail::readOnly(request.method)) throw OperationCanceledException();
+        return pick()->send(request, ct);
+    }
 
 private:
     std::shared_ptr<IHttpClient> pick() {
@@ -145,6 +152,7 @@ HttpResponse getLimited(const std::string& firstUrl, const Limits& limits, const
     // http://192.168.1.1/... made a request into the user's network).
     std::string url = firstUrl;
     for (int hop = 0;; ++hop) {
+        if (quitting()) throw OperationCanceledException();
         const std::wstring wide = toWide(url);
         URL_COMPONENTS parts{};
         parts.dwStructSize = sizeof parts;
@@ -153,8 +161,10 @@ HttpResponse getLimited(const std::string& firstUrl, const Limits& limits, const
             (parts.nScheme != INTERNET_SCHEME_HTTP && parts.nScheme != INTERNET_SCHEME_HTTPS))
             throw std::runtime_error(hop == 0 ? "invalid URL" : "invalid redirect");
         const std::wstring host(parts.lpszHostName, parts.dwHostNameLength);
-        if (limits.allowUrl && !limits.allowUrl(url))
+        if (limits.allowUrl && !limits.allowUrl(url)) {
+            if (quitting()) throw OperationCanceledException();   // the check gave up on the name's lookup
             throw RefusedUrl(std::format("{}{} refused", hop == 0 ? "" : "redirect to ", toUtf8(host)));
+        }
         std::wstring path(parts.lpszUrlPath ? std::wstring(parts.lpszUrlPath, parts.dwUrlPathLength) : std::wstring{});
         if (parts.lpszExtraInfo) path.append(parts.lpszExtraInfo, parts.dwExtraInfoLength);
         if (path.empty()) path = L"/";
@@ -180,6 +190,7 @@ HttpResponse getLimited(const std::string& firstUrl, const Limits& limits, const
         if (endsWith(L"wikimedia.org") || endsWith(L"wikipedia.org") || endsWith(L"wikidata.org"))
             WinHttpAddRequestHeaders(req, L"User-Agent: ShadeTube/0.11 ( https://github.com/shadesofdeath/ShadeTube )", static_cast<DWORD>(-1),
                                      WINHTTP_ADDREQ_FLAG_REPLACE | WINHTTP_ADDREQ_FLAG_ADD);
+        if (quitting()) throw OperationCanceledException();
         if (!WinHttpSendRequest(req, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0)) throw failed("send");
         if (!WinHttpReceiveResponse(req, nullptr)) throw failed("receive");
 
@@ -208,6 +219,7 @@ HttpResponse getLimited(const std::string& firstUrl, const Limits& limits, const
         char buf[16384];
         for (;;) {
             ct.throwIfCancellationRequested();
+            if (quitting()) throw OperationCanceledException();
             t = left("read");
             WinHttpSetOption(req, WINHTTP_OPTION_RECEIVE_TIMEOUT, &t, sizeof t);
             DWORD available = 0;

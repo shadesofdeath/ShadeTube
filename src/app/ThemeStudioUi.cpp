@@ -726,7 +726,11 @@ public:
     FontRows() {
         focusable = true;
         all_.push_back({L"", tr(L"ShadeTube'un yazı tipi")});
+#ifdef _WIN32
         all_.push_back({gfx::Fonts::segoeFamily(), tr(L"Windows'un yazı tipi")});
+#else
+        all_.push_back({gfx::Fonts::segoeFamily(), tr(L"Masaüstünün yazı tipi")});   // GNOME's interface font
+#endif
         for (const auto& f : gfx::Fonts::installedFamilies())
             if (f != all_[1].family) all_.push_back({f, {}});
         setFilter({});
@@ -1116,9 +1120,16 @@ void buildThemeStudioRows(ui::Column* c, const std::function<void()>& rebuild) {
     themes::setRowsChanged(rebuild);
     const auto& s = Settings::get();
 
+#ifdef _WIN32
     auto* modeRow = c->add<SettingRow>(
         tr(L"Tema"), tr(L"Koyu, açık ya da Windows'un uygulama moduna uyan sistem teması. Aşağıdan her mod için bir tema "
                         L"seç; değişiklik anında uygulanır."));
+#else
+    // The desktop's color-scheme preference (App.cpp, systemUsesLightTheme).
+    auto* modeRow = c->add<SettingRow>(
+        tr(L"Tema"), tr(L"Koyu, açık ya da masaüstünün açık / koyu tercihine uyan sistem teması. Aşağıdan her mod için "
+                        L"bir tema seç; değişiklik anında uygulanır."));
+#endif
     // Theme names: dark / light / system ("Açık" here is the light theme, not "open").
     auto* mode = modeRow->control<ModeChoice>(220.f, std::vector<std::wstring>{tr(L"Koyu"), tr(L"Açık"), tr(L"Sistem")},
                                               static_cast<int>(themeMode()));

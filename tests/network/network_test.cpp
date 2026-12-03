@@ -1,5 +1,6 @@
 // Developer test for the local-network guard of untrusted URLs (core/Http: getLimited's redirect following, publicUrl,
-// resolveUrl; app/Podcasts: feeds, enclosures, downloads). A small HTTP server on 127.0.0.1 plays the internet and the
+// resolveUrl; app/Podcasts: feeds, enclosures, downloads) and for http::cancelAll (the app quitting: reads stop, writes
+// go on; checked last, it is one-way). A small HTTP server on 127.0.0.1 plays the internet and the
 // user's network at once: the tests treat "127.0.0.1" as public and "localhost" as the local network, and a redirect
 // from the one to the other must be refused before any request reaches the server's /secret.
 //
@@ -14,6 +15,7 @@
 #include "../TestEnv.h"
 
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <filesystem>
 #include <format>
@@ -46,6 +48,8 @@ int g_failures = 0;
 //   /loop            302 -> /loop
 //   /audio           206 audio/mpeg, 2 of 64 bytes (Range) or 200 with all 64
 //   /audio-hop       302 -> /audio
+//   /drip            200 text, 100 bytes: one every 100 ms (until the client goes away)
+//   /post            200 text "posted" (any method)
 class Server {
 public:
     ~Server() { stop(); }
@@ -134,6 +138,15 @@ private:
             else reply(c, 200, "audio/mpeg", body);
         } else if (path == "/audio-hop") {
             redirect(c, 302, "/audio");
+        } else if (path == "/drip") {
+            const std::string head = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 100\r\nConnection: close\r\n\r\n";
+            if (send(c, head.data(), static_cast<int>(head.size()), 0) <= 0) return;
+            for (int i = 0; i < 100; ++i) {
+                if (send(c, "d", 1, 0) <= 0) return;
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            }
+        } else if (path == "/post") {
+            reply(c, 200, "text/plain", "posted");
         } else {
             reply(c, 404, "text/plain", "no");
         }
@@ -286,6 +299,60 @@ void testLive() {
     }
 }
 
+// One-way for the process: the last test.
+void testCancelAll(Server& server) {
+    std::printf("[cancelAll: reads stop, writes go on]\n");
+    using Clock = std::chrono::steady_clock;
+    using YoutubeExplode::Exceptions::OperationCanceledException;
+    const http::Limits open{1 << 20, std::chrono::milliseconds(30000), {}, {}};
+
+    // A read under way (10 s of drip) ends soon after cancelAll.
+    std::string what;
+    Clock::duration took{};
+    std::thread reader([&] {
+        const auto start = Clock::now();
+        what = throws<OperationCanceledException>([&] { http::getLimited(server.base() + "/drip", open); });
+        took = Clock::now() - start;
+    });
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    http::cancelAll();
+    reader.join();
+    CHECK(!what.empty() && what.find("WRONG TYPE") == std::string::npos);
+    CHECK(took < std::chrono::seconds(3));
+    std::printf("  the read under way ended after %lld ms\n",
+                static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()));
+
+    // New reads fail at once, before anything is sent.
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));   // the drip connection is gone
+    const int before = server.requests();
+    what = throws<OperationCanceledException>([&] { http::getLimited(server.base() + "/chain/0", open); });
+    CHECK(!what.empty() && what.find("WRONG TYPE") == std::string::npos);
+    what = throws<OperationCanceledException>([&] { http::get(server.base() + "/chain/0"); });
+    CHECK(!what.empty() && what.find("WRONG TYPE") == std::string::npos);
+    CHECK(server.requests() == before);
+
+    // A name is no longer looked up (as local: nothing is sent); literals are still read.
+    const auto start = Clock::now();
+    CHECK(http::isLocalHost("cancelled-lookup.example.com"));
+    CHECK(!http::publicUrl("https://cancelled-lookup.example.com/x.png"));
+    CHECK(Clock::now() - start < std::chrono::milliseconds(500));
+    CHECK(http::isLocalHost("127.0.0.1"));
+    CHECK(!http::isLocalHost("8.8.8.8"));
+
+    // A request that sends something still goes.
+    http::HttpRequest post;
+    post.method = "POST";
+    post.url = server.base() + "/post";
+    post.body = "x";
+    try {
+        const auto r = http::send(post);
+        CHECK(r.statusCode == 200 && r.body == "posted");
+    } catch (const std::exception& e) {
+        std::printf("  POST failed: %s\n", e.what());
+        CHECK(false);
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -303,6 +370,7 @@ int main(int argc, char** argv) {
     testGetLimited(server);
     testPodcasts(server, dir);
     if (live) testLive();
+    testCancelAll(server);
     server.stop();
     std::error_code ec;
     fs::remove_all(dir, ec);

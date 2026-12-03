@@ -247,6 +247,8 @@ void applyGlobalHotkeys() {
 
 bool globalHotkeyFailed(std::string_view id) { return g_failed.count(std::string(id)) > 0; }
 
+bool globalHotkeysAvailable() { return true; }
+
 bool handleHotkey(WPARAM wp) {
     const int id = static_cast<int>(wp);
     if (!g_registered.count(id)) return false;
@@ -267,6 +269,7 @@ void shutdownGlobalHotkeys() {
 void initGlobalHotkeys(void*) {}
 void applyGlobalHotkeys() {}
 bool globalHotkeyFailed(std::string_view) { return false; }
+bool globalHotkeysAvailable() { return false; }
 void shutdownGlobalHotkeys() {}
 #endif
 

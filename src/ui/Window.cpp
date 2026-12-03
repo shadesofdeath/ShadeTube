@@ -140,6 +140,22 @@ void Window::invalidateAfterShown(double ms) {
     wakeAt_ = std::min(wakeAt_, std::max(frame::now(), frame::realNow()) + ms);
 }
 
+void Window::invalidateAfterShown(double ms, const Rect& area) {
+#ifdef _WIN32
+    (void)area;
+    invalidateAfterShown(ms);
+#else
+    if (area.empty()) return;
+    areaWakeAt_ = std::min(areaWakeAt_, std::max(frame::now(), frame::realNow()) + ms);
+    if (wakeArea_.empty()) {
+        wakeArea_ = area;
+    } else {
+        const float l = std::min(wakeArea_.x, area.x), t = std::min(wakeArea_.y, area.y);
+        wakeArea_ = {l, t, std::max(wakeArea_.right(), area.right()) - l, std::max(wakeArea_.bottom(), area.bottom()) - t};
+    }
+#endif
+}
+
 void Window::scheduleLayout() {
     layoutDirty_ = true;
     dirty_ = true;

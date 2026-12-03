@@ -88,6 +88,14 @@ HttpResponse getLimited(const std::string& url, const Limits& limits, const Canc
 // The Spotify session's retry is separate: spotify::Session::networkChanged(), from the app's NetworkWatch. Any thread.
 void networkChanged();
 
+// The app is quitting: the requests of core/Http that only read (GET / HEAD on the shared transport, getLimited) stop
+// early with OperationCanceledException, so the pool's tasks end quickly - a name lookup in progress is no longer waited
+// for, a transfer under way ends (Linux: at libcurl's next progress call, at most about a second; Windows: before its
+// next step) and new ones fail at once. Requests that send something (POST, PUT, PATCH, DELETE) are left to finish:
+// they may carry the user's changes. One-way; any thread. The modules' own transfers (streams, downloads, radio,
+// podcasts) have their own cancellation.
+void cancelAll();
+
 #ifndef _WIN32
 // Linux: a libcurl easy handle (CURL*) set up the way the shared transport's are, for modules with their own transfers
 // (streams, downloads, radio, podcasts): the process-wide share (DNS cache, TLS sessions), no signals,
