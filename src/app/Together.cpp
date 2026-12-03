@@ -27,9 +27,20 @@
 
 #include <nlohmann/json.hpp>
 
+#ifdef _WIN32
 #include <windows.h>
 #define SECURITY_WIN32
 #include <security.h>
+#else
+// Linux: the user's name from GLib (the passwd entry's full name), the session tick on Dispatcher::postDelayed.
+#include <glib.h>
+#include <openssl/crypto.h>
+
+#include <chrono>
+#include <cstdlib>
+#include <cwchar>
+#include <thread>
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -44,7 +55,9 @@
 #include <sstream>
 #include <unordered_map>
 
+#ifdef _WIN32
 #pragma comment(lib, "secur32.lib")
+#endif
 
 namespace st::app::together {
 
@@ -142,7 +155,12 @@ struct Session {
 Session g;
 Lifetime g_life;                    // renewed when a session ends: the old client's posted events are dropped
 std::vector<std::pair<Lifetime::Ref, std::function<void()>>> g_listeners;
+#ifdef _WIN32
 UINT_PTR g_timer = 0;
+#else
+uint64_t g_timer = 0;               // Dispatcher::postDelayed id of the next tick (armed again by each tick)
+bool g_timerOn = false;
+#endif
 std::string g_device;
 std::string g_inviteFile;           // SHADETUBE_JAM_INVITE_FILE (dev)
 // Dev (SHADETUBE_JAM_DEV, host): "control" = guests may control playback from the start, "rotate@<s>" = a new invite
@@ -158,9 +176,14 @@ struct DevPlan {
 int64_t now() { return steadyMs(); }
 
 std::wstring envVar(const wchar_t* name) {
+#ifdef _WIN32
     wchar_t buf[2048];
     const DWORD n = GetEnvironmentVariableW(name, buf, 2048);
     return n > 0 && n < 2048 ? std::wstring(buf, n) : std::wstring();
+#else
+    const char* v = std::getenv(toUtf8(name).c_str());
+    return v ? toWide(v) : std::wstring();
+#endif
 }
 
 fs::path stateFile() { return paths::appData() / L"jam.json"; }
@@ -174,14 +197,23 @@ json readJson(const fs::path& p) {
 
 void writeJson(const fs::path& p, const json& j) { safefile::write(p, j.dump(2, ' ', false, json::error_handler_t::replace)); }
 
-// The resume files hold a room's key: sealed with DPAPI (this Windows user only), a few hundred bytes.
+// The resume files hold a room's key: sealed with DPAPI (this Windows user only) / core's secret store on Linux
+// (app/JamCrypto_linux), a few hundred bytes.
 fs::path hostFile() { return paths::appData() / L"jam-host.dat"; }
 fs::path guestFile() { return paths::appData() / L"jam-guest.dat"; }
+
+void wipe(void* p, size_t n) {
+#ifdef _WIN32
+    SecureZeroMemory(p, n);
+#else
+    OPENSSL_cleanse(p, n);
+#endif
+}
 
 void writeSealed(const fs::path& p, const json& j) {
     std::string text = j.dump(-1, ' ', false, json::error_handler_t::replace);
     const auto sealed = protect(asBytes(text), L"ShadeTube listen together");
-    SecureZeroMemory(text.data(), text.size());
+    wipe(text.data(), text.size());
     if (!sealed) {
         ST_LOG_WARN(kTag, "could not seal {}", toUtf8(p.filename().wstring()));
         return;
@@ -198,7 +230,7 @@ std::optional<json> readSealed(const fs::path& p) {
     auto plain = unprotect(asBytes(data));
     if (!plain) return std::nullopt;
     json j = json::parse(plain->begin(), plain->end(), nullptr, false);
-    SecureZeroMemory(plain->data(), plain->size());
+    wipe(plain->data(), plain->size());
     if (!j.is_object()) return std::nullopt;
     return j;
 }
@@ -231,14 +263,22 @@ std::string clip(std::string_view s) {
 }
 
 std::string windowsFirstName() {
+    std::wstring name;
+#ifdef _WIN32
     wchar_t buf[256];
     ULONG n = 256;
-    std::wstring name;
     if (GetUserNameExW(NameDisplay, buf, &n) && n > 0) name.assign(buf, n);
     if (name.empty()) {
         DWORD m = 256;
         if (GetUserNameW(buf, &m) && m > 1) name.assign(buf, m - 1);
     }
+#else
+    // Linux: the account's full name (GLib: the passwd entry's GECOS field; "Unknown" when there is none), else the
+    // login name.
+    if (const char* real = g_get_real_name(); real && *real && std::string_view(real) != "Unknown") name = toWide(real);
+    if (name.empty())
+        if (const char* login = g_get_user_name(); login && *login) name = toWide(login);
+#endif
     // "Berkay AY" -> "Berkay"; "AY, Berkay" (directory form) -> "Berkay".
     if (const size_t comma = name.find(L','); comma != std::wstring::npos) name = name.substr(comma + 1);
     while (!name.empty() && name.front() == L' ') name.erase(name.begin());
@@ -1105,7 +1145,11 @@ void clearStaleRoom(const SavedHost& saved) {
                 std::lock_guard lk(flag->m);
                 if (flag->connected) break;
             }
+#ifdef _WIN32
             Sleep(100);
+#else
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+#endif
         }
         bool connected = false;
         {
@@ -1494,7 +1538,7 @@ void guestTick() {
     reconcile();
 }
 
-void CALLBACK onTimer(HWND, UINT, UINT_PTR, DWORD) {
+void tick() {
     if (g_dev.quitAtMs >= 0 && g.role != Role::None && now() - g.startedAt >= g_dev.quitAtMs && g.link == Link::Connected) {
         g_dev.quitAtMs = -1;
         ST_LOG_INFO(kTag, "dev: quitting the app");
@@ -1505,6 +1549,9 @@ void CALLBACK onTimer(HWND, UINT, UINT_PTR, DWORD) {
     else if (g.role == Role::Guest) guestTick();
 }
 
+#ifdef _WIN32
+void CALLBACK onTimer(HWND, UINT, UINT_PTR, DWORD) { tick(); }
+
 void startTimer() {
     if (!g_timer) g_timer = SetTimer(nullptr, 0, static_cast<UINT>(kTickMs), onTimer);
 }
@@ -1513,6 +1560,29 @@ void stopTimer() {
     if (g_timer) KillTimer(nullptr, g_timer);
     g_timer = 0;
 }
+#else
+// A repeating kTickMs tick on the UI thread, like SetTimer's: each tick arms the next unless it stopped the timer.
+void armTick() {
+    g_timer = Dispatcher::postDelayed(std::chrono::milliseconds(kTickMs), [] {
+        g_timer = 0;
+        if (!g_timerOn) return;
+        tick();
+        if (g_timerOn && !g_timer) armTick();
+    });
+}
+
+void startTimer() {
+    if (g_timerOn) return;
+    g_timerOn = true;
+    armTick();
+}
+
+void stopTimer() {
+    g_timerOn = false;
+    if (g_timer) Dispatcher::cancelDelayed(g_timer);
+    g_timer = 0;
+}
+#endif
 
 // ---- joining --------------------------------------------------------------------------------------------------------
 
@@ -2013,7 +2083,11 @@ void initTogether() {
         while (std::getline(plan, item, L',')) {
             const size_t at = item.find(L'@');
             const std::wstring what = item.substr(0, at);
+#ifdef _WIN32
             const int64_t ms = at == std::wstring::npos ? -1 : _wtoi(item.c_str() + at + 1) * 1000LL;
+#else
+            const int64_t ms = at == std::wstring::npos ? -1 : std::wcstol(item.c_str() + at + 1, nullptr, 10) * 1000LL;
+#endif
             if (what == L"control") g_dev.control = true;
             else if (what == L"rotate") g_dev.rotateAtMs = ms;
             else if (what == L"kick") g_dev.kickAtMs = ms;
