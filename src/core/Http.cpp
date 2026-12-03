@@ -20,8 +20,14 @@
 #endif
 
 #include <algorithm>
+#include <chrono>
+#include <condition_variable>
 #include <cstdint>
+#include <memory>
 #include <mutex>
+#include <optional>
+#include <system_error>
+#include <thread>
 
 namespace st::http {
 
@@ -37,7 +43,16 @@ bool startsWithNoCase(std::string_view s, std::string_view prefix) {
     }
     return true;
 }
+
+std::atomic<bool> g_quitting{false};
+
+bool readOnly(std::string_view method) {
+    return method.empty() || (method.size() == 3 && startsWithNoCase(method, "GET")) ||
+           (method.size() == 4 && startsWithNoCase(method, "HEAD"));
+}
 } // namespace detail
+
+void cancelAll() { detail::g_quitting.store(true); }
 
 namespace {
 
@@ -84,6 +99,64 @@ bool localAddress(const sockaddr* sa) {
     return (b[0] & 0xFE) == 0xFC ||                    // unique local
            (b[0] == 0xFE && (b[1] & 0x80) == 0x80) ||  // link-local, site-local
            b[0] == 0xFF;                               // multicast
+}
+
+// Whether `host`'s addresses include a local one: 1 yes, 0 no, -1 no answer. `numeric`: literals only, never a DNS
+// query.
+int lookupLocal(const std::string& host, bool numeric) {
+#ifdef _WIN32
+    if (!startWinsock()) return -1;
+    ADDRINFOW hints{};
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    hints.ai_flags = numeric ? AI_NUMERICHOST : 0;
+    ADDRINFOW* res = nullptr;
+    if (GetAddrInfoW(toWide(host).c_str(), nullptr, &hints, &res) != 0 || !res) return -1;
+    bool local = false;
+    for (const ADDRINFOW* p = res; p && !local; p = p->ai_next) local = p->ai_addr && localAddress(p->ai_addr);
+    FreeAddrInfoW(res);
+#else
+    addrinfo hints{};
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    hints.ai_flags = numeric ? AI_NUMERICHOST : AI_IDN;   // names as the resolver of curl looks them up (IDN encoded)
+    addrinfo* res = nullptr;
+    if (getaddrinfo(host.c_str(), nullptr, &hints, &res) != 0 || !res) return -1;
+    bool local = false;
+    for (const addrinfo* p = res; p && !local; p = p->ai_next) local = p->ai_addr && localAddress(p->ai_addr);
+    freeaddrinfo(res);
+#endif
+    return local ? 1 : 0;
+}
+
+// A name's lookup asks the DNS server, which may keep it for many seconds, and getaddrinfo cannot be interrupted: it
+// runs on a thread of its own, which the caller stops waiting for once the app quits (cancelAll; the thread then ends
+// by itself). nullopt: given up.
+std::optional<int> lookupName(const std::string& host) {
+    struct Lookup {
+        std::mutex mutex;
+        std::condition_variable cv;
+        bool done = false;
+        int result = -1;
+    };
+    auto lookup = std::make_shared<Lookup>();
+    try {
+        std::thread([lookup, host] {
+            const int result = lookupLocal(host, false);
+            std::lock_guard lock(lookup->mutex);
+            lookup->result = result;
+            lookup->done = true;
+            lookup->cv.notify_all();
+        }).detach();
+    } catch (const std::system_error&) {
+        return lookupLocal(host, false);   // no thread to be had: here then
+    }
+    std::unique_lock lock(lookup->mutex);
+    while (!lookup->done) {
+        if (detail::quitting()) return std::nullopt;
+        lookup->cv.wait_for(lock, std::chrono::milliseconds(50));
+    }
+    return lookup->result;
 }
 
 } // namespace
@@ -161,31 +234,10 @@ bool isLocalHost(std::string_view hostIn, bool resolve) {
         if (proxy::isLocalName(host)) return true;
         resolve = false;
     }
-#ifdef _WIN32
-    if (!startWinsock()) return false;
-    ADDRINFOW hints{};
-    hints.ai_family = AF_UNSPEC;
-    hints.ai_socktype = SOCK_STREAM;
-    hints.ai_flags = resolve ? 0 : AI_NUMERICHOST;   // numeric: literals only, never a DNS query
-    ADDRINFOW* res = nullptr;
-    if (GetAddrInfoW(toWide(host).c_str(), nullptr, &hints, &res) != 0 || !res) return false;
-    bool local = false;
-    for (const ADDRINFOW* p = res; p && !local; p = p->ai_next) local = p->ai_addr && localAddress(p->ai_addr);
-    FreeAddrInfoW(res);
-    return local;
-#else
-    addrinfo hints{};
-    hints.ai_family = AF_UNSPEC;
-    hints.ai_socktype = SOCK_STREAM;
-    // numeric: literals only, never a DNS query; names are looked up as the resolver of curl does (IDN encoded).
-    hints.ai_flags = resolve ? AI_IDN : AI_NUMERICHOST;
-    addrinfo* res = nullptr;
-    if (getaddrinfo(host.c_str(), nullptr, &hints, &res) != 0 || !res) return false;
-    bool local = false;
-    for (const addrinfo* p = res; p && !local; p = p->ai_next) local = p->ai_addr && localAddress(p->ai_addr);
-    freeaddrinfo(res);
-    return local;
-#endif
+    // A literal is read here; only a name goes to the resolver.
+    if (const int literal = lookupLocal(host, true); literal >= 0 || !resolve) return literal == 1;
+    const std::optional<int> named = detail::quitting() ? std::nullopt : lookupName(host);
+    return named ? *named == 1 : true;   // given up (the app quits): as local, so that nothing is sent
 }
 
 namespace {

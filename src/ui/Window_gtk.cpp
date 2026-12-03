@@ -35,9 +35,13 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <ctime>
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace st::ui {
 
@@ -46,6 +50,32 @@ namespace {
 constexpr uintptr_t kMkShift = 0x0004, kMkControl = 0x0008;   // MK_SHIFT / MK_CONTROL (winuser.h)
 constexpr double kEdgePx = 8;          // the resize band inside the window's edges (logical pixels), as Windows' frame
 constexpr double kPxPerNotch = 60;     // touchpad scrolling (surface pixels) in wheel notches
+
+// CPU time of the calling thread (ms): frame costs that stay comparable while other processes share the machine.
+double threadCpuMs() {
+    timespec ts{};
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
+    return static_cast<double>(ts.tv_sec) * 1e3 + static_cast<double>(ts.tv_nsec) / 1e6;
+}
+
+// Dev: SHADETUBE_FRAME_STATS=1 logs, for every 5 s in which a window drew, one "frames" line: the frames, the UI
+// thread's CPU per frame (the frame clock's before-paint to after-paint: our paint, the hand-over and GTK's render of
+// the frame) mean / p95 / max, our paint's mean, and the frames of a running animation that came more than 1.5
+// refresh periods after the previous one (dropped). An idle window logs nothing.
+bool frameStatsOn() {
+    static const bool on = std::getenv("SHADETUBE_FRAME_STATS") != nullptr;
+    return on;
+}
+
+// GTK's renderer: cairo, unless the user chose one (GSK_RENDERER). Every pixel of our windows is painted on the CPU, so
+// a GL renderer only takes that image as a texture each frame: on a software GL (llvmpipe: virtual machines, WSL) the
+// upload and its draw cost about a core while a list scrolls and the driver ~130 MB of heap, and a hardware GL loads its
+// driver for the same picture (docs/DEVELOPMENT.md 3.84). Set before main(): GTK reads the variable when the first
+// window gets its renderer, and no other thread runs yet.
+[[maybe_unused]] const bool g_cairoRenderer = [] {
+    g_setenv("GSK_RENDERER", "cairo", FALSE);
+    return true;
+}();
 
 bool shown(const Widget* w) {
     for (; w; w = w->parent())
@@ -222,7 +252,15 @@ struct Window::Gtk {
     GtkCssProvider* css = nullptr;
     GdkSurface* surface = nullptr;      // the toplevel's, once realized
     cairo_surface_t* image = nullptr;   // the last frame, device pixels
+    // The image before it, painted over by the next frame: GTK's render node of the frame on screen holds a copy-on-
+    // write snapshot of `image` until the next frame replaces it, so painting into `image` again would copy it first.
+    cairo_surface_t* spare = nullptr;
     int imageW = 0, imageH = 0;
+    // Partial frames (Window::invalidateAfterShown(ms, area)): what the last frame changed in `image` (device pixels;
+    // `lastFull` = everything), so the next one painted into `spare` repaints that too; the next draw may be partial.
+    bool lastFull = true;
+    int lastX = 0, lastY = 0, lastW = 0, lastH = 0;
+    bool partialWanted = false;
     bool drawQueued = false;
     double queuedAt = 0;
     bool destroyed = false;             // GTK destroyed the window (close without onCloseRequested)
@@ -239,6 +277,20 @@ struct Window::Gtk {
     std::set<UINT> keysDown;            // for KeyEvent::repeat
     bool preediting = false;
     std::string cursor;                 // the cursor name set on the area
+    // Frame timing (onFramePainted, SHADETUBE_FRAME_STATS): the frame clock's phases around our draw.
+    GdkFrameClock* clock = nullptr;
+    double cpuAtBefore = -1;            // thread CPU at the clock's before-paint
+    double paintCpu = 0;                // our paint of this clock frame (draw: paintNow), 0 when the old image was shown
+    bool drew = false;                  // draw ran in this clock frame
+    struct Stats {
+        double since = 0, lastAt = 0;   // the current 5 s window's first and latest frame (realNow)
+        std::vector<double> cpu, paint;
+        int chained = 0, late = 0;      // frames right after an animating one / those that came late
+        int partial = 0;                // frames that painted only an area (invalidateAfterShown(ms, area))
+        double longest = 0;             // the longest such gap (ms)
+        int64_t lastFrameUs = 0;        // the clock's frame time of the previous drawn frame
+        bool lastAnimating = false;     // it asked for the next frame
+    } stats;
 };
 
 struct WindowGtkAccess {
@@ -305,17 +357,27 @@ struct WindowGtkAccess {
         auto& w = *static_cast<Window*>(data);
         auto& g = *w.gtk_;
         g.drawQueued = false;
+        g.drew = true;
         const double ss = surfaceScale(w);
         const int pw = std::max(1, static_cast<int>(std::lround(width * ss)));
         const int ph = std::max(1, static_cast<int>(std::lround(height * ss)));
         const bool stale = !g.image || g.imageW != pw || g.imageH != ph;
         const double now = frame::realNow();
-        if (stale || ((w.dirty_ || w.animating_ || w.layoutDirty_ || now >= w.wakeAt_) && now >= w.retryAt_))
+        const bool full = stale || w.dirty_ || w.animating_ || w.layoutDirty_ || now >= w.wakeAt_;
+        if (stale || ((full || now >= w.areaWakeAt_) && now >= w.retryAt_)) {
+            const double cpu0 = threadCpuMs();
+            g.partialWanted = !full;   // only areas asked for (invalidateAfterShown(ms, area)) are due
             w.paintNow();
+            g.paintCpu += threadCpuMs() - cpu0;
+        }
         if (!g.image) return;
         cairo_save(cr);
         cairo_scale(cr, 1.0 / ss, 1.0 / ss);
         cairo_set_source_surface(cr, g.image, 0, 0);
+        // Our pixels are the window's (the image is the area's size at the surface's scale): picked one to one, never
+        // resampled, so a fractional scale (1.25, 1.5) that puts the area's origin between two device pixels (the
+        // client-side shadow's width times the scale) stays sharp. A stale size (a resize in progress) is scaled.
+        if (g.imageW == pw && g.imageH == ph) cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_NEAREST);
         cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
         cairo_paint(cr);
         cairo_restore(cr);
@@ -360,6 +422,16 @@ struct WindowGtkAccess {
         g_signal_connect(g.surface, "notify::state", G_CALLBACK(stateChanged), &w);
         g_signal_connect(g.surface, "notify::scale", G_CALLBACK(scaleChanged), &w);
         g_signal_connect(g.surface, "notify::scale-factor", G_CALLBACK(scaleChanged), &w);
+        if ((g.clock = gdk_surface_get_frame_clock(g.surface))) {
+            g_object_ref(g.clock);
+            g_signal_connect(g.clock, "before-paint", G_CALLBACK(beforePaint), &w);
+            g_signal_connect(g.clock, "after-paint", G_CALLBACK(afterPaint), &w);
+        }
+        if (frameStatsOn()) {
+            GskRenderer* renderer = gtk_native_get_renderer(GTK_NATIVE(widget));
+            ST_LOG_INFO("ui", "frames \"{}\": GTK renders with {} at scale {}", gtk_window_get_title(GTK_WINDOW(widget)),
+                        renderer ? G_OBJECT_TYPE_NAME(renderer) : "nothing", gdk_surface_get_scale(g.surface));
+        }
     }
 
     static void unrealize(GtkWidget*, gpointer data) {
@@ -367,6 +439,77 @@ struct WindowGtkAccess {
         auto& g = *w.gtk_;
         if (g.surface) g_signal_handlers_disconnect_by_data(g.surface, &w);
         g.surface = nullptr;
+        if (g.clock) {
+            g_signal_handlers_disconnect_by_data(g.clock, &w);
+            g_object_unref(g.clock);
+            g.clock = nullptr;
+        }
+    }
+
+    // ---- frame timing (onFramePainted, SHADETUBE_FRAME_STATS)
+
+    static void beforePaint(GdkFrameClock*, gpointer data) {
+        auto& g = *static_cast<Window*>(data)->gtk_;
+        g.cpuAtBefore = threadCpuMs();
+        g.paintCpu = 0;
+        g.drew = false;
+    }
+
+    static void afterPaint(GdkFrameClock* clock, gpointer data) {
+        auto& w = *static_cast<Window*>(data);
+        auto& g = *w.gtk_;
+        if (!g.drew || g.cpuAtBefore < 0) return;
+        g.drew = false;
+        const double cpu = threadCpuMs() - g.cpuAtBefore;
+        if (w.onFramePainted) w.onFramePainted(cpu);
+        if (frameStatsOn()) noteFrameStats(w, clock, cpu);
+    }
+
+    static void noteFrameStats(Window& w, GdkFrameClock* clock, double cpu) {
+        auto& g = *w.gtk_;
+        auto& s = g.stats;
+        const double now = frame::realNow();
+        const int64_t frameUs = gdk_frame_clock_get_frame_time(clock);
+        gint64 interval = 0, presentation = 0;
+        gdk_frame_clock_get_refresh_info(clock, frameUs, &interval, &presentation);
+        // A pause of over a second ends the current window (its line says how long it really drew).
+        if (!s.cpu.empty() && now - s.lastAt > 1000) logFrameStats(w, interval);
+        if (s.cpu.empty()) s.since = now;
+        s.cpu.push_back(cpu);
+        s.paint.push_back(g.paintCpu);
+        s.lastAt = now;
+        if (s.lastAnimating && s.lastFrameUs > 0 && interval > 0) {
+            const double gap = static_cast<double>(frameUs - s.lastFrameUs) / 1000.0;
+            ++s.chained;
+            if (gap > 1.5 * static_cast<double>(interval) / 1000.0) ++s.late;
+            s.longest = std::max(s.longest, gap);
+        }
+        s.lastFrameUs = frameUs;
+        s.lastAnimating = w.animating_;
+        if (now - s.since >= 5000) logFrameStats(w, interval);
+    }
+
+    static void logFrameStats(Window& w, gint64 interval) {
+        auto& g = *w.gtk_;
+        auto& s = g.stats;
+        std::vector<double> c = s.cpu;
+        std::sort(c.begin(), c.end());
+        double sum = 0, paintSum = 0;
+        for (double v : c) sum += v;
+        for (double v : s.paint) paintSum += v;
+        const double n = static_cast<double>(c.size());
+        ST_LOG_INFO("ui",
+                    "frames \"{}\": {} in {:.1f} s ({} partial), frame CPU mean {:.2f} p95 {:.2f} max {:.2f} ms (our paint "
+                    "{:.2f}), {} of {} animation frames late (> 1.5 x {:.1f} ms), longest gap {:.1f} ms, {}x{} px",
+                    g.window ? gtk_window_get_title(GTK_WINDOW(g.window)) : "", c.size(), (s.lastAt - s.since) / 1000.0,
+                    s.partial, sum / n, c[std::min(c.size() - 1, c.size() * 95 / 100)], c.back(), paintSum / n, s.late,
+                    s.chained,
+                    static_cast<double>(interval) / 1000.0, s.longest, g.imageW, g.imageH);
+        const int64_t lastFrameUs = s.lastFrameUs;
+        const bool lastAnimating = s.lastAnimating;
+        s = Gtk::Stats{};
+        s.lastFrameUs = lastFrameUs;
+        s.lastAnimating = lastAnimating;
     }
 
     static void activeChanged(GObject*, GParamSpec*, gpointer data) {
@@ -670,12 +813,16 @@ struct WindowGtkAccess {
         if (wy != 0 && (g_mods & GDK_CONTROL_MASK) && w.onCtrlWheel && w.onCtrlWheel(wy)) return TRUE;
         double x = g.px, y = g.py;
         areaPoint(w, ev, &x, &y);
-        const Point p{static_cast<float>(x / w.zoom_), static_cast<float>(y / w.zoom_)};
+        wheel(w, {static_cast<float>(x / w.zoom_), static_cast<float>(y / w.zoom_)}, wy, wx, keysFor(g_mods));
+        return TRUE;
+    }
+
+    // A wheel turn at window point p (DIPs) for the widgets under it, innermost first (WM_MOUSEWHEEL's walk).
+    static void wheel(Window& w, Point p, float wy, float wx, uintptr_t keys) {
         for (Widget* t = w.hitTest(p); t; t = t->parent_) {
-            if (t->enabled_ && t->onWheel(wy, wx, w.makeEvent(t, p, MouseButton::Middle, keysFor(g_mods)))) break;
+            if (t->enabled_ && t->onWheel(wy, wx, w.makeEvent(t, p, MouseButton::Middle, keys))) break;
         }
         w.invalidate();
-        return TRUE;
     }
 
     static gboolean holdFired(gpointer data) {
@@ -941,7 +1088,10 @@ Window::Window(const WindowOptions& options) : gtk_(std::make_unique<Gtk>()), op
     gtk_window_set_resizable(GTK_WINDOW(g.window), options.resizable);
     if (options.customChrome) {
         // Client-side decorations without a title bar: GTK keeps the shadow and the resize edges outside the content.
+        // The stand-in title bar is hidden: shown, the theme's .titlebar min-height (46 px in GTK's default theme) put
+        // an empty strip above the content and took it from the window's size.
         GtkWidget* none = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+        gtk_widget_set_visible(none, FALSE);
         gtk_window_set_titlebar(GTK_WINDOW(g.window), none);
     }
     // The size in logical pixels (GTK's DIPs; the window keeps it whatever the zoom). Too large for the screen: 92 %
@@ -1045,6 +1195,11 @@ Window::~Window() {
         g_object_unref(g.im);
     }
     if (g.surface) g_signal_handlers_disconnect_by_data(g.surface, this);
+    if (g.clock) {
+        g_signal_handlers_disconnect_by_data(g.clock, this);
+        g_object_unref(g.clock);
+        g.clock = nullptr;
+    }
     if (g.window) {
         onDestroyed = nullptr;
         g_signal_handlers_disconnect_by_data(g.window, this);
@@ -1073,6 +1228,7 @@ Window::~Window() {
     }
     if (g.css) g_object_unref(g.css);
     if (g.image) cairo_surface_destroy(g.image);
+    if (g.spare) cairo_surface_destroy(g.spare);
 }
 
 void Window::setCloaked(bool on) {
@@ -1124,6 +1280,12 @@ void Window::show(int cmd) {
     switch (cmd) {
     case SW_HIDE:
         gtk_widget_set_visible(g.window, FALSE);
+        // Hidden (the tray, the main window behind the mini player): its frame images go (2 x 4 bytes a pixel); the
+        // next frame after showing it again paints a new one.
+        if (g.spare) cairo_surface_destroy(std::exchange(g.spare, nullptr));
+        if (g.image) cairo_surface_destroy(std::exchange(g.image, nullptr));
+        g.imageW = g.imageH = 0;
+        g.lastFull = true;
         return;
     case SW_MINIMIZE:
     case SW_SHOWMINIMIZED:
@@ -1203,7 +1365,7 @@ bool Window::needsFrame() const {
     // A draw is queued: GTK's frame clock paints it at the next refresh (looked at again if none came for a while).
     if (gtk_->drawQueued && now - gtk_->queuedAt < 500) return false;
     if (now < retryAt_) return false;
-    return dirty_ || animating_ || now >= wakeAt_;
+    return dirty_ || animating_ || now >= wakeAt_ || now >= areaWakeAt_;
 }
 
 double Window::nextWakeMs() const {
@@ -1211,7 +1373,7 @@ double Window::nextWakeMs() const {
     const double now = frame::realNow();
     if (gtk_->drawQueued) return gtk_->queuedAt + 500;
     if (now < retryAt_) return retryAt_;
-    return wakeAt_;
+    return std::min(wakeAt_, areaWakeAt_);
 }
 
 bool Window::isMaximized() const {
@@ -1296,39 +1458,99 @@ void Window::paintNow() {
 
 void Window::paintFrame() {
     auto& g = *gtk_;
+    const bool partialWanted = std::exchange(g.partialWanted, false);
     frame::begin(frameTime());
-    const double dueWake = wakeAt_;
+    const double dueWake = wakeAt_, dueAreaWake = areaWakeAt_;
+    const Rect dueArea = wakeArea_;
     if (frame::realNow() >= wakeAt_) wakeAt_ = 1e300;
+    if (frame::realNow() >= areaWakeAt_) {
+        areaWakeAt_ = 1e300;
+        wakeArea_ = {};
+    }
     runLayout();
     const int pw = std::max(1, static_cast<int>(std::lround(widthDip_ * scale_)));
     const int ph = std::max(1, static_cast<int>(std::lround(heightDip_ * scale_)));
-    if (!g.image || g.imageW != pw || g.imageH != ph) {
+    // A partial frame: only the areas asked through invalidateAfterShown(ms, area) changed since the last frame (no
+    // overlay, whose acrylic shows what is below it). Device pixels, grown to whole ones plus a margin for antialiasing.
+    bool partial = false;
+    int ax = 0, ay = 0, aw = 0, ah = 0;
+    if (partialWanted && !dueArea.empty() && !dirty_ && !layoutDirty_ && overlays_.empty() && exiting_.empty() && g.image &&
+        g.spare && g.imageW == pw && g.imageH == ph && cairo_image_surface_get_width(g.spare) == pw &&
+        cairo_image_surface_get_height(g.spare) == ph) {
+        const int x0 = std::clamp(static_cast<int>(std::floor((dueArea.x - 2) * scale_)), 0, pw);
+        const int y0 = std::clamp(static_cast<int>(std::floor((dueArea.y - 2) * scale_)), 0, ph);
+        const int x1 = std::clamp(static_cast<int>(std::ceil((dueArea.right() + 2) * scale_)), 0, pw);
+        const int y1 = std::clamp(static_cast<int>(std::ceil((dueArea.bottom() + 2) * scale_)), 0, ph);
+        partial = x1 > x0 && y1 > y0;
+        ax = x0, ay = y0, aw = x1 - x0, ah = y1 - y0;
+    }
+    // Every frame paints into the image the frame before last was in (Gtk::spare). A partial one brings it up to date
+    // first: the last frame's own area painted again, or, after a whole frame, a copy of it.
+    int cx = 0, cy = 0, cw = pw, ch = ph;   // the clip of this frame
+    if (partial) {
+        if (g.lastFull) {
+            cairo_surface_flush(g.image);
+            cairo_surface_flush(g.spare);
+            const int stride = cairo_image_surface_get_stride(g.image);
+            if (stride == cairo_image_surface_get_stride(g.spare)) {
+                std::memcpy(cairo_image_surface_get_data(g.spare), cairo_image_surface_get_data(g.image),
+                            static_cast<size_t>(stride) * ph);
+                cairo_surface_mark_dirty(g.spare);
+                cx = ax, cy = ay, cw = aw, ch = ah;
+            } else {
+                partial = false;
+            }
+        } else {
+            cx = std::min(ax, g.lastX), cy = std::min(ay, g.lastY);
+            cw = std::max(ax + aw, g.lastX + g.lastW) - cx;
+            ch = std::max(ay + ah, g.lastY + g.lastH) - cy;
+        }
+    }
+    std::swap(g.image, g.spare);
+    if (!g.image || cairo_image_surface_get_width(g.image) != pw || cairo_image_surface_get_height(g.image) != ph) {
+        partial = false;
+        cx = cy = 0, cw = pw, ch = ph;
         if (g.image) cairo_surface_destroy(g.image);
         g.image = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, pw, ph);
         if (cairo_surface_status(g.image) != CAIRO_STATUS_SUCCESS) {
             cairo_surface_destroy(g.image);
             g.image = nullptr;
             g.imageW = g.imageH = 0;
+            g.lastFull = true;
             wakeAt_ = std::min(wakeAt_, dueWake);
+            areaWakeAt_ = std::min(areaWakeAt_, dueAreaWake);
             throw std::runtime_error("frame image could not be created");
         }
-        g.imageW = pw;
-        g.imageH = ph;
     }
+    g.imageW = pw;
+    g.imageH = ph;
+    // Until it is painted, the frame's image counts as changed everywhere (a failed frame is painted whole again).
+    g.lastFull = true;
     gfx::ImageCache::get().beginFrame();
     const bool accentAnimating = gfx::Theme::get().tick(frame::now());
     cairo_t* cr = cairo_create(g.image);
+    if (partial) {
+        cairo_rectangle(cr, cx, cy, cw, ch);
+        cairo_clip(cr);
+    }
     {
         Canvas c(cr, scale_, {pw / scale_, ph / scale_});
         c.setTranslucent(false);
+        if (partial) c.pushClip({cx / scale_, cy / scale_, cw / scale_, ch / scale_});   // widgets outside are skipped
         c.clear(c.surface());
         paintLayers(c);
         paintFocusRing(c);
         paintTooltip(c);
+        if (partial) c.popClip();
     }
     const cairo_status_t status = cairo_status(cr);
     cairo_destroy(cr);
     cairo_surface_flush(g.image);
+    if (status == CAIRO_STATUS_SUCCESS) {
+        g.lastFull = !partial;
+        g.lastX = ax, g.lastY = ay, g.lastW = aw, g.lastH = ah;
+        if (partial) ++g.stats.partial;
+    }
     const bool more = frame::consumeRequest() || accentAnimating;
     dirty_ = false;
     animating_ = more;
@@ -1423,6 +1645,14 @@ void Window::simulateKey(const KeyEvent& e) {
     invalidate();
 }
 
+void Window::simulateWheel(Point windowPos, float dy, float dx) {
+    try {
+        WindowGtkAccess::wheel(*this, windowPos, dy, dx, 0);
+    } catch (const std::exception& ex) {
+        ST_LOG_ERROR("ui", "wheel handler failed: {}", ex.what());
+    }
+}
+
 void Window::simulateText(std::wstring_view text) {
     try {
         for (const wchar_t ch : text) WindowGtkAccess::typeChar(*this, static_cast<uint32_t>(ch));
@@ -1492,13 +1722,6 @@ void Window::stopHoldTimer() {
     if (g.holdTimer) g_source_remove(g.holdTimer);
     g.holdTimer = 0;
 }
-
-// The ScrollDemo dev check drives Win32 messages (ui/ScrollDemo.cpp): not on Linux, nor its frame trace.
-void startScrollDemo(Window&) {
-    if (std::getenv("SHADETUBE_SCROLL_DEMO")) ST_LOG_WARN("ui", "SHADETUBE_SCROLL_DEMO is Windows only");
-}
-bool scrollTraceOn() { return false; }
-void traceScrollFrame(const ScrollView*, float, float, float, ScrollFeel, bool) {}
 
 namespace sys {
 

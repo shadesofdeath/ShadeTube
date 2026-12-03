@@ -12,7 +12,9 @@
 #include "ui/Micro.h"
 #include "ui/Window.h"
 
+#ifdef _WIN32
 #include <dwmapi.h>
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -34,9 +36,11 @@ constexpr double kControlsIdleMs = 2500;
 // Over the picture the controls are light in both themes (the video is the background, not bg.base).
 const Color kInk{1, 1, 1, 0.92f};
 
+#ifdef _WIN32
 // The window. The picture is its caption (the root is a drag region: Windows moves the window, so the widgets never
 // hold a capture through the move loop); a double click there toggles full screen instead of maximizing, and the
 // pointer moving over it shows the controls. In full screen the whole surface is client area (no move, no borders).
+// Linux: ui::Window does the same with its drag regions (onDragRegionDoubleClick; no move in full screen).
 class VideoFrame : public ui::Window {
 public:
     using ui::Window::Window;
@@ -54,6 +58,7 @@ protected:
         return ui::Window::handleMessage(msg, wp, lp);
     }
 };
+#endif
 
 // A round control drawn in light ink over the picture: an icon, or the play / pause glyph.
 class OverlayButton : public ui::Widget {
@@ -189,6 +194,9 @@ public:
                 fn();
             }
         };
+#ifndef _WIN32
+        pin_->setVisible(false);   // GTK 4 can't keep a window on top
+#endif
         sync();
     }
 
@@ -222,6 +230,7 @@ public:
         next_->setRect({r.w * 0.5f + 22 + 16, cy - 18, 36, 36});
         float x = r.w - 12;
         for (auto* b : {close_, full_, pin_, more_}) {
+            if (!b->visible()) continue;
             x -= 36;
             b->setRect({x, 14, 36, 36});
             x -= 4;
@@ -272,6 +281,7 @@ private:
     gfx::Point lastPos_{};
 };
 
+#ifdef _WIN32
 namespace {
 // Remembered position when it still lands on a monitor, else the bottom right of the main window's monitor.
 POINT initialPosition(HWND anchor, int wDip, int hDip) {
@@ -406,5 +416,87 @@ void VideoWindow::setFullscreen(bool on) {
     view_->sync();
     view_->showControls();
 }
+#else
+// Linux: the desktop places the window (no position on Wayland); the picture moves it and a double click there toggles
+// full screen (ui::Window's drag region hooks); in full screen the surface is client area as on Windows (the view's
+// own double click). The size is saved when it closes and at exit.
+VideoWindow::VideoWindow() {
+    const auto& st = Settings::get();
+    ui::WindowOptions wo;
+    wo.title = L"ShadeTube Video";
+    wo.width = std::max(kMinW, st.videoW);
+    wo.height = std::max(kMinH, st.videoH);
+    wo.minWidth = kMinW;
+    wo.minHeight = kMinH;
+    window_ = std::make_unique<ui::Window>(wo);
+    window_->onDragRegionDoubleClick = [this] { toggleFullscreen(); };
+    window_->onPointerInside = [this](bool inside) {
+        if (inside && view_) view_->showControls();
+    };
+    auto view = std::make_unique<VideoWindowView>(*this);
+    view_ = view.get();
+    window_->setRoot(std::move(view));
+    window_->onCloseRequested = [this] {
+        if (onClose) onClose();
+    };
+    window_->onKey = [this](const ui::KeyEvent& e) {
+        if (!e.ctrl && !e.alt && !e.shift) {
+            if (e.vk == 'F') {
+                toggleFullscreen();
+                return true;
+            }
+            if (e.vk == VK_ESCAPE) {
+                if (fullscreen_) setFullscreen(false);
+                return true;
+            }
+        }
+        if (e.ctrl && e.vk == 'W') {   // like closing a tab
+            if (onClose) onClose();
+            return true;
+        }
+        view_->showControls();
+        return commands::dispatchKey(e, commands::Scope::Mini, false);
+    };
+    ST_LOG_INFO("video", "video window created ({}x{} DIP)", wo.width, wo.height);
+}
+
+VideoWindow::~VideoWindow() = default;
+
+void VideoWindow::show() {
+    window_->show(SW_SHOW);   // gtk_window_present: raised and focused where the desktop allows it
+    view_->showControls();
+    window_->invalidate();
+}
+
+void VideoWindow::sync() {
+    view_->sync();
+    window_->invalidate();
+}
+
+void VideoWindow::savePlacement() {
+    if (fullscreen_ || window_->isMaximized()) return;
+    const auto c = window_->clientRect();   // DIPs of the zoom; the size the window was asked for is logical pixels
+    auto& st = Settings::get();
+    st.videoW = std::max(kMinW, static_cast<int>(std::lround(c.w * window_->zoom())));
+    st.videoH = std::max(kMinH, static_cast<int>(std::lround(c.h * window_->zoom())));
+    st.markDirty();
+}
+
+bool VideoWindow::onTop() const { return false; }
+
+void VideoWindow::setOnTop(bool) {}   // no pin button on Linux (GTK 4 has no "always on top")
+
+void VideoWindow::toggleFullscreen() { setFullscreen(!fullscreen_); }
+
+void VideoWindow::setFullscreen(bool on) {
+    if (on == fullscreen_) return;
+    if (on) savePlacement();
+    fullscreen_ = on;
+    window_->setFullscreen(on);
+    ST_LOG_INFO("video", "video window {} full screen", on ? "enters" : "leaves");
+    view_->sync();
+    view_->showControls();
+}
+#endif
 
 } // namespace st::app

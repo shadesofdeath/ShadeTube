@@ -68,6 +68,12 @@ struct State {
     int refreshes = 0;          // new URLs after the old one was refused (403) while playing
     bool software = false;      // the GPU path failed for this video
     std::unique_ptr<video::VideoPlayer> player;
+#ifndef _WIN32
+    // Linux: the player's picture (BGRA in memory) copied into a cairo bitmap once per new frame (Picture::serial),
+    // shared by the views that show it; dropped with the player.
+    gfx::BitmapPtr frame;
+    uint64_t frameSerial = 0;
+#endif
     bool hasPicture = false;    // the last paint drew a decoded frame (hosts leave their cover out)
     Lifetime life;              // stream resolves in flight
     std::vector<VideoView*> views;
@@ -127,6 +133,10 @@ void dropPlayer(const char* why) {
     logStats();         // what it showed since the last line
     s.player.reset();   // joins the decoder: its thread, GPU surfaces and download go now
     s.hasPicture = false;
+#ifndef _WIN32
+    s.frame = nullptr;
+    s.frameSerial = 0;
+#endif
     ST_LOG_INFO("video", "picture released ({})", why);
 }
 
@@ -289,12 +299,21 @@ void openPlayer() {
     try {
         s.player = std::make_unique<video::VideoPlayer>(std::move(src), startUs, s.software);
         s.hasPicture = false;
+#ifndef _WIN32
+        s.frame = nullptr;   // a new player counts its serials from the start again
+        s.frameSerial = 0;
+#endif
         s.lastShown = 0;   // the statistics start over with the new player
         s.errSumUs = s.errMaxUs = 0;
         s.errCount = s.offCount = 0;
         s.statsAt = ui::frame::realNow();
+#ifdef _WIN32
+        const char* path = s.software ? "software" : "GPU";
+#else
+        const char* path = "software";   // FFmpeg on the CPU
+#endif
         ST_LOG_INFO("video", "picture of {} from {:.1f} s ({})", s.devFile.empty() ? s.videoId : toUtf8(s.devFile), startUs / 1e6,
-                    s.software ? "software" : "GPU");
+                    path);
     } catch (const std::exception& e) {
         ST_LOG_ERROR("video", "video player could not start: {}", e.what());
         s.player.reset();
@@ -371,9 +390,14 @@ void openWindow() {
     if (!s.on) setOn(true);
     if (!s.window) {
         try {
+#ifdef _WIN32
             s.window = std::make_unique<VideoWindow>(ctx().window ? ctx().window->hwnd() : nullptr);
             s.window->onClose = [] { closeWindow(); };
             winshell::setWindowIdentity(s.window->hwnd());   // groups with the app on the taskbar
+#else
+            s.window = std::make_unique<VideoWindow>();   // the application id groups it with the app
+            s.window->onClose = [] { closeWindow(); };
+#endif
         } catch (const std::exception& e) {
             ST_LOG_ERROR("video", "video window could not be opened: {}", e.what());
             s.window.reset();
@@ -389,10 +413,16 @@ void closeWindow() {
     auto& s = S();
     if (!s.window) return;
     s.window->savePlacement();
+#ifdef _WIN32
     winshell::clearWindowIdentity(s.window->hwnd());
+#endif
     // Usually inside the window's own message handler (close button / Alt+F4): destroyed once it has returned.
     std::shared_ptr<VideoWindow> dying(std::move(s.window));
+#ifdef _WIN32
     ShowWindow(dying->hwnd(), SW_HIDE);
+#else
+    dying->window()->show(SW_HIDE);
+#endif
     Dispatcher::post([dying]() mutable { dying.reset(); });
     ST_LOG_INFO("video", "video window closed");
     sync();
@@ -585,7 +615,11 @@ void paint(gfx::Canvas& c, const Rect& r, const VideoView& view) {
     auto* p = ctx().player;
     const bool inline_ = view.style() == VideoView::Style::Inline;
     const auto* t = currentTrack();
+#ifdef _WIN32
     ID2D1Bitmap1* bmp = nullptr;
+#else
+    gfx::Bitmap* bmp = nullptr;   // s.frame, when the player has a picture for this paint
+#endif
     video::TimeMap::Point pt;   // where the picture is for the song's position (identity: the song's own upload)
     bool waiting = false;
     if (s.player && p) {
@@ -598,7 +632,23 @@ void paint(gfx::Canvas& c, const Rect& r, const VideoView& view) {
         pt = s.map.at(audible ? std::max(0.0, clock.at(displayMs)) / 1000.0 : 0.0);
         const int64_t clockUs = static_cast<int64_t>(std::max(0.0, pt.videoSec) * 1e6);
         const double rate = audible ? clock.rate * pt.rate : 0.0;
+#ifdef _WIN32
         bmp = s.player->frame(c.dc(), clockUs, rate, displayMs);
+#else
+        // The scheduler's frame for this paint, copied into the shared bitmap once per new picture (the other view
+        // painting the same frame reuses it).
+        if (const auto* pic = s.player->frame(clockUs, rate, displayMs)) {
+            if (!s.frame || pic->serial != s.frameSerial) {
+                const gfx::Size have = gfx::bitmapSize(s.frame.Get());
+                if (!s.frame || have.w != static_cast<float>(pic->width) || have.h != static_cast<float>(pic->height))
+                    s.frame = gfx::createBitmap(pic->pixels, pic->width, pic->height, pic->stride);
+                else
+                    gfx::updateBitmap(s.frame.Get(), pic->pixels, pic->stride);
+                s.frameSerial = pic->serial;
+            }
+            bmp = s.frame.Get();
+        }
+#endif
         waiting = s.player->waitingForFrame();
         if (s.player->lost() || s.player->state() == video::DecoderState::Failed) {
             Dispatcher::post([] { sync(); });   // made again (another device / software) or a new URL
@@ -609,7 +659,7 @@ void paint(gfx::Canvas& c, const Rect& r, const VideoView& view) {
                 s.lastShown = st.shown;
                 const int64_t err = st.lastErrorUs;
                 s.errSumUs += std::llabs(err);
-                s.errMaxUs = std::max(s.errMaxUs, std::llabs(err));
+                s.errMaxUs = std::max<int64_t>(s.errMaxUs, std::llabs(err));
                 ++s.errCount;
                 // In sync: the frame starts at most a frame before the clock (it is the one showing then) and at most
                 // the scheduler's 8 ms after it; 10 ms of slack on both sides.
@@ -640,8 +690,13 @@ void paint(gfx::Canvas& c, const Rect& r, const VideoView& view) {
     s.hasPicture = bmp != nullptr && alpha >= 0.99f;
     const float radius = gfx::radii().art;
     if (bmp) {
+#ifdef _WIN32
         const D2D1_RECT_F src = s.player->sourceRect();
         Rect dst = fit(r, src.right - src.left, src.bottom - src.top);
+#else
+        const gfx::Size px = gfx::bitmapSize(bmp);   // the whole picture (no decoder padding on Linux)
+        Rect dst = fit(r, px.w, px.h);
+#endif
         if (inline_) dst.y = std::round(r.y + (r.h - dst.h) * view.verticalAlign());
         if (!inline_ && alpha < 0.99f && t) {   // the window: the cover under the fading picture
             const float side = std::round(std::min(r.w, r.h) * 0.42f);
@@ -650,8 +705,13 @@ void paint(gfx::Canvas& c, const Rect& r, const VideoView& view) {
         if (inline_) c.pushRoundedClip(dst, radius);
         // Smaller than the picture (Now Playing): multi-sample linear, which needs no pre-scaled copy (high-quality cubic
         // keeps a downscaled intermediate per frame in Direct2D's cache); larger (the window, full screen): cubic.
+#ifdef _WIN32
         const bool down = dst.w * c.scale() < src.right - src.left;
         c.dc()->DrawBitmap(bmp, dst.d2d(), alpha, down ? D2D1_INTERPOLATION_MODE_MULTI_SAMPLE_LINEAR : D2D1_INTERPOLATION_MODE_CUBIC, &src);
+#else
+        // cairo's GOOD filter both ways: a box filter when the picture is drawn smaller (no shimmer), bilinear larger.
+        c.drawBitmap(bmp, dst, alpha, gfx::Interp::Cubic);
+#endif
         if (inline_) {
             c.popLayer();
             c.strokeRounded(dst, radius, gfx::colors().hairDefault.mulAlpha(alpha));   // the cover's thin outline
@@ -763,9 +823,16 @@ void startDemo() {
             else if (a == L"quality") {
                 Settings::get().videoQuality = _wtoi(st.arg.c_str());
                 videomode::sync();
-            } else if (a == L"minimize" && ctx().window) ShowWindow(ctx().window->hwnd(), SW_MINIMIZE);
+            }
+#ifdef _WIN32
+            else if (a == L"minimize" && ctx().window) ShowWindow(ctx().window->hwnd(), SW_MINIMIZE);
             else if (a == L"restore" && ctx().window) ShowWindow(ctx().window->hwnd(), SW_RESTORE);
+#else
+            else if (a == L"minimize" && ctx().window) ctx().window->show(SW_MINIMIZE);
+            else if (a == L"restore" && ctx().window) ctx().window->show(SW_RESTORE);
+#endif
             else if (a == L"log") videomode::logStats();
+#ifdef _WIN32
             else if (a == L"nchit" && s.window) {   // what Windows is told is under the window's center / close button
                 RECT rc{};
                 GetWindowRect(s.window->hwnd(), &rc);
@@ -774,6 +841,10 @@ void startDemo() {
                 const LRESULT button = SendMessageW(s.window->hwnd(), WM_NCHITTEST, 0, MAKELPARAM(closeX, closeY));
                 ST_LOG_INFO("video", "video window hit test: center {} (HTCAPTION = 2), close button {} (HTCLIENT = 1)", center, button);
             } else if (a == L"captiondblclick" && s.window) PostMessageW(s.window->hwnd(), WM_NCLBUTTONDBLCLK, HTCAPTION, 0);
+#else
+            else if (a == L"captiondblclick" && s.window && s.window->window()->onDragRegionDoubleClick)
+                s.window->window()->onDragRegionDoubleClick();   // what a double click on the picture runs
+#endif
             else if (a == L"devicelost") gfx::Device::get().recreate();   // as after D2DERR_RECREATE_TARGET
             else if (a == L"idlerelease") gfx::Device::get().release();   // as App::manageMemory after 30 s off screen
             else if (a == L"menu" && ctx().window) {   // video mode's menu at window DIPs x,y
@@ -825,7 +896,9 @@ void initVideoMode() {
         auto& s = videomode::S();
         if (s.window) {
             s.window->savePlacement();
+#ifdef _WIN32
             winshell::clearWindowIdentity(s.window->hwnd());
+#endif
             s.window.reset();
         }
         videomode::dropPlayer("exit");

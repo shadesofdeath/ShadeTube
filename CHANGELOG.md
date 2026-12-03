@@ -26,8 +26,14 @@ All notable changes to ShadeTube, newest first.
 - **Linux port, the window**: ShadeTube's screens draw on Linux the way they do on Windows (same layout, fonts, icons,
   themes and animations) in a GTK 4 window with ShadeTube's own title bar. The clipboard, file dialogs and files
   dropped from the file manager work the Linux way, the "Sistem" theme follows the desktop's light / dark setting,
-  and the mini player has a native menu. On Linux the mini player can't keep itself on top or remember where it was
-  (the desktop places it), and video mode isn't offered yet.
+  and the mini player has a native menu. Video mode works on Linux too: the music video in Now Playing and in its own
+  window, full screen included. On Linux the mini player and the video window can't keep themselves on top or
+  remember where they were (the desktop places them), and Mica is Windows-only.
+- **Linux port: lighter and sharper**: on Linux ShadeTube draws with far less CPU and memory (scrolling a 5 000-song
+  list took a whole core on a software-rendered desktop, now about a seventh of one; while a song plays, only the
+  player bar is redrawn; full-screen Now Playing runs smoother), stays sharp on HiDPI and fractional scaling, and its
+  settings describe what Linux does (the desktop's notifications, language, scale, proxy and Super key, the real Music
+  folder) instead of Windows, hiding rows that do nothing there.
 
 ## 0.13.0 — 2026-12-03
 

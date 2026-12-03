@@ -1,5 +1,6 @@
 #include "core/CrashHandler.h"
 
+#include "core/Log.h"
 #include "core/Paths.h"
 
 #include <windows.h>
@@ -27,7 +28,8 @@ constexpr DWORD kPureCall = 0xE0535402;
 constexpr DWORD kInvalidParameter = 0xE0535403;
 constexpr DWORD kAbort = 0xE0535404;
 
-// Everything the crash path touches is set up by install(): no allocation, no locks, no logging while crashing.
+// Everything the crash path touches is set up by install(): no allocation, no locks, no logging while crashing (the
+// log's waiting lines are written as they are: log::crashFlush).
 struct State {
     HANDLE request = nullptr;          // a crashing thread asks for the dump
     HANDLE done = nullptr;             // manual reset: the dump is on disk (or failed)
@@ -72,6 +74,7 @@ void writeDump() {
 
 DWORD WINAPI dumpThread(void*) {
     WaitForSingleObject(g.request, INFINITE);
+    log::crashFlush();   // the log's waiting lines first: the lead-up of the crash
     writeDump();
     SetEvent(g.done);
     return 0;

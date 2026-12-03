@@ -31,7 +31,7 @@
 #include <YoutubeExplode/YoutubeClient.hpp>
 #include <nlohmann/json.hpp>
 
-#include <windows.h>
+#include "../TestEnv.h"
 
 #include <chrono>
 #include <cstdio>
@@ -675,7 +675,7 @@ static void live(int argc, char** argv) {
 }
 
 int main(int argc, char** argv) {
-    SetConsoleOutputCP(CP_UTF8);
+    st::testenv::utf8Console();
     st::log::init();
     if (argc > 1 && (std::strcmp(argv[1], "live") == 0 || std::strcmp(argv[1], "live-set") == 0)) {
         live(argc, argv);

@@ -4,9 +4,13 @@
 //                       volume / shuffle / repeat), then a client on its own connection and thread reads everything back
 //                       the way GNOME Shell does (Introspect, Get / GetAll, PropertiesChanged), calls every Player method
 //                       and property setter and checks that the callbacks arrive on the UI thread with the right values;
+//                       the cover across track changes (another fetched cover, none, a local file's, a cached one again);
 //                       clear() stops it; destroying the object gives the bus name up.
 //   smtc_test --hold N  exports a playing track and keeps it there for N seconds (for gdbus / dbus-monitor from outside).
 //
+// The checks run on a private bus of their own (GTestDBus: a dbus-daemon started for the test), so a ShadeTube that
+// runs meanwhile (it owns org.mpris.MediaPlayer2.ShadeTube on the session bus) can't answer in the test player's
+// place; without dbus-daemon, and with --hold, the session bus.
 // Exit codes: 0 ok, 1 init failed, 3 a check failed. Needs a session bus (DBUS_SESSION_BUS_ADDRESS); plays nothing.
 #include "app/Smtc.h"
 #include "catalog/Models.h"
@@ -24,7 +28,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <functional>
+#include <mutex>
 #include <netinet/in.h>
 #include <string>
 #include <sys/socket.h>
@@ -365,6 +371,97 @@ void runClient(Smtc& smtc, Received& rx, CoverServer& cover, std::atomic<bool>& 
     }
     check(!rx.offUiThread, "every callback on the UI thread");
 
+    std::printf("cover across track changes:\n");
+    {
+        // The newest artUrl announced through PropertiesChanged (what GNOME Shell follows), next to Get's answer.
+        struct Announced {
+            std::mutex m;
+            std::string art;
+            int metadataChanges = 0;
+        } ann;
+        const guint artSub = g_dbus_connection_signal_subscribe(
+            cl.c, nullptr, "org.freedesktop.DBus.Properties", "PropertiesChanged", kPath, kPlayer, G_DBUS_SIGNAL_FLAGS_NONE,
+            [](GDBusConnection*, const gchar*, const gchar*, const gchar*, const gchar*, GVariant* params, gpointer p) {
+                auto* a = static_cast<Announced*>(p);
+                GVariant* changed = nullptr;
+                g_variant_get(params, "(&s@a{sv}@as)", nullptr, &changed, nullptr);
+                if (GVariant* m = changed ? g_variant_lookup_value(changed, "Metadata", G_VARIANT_TYPE_VARDICT) : nullptr) {
+                    std::lock_guard lock(a->m);
+                    a->art = metaString(m, "mpris:artUrl");
+                    ++a->metadataChanges;
+                    g_variant_unref(m);
+                }
+                if (changed) g_variant_unref(changed);
+            },
+            &ann, nullptr);
+        cl.spin(100ms);
+        auto artNow = [&] {
+            GVariant* m = cl.get(kPlayer, "Metadata");
+            const std::string a = m ? metaString(m, "mpris:artUrl") : std::string();
+            if (m) g_variant_unref(m);
+            return a;
+        };
+        auto announced = [&] {
+            std::lock_guard lock(ann.m);
+            return ann.art;
+        };
+        auto play = [&](st::catalog::Track t) { st::Dispatcher::post([&smtc, t] { smtc.setTrack(t); }); };
+
+        // Another song with another cover: fetched, cached, announced.
+        st::catalog::Track two = testTrack(cover.port);
+        two.id = "second-track";
+        two.name = "İkinci şarkı";
+        two.album.images = {{"http://127.0.0.1:" + std::to_string(cover.port) + "/cover-two.png", 500, 500}};
+        const int servedBefore = cover.served;
+        play(two);
+        std::string art2;
+        waitFor(cl, [&] { return !(art2 = artNow()).empty() && art2 != art; }, 5000);
+        check(art2.rfind("file://", 0) == 0 && art2 != art && cover.served > servedBefore, "a new song's cover: another cached file " + art2);
+        check(waitFor(cl, [&] { return announced() == art2; }), "announced in PropertiesChanged (Metadata)");
+        {
+            gchar* p = g_filename_from_uri(art2.c_str(), nullptr, nullptr);
+            check(p && g_file_test(p, G_FILE_TEST_IS_REGULAR), "the file is there");
+            g_free(p);
+        }
+
+        // A song without a cover: no artUrl (not the previous song's).
+        st::catalog::Track bare = testTrack(cover.port);
+        bare.id = "no-cover";
+        bare.name = "Kapaksız";
+        bare.album.images.clear();
+        play(bare);
+        check(waitFor(cl, [&] {
+                  GVariant* m = cl.get(kPlayer, "Metadata");
+                  const bool ok = m && metaString(m, "xesam:title") == "Kapaksız" && metaString(m, "mpris:artUrl").empty();
+                  if (m) g_variant_unref(m);
+                  return ok;
+              }),
+              "no cover: no mpris:artUrl");
+
+        // A local file's cover (the local library's file:// URL, percent-encoded): used as it is, nothing fetched.
+        const std::filesystem::path localDir = std::filesystem::path(std::getenv("SHADETUBE_DATA_DIR")) / "Müzik klasörü";
+        std::filesystem::create_directories(localDir);
+        const std::filesystem::path localCover = localDir / "cover.png";
+        std::ofstream(localCover, std::ios::binary) << "\x89PNG";
+        gchar* localUri = g_filename_to_uri(localCover.c_str(), nullptr, nullptr);
+        const std::string local = localUri ? localUri : "";
+        g_free(localUri);
+        st::catalog::Track file = testTrack(cover.port);
+        file.id = "local:0123";
+        file.name = "Yerel";
+        file.album.images = {{local, 0, 0}};
+        const int servedBeforeLocal = cover.served;
+        play(file);
+        check(waitFor(cl, [&] { return artNow() == local; }) && cover.served == servedBeforeLocal, "a local file's cover: " + local);
+        check(waitFor(cl, [&] { return announced() == local; }), "announced");
+
+        // Back to the first song: its cover is still cached (no new request).
+        const int servedBeforeAgain = cover.served;
+        play(testTrack(cover.port));
+        check(waitFor(cl, [&] { return artNow() == art; }) && cover.served == servedBeforeAgain, "the first song again: the cached cover at once");
+        g_dbus_connection_signal_unsubscribe(cl.c, artSub);
+    }
+
     std::printf("clear:\n");
     st::Dispatcher::post([&smtc] { smtc.clear(); });
     check(waitFor(cl, [&] { return cl.getString(kPlayer, "PlaybackStatus") == "Stopped"; }), "PlaybackStatus Stopped");
@@ -381,6 +478,15 @@ void runClient(Smtc& smtc, Received& rx, CoverServer& cover, std::atomic<bool>& 
 } // namespace
 
 int main(int argc, char** argv) {
+    const bool hold = argc > 2 && std::strcmp(argv[1], "--hold") == 0;
+    // The private bus, before anything connects to "the session bus" (DBUS_SESSION_BUS_ADDRESS points at it from here).
+    GTestDBus* privateBus = nullptr;
+    if (gchar* daemon = hold ? nullptr : g_find_program_in_path("dbus-daemon")) {
+        g_free(daemon);
+        privateBus = g_test_dbus_new(G_TEST_DBUS_NONE);
+        g_test_dbus_up(privateBus);
+        std::printf("(a private bus: %s)\n", g_test_dbus_get_bus_address(privateBus));
+    }
     const std::filesystem::path dir = std::filesystem::temp_directory_path() / ("shadetube-smtc-test-" + std::to_string(getpid()));
     std::filesystem::create_directories(dir);
     setenv("SHADETUBE_DATA_DIR", dir.c_str(), 1);
@@ -454,7 +560,7 @@ int main(int argc, char** argv) {
         smtc->setLoop(Smtc::Loop::Playlist);
         smtc->setPlaying(true);
 
-        if (argc > 2 && std::strcmp(argv[1], "--hold") == 0) {
+        if (hold) {
             const int secs = std::atoi(argv[2]);
             std::printf("holding the player for %d s\n", secs);
             st::Dispatcher::pump(std::chrono::seconds(secs));
@@ -474,5 +580,9 @@ int main(int argc, char** argv) {
     st::log::shutdown();
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
+    if (privateBus) {
+        g_test_dbus_stop(privateBus);   // not _down: GLib's shared session connection lives to the end
+        g_object_unref(privateBus);
+    }
     return rc;
 }

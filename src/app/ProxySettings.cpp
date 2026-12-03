@@ -255,12 +255,22 @@ void buildProxyRows(ui::Column* c, const std::function<void()>& rebuild) {
     const auto& s = Settings::get();
     const proxy::Mode mode = proxy::parseMode(s.proxyMode).value_or(proxy::Mode::System);
     settingsSubheading(c, tr(L"Proxy"));
+#ifdef _WIN32
     auto* row = c->add<SettingRow>(
         tr(L"Bağlantı yolu"),
         tr(L"Sistem: Windows'un proxy ayarı. Kapalı: her zaman doğrudan. HTTP ya da SOCKS5 seçersen uygulamanın bütün "
            L"bağlantıları (Spotify girişi ve birlikte dinle dahil) o sunucudan geçer; sunucuya ulaşılamazsa istekler "
            L"doğrudan gitmez, başarısız olur. Yeniden başlatma gerekmez; açık bir Spotify giriş penceresi yeni ayarı "
            L"yeniden açılınca kullanır."));
+#else
+    // core/Proxy_linux: the proxy environment variables, else GNOME's org.gnome.system.proxy.
+    auto* row = c->add<SettingRow>(
+        tr(L"Bağlantı yolu"),
+        tr(L"Sistem: http_proxy gibi ortam değişkenleri, yoksa masaüstünün proxy ayarı. Kapalı: her zaman doğrudan. "
+           L"HTTP ya da SOCKS5 seçersen uygulamanın bütün bağlantıları (Spotify girişi ve birlikte dinle dahil) o "
+           L"sunucudan geçer; sunucuya ulaşılamazsa istekler doğrudan gitmez, başarısız olur. Yeniden başlatma "
+           L"gerekmez; açık bir Spotify giriş penceresi yeni ayarı yeniden açılınca kullanır."));
+#endif
     const std::vector<std::wstring> modes{tr(L"Sistem"), tr(L"Kapalı"), L"HTTP", L"SOCKS5"};   // protocol names stay
     auto* seg = row->control<Segmented>(Segmented(modes, 0).naturalWidth(), modes, static_cast<int>(mode));
     seg->onChange = [rebuild](int i) {

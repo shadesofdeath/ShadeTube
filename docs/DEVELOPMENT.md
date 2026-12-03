@@ -233,8 +233,13 @@ gets `src/<module>/CMakeLists.txt`, links only what it uses and is added to this
   the raw service pointers it captured (`MatchService`, `AudioCache`, the Spotify `Session` / `Api`). So the persist
   hooks save and **cancel the long jobs** (the active download, a sync listing, a rule-list source fetch, playlist
   imports / exports and link lookups, the BPM analysis, official-video lookups; their pauses between pages end at
-  once), then App **waits for the pool** (`ThreadPool::waitIdle`, at most 4 s) before it destroys those services. A
-  task still running after that keeps them alive: App leaks them on purpose (`App::servicesKept()`) instead of freeing
+  once), then App **waits for the pool** (`ThreadPool::waitIdle`, at most 4 s) before it destroys those services. Just
+  before that wait `http::cancelAll()` stops the **reads** of `core/Http` still under way (GET / HEAD on the shared
+  transport and `getLimited`: covers, lookups): they end with `OperationCanceledException` instead of keeping the exit
+  waiting for a slow DNS server (a name check of `isLocalHost` runs on a thread of its own that is no longer waited for;
+  Linux: libcurl's progress callback ends the transfer, `CURLOPT_QUICK_EXIT` leaves its resolver thread behind;
+  Windows: before the next step). **Requests that send something** (POST, PUT, PATCH, DELETE: a playlist edit, a
+  scrobble) **still finish**. A task still running after that keeps them alive: App leaks them on purpose (`App::servicesKept()`) instead of freeing
   them under a worker, and `main` gives the pool 1.5 s more, then ends the process (`TerminateProcess`, after the log
   is flushed; everything is saved by then). The **single-instance mutex is released last**. A launch while an instance
   is exiting (its main window carries the `kExitingProp` property from the first line of `~App`) waits up to 20 s for
@@ -604,7 +609,9 @@ shifted by the cuts: lyrics are timed to the song, which is what the trimmed fil
   get a `_` in front. Records store absolute paths, so files named by older versions keep resolving. 0.12 cut long
   names inside an emoji: the name on the disk ends in half a surrogate pair, which the UTF-8 record holds as U+FFFD,
   so the record named no file. At load such a record is matched to its file component by component
-  (`dlrec::findLossyPath`) and the file (with its `.lrc`) is moved to the name the sanitizer gives now.
+  (`dlrec::findLossyPath`) and the file (with its `.lrc`) is moved to the name the sanitizer gives now. Linux: the same
+  for a name whose bytes aren't valid UTF-8 (another tool's, or a Windows name on a shared drive), which reads back
+  with U+FFFD for each bad sequence.
 - **One file, two records**: the same song from two catalogs (a Spotify and a MusicBrainz id) names the same file.
   The second download takes the first one's file instead of downloading over it, and "İndirileni sil" deletes the file
   only when no other record uses it (`dlrec::fileShared`); the other record keeps playing.
@@ -846,6 +853,12 @@ songs named in the title) qualify. A SoundCloud stand-in plays for this time onl
 `std::terminate`, pure virtual calls and invalid CRT parameters from a thread created up front (so stack overflows
 are reported too). Dumps go to `crashes\ShadeTube-<yyyymmdd-hhmmss>-<pid>.dmp`, the newest 5 are kept, nothing is
 uploaded. The next launch shows a one-time notice; *Settings › Library and storage* opens the folder.
+
+Before the dump (Linux: the text report) the **log's waiting lines** are written: `core/Log` collects DBG / INF lines
+in a fixed 16 KB buffer and writes them together (at a WRN / ERR line, when the buffer is full, at the first line a
+second after the oldest waiting one, at exit), and `log::crashFlush()` writes what is still waiting without a lock or
+an allocation (Linux: `write(2)` from that buffer, async-signal-safe), so the lead-up of a crash is in
+`shadetube.log`.
 
 ### 3.13 Localization (i18n)
 
@@ -4127,7 +4140,8 @@ The tempo of songs, for the track tables (a column, sorting, a range filter), No
   over up to 8 harmonics' peaks (0.1 BPM resolution); a held tone / noise gives no tempo (mean onset strength, the
   autocorrelation as the confidence).
 - **Worker** (`app/Bpm`, UI-thread scheduling from the housekeeping tick, one job at a time, Low priority, the thread at
-  below-normal priority while it runs): nothing in the first minute, nothing while the player resolves / buffers a song;
+  below-normal priority while it runs; Linux: a thread of its own at nice +10): nothing in the first minute, nothing
+  while the player resolves / buffers a song;
   tags in batches of 25 files every 3 s; one analysis (70 s of the song from 20 % in) every 12 s at most (≈ 5 a minute);
   `Settings.bpmAnalysis` off (*Ayarlar › Yerel müzik › Tempo (BPM) analizi*) = tags only. Candidates are listed again
   when the local library's generation, the downloads or the song cache change (and every 30 min); a file is done when
@@ -5126,9 +5140,12 @@ pass their offline tests on Linux; Windows builds exactly as before.
   A sandbox profile (`SHADETUBE_DATA_DIR`), `SHADETUBE_SECRET_BACKEND=file` and `secret::useDerivedKeyOnly` (tests)
   never touch the user's keyring (`SHADETUBE_SECRET_BACKEND=keyring` tries it anyway, e.g. under a private
   `dbus-run-session`).
-- **Files**: `SafeFile` writes with fsync + rename + a directory fsync, mode 0600. `sanitizeFileName` on Linux replaces
-  only `/`, NUL and control characters, keeps names within 200 UTF-8 bytes and turns a leading dot into `_` (no hidden
-  files). `envVar()` (`core/Env`) reads the environment the same way on both (Windows: `GetEnvironmentVariableW`, which
+- **Files**: `SafeFile` writes with fsync + rename + a directory fsync, mode 0600. `sanitizeFileName` makes portable
+  names on Linux too (downloads, podcast episodes): Windows' characters and control characters become `_`, trailing
+  spaces / dots go and the cut counts UTF-16 units, so a library on an exFAT / NTFS / FAT drive or a Samba share works
+  and moves between the systems under the same names; device names (`CON`...) stay ordinary names there, a leading
+  dot becomes `_` (no hidden files) and a name keeps within 200 UTF-8 bytes. Existing files are read and scanned by
+  the bytes of their names. `envVar()` (`core/Env`) reads the environment the same way on both (Windows: `GetEnvironmentVariableW`, which
   also sees variables set at run time). The song cache (`player/AudioCache`) has small per-platform file helpers.
 - **Diagnostics**: a fatal signal writes a text report with a backtrace to `<appData>/crashes/` (no minidump);
   `MemoryStats` reads `/proc/self` and glibc's allocator.
@@ -5151,15 +5168,24 @@ pass their offline tests on Linux; Windows builds exactly as before.
   kept as written. Local time for the listening stats: GLib's `GTimeZone` (historic DST rules,
   as Windows' dynamic time zones; the tests' Windows zone names map to tz names). The local library walks folders
   with `readdir` / `fstatat` and reads tags with `audio/TagWriter`'s reader (MP3 / FLAC / MP4) and the Ogg reader,
-  the duration and the other formats through FFmpeg's demuxer; cover crops use GdkPixbuf. Podcasts' media transport
-  and the radio directory use libcurl through `http::prepareCurl` (WinHTTP's timeouts, redirect checks and size
-  limits kept); radio country names come from iso-codes (`dgettext("iso_3166-1")`); the metered-network check is
+  the duration and the other formats through FFmpeg's demuxer; cover crops use GdkPixbuf. Paths are told apart
+  exactly there (the index, `local:` track ids, dropped files, a folder's play context): `Song.mp3` and `song.mp3` are
+  two files, while names and extensions still match without case. A folder on an `/etc/fstab` mount point that
+  `/proc/self/mounts` doesn't list (`local::FstabMounts`, read once per scan) is unreachable and keeps its tracks:
+  the mount folder an unplugged drive leaves behind lists fine but empty, with no error to go by. A BPM batch runs
+  on a thread of its own at nice +10 (the pool's threads are shared, and a raised nice value can't be lowered again
+  without privileges). A download record holding U+FFFD finds the file whose name isn't valid UTF-8 but reads back
+  as it (`dlrec::findLossyPath` with `readdir`), and the file gets the valid name (`cleanedPath` drops the bad
+  bytes). Podcasts' media transport and the radio directory use libcurl through `http::prepareCurl` (WinHTTP's
+  timeouts, redirect checks and size limits kept); radio country names come from iso-codes (`dgettext("iso_3166-1")`); the metered-network check is
   `GNetworkMonitor`; SponsorBlock's hash is GLib's SHA-256.
 - **Tests**: `tests/TestEnv.h` (console, temp folder, environment, executable path, command line, running the UI
   queue, a millisecond clock) and `tests/TestSocket.h` (the Winsock names over BSD sockets) let a test program build
   on both; `Dispatcher::pump` replaces hand-written message loops. On Linux: `accounts altsource coreport credits links
   lyrics matching musicbrainz proxy scrobble ytmusic`, the app logic's `browse collections contentfilter library
-  newreleases review rules smartlists` (the lyrics folder's `translate_test`, `lyrictools_test`,
+  newreleases review rules smartlists`, then `history homecontrols network podcasts radio services sponsorblock stats
+  userdata` and `collections`' `playlist_edit_test` (covers through GdkPixbuf), plus the Linux-only `localscan`
+  (exact-case paths, fstab mount points) (the lyrics folder's `translate_test`, `lyrictools_test`,
   `romanize_test`, `wordlyrics_test`), and once `st_audio` builds also `lyrics_test`, `queues_test`, `queueundo_test`
   and `audiocache_test` (run with `SHADETUBE_AUDIO_BACKEND=null`). `smartshuffle`, `playback` and `preview` compile app
   sources and Media Foundation code and wait for those ports.
@@ -5178,9 +5204,12 @@ Direct2D / DirectWrite / D3D11 unchanged.
   `ImageDecode_linux.cpp` (libjpeg-turbo / libpng / libwebp, gdk-pixbuf for the rest), `Bitmap_cairo.cpp`. The app
   sees one API: `gfx::Matrix`, `gfx::Bitmap` / `BitmapPtr`, `gfx::TextLayout`, `Offscreen` (draw into a picture, read
   its pixels back: the share card, the cover palette, blurred backdrops), `encodePng`. A few Linux-only helpers stand in
-  for Direct2D effects (`fillLinearGradient` with stops, `textGradient`).
-- **ui::Window** (`Window_gtk.cpp`): one GtkDrawingArea in a GtkWindow with client-side decorations and an empty title
-  bar (the app draws its own, as on Windows). A press on a drag region moves the window (`gdk_toplevel_begin_move`;
+  for Direct2D effects (`fillLinearGradient` with stops, `textGradient`). `Canvas::text` puts every line's baseline on
+  a whole device pixel, as `DrawTextLayout` does without `NO_SNAP` (else a paragraph whose line height isn't whole
+  pixels blurs every other line).
+- **ui::Window** (`Window_gtk.cpp`): one GtkDrawingArea in a GtkWindow with client-side decorations and a hidden
+  stand-in title bar (the app draws its own, as on Windows; a visible empty one gets the theme's `.titlebar`
+  min-height, 46 px in GTK's default theme, above the content). A press on a drag region moves the window (`gdk_toplevel_begin_move`;
   double click maximizes, right click the window menu, unless `onDragRegionDoubleClick` / `onDragRegionMenu` are set);
   an 8 px band inside the edges resizes it. Frames on demand: a GLib source looks at every window before the loop
   sleeps and queues a draw for one that needs a frame, painted at the frame clock's tick; an idle window costs no CPU.
@@ -5205,10 +5234,64 @@ Direct2D / DirectWrite / D3D11 unchanged.
   resizes the window while the content cross-fades, the square grows from its right / bottom edges, the saved place
   keeps the size. The menu is native (`ui/NativeMenu`), a double click on the surface goes back to the main window.
   GTK 4 has no "always on top": the menu entry and the `mini-on-top` action are left out.
-- **Gated on Linux** (no dead buttons): video mode (`video::kAvailable` false; `VideoMode_linux_stub.cpp` answers "not
-  offered", so the player bar, Now Playing, the palette and Ayarlar › OYNATMA show no way into it, and the
-  `video-mode` / `video-window` actions are left out of the shortcut table), the dev demos built on Win32 messages
-  and process counters (`SHADETUBE_MEM_DEMO`, the pointer steps of `SHADETUBE_PREVIEW_DEMO`), Windows' touch
+- **Video mode on Linux** (3.41, on audio's FFmpeg decoder, 3.85): `VideoPlayer::frame()` hands the picture as BGRA
+  rows in memory; `app/VideoMode` copies it into one cairo bitmap per new frame (`Picture::serial`), shared by the
+  views that show it, and draws it with cairo's GOOD filter (a box filter when smaller, so no shimmer in Now Playing).
+  The video window (`VideoWindow.cpp`) is a `ui::Window` on GTK: the picture is a drag region (moves the window; a
+  double click toggles full screen through `Window::setFullscreen`, where the surface is client area as on Windows),
+  F / Esc / Ctrl+W as on Windows. Only its size is remembered (the desktop places it); no "always on top" button.
+  `SHADETUBE_VIDEO_DEMO` runs (`minimize` / `restore` through `Window::show`, `captiondblclick` through the drag
+  region's double click; `nchit` is Windows-only).
+- **Frame cost on Linux** (every pixel is drawn on the CPU; GTK only shows the picture):
+  - *GTK's renderer is cairo* (`GSK_RENDERER=cairo` set before the first window unless the user set one,
+    `Window_gtk.cpp`): with a GL renderer the frame image is uploaded as a texture each frame, which on a software GL
+    (llvmpipe: virtual machines, WSL) cost a core and ~130 MB of driver heap. Measured (Release, WSLg, 1440 × 900 at
+    scale 1, 5 000 liked songs, 40 wheel notches): process CPU 128.6 → 13.8 %, frame CPU mean 10.6 → 6.7 ms (p95 14.2
+    → 9.2), late frames 20 / 184 → 4 / 165, first frames 94-136 → 26-30 ms, idle 3.5 → 0.3 %, private memory 175-193 →
+    48-61 MB (RSS 334-351 → 136-150 MB).
+  - *Two frame images*: GTK's render node of the frame on screen keeps a copy-on-write snapshot of the image until the
+    next frame replaces it, so painting into the same image copied it first; frames alternate between two (`Gtk::spare`),
+    dropped while the window is hidden. Scrolling the list: frame CPU 6.7 → 5.5 ms (our paint 4.3 → 3.4), p95 9.2 → 6.7.
+  - *Partial frames*: `Window::invalidateAfterShown(ms, area)` asks for a repaint of one area (the player bar's flowing
+    wave and times, `PlayerBar::paint`). When nothing else asks for a frame, Linux paints only that area: the cairo clip
+    and `Canvas::pushClip` (widgets outside are skipped), into the image of the frame before last after bringing it up to
+    date (the last frame's own area again, or a copy after a whole frame). Overlays, layout, `requestNext` or any plain
+    invalidation make the frame whole. Windows presents whole frames (flip model) and treats it as
+    `invalidateAfterShown(ms)`. A song playing on Home: 34 whole frames a second at 7.1 ms (our paint 3.8), 26 % of a
+    core → 37 partial ones at 3.1-3.5 ms (our paint 1.3), 13-16 %. A capture of the X11 window matched the app's own
+    whole render except the times (`renderToPng`).
+  - *Now Playing's backdrop*: the field stretched over the page (bilinear) plus the grain cost ~6 ms a frame at 2560 ×
+    1440 but change only when the field renders (~12 / s); `CoverBackdrop::paintPlate` bakes both into one picture at
+    the view's device size then (an `Offscreen` drawn again in place: `begin()` reuses the surface when nobody else
+    holds its bitmap), which every frame copies. Now Playing playing at 1440 × 900: frame CPU 6.4 → 5.6 ms, process
+    37.6 → 29.4 %; full screen 2560 × 1440: 24.4 → 15.4 ms (our paint 17.1 → 10.0), 26 → 39 frames a second, 76 →
+    66 %; the visualizer full screen 41.6 → 24.2 ms. The plate costs its size in memory while shown (14.7 MB full screen).
+  - Left: GTK's cairo renderer replays the drawing area's cairo node through a temporary image and blends it into the
+    window buffer every frame (~1.5-2 ms at 1440 × 900, ~5 ms at 2560 × 1440, the whole window even for a partial
+    frame: GTK 4.14 diffs a cairo node as changed everywhere). Idle is 0 % (no frame clock ticks: frames on demand).
+  - `SHADETUBE_FRAME_STATS=1` logs every window's frames (count, partial ones, the UI thread's CPU per frame: mean,
+    p95, max, our paint; frames that came later than 1.5 refresh periods after an animating one; size) per burst or
+    every 5 s, and the renderer GTK picked. `SHADETUBE_MEM_DEMO` (`wheel` = `Window::simulateWheel`; `gpuclear` /
+    `d2dcache` are Direct2D's) and `SHADETUBE_SCROLL_DEMO` run on Linux too; the memory demo's frame numbers are the UI
+    thread's CPU per frame (`Window::onFramePainted`).
+- **HiDPI**: the frame image is the drawing area's size times `gdk_surface_get_scale` (fractional on Wayland with
+  `wp_fractional_scale_v1`, an integer on X11 / `GDK_SCALE`), every widget draws at that scale (text, icon masks per
+  pixel size, bitmaps), and the image is handed to GTK unscaled with the nearest filter: one image pixel per device
+  pixel, also when a fractional scale puts the area's origin between device pixels (GTK 4.14's cairo renderer sizes the
+  Wayland buffer at the exact fractional scale, `gdk_wayland_display_create_shm_surface`). Pointer positions are logical
+  pixels and hit-test in DIPs, so input needs no scale. Checked with `GDK_BACKEND=x11 GDK_SCALE=2` (WSLg offers no
+  fractional scaling: no `wp_fractional_scale_manager_v1`): a 2354 × 1324 image for a 1177 × 662 window, the X11
+  capture of it identical to the app's own render (`--screenshot`) but for the top rows of GTK's window edge.
+- **Texts that name Windows** say what Linux does (`#ifdef _WIN32`, a Linux key after each Windows one in every
+  language): "masaüstü bildirimi", the desktop's animation switch, its light / dark preference and font, "Sistem dili"
+  (the session's language), the desktop's scale, the proxy (environment variables, else GNOME's setting), the shortcut
+  problems (the Super key, the media keys through MPRIS), the real XDG Music folder of the downloads (`/home/…/Müzik/
+  ShadeTube`), crash reports as `.log`. Rows that do nothing there are left out: the taskbar progress, the tray rows
+  where the desktop shows no tray icons (the page is built again when the StatusNotifierWatcher's answer comes),
+  "genel kısayollar" (`commands::globalHotkeysAvailable()`; no GlobalShortcuts portal client yet). The connect screen
+  says "GTK 4 · CAIRO".
+- **Gated on Linux** (no dead buttons): the Mica row of Ayarlar › Görünüm (and "Mica" in that card's subtitle), the
+  mini player's and the video window's "always on top", the pointer steps of `SHADETUBE_PREVIEW_DEMO`, Windows' touch
   press-and-hold switch. `SHADETUBE_OVERLAY_DEMO` runs on both: its `key=` / `type=` steps go through
   `Window::simulateKey` / `simulateText` on Linux.
 - **Packages**: `libgtk-4-dev librsvg2-dev libpango1.0-dev libcairo2-dev libharfbuzz-dev libfontconfig-dev
@@ -5320,7 +5403,7 @@ per platform in `src/app/CMakeLists.txt`, the binary is `shadetube`); shared fil
   second copy, e.g. `--preview`: `.instance<pid>`), seen by GNOME's media card and lock screen, the media keys
   (gsd-media-keys), KDE, waybar and playerctl. It publishes the metadata (title, artists, album, length, track id, the
   cover as a `file://` URL: fetched through the app's own HTTP stack and proxy into `<cache>/mpris`, since desktops
-  read local files reliably), the playback state, position (`Seeked` on jumps), next / previous, volume, shuffle and
+  read local files reliably; a local song's own cover file as it is; none for a song without one), the playback state, position (`Seeked` on jumps), next / previous, volume, shuffle and
   repeat. Every method and writable property goes back to the player: Play / Pause / PlayPause / Stop / Next /
   Previous / Seek / SetPosition (ignored for another track id), Volume, Shuffle, LoopStatus, Raise, Quit and OpenUri
   (a `shadetube:` / Spotify / YouTube link). Changes go out as one `PropertiesChanged` per main-loop turn. The extra
@@ -5385,7 +5468,8 @@ per platform in `src/app/CMakeLists.txt`, the binary is `shadetube`); shared fil
 - UTF-8 `std::string` in models; convert with `st::toWide` only at Win32 / DirectWrite boundaries.
 - COM: `Microsoft::WRL::ComPtr`. No raw `new` / `delete` for owning pointers.
 - Errors: exceptions inside services (worker threads), converted to `st::Result<T>` for the UI.
-- Logging: `ST_LOG_INFO("tag", "fmt {}", x)` → `logs\shadetube.log`. Never log cookies, tokens or credentials.
+- Logging: `ST_LOG_INFO("tag", "fmt {}", x)` → `logs\shadetube.log` (WRN / ERR lines at once, DBG / INF ones within
+  about a second, and before a crash report: 3.12). Never log cookies, tokens or credentials.
 - **i18n**: every user-visible string goes through `tr()` (with `i18n::format()` for placeholders) or `plural()`.
   Source strings are Turkish, sentence case; mono labels are uppercased with `st::toUpperTr`. Brand names
   ("Spotify") stay literal. Run `tools/i18n_check.py --all` before a commit that touches UI text and add the new keys
@@ -5440,6 +5524,7 @@ Console programs under `build\<Config>\tests\<module>\`; they print each check a
 | `mp3_probe` | can Media Foundation encode MP3 on this machine | offline |
 | `downloads_test` | MP3 transcode + SponsorBlock trimming on a generated WAV | offline; `--keep` |
 | `localfiles_test` | scanner, tags, covers, index, incremental rescan, `refreshEntry` = what a scan stores, folder tree (natural order, covers, nested / drive roots, 50 000 files timed), files dropped from Explorer + drop rules, MF decode + short playback | offline; `[parent-folder] [--keep]`; extra formats when `ffmpeg` is on PATH |
+| `localscan_test` | Linux only (3.83): the local library's exact-case paths (`Song.wav` and `song.wav`: two ids, two files scanned, both reused by a rescan, one removed alone; folders `Music` and `music`; dropped files and `mergeRemembered`), `local::FstabMounts` over fstab / mounts files of its own (nested mount points, `\040`, swap and `/` entries, no fstab) | offline; `--offline <dir>`: a scan of a folder on an fstab mount point that isn't mounted keeps its entry (run in a mount namespace whose `/etc/fstab` names it: see `tests/localscan/CMakeLists.txt`) |
 | `tags_test` | tag editor core (`audio/TagWriter`) on generated files (every field, the BPM and the key too: ID3 TBPM / TKEY, MP4 tmpo / initialkey, Vorbis BPM / INITIALKEY, changed and removed): MP3 (MF download with APIC / USLT / SYLT / TXXX, hand-built v2.4 + ID3v1, v2.2, no tag, ID3v1 only, padding, unsynchronisation, junk), FLAC (MF encoder, else ffmpeg, plus a hand-built one; padding used / rewritten, no comment block), M4A (MF AAC / ALAC, moov before / after mdat, free box absorbing a change, fragmented MF / ffmpeg files, injected freeform items); Turkish / Japanese text, covers up to ~2 MB, PNG, every other frame / block / item kept, payload SHA-256, the result decodes to the same PCM, the property system's view; corrupt, read-only, in-use, playing (mapped), tampered and changed-meanwhile files, no leftovers | offline; `--keep`; ffmpeg variants when on PATH |
 | `playback_test` | blocklist store + rules, `Player::localMimeType`, a real `Player` on generated WAVs (skips, endless hooks, crossfade vs. gapless album, silent ending, 2x speed, a preloaded next track failing after the handoff before it is heard (its file held by an oplock, then empty): followed and skipped; a simulated device outage: one toast, Buffering on the same item and position, an item started meanwhile waits too, no skip, plays on after it), decoding to 48 kHz | offline; `[<audio dir>]`; needs an audio device |
 | `audiodsp_test` | equalizer response / headroom / processing, presets, ReplayGain tag parsing (ID3 / FLAC / MP4), limiter (ceiling, latency, release), time stretch (length, pitch, positions, flush), output-device enumeration, the parametric EQ (the HD 600 profile against scipy and AutoEq's curve at 44.1 / 48 / 96 kHz, clipping safety, rate changes), ParametricEQ.txt / Equalizer APO parsing, silence trimming on synthetic speech (pauses, positions, the saved time), the voice boost | offline |
@@ -5448,7 +5533,7 @@ Console programs under `build\<Config>\tests\<module>\`; they print each check a
 | `smtc_test` | SMTC against the real Windows media session service | default; `--no-verify`; `--hotkey-probe` |
 | `sponsorblock_test` | hash prefix, parsing, skip state machine, live lookups | default (network); `--offline` |
 | `podcasts_test` | XML reader, RSS / directory parsing, dates, durations, episode model, download names, `podcasts.json` store, Spotify show → directory matching and the kept links, chapters (JSON, ID3 CHAP / CTOC v2.3 / 2.4 incl. a real Buzzcast tag, MP4 `chpl`), transcripts (SRT, VTT, JSON, HTML, text; as lyrics, long cues split), feed extras and per-show speech settings | offline; `live` (Apple search / charts / lookup, a real feed, redirects, partial + resumed and full downloads, `findFeed` and its request spacing, Buzzcast's JSON chapters = its audio's ID3 chapters through range requests, a transcript) |
-| `network_test` | the local-network guard of untrusted URLs (3.17 Network, `core/Http`): `resolveUrl`, `publicUrl`, `getLimited` following redirects itself (every hop checked, the first too; https → http refused; at most 10 hops), Podcasts' feeds / enclosures / downloads (the 416 reopen too) refusing a redirect into the local network before any request reaches it; a local server plays both sides ("127.0.0.1" public, "localhost" local) | offline; `live` (a public name resolving to 127.0.0.1, a public redirect into the local network) |
+| `network_test` | the local-network guard of untrusted URLs (3.17 Network, `core/Http`): `resolveUrl`, `publicUrl`, `getLimited` following redirects itself (every hop checked, the first too; https → http refused; at most 10 hops), Podcasts' feeds / enclosures / downloads (the 416 reopen too) refusing a redirect into the local network before any request reaches it; last, `http::cancelAll` (3.1 Exit: a read under way ends within a second, new reads and name lookups fail at once, a POST still goes); a local server plays both sides ("127.0.0.1" public, "localhost" local) | offline; `live` (a public name resolving to 127.0.0.1, a public redirect into the local network) |
 | `matching_test` | YoutubeExplode's TrackMatcher tests (`external/YoutubeExplode/tests/MusicTests.cpp`: ranking fixtures, `normalize` and Unicode titles in Turkish, German, French, Spanish, Vietnamese, Russian, Japanese, Korean), `MatchService::playOrder` / `keepsMatch` (3.4: which candidates a refused best video falls back to, which become the saved match), SoundCloud's pick on titles without their diacritics | offline; `[name filter]` |
 | `rules_test` | rule-based playlists (`app/RuleLists`, 3.64) and the BPM store (`app/BpmStore`, 3.65): the Tür field (3.79: contains / is / is not over a song's genres, unknown never matches, `refreshGenres` without a merge); definitions round-trip through JSON exactly, hostile / foreign / newer files (unknown fields and operators dropped and counted, limits clamped, the rule cap), de-duplication by id and by song identity across slices and the copy that plays, merged facts, every field and operator (Turkish İ / ı, several artists, unknown values, "never played", playlists, catalogs, BPM), all / any and groups, unfinished rows ignored, sources, every sort key with unknown values last, random orders per day and per song, limits by count and minutes, incremental updates (an identical slice, one slice replaced = one merge, play / liked / downloaded / BPM facts without a merge, revisions, `depsOf`), the BPM store (ids, video, song key, tag over analysis, stamps, forgetting, the file), timings with 5 000 and 50 000 songs | offline; one section by name (`json pool rules order incremental bpm genre timing`) |
 | `contentfilter_test` | İçerik filtreleri (`app/ContentFilter`, 3.79) and genres (`app/Genres`): the AI list's shapes (CSV with a header, quotes, commas in names, BOM, junk rows; links / URIs / ids per line; Spicetify's / loved.music's JSON), Spotify ids, matching (id only for Spotify credits, weak names for other catalogs, ambiguous / short names, name-only entries), corrections and their file (`.bad`), the policy for off / mark / hide and explicit with the blocklist, picking as Radio / smart shuffle do, search results and cards under "Gizle", the cache files and `fetchAiList` with canned answers (fallback source, 304, a truncated answer), genre keys / labels / tag values / aggregation / the artist-genre store | offline; `live` (fetches the real list once and matches known artists) |
@@ -5597,7 +5682,7 @@ change), `--installed` / `--updated` (notice after an install or update; the set
 | `SHADETUBE_TEMPO_DEBUG` | `1`: the tempo estimator prints its candidates to stderr (`tempo_test file <path>`: the comb peaks, the autocorrelation at P, P/2, 2P, 3P/2, 2P/3) |
 | `SHADETUBE_KEY_DEBUG` | `1`: the key estimator prints the best two keys, the chroma's contrast and tuning, the chroma and the bass chroma to stderr (`key_test file <path>`) |
 | `SHADETUBE_MEMLOG=1` | logs where the memory is every 2 s (`mem` lines; see 3.2) |
-| `SHADETUBE_MEM_DEMO` | `<action>@<ms>[=<arg>];…` or the path of a file of such steps (`;` or new lines, `#` comments), each run `<ms>` after startup (app/MemDemo.h): `route=<r>` (the `--route` forms), `back`, `forward`, `wheel=<n>` (n notches down, negative up), `np`, `npclose`, `next`, `tray`, `show`, `minimize`, `restore`, `mini`, `miniclose`, `trim` (App::trimMemory), `gputrim` (`Device::trimPool`), `gpuclear` (Direct2D's `ClearResources`), `d2dcache=<MB>`, `report[=<label>]` (a categorized report appended to `logs\memreport.txt`, 3.2), `frames=<label>` (only the frame times since the last report), `quit`. E.g. `route@4000=local:songs;wheel@5000=40;report@20000=songs;quit@21000` |
+| `SHADETUBE_MEM_DEMO` | `<action>@<ms>[=<arg>];…` or the path of a file of such steps (`;` or new lines, `#` comments), each run `<ms>` after startup (app/MemDemo.h): `route=<r>` (the `--route` forms), `back`, `forward`, `wheel=<n>` (n notches down, negative up), `np`, `npclose`, `next`, `viz` (the visualizer opened / closed), `fullscreen`, `windowed`, `tray`, `show`, `minimize`, `restore`, `mini`, `miniclose`, `trim` (App::trimMemory), `gputrim` (`Device::trimPool`), `gpuclear` (Direct2D's `ClearResources`), `d2dcache=<MB>`, `report[=<label>]` (a categorized report appended to `logs\memreport.txt`, 3.2), `frames=<label>` (only the frame times since the last report), `quit`. E.g. `route@4000=local:songs;wheel@5000=40;report@20000=songs;quit@21000` |
 | `SHADETUBE_MEMPROFILE=1` | in a `-DST_MEMPROFILE=ON` build only: tallies the live `operator new` bytes by call stack; `report` steps then list them by allocating function and stack (3.2). Absolute numbers of such a run are inflated (headers, the table, DbgHelp's symbols after the first report) |
 | `SHADETUBE_BACKDROP=force` | Mica (3.3) also with transparency effects off or high contrast on (Windows 11 22H2+, the setting still on): DWM then draws Mica's solid fallback color, which still shows the translucent rendering. With Mica on, `--screenshot` PNGs carry the translucent alpha |
 | `SHADETUBE_CAST_DEVICES` | `dlna:<description URL>;cast:<ip>[:port][=Name];…`: these devices instead of discovery (mock renderers: nothing on the network is searched or touched; 3.74). A DLNA entry is described at the search, a Cast entry is taken as given |
@@ -5627,6 +5712,7 @@ change), `--installed` / `--updated` (notice after an install or update; the set
 | `SHADETUBE_PLAY_EPISODE` | `<feed URL>[\|<index>]`: fetches the feed at startup and plays its episode at that index (0 = newest; chapters / transcript screenshots, 3.67) |
 | `SHADETUBE_NP_LOG=1` | while Now Playing is open, logs every 5 s its frames/s and the backdrop field's size, renders/s and cost, and the live text shapes / rows built (3.62) (`nowplaying` lines) |
 | `SHADETUBE_LYRICS_SHAPES=0` | the lyrics views draw their lines as DirectWrite text instead of geometry (3.62): A/B of look and cost |
+| `SHADETUBE_FRAME_STATS=1` | Linux: every window's frames logged per burst or every 5 s (`frames "<title>"`: count, partial ones, the UI thread's CPU per frame mean / p95 / max and our own paint's share, frames later than 1.5 refresh periods after an animating one, the longest such gap, the image size) and the renderer GTK picked (3.84) |
 | `SHADETUBE_FRAME_CYCLES=1` | `SHADETUBE_MEM_DEMO`'s frame numbers are the UI thread's CPU cycles of each main-window frame (millions) instead of its wall time: comparable between runs while other work shares the machine (3.62) |
 | `SHADETUBE_PREVIEW_DEMO` | `<action>@<ms>[=<x>,<y>];…` after startup, at window DIPs: `hold` (left press, kept down), `up`, `move` (with the button down), `click`, `rclick` (the context menu), `key` (the `preview` action), `esc`. E.g. with `--route local:songs`, `SHADETUBE_PLAY_FILES` and `--screenshot`: `hold@3500=900,450;up@7000` (3.30) |
 | `SHADETUBE_NAV_DEMO` | `<step>;<step>…`, each `<action>@<ms>[=<arg>]` run `<ms>` after the shell opened: `click=<x>,<y>` (a real left click posted at window DIPs), `back`, `forward`. With `--screenshot`, e.g. `click@2500=559,378` and a capture at 3300 ms for a cover in flight (3.31) |
@@ -5702,21 +5788,23 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   property store are not read; language detection for translation knows fewer languages than ELS (Latin-script text
   outside en / de / es / fr / pt / it / nl / tr / id / pl is "unknown" and Google detects it); a crash leaves a text
   backtrace, not a minidump. Without a Secret Service, secrets fall back to the derived key (3.83): weaker than
-  DPAPI against other programs of the same user. The app's own files on Linux: the local library treats names
-  that differ only in case as one file (paths are compared case-folded, as on Windows); cancelling a scan can't
-  interrupt a read stuck on a dead network mount; an unplugged drive is guessed from the mount folders (`/media`,
-  `/run/media`, `/mnt`, gvfs), not a volume check; tags of WAV / WMA / AAC depend on the installed FFmpeg and covers
-  on the GdkPixbuf loaders (WebP only with its loader); BPM analysis runs at normal priority. Radio country names
-  need iso-codes (else the station's English name). The metered check knows NetworkManager's flag only (no roaming
-  or over-limit). The "find the lossy copy" lookup of the downloads has no Linux counterpart yet. The microphone
-  privacy shortcut of song recognition is Windows-only.
+  DPAPI against other programs of the same user. The app's own files on Linux: cancelling a scan can't interrupt a
+  read stuck on a dead network mount; an unplugged drive is recognized by its fstab mount point not being mounted or
+  by the mount folders (`/media`, `/run/media`, `/mnt`, gvfs) — one mounted elsewhere without an fstab entry, whose
+  empty folder stays behind, reads as emptied; tags of WAV / WMA / AAC depend on the installed FFmpeg and covers on
+  the GdkPixbuf loaders (WebP only with its loader). Radio country names need iso-codes (else the station's English
+  name). The metered check knows NetworkManager's flag only (no roaming or over-limit). The microphone privacy
+  shortcut of song recognition is Windows-only.
 - **Linux port — ui** (3.84): the mini player cannot place itself (Wayland: no snapping, no remembered position, a
   mode switch resizes from where the desktop keeps the window); neither it nor the video window can stay on top (GTK 4
   has no such request), and the video window remembers only its size. Video pictures are copied once per frame into
   a cairo bitmap and scaled on the CPU (no GPU path: a 1080p video in a large window costs CPU time). Text is drawn unhinted with grayscale
   antialiasing (no subpixel ClearType look); the Mica window backdrop is Windows-only (the menus' and dialogs' own
-  acrylic is drawn on both). `SHADETUBE_MEM_DEMO` and the pointer steps of `SHADETUBE_PREVIEW_DEMO` only log on
-  Linux.
+  acrylic is drawn on both). The pointer steps of `SHADETUBE_PREVIEW_DEMO` only log on Linux. Every frame costs
+  GTK a whole-window copy and blend (its cairo node; GTK 4.16's `GdkMemoryTextureBuilder` update regions could let it
+  redraw only what changed); only the player bar's wave asks for partial frames so far (the playing rows' equalizer and
+  Now Playing still repaint the whole window). Fractional scales were reasoned through, not seen (WSLg has none). No
+  global shortcuts: an `org.freedesktop.portal.GlobalShortcuts` client (GNOME 48+, KDE) is not written yet.
 - **Linux port — audio** (3.85): no exclusive mode; video decodes in software only (no VAAPI: a 1080p60 VP9 / AV1
   stream needs a few cores); the system sound that song recognition hears
   includes ShadeTube's own playback (no per-process exclusion on PulseAudio), and a default device changed during a

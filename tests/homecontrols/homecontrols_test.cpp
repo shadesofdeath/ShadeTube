@@ -24,7 +24,7 @@
 #include "app/PrivateSession.h"
 #include "app/Snooze.h"
 
-#include <windows.h>
+#include "../TestEnv.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -502,13 +502,17 @@ void testAudioFocus() {
 
 } // namespace
 
+#ifdef _WIN32
 int wmain() {
+#else
+int main() {
+#endif
     // Per process: parallel runs (several checkouts) must not delete each other's files.
-    const fs::path tmp = fs::temp_directory_path() / (L"shadetube_homecontrols_test_" + std::to_wstring(GetCurrentProcessId()));
+    const fs::path tmp = fs::temp_directory_path() / (L"shadetube_homecontrols_test_" + std::to_wstring(st::testenv::pid()));
     std::error_code ec;
     fs::remove_all(tmp, ec);
     fs::create_directories(tmp / L"profile");
-    SetEnvironmentVariableW(L"SHADETUBE_DATA_DIR", (tmp / L"profile").c_str());   // never the user's profile
+    st::testenv::setEnv("SHADETUBE_DATA_DIR", tmp / L"profile");   // never the user's profile
     testLayout(tmp);
     testSnooze(tmp);
     testPrivate();

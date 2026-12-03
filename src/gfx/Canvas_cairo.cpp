@@ -775,15 +775,25 @@ Offscreen::~Offscreen() {
 Canvas* Offscreen::begin() {
     if (w_ <= 0 || h_ <= 0) return nullptr;
     if (impl_->canvas) end();
+    // The previous picture is drawn again in place when nobody else holds its bitmap (a layer kept for repeated
+    // redraws, CoverBackdrop's plate): a new surface would be new pages for the kernel to zero, megabytes a frame.
+    const bool reuse = impl_->surface && (!impl_->bitmap || impl_->bitmap->soleOwner());
     impl_->bitmap.Reset();
-    if (impl_->surface) cairo_surface_destroy(impl_->surface);
-    impl_->surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w_, h_);   // cleared to transparent
-    if (cairo_surface_status(impl_->surface) != CAIRO_STATUS_SUCCESS) {
-        cairo_surface_destroy(impl_->surface);
-        impl_->surface = nullptr;
-        return nullptr;
+    if (!reuse) {
+        if (impl_->surface) cairo_surface_destroy(impl_->surface);
+        impl_->surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w_, h_);   // cleared to transparent
+        if (cairo_surface_status(impl_->surface) != CAIRO_STATUS_SUCCESS) {
+            cairo_surface_destroy(impl_->surface);
+            impl_->surface = nullptr;
+            return nullptr;
+        }
     }
     impl_->cr = cairo_create(impl_->surface);
+    if (reuse) {   // cleared to transparent, as a new one
+        cairo_set_operator(impl_->cr, CAIRO_OPERATOR_CLEAR);
+        cairo_paint(impl_->cr);
+        cairo_set_operator(impl_->cr, CAIRO_OPERATOR_OVER);
+    }
     impl_->canvas = std::make_unique<Canvas>(impl_->cr, scale_, Size{w_ / scale_, h_ / scale_});
     return impl_->canvas.get();
 }

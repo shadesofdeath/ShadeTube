@@ -19,7 +19,7 @@
 
 #include <YoutubeExplode/Common/Cancellation.hpp>
 
-#include <windows.h>
+#include "../TestEnv.h"
 
 #include <atomic>
 #include <chrono>
@@ -58,6 +58,17 @@ static void writeRaw(const fs::path& p, const std::string& s) {
 }
 
 static fs::path with(const fs::path& p, const wchar_t* suffix) { return fs::path(p).concat(suffix); }
+
+// The file renamed over another (Windows: MoveFileExW; Linux: rename, which replaces too).
+static bool moveOver(const fs::path& from, const fs::path& to) {
+#ifdef _WIN32
+    return MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING) != FALSE;
+#else
+    std::error_code ec;
+    fs::rename(from, to, ec);
+    return !ec;
+#endif
+}
 
 static int versionIn(const std::optional<nlohmann::json>& j) { return j && j->contains("v") ? (*j)["v"].get<int>() : -1; }
 
@@ -100,11 +111,11 @@ static void testSafeFile(const fs::path& dir) {
     // complete .tmp is the newest copy.
     CHECK(safefile::write(file, doc(4)));
     CHECK(safefile::write(file, doc(5)));
-    CHECK(MoveFileExW(file.c_str(), with(file, L".tmp").c_str(), MOVEFILE_REPLACE_EXISTING));
+    CHECK(moveOver(file, with(file, L".tmp")));
     CHECK(versionIn(safefile::readJson(file)) == 5);
     CHECK(readFile(file) == doc(5) && !fs::exists(with(file, L".tmp")) && readFile(with(file, L".old")) == doc(4));
     // ... and while the .tmp was being written (cut short): the .old copy.
-    CHECK(MoveFileExW(file.c_str(), with(file, L".tmp").c_str(), MOVEFILE_REPLACE_EXISTING));
+    CHECK(moveOver(file, with(file, L".tmp")));
     fs::resize_file(with(file, L".tmp"), 10);
     CHECK(versionIn(safefile::readJson(file)) == 4);
     CHECK(readFile(file) == doc(4) && !fs::exists(with(file, L".tmp")));
@@ -132,12 +143,21 @@ static void testSafeFile(const fs::path& dir) {
     // A file another program holds open (no sharing): left alone for this session, never saved over.
     const fs::path locked = dir / L"locked.json";
     writeRaw(locked, doc(9));
+#ifdef _WIN32
     const HANDLE h = CreateFileW(locked.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     CHECK(h != INVALID_HANDLE_VALUE);
+#else
+    // Linux has no share modes: a file the user may not read is the one that cannot be opened.
+    fs::permissions(locked, fs::perms::none);
+#endif
     const auto r = safefile::read(locked);
     CHECK(r.locked && !r.data && !r.damaged);
     CHECK(safefile::isProtected(locked));
+#ifdef _WIN32
     CloseHandle(h);
+#else
+    fs::permissions(locked, fs::perms::owner_read | fs::perms::owner_write);
+#endif
     CHECK(!safefile::write(locked, doc(10)));
     CHECK(readFile(locked) == doc(9));
 
@@ -205,8 +225,10 @@ static bool unpaired(const std::wstring& s) {
 
 static void testNames() {
     std::printf("names\n");
+    // The same on both systems (portable names: Linux follows Windows' rules for the names the app makes).
     const std::wstring a79(79, L'a');
-    // An emoji across the limit: cut before it, not inside it (0.12 kept its first half: U+FFFD in the record).
+    // An emoji across the limit: cut before it, not inside it (0.12 kept its first half: U+FFFD in the record). The
+    // limit counts UTF-16 units on Linux too: an emoji is two.
     std::wstring n = sanitizeFileName(a79 + L"\U0001F600" + L"tail", 80);
     CHECK(n == a79 && !unpaired(n));
     n = sanitizeFileName(toUtf8(std::wstring(78, L'b') + L"\U0001F600\U0001F600"), 80);
@@ -217,6 +239,16 @@ static void testNames() {
     CHECK(sanitizeFileName(a79 + L". next", 80) == a79);
     CHECK(sanitizeFileName(std::wstring(78, L'c') + L" .x", 80) == std::wstring(78, L'c'));
     CHECK(sanitizeFileName(L"  Album name . . ") == L"Album name");
+    // Characters Windows refuses, control characters, line breaks.
+    CHECK(sanitizeFileName(L"AC/DC: Back?") == L"AC_DC_ Back_");
+    CHECK(sanitizeFileName(L"a<b>c|d\"e*f\\g") == L"a_b_c_d_e_f_g");
+    CHECK(sanitizeFileName(L"a\tb\r\nc") == L"a b c");
+    CHECK(sanitizeFileName(std::wstring(L"a\x01") + L"b") == L"a_b");
+    CHECK(sanitizeFileName(std::wstring(L"a\x7F") + L"b") == L"a_b");
+    CHECK(sanitizeFileName(L"") == L"_" && sanitizeFileName(L"...") == L"_" && sanitizeFileName(L"   ") == L"_");
+    CHECK(sanitizeFileName("Beyonc\xC3\xA9", 80) == L"Beyonc\u00E9");
+    CHECK(sanitizeFileName(L"Con Te Partir\u00F2") == L"Con Te Partir\u00F2");
+#ifdef _WIN32
     // Reserved device names, with an extension too; look-alikes stay.
     CHECK(sanitizeFileName(L"CON") == L"_CON");
     CHECK(sanitizeFileName(L"con.mp3") == L"_con.mp3");
@@ -228,15 +260,20 @@ static void testNames() {
     CHECK(sanitizeFileName(L"AUX .txt") == L"_AUX .txt");
     CHECK(sanitizeFileName(L"CONSOLE") == L"CONSOLE");
     CHECK(sanitizeFileName(L"COM10") == L"COM10");
-    CHECK(sanitizeFileName(L"Con Te Partirò") == L"Con Te Partirò");
     n = sanitizeFileName(L"CON." + std::wstring(200, L'x'), 80);
     CHECK(n.size() <= 80 && n.starts_with(L"_CON."));
-    // Characters Windows refuses, control characters, line breaks.
-    CHECK(sanitizeFileName(L"AC/DC: Back?") == L"AC_DC_ Back_");
-    CHECK(sanitizeFileName(L"a\tb\r\nc") == L"a b c");
-    CHECK(sanitizeFileName(std::wstring(L"a\x01") + L"b") == L"a_b");
-    CHECK(sanitizeFileName(L"") == L"_" && sanitizeFileName(L"...") == L"_" && sanitizeFileName(L"   ") == L"_");
-    CHECK(sanitizeFileName("Beyonc\xC3\xA9", 80) == L"Beyonc\u00E9");
+#else
+    // Linux: device names are ordinary names; a leading dot would hide the file; at most 200 UTF-8 bytes (NAME_MAX is
+    // 255 bytes), whichever limit comes first.
+    CHECK(sanitizeFileName(L"CON") == L"CON");
+    CHECK(sanitizeFileName(L"con.mp3") == L"con.mp3");
+    CHECK(sanitizeFileName(L".hidden") == L"_hidden");
+    CHECK(sanitizeFileName(L"..") == L"_" && sanitizeFileName(L".") == L"_");
+    CHECK(sanitizeFileName(std::wstring(150, L'\u011F'), 200) == std::wstring(100, L'\u011F'));   // 2 bytes each
+    CHECK(sanitizeFileName(std::wstring(100, L'\u4E2D'), 100) == std::wstring(66, L'\u4E2D'));    // 3 bytes each
+    n = sanitizeFileName(std::wstring(60, L'\U0001F600'), 200);   // 4 bytes, 2 units each: 50 fit 200 bytes
+    CHECK(n == std::wstring(50, L'\U0001F600'));
+#endif
 }
 
 // ---- app/DownloadRecords -----------------------------------------------------------------------------------------------
@@ -291,6 +328,7 @@ static void testRecords(const fs::path& dir) {
         R"({"t":{"id":"b"},"s":"weird"},{"t":{}},7,{"t":{"id":"q"},"s":"queued","sy":true}]})"));
     CHECK(old.items.size() == 1 && old.items[0].state == DlState::Done && old.items[0].filePath == "C:\\a.mp3");
 
+#ifdef _WIN32
     // Two catalogs' copies of one song share a file (compared as Windows does: case-insensitive).
     const std::vector<DownloadItem> shared = {item("spotify:track:1", DlState::Done, false, "C:\\Music\\Song.mp3"),
                                               item("mb:1", DlState::Done, false, "c:\\music\\SONG.mp3"),
@@ -301,7 +339,21 @@ static void testRecords(const fs::path& dir) {
     const DownloadItem* other = dlrec::doneWithFile(shared, L"C:\\MUSIC\\song.mp3", "spotify:track:1");
     CHECK(other && other->track.id == "mb:1");
     CHECK(!dlrec::doneWithFile(shared, L"C:\\Music\\Other.mp3", "spotify:track:2"));
+#else
+    // Two catalogs' copies of one song share a file; Linux tells names apart by case, so SONG.mp3 is another file.
+    const std::vector<DownloadItem> shared = {item("spotify:track:1", DlState::Done, false, "/home/u/Music/Song.mp3"),
+                                              item("mb:1", DlState::Done, false, "/home/u/Music/Song.mp3"),
+                                              item("spotify:track:2", DlState::Done, false, "/home/u/Music/SONG.mp3")};
+    CHECK(dlrec::fileShared(shared, "/home/u/Music/Song.mp3", "spotify:track:1"));
+    CHECK(!dlrec::fileShared(shared, "/home/u/Music/SONG.mp3", "spotify:track:2"));
+    CHECK(!dlrec::fileShared(shared, "", "x"));
+    const DownloadItem* other = dlrec::doneWithFile(shared, L"/home/u/Music/Song.mp3", "spotify:track:1");
+    CHECK(other && other->track.id == "mb:1");
+    CHECK(!dlrec::doneWithFile(shared, L"/home/u/Music/song.mp3", "spotify:track:1"));
+    CHECK(!dlrec::doneWithFile(shared, L"/home/u/Music/SONG.mp3", "spotify:track:2"));
+#endif
 
+#ifdef _WIN32
     // A 0.12 download whose folder and file names were cut inside an emoji: the record holds U+FFFD and names no file.
     const fs::path album = dir / (std::wstring(L"Album ") + L'\xD83D');
     const fs::path song = album / (std::wstring(L"Title ") + L'\xD83D' + L".mp3");
@@ -319,6 +371,37 @@ static void testRecords(const fs::path& dir) {
     CHECK(!dlrec::findLossyPath(toUtf8((dir / L"nothing\uFFFD.mp3").wstring())).has_value());
     CHECK(!dlrec::findLossyPath(toUtf8(song.wstring() + L"x")).has_value());
     CHECK(!dlrec::findLossyPath("C:\\Music\\fine.mp3").has_value());   // no U+FFFD: not looked for
+#else
+    // Linux: names whose bytes aren't valid UTF-8 (another tool's, or a Windows name cut inside an emoji on a shared
+    // drive) read back with U+FFFD for each bad sequence, so a record holding that reading names no file.
+    const fs::path album = dir / "Album \xF0\x9F";            // an emoji's first two bytes
+    const fs::path song = album / "Title \xF0\x9F\x98.mp3";   // its first three
+    fs::create_directories(album);
+    writeRaw(song, "ID3");
+    CHECK(fs::exists(song));
+    const std::string stored = toUtf8(toWide(song.string()));
+    CHECK(stored.find("\xEF\xBF\xBD") != std::string::npos);
+    CHECK(!fs::exists(fs::path(stored)));
+    const auto found = dlrec::findLossyPath(stored);
+    CHECK(found && *found == song);
+    CHECK(dlrec::cleanedPath(song) == dir / "Album" / "Title.mp3");   // the bad bytes go, the extension stays
+    CHECK(dlrec::cleanedPath(dir / "\xFF . .m4a") == dir / "_.m4a");
+    CHECK(dlrec::cleanedPath(dir / "Caf\xC3\xA9" / "\xC3\x87.mp3") == dir / "Caf\xC3\xA9" / "\xC3\x87.mp3");   // valid: kept
+    // A lone surrogate written as three bytes (WTF-8), as a Windows name may come through a Linux NTFS driver.
+    const fs::path half = dir / "Half \xED\xA0\xBD.mp3";
+    writeRaw(half, "ID3");
+    const auto foundHalf = dlrec::findLossyPath(toUtf8(toWide(half.string())));
+    CHECK(foundHalf && *foundHalf == half);
+    CHECK(dlrec::cleanedPath(half) == dir / "Half.mp3");
+    // A valid name holding a real U+FFFD is found as stored: nothing to look for.
+    const fs::path real = dir / "Real \xEF\xBF\xBD.mp3";
+    writeRaw(real, "ID3");
+    CHECK(!dlrec::findLossyPath(real.string()).has_value());
+    CHECK(!dlrec::findLossyPath((dir / "nothing\xEF\xBF\xBD.mp3").string()).has_value());
+    CHECK(!dlrec::findLossyPath(stored + "x").has_value());
+    CHECK(!dlrec::findLossyPath("/home/u/Music/fine.mp3").has_value());   // no U+FFFD: not looked for
+    CHECK(!dlrec::findLossyPath("Music/\xEF\xBF\xBD.mp3").has_value());  // not absolute
+#endif
 }
 
 // ---- exit: core/ThreadPool::waitIdle -----------------------------------------------------------------------------------
@@ -413,16 +496,14 @@ static void testTiming(const fs::path& dir) {
 }
 
 int main() {
-    SetConsoleOutputCP(CP_UTF8);
-    wchar_t tmp[MAX_PATH];
-    GetTempPathW(MAX_PATH, tmp);
+    st::testenv::utf8Console();
     // Per process: parallel runs (several checkouts) must not delete each other's files.
-    const fs::path dir = fs::path(tmp) / (L"shadetube_userdata_test_" + std::to_wstring(GetCurrentProcessId()));
+    const fs::path dir = st::testenv::tempDir() / (L"shadetube_userdata_test_" + std::to_wstring(st::testenv::pid()));
     std::error_code ec;
     fs::remove_all(dir, ec);
     fs::create_directories(dir / L"profile", ec);
     // The settings file of this run (core/Paths reads it once, before anything else asks).
-    SetEnvironmentVariableW(L"SHADETUBE_DATA_DIR", (dir / L"profile").c_str());
+    st::testenv::setEnv("SHADETUBE_DATA_DIR", dir / L"profile");
 
     testSafeFile(dir);
     testSettings(dir / L"profile");

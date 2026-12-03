@@ -82,13 +82,12 @@ constexpr Action kActions[] = {
     {"mini-square", [] { return tr(L"Mini oynatıcı: kare"); }, Category::View, "Ctrl+2", kGlobal | kMini, "mini-square"},
     {"mini-wide", [] { return tr(L"Mini oynatıcı: geniş"); }, Category::View, "Ctrl+3", kGlobal | kMini, "mini-wide"},
 #ifdef _WIN32
-    // Linux: GTK 4 has no "always on top", and video mode has no decoder there yet (video::kAvailable): no such actions
-    // (the palette, Ayarlar › KLAVYE and the keys leave them out).
+    // Linux: GTK 4 has no "always on top": no such action (the palette, Ayarlar › KLAVYE and the keys leave it out).
     {"mini-on-top", [] { return tr(L"Mini oynatıcı: her zaman üstte"); }, Category::View, "Ctrl+T", kMini, "pin"},
+#endif
     // Video modu (app/VideoMode): the song's music video, and its own window.
     {"video-mode", [] { return tr(L"Video modunu aç / kapat"); }, Category::View, "Ctrl+Shift+V", kMini, "video"},
     {"video-window", [] { return tr(L"Video penceresi"); }, Category::View, "", kMini, "pop-out"},
-#endif
     // The full-screen visualizer (app/Visualizer).
     {"visualizer", [] { return tr(L"Görselleştirici"); }, Category::View, "V", 0, "visualizer"},
 };

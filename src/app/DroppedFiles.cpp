@@ -29,13 +29,12 @@ struct ComScope {
 };
 #endif
 
+// A path as the file system tells paths apart: case-folded on Windows, as it is on Linux (case-sensitive names).
 std::wstring lower(std::wstring s) {
 #ifdef _WIN32
     CharLowerBuffW(s.data(), static_cast<DWORD>(s.size()));
-    return s;
-#else
-    return toLowerSimple(s);
 #endif
+    return s;
 }
 
 // Size + last write time for local::readFile / the index (it reads the rest).

@@ -980,9 +980,15 @@ void buildRemoteSection(ui::Column* c, const std::function<void()>& rebuild) {
     rc.onChanged = rebuild;   // a phone paired / connected / went away: the section follows
     auto& s = Settings::get();
     settingsToggle(c, tr(L"Telefondan kumanda"),
+#ifdef _WIN32
                    tr(L"Telefonunun tarayıcısından çalan şarkıyı, sırayı ve sesi yönet; bilgisayarında ara ve çal. Uygulama "
                       L"yüklemen gerekmez, telefon ve bilgisayar aynı ağda olmalı. İlk açılışta Windows Güvenlik Duvarı "
                       L"izin isteyebilir: özel ağlar için izin ver."),
+#else
+                   tr(L"Telefonunun tarayıcısından çalan şarkıyı, sırayı ve sesi yönet; bilgisayarında ara ve çal. Uygulama "
+                      L"yüklemen gerekmez, telefon ve bilgisayar aynı ağda olmalı. Bir güvenlik duvarı (ufw, firewalld) "
+                      L"kullanıyorsan yerel ağdan gelen bağlantılara izin ver."),
+#endif
                    s.remoteEnabled, [rebuild](bool v) {
                        Settings::get().remoteEnabled = v;
                        RemoteControl::get().apply();

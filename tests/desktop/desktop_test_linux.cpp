@@ -657,6 +657,22 @@ void writeHandler(const fs::path& dir) {
 }
 
 
+// A private bus (GTestDBus: a dbus-daemon started for this process); DBUS_SESSION_BUS_ADDRESS points at it from here
+// on. nullptr without dbus-daemon. g_test_dbus_up() also clears the display variables (and may move XDG_RUNTIME_DIR,
+// where WAYLAND_DISPLAY lives): only the bus should change.
+GTestDBus* startPrivateBus() {
+    gchar* daemon = g_find_program_in_path("dbus-daemon");
+    if (!daemon) return nullptr;
+    g_free(daemon);
+    std::vector<std::pair<const char*, std::string>> keep;
+    for (const char* v : {"DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR"})
+        if (const char* s = std::getenv(v)) keep.emplace_back(v, s);
+    GTestDBus* bus = g_test_dbus_new(G_TEST_DBUS_NONE);
+    g_test_dbus_up(bus);
+    for (const auto& [v, s] : keep) setenv(v, s.c_str(), 1);
+    return bus;
+}
+
 // ---- the portal part (a child process: its own private bus, GDK_DEBUG=portals) -------------------------------------
 constexpr const char* kPortalXml = R"XML(<node>
   <interface name="org.freedesktop.portal.OpenURI">
@@ -788,20 +804,11 @@ struct PortalMock {
 int portalChild() {
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
     std::printf("open through the OpenURI portal (a private bus, GDK_DEBUG=portals):\n");
-    gchar* daemon = g_find_program_in_path("dbus-daemon");
-    if (!daemon) {
+    GTestDBus* bus = startPrivateBus();
+    if (!bus) {
         std::printf("  skip no dbus-daemon for a private bus\n");
         return 77;
     }
-    g_free(daemon);
-    // g_test_dbus_up() also clears the display variables (and may move XDG_RUNTIME_DIR, where WAYLAND_DISPLAY lives):
-    // only the bus should change.
-    std::vector<std::pair<const char*, std::string>> keep;
-    for (const char* v : {"DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR"})
-        if (const char* s = std::getenv(v)) keep.emplace_back(v, s);
-    GTestDBus* bus = g_test_dbus_new(G_TEST_DBUS_NONE);
-    g_test_dbus_up(bus);   // DBUS_SESSION_BUS_ADDRESS = the private bus from here on
-    for (const auto& [v, s] : keep) setenv(v, s.c_str(), 1);
     setenv("GDK_DEBUG", "portals", 1);
     if (!gtk_init_check()) {
         std::printf("  skip no display\n");
@@ -912,6 +919,11 @@ int main(int argc, char** argv) {
         const char* dbg = std::getenv("GDK_DEBUG");
         setenv("GDK_DEBUG", dbg && *dbg ? (std::string(dbg) + ",no-portals").c_str() : "no-portals", 1);
     }
+    // The mock desktop services and the tray / notifications under test meet on a bus of their own: on the session
+    // bus, a ShadeTube running meanwhile registers its tray icon with the mock watcher (and a real desktop's watcher
+    // or notification server would take the names). Without dbus-daemon: the session bus, as before.
+    GTestDBus* privateBus = startPrivateBus();
+    std::printf("bus: %s\n", privateBus ? "a private one (GTestDBus)" : "the session bus (no dbus-daemon)");
     // Everything this run writes stays in a temp dir: set before GLib reads the XDG variables.
     const fs::path dir = fs::temp_directory_path() / ("shadetube-desktop-test-" + std::to_string(getpid()));
     fs::create_directories(dir);
@@ -980,5 +992,11 @@ int main(int argc, char** argv) {
     st::log::shutdown();
     std::error_code ec;
     fs::remove_all(dir, ec);
-    return g_failures ? 3 : 0;
+    const int code = g_failures ? 3 : 0;
+    if (privateBus) {
+        g_test_dbus_stop(privateBus);   // not _down: GTK keeps its session connection to the end
+        std::fflush(stdout);
+        _exit(code);                     // no exit-time teardown of GTK on a bus that is gone
+    }
+    return code;
 }
