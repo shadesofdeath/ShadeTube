@@ -1,0 +1,54 @@
+# Flatpak manifest of ShadeTube (GNOME runtime: GTK 4, WebKitGTK 6.0, libsecret, librsvg, curl, FFmpeg).
+# Local build and a single-file bundle (docs/DEVELOPMENT.md 3.87):
+#   flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+#   flatpak install --user flathub org.gnome.Platform//51 org.gnome.Sdk//51
+#   flatpak-builder --user --force-clean --disable-rofiles-fuse --repo=<repo> <builddir> \
+#       packaging/linux/io.github.shadesofdeath.ShadeTube.yml
+#   flatpak build-bundle <repo> ShadeTube-<version>-x86_64.flatpak io.github.shadesofdeath.ShadeTube \
+#       --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
+# (tools/package-linux.sh --flatpak does all of this.) FFmpeg comes from the runtime; its full codec set
+# (AAC, H.264...) is the org.freedesktop.Platform.codecs-extra extension, which Flatpak installs with the runtime.
+app-id: io.github.shadesofdeath.ShadeTube
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+command: shadetube
+finish-args:
+  # display: Wayland, X11 only where there is no Wayland; GPU for GTK's renderer
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --share=ipc
+  - --device=dri
+  # sound (PulseAudio / PipeWire), streaming, catalogs, cast to devices and the phone remote on the LAN
+  - --socket=pulseaudio
+  - --share=network
+  # downloads (Music/ShadeTube) and the local music library; other folders through the file chooser portal
+  - --filesystem=xdg-music
+  # the Spotify session in the keyring (libsecret uses the Secret portal when it can, the Secret Service otherwise)
+  - --talk-name=org.freedesktop.secrets
+  # song-change notifications, media keys / GNOME's media controls (MPRIS)
+  - --talk-name=org.freedesktop.Notifications
+  - --own-name=org.mpris.MediaPlayer2.ShadeTube
+  - --own-name=org.mpris.MediaPlayer2.ShadeTube.*
+  # the tray icon (StatusNotifierItem: KDE, GNOME with the AppIndicator extension)
+  - --talk-name=org.kde.StatusNotifierWatcher
+  # Discord rich presence: the native Discord's socket and the Discord Flatpak's
+  - --filesystem=xdg-run/discord-ipc-0
+  - --filesystem=xdg-run/app/com.discordapp.Discord:create
+modules:
+  - name: shadetube
+    buildsystem: cmake-ninja
+    builddir: true
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DST_BUILD_TESTS=OFF
+    # Flathub: replace with  - type: git / url: https://github.com/shadesofdeath/ShadeTube.git / tag: vX.Y.Z / commit: ...
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - .git
+          - .claude
+          - build
+          - dist
+          - site

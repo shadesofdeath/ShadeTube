@@ -1,0 +1,152 @@
+# Linux: build + tests on every change to the code; the release packages (.deb for Ubuntu 24.04 and 26.04, .rpm,
+# AppImage, Flatpak bundle) on version tags or by hand (Actions > Linux > Run workflow). The packages are uploaded as
+# workflow artifacts; docs/DEVELOPMENT.md 6 attaches them to the GitHub release. The Windows build is not here (it is
+# built and released by hand, tools/package.ps1).
+name: Linux
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths: &code-paths
+      - "src/**"
+      - "external/**"
+      - "assets/**"
+      - "tests/**"
+      - "cmake/**"
+      - "packaging/linux/**"
+      - "CMakeLists.txt"
+      - "tools/package-linux.sh"
+      - "tools/run-linux-tests.sh"
+      - ".github/workflows/linux.yml"
+  pull_request:
+    paths: *code-paths
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  # Build dependencies (docs/DEVELOPMENT.md 1, Linux). Same list for Ubuntu 24.04 and 26.04.
+  APT_DEPS: >-
+    build-essential cmake ninja-build pkg-config file dpkg-dev fakeroot
+    libgtk-4-dev libwebkitgtk-6.0-dev libsecret-1-dev
+    libavformat-dev libavcodec-dev libswresample-dev libswscale-dev libavutil-dev
+    libcurl4-openssl-dev libssl-dev zlib1g-dev libicu-dev
+    libwebp-dev libjpeg-turbo8-dev libpng-dev librsvg2-dev
+    libfontconfig-dev libfreetype-dev libharfbuzz-dev
+    libpulse-dev libasound2-dev libpipewire-0.3-dev
+
+jobs:
+  build:
+    name: Build and test (Ubuntu 24.04)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencies
+        run: |
+          sudo apt-get update -q
+          # shellcheck disable=SC2086  # APT_DEPS is a list of words
+          sudo apt-get install -y -q --no-install-recommends $APT_DEPS \
+            xvfb xauth dbus-x11 fonts-noto-core desktop-file-utils appstream
+      - name: Configure
+        run: cmake -S . -B build/ci -G Ninja -DCMAKE_BUILD_TYPE=Debug
+      - name: Build
+        run: cmake --build build/ci -j "$(nproc)"
+      - name: Tests (tests/CMakeLists.txt, _linux_tests)
+        run: xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- tools/run-linux-tests.sh build/ci
+      - name: Desktop file and AppStream metadata
+        run: |
+          desktop-file-validate packaging/linux/io.github.shadesofdeath.ShadeTube.desktop
+          appstreamcli validate --no-net packaging/linux/io.github.shadesofdeath.ShadeTube.metainfo.xml
+      - name: Install rules
+        run: |
+          DESTDIR="$RUNNER_TEMP/stage" cmake --install build/ci --prefix /usr
+          find "$RUNNER_TEMP/stage" -type f | sort
+
+  # The same build and tests with Ubuntu 26.04's newer toolchain and libraries (GCC 15, FFmpeg 8, GTK 4.22): what the
+  # 26.04 .deb and, close enough, the Flatpak (GNOME 51: FFmpeg 8) are built with.
+  build-resolute:
+    name: Build and test (Ubuntu 26.04)
+    runs-on: ubuntu-24.04
+    container: ubuntu:26.04
+    steps:
+      - name: Dependencies
+        run: |
+          apt-get update -q
+          # shellcheck disable=SC2086  # APT_DEPS is a list of words
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends $APT_DEPS ca-certificates git \
+            xvfb xauth dbus-daemon fonts-noto-core
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build/ci -G Ninja -DCMAKE_BUILD_TYPE=Debug
+      - name: Build
+        run: cmake --build build/ci -j "$(nproc)"
+      # as a normal user, as on a desktop: the container's root ignores file modes (tags_test's read-only file)
+      - name: Tests (tests/CMakeLists.txt, _linux_tests)
+        run: |
+          useradd -m tester
+          chown -R tester: .
+          runuser -u tester -- xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- tools/run-linux-tests.sh build/ci
+
+  packages-noble:
+    name: .deb, .rpm, AppImage (Ubuntu 24.04)
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    needs: [build, build-resolute]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencies
+        run: |
+          sudo apt-get update -q
+          # shellcheck disable=SC2086  # APT_DEPS is a list of words
+          sudo apt-get install -y -q --no-install-recommends $APT_DEPS rpm nasm gnupg curl patchelf desktop-file-utils
+      - name: Packages
+        run: tools/package-linux.sh --deb --rpm --appimage --jobs "$(nproc)" --out dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shadetube-linux-ubuntu24.04
+          path: dist/*
+          if-no-files-found: error
+
+  packages-resolute:
+    name: .deb (Ubuntu 26.04)
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    needs: [build, build-resolute]
+    runs-on: ubuntu-24.04
+    container: ubuntu:26.04
+    steps:
+      - name: Dependencies
+        run: |
+          apt-get update -q
+          # shellcheck disable=SC2086  # APT_DEPS is a list of words
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends $APT_DEPS ca-certificates git
+      - uses: actions/checkout@v4
+      - name: Package
+        run: tools/package-linux.sh --deb --jobs "$(nproc)" --out dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shadetube-linux-ubuntu26.04
+          path: dist/*
+          if-no-files-found: error
+
+  flatpak:
+    name: Flatpak bundle (GNOME 51)
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    needs: [build, build-resolute]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: flatpak-builder and the GNOME SDK
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends flatpak flatpak-builder elfutils ccache
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub org.gnome.Platform//51 org.gnome.Sdk//51
+      - name: Bundle
+        run: tools/package-linux.sh --flatpak --jobs "$(nproc)" --out dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shadetube-linux-flatpak
+          path: dist/*
+          if-no-files-found: error

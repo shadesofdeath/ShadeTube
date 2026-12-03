@@ -4,6 +4,11 @@ All notable changes to ShadeTube, newest first.
 
 ## 0.14.0 — unreleased
 
+- **Linux (beta)**: ShadeTube now comes for Linux (x86_64) too: a .deb for Ubuntu 24.04 and 26.04 (and the
+  distributions based on them), a Flatpak for every distribution and an AppImage, on the releases page. It installs
+  with its icon and app menu entry and shows up in software centers with its description and screenshots. Not there
+  yet on Linux: the in-app updater (install the new package instead), exclusive-mode audio, taskbar buttons and global
+  hotkeys.
 - **Linux port, first steps**: the parts of ShadeTube under the window now build and pass their tests on Linux: the
   Spotify, YouTube Music and MusicBrainz catalogs, matching songs to YouTube, lyrics with translation and
   romanization, the song cache and the proxy. On Linux, saved sign-ins go to the system keyring (GNOME Keyring,

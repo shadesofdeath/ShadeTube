@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream metadata for software centers (GNOME Software, KDE Discover, Flathub). Validate with
+     appstreamcli validate (no-net), see docs/DEVELOPMENT.md 3.87. -->
+<component type="desktop-application">
+  <id>io.github.shadesofdeath.ShadeTube</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>BSD-4-Clause</project_license>
+
+  <name>ShadeTube</name>
+  <summary>Your Spotify library, played from YouTube</summary>
+  <summary xml:lang="tr">Spotify kitaplığın, YouTube'dan çalınır</summary>
+
+  <developer id="io.github.shadesofdeath">
+    <name>shadesofdeath</name>
+  </developer>
+
+  <description>
+    <p>
+      ShadeTube is a fast, native music player written in C++. Sign in with your Spotify account and your library,
+      playlists and personal home feed are right there; every song plays from its matching YouTube recording. No
+      account? Browse YouTube Music or the open MusicBrainz catalog instead.
+    </p>
+    <ul>
+      <li>Your Spotify playlists, Liked Songs, albums, artists and home feed; edits are written back to your account</li>
+      <li>Synced, word-by-word lyrics, a karaoke view and a lyrics synchronizer</li>
+      <li>Downloads for offline listening, a local music library and listening statistics</li>
+      <li>Podcasts, internet radio, smart shuffle, radio from any song and gapless playback</li>
+      <li>Equalizer, loudness normalization, crossfade and headphone correction</li>
+      <li>Themes, a mini player and a full-screen Now Playing view</li>
+    </ul>
+    <p>
+      The Linux version is a beta: a few Windows-only parts (the in-app updater, exclusive audio mode, taskbar
+      buttons) are not there; your package manager keeps ShadeTube up to date.
+    </p>
+    <p>
+      ShadeTube is an independent project, not affiliated with Spotify, YouTube or Google.
+    </p>
+  </description>
+
+  <launchable type="desktop-id">io.github.shadesofdeath.ShadeTube.desktop</launchable>
+  <provides>
+    <binary>shadetube</binary>
+  </provides>
+
+  <url type="homepage">https://shadesofdeath.github.io/ShadeTube/</url>
+  <url type="bugtracker">https://github.com/shadesofdeath/ShadeTube/issues</url>
+  <url type="vcs-browser">https://github.com/shadesofdeath/ShadeTube</url>
+  <url type="donation">https://buymeacoffee.com/berkayay</url>
+  <url type="translate">https://github.com/shadesofdeath/ShadeTube/tree/main/assets/i18n</url>
+
+  <categories>
+    <category>AudioVideo</category>
+    <category>Audio</category>
+    <category>Player</category>
+  </categories>
+  <keywords>
+    <keyword>music</keyword>
+    <keyword>spotify</keyword>
+    <keyword>youtube</keyword>
+    <keyword>lyrics</keyword>
+    <keyword>podcast</keyword>
+  </keywords>
+
+  <branding>
+    <color type="primary" scheme_preference="light">#DDFF47</color>
+    <color type="primary" scheme_preference="dark">#0F0D0B</color>
+  </branding>
+
+  <screenshots>
+    <screenshot type="default">
+      <caption>An artist page</caption>
+      <image>https://raw.githubusercontent.com/shadesofdeath/ShadeTube/main/site/img/artist.webp</image>
+    </screenshot>
+    <screenshot>
+      <caption>Home</caption>
+      <image>https://raw.githubusercontent.com/shadesofdeath/ShadeTube/main/site/img/home.webp</image>
+    </screenshot>
+    <screenshot>
+      <caption>Synced lyrics</caption>
+      <image>https://raw.githubusercontent.com/shadesofdeath/ShadeTube/main/site/img/lyrics.webp</image>
+    </screenshot>
+    <screenshot>
+      <caption>The light theme</caption>
+      <image>https://raw.githubusercontent.com/shadesofdeath/ShadeTube/main/site/img/light.webp</image>
+    </screenshot>
+  </screenshots>
+
+  <requires>
+    <display_length compare="ge">768</display_length>
+  </requires>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </supports>
+
+  <content_rating type="oars-1.1"/>
+
+  <releases>
+    <release version="0.13.0" date="2026-12-03">
+      <url>https://github.com/shadesofdeath/ShadeTube/releases/tag/v0.13.0</url>
+    </release>
+  </releases>
+</component>

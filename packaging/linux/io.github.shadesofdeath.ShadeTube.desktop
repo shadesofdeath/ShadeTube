@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Application
+Name=ShadeTube
+GenericName=Music Player
+GenericName[tr]=Müzik çalar
+Comment=Your Spotify library, played from YouTube
+Comment[tr]=Spotify kitaplığın, YouTube'dan çalınır
+Icon=io.github.shadesofdeath.ShadeTube
+Exec=shadetube %U
+TryExec=shadetube
+Terminal=false
+StartupNotify=true
+StartupWMClass=shadetube
+SingleMainWindow=true
+Categories=AudioVideo;Audio;Player;
+Keywords=music;player;spotify;youtube;lyrics;podcast;radio;playlist;
+Keywords[tr]=müzik;çalar;spotify;youtube;şarkı sözü;podcast;radyo;çalma listesi;
+MimeType=x-scheme-handler/shadetube;

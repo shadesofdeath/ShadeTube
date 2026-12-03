@@ -90,6 +90,7 @@ ShadeTube/
 ├─ CMakeLists.txt, build.bat     top-level build (version lives here), build helper
 ├─ README.md, CHANGELOG.md, LICENSE, THIRD_PARTY_NOTICES.md
 ├─ cmake/WebView2.cmake          fetches the WebView2 SDK at configure time, `webview2` static target
+├─ cmake/LinuxPackaging.cmake    Linux: install rules + CPack (.deb, .rpm), 3.87
 ├─ assets/                       embedded in the exe
 │   fonts/        Bricolage Grotesque + JetBrains Mono (variable, OFL.txt)
 │   i18n/         <code>.json translations (en de es fr pt ru uk id ja ko); _keys.json is a local dump
@@ -98,6 +99,8 @@ ShadeTube/
 │   textures/, tokens/ (dark/light), themes/ (preset color themes, 3.35), app.ico
 ├─ docs/                         DEVELOPMENT.md
 ├─ packaging/winget/             winget-pkgs manifest of the current release (tools/update_manifests.py)
+├─ packaging/linux/              desktop file, AppStream metainfo, hicolor icons, Flatpak manifest (3.87)
+├─ .github/workflows/            pages.yml (the website), linux.yml (Linux build, tests, packages; 3.87)
 ├─ bucket/shadetube.json         Scoop manifest: the repository doubles as a Scoop bucket
 ├─ external/YoutubeExplode/      C++ YoutubeExplode (dependency; change it upstream)
 ├─ external/qrcodegen/           Nayuki's QR Code generator (C++, MIT, vendored unchanged; the remote's pairing code)
@@ -105,6 +108,9 @@ ShadeTube/
 ├─ tools/
 │   package.ps1                  Release build -> dist\ShadeTube-<ver>-win64.zip + ShadeTube-<ver>-setup.exe (+ .sha256)
 │   update_manifests.py          winget + Scoop manifests for the packaged release (see 6)
+│   package-linux.sh             Linux: .deb / .rpm / AppImage / Flatpak into dist/ (+ .sha256), 3.87
+│   run-linux-tests.sh           Linux: runs the tests listed in tests/CMakeLists.txt `_linux_tests` offline
+│   linux-icons.sh               renders packaging/linux/icons from assets/logo/app-icon.svg
 │   i18n_check.py                translation checker (see 3.13)
 │   icons.py                     the icon set: draws assets/icons/<grid>/*.svg (and the design package's copy), 3.43
 │   import_design.py             regenerates assets/ from the design package
@@ -5466,6 +5472,99 @@ per platform in `src/app/CMakeLists.txt`, the binary is `shadetube`); shared fil
   `--own-name=org.mpris.MediaPlayer2.ShadeTube`, `--talk-name=org.kde.StatusNotifierWatcher` (the tray) and access
   to Discord's socket (`--filesystem=xdg-run/discord-ipc-0` or the Discord Flatpak's `xdg-run/app/com.discordapp.Discord`).
 
+### 3.87 Linux port — packaging
+
+How the Linux build is installed and shipped. Identifiers, fixed: app id **`io.github.shadesofdeath.ShadeTube`** (the
+desktop file, the metainfo, the icons, the Flatpak, the GTK application id; the MPRIS name is
+`org.mpris.MediaPlayer2.ShadeTube`), executable **`shadetube`** (`OUTPUT_NAME` of the `ShadeTube` target, set in
+`cmake/LinuxPackaging.cmake`; the Windows exe keeps its name), name "ShadeTube".
+
+- **Install layout** (`cmake --install`, prefix `/usr` in packages): `bin/shadetube`,
+  `share/applications/io.github.shadesofdeath.ShadeTube.desktop` (`Exec=shadetube %U`, `MimeType=
+  x-scheme-handler/shadetube;` so `shadetube:` links open the app like the Windows URL protocol), `share/metainfo/
+  ….metainfo.xml` (AppStream: description, screenshots from `site/img`, releases, OARS), `share/icons/hicolor/
+  {16…512, scalable}/apps/….png|svg` (rendered by `tools/linux-icons.sh` from `assets/logo/app-icon.svg`; commit the
+  output), `share/doc/shadetube/` (`copyright` = LICENSE, THIRD_PARTY_NOTICES.md, the fonts' OFL.txt). Everything
+  else is embedded in the binary (`st_embed_assets`). The top-level CMakeLists includes `LinuxPackaging.cmake` on
+  UNIX; without a `ShadeTube` target it installs the data files only. Checks: `desktop-file-validate`,
+  `appstreamcli validate --no-net` (one pedantic note: the id has capitals, which Flathub accepts for existing ids).
+- **`tools/package-linux.sh`** `--deb --rpm --appimage --flatpak | --all` `[--build-dir D] [--out dist]
+  [--skip-build] [--jobs 8]`: a Release build with `-DST_BUILD_TESTS=OFF`, then the packages in `dist/` with a `.sha256`
+  each and a `sha256: <hex>  <file>` line per file (as `package.ps1`). Tools it downloads (linuxdeploy, appimagetool,
+  the AppImage runtime, the FFmpeg and LAME sources) are pinned by version **and SHA-256** (the FFmpeg tarball's GPG signature
+  is checked too) and cached in `~/.cache/shadetube-packaging`.
+- **.deb** (CPack, `dpkg-shlibdeps` fills `Depends`): FFmpeg's sonames change between Ubuntu releases (24.04
+  libavformat60, 26.04 libavformat62), so **one .deb per Ubuntu LTS**, built on that release; the revision says which
+  (`ST_DEB_RELEASE`, default `1~<os-release ID><VERSION_ID>`: `shadetube_0.14.0-1~ubuntu24.04_amd64.deb`). Recommends
+  a Secret Service keyring, `xdg-desktop-portal` and `iso-codes` (the radio's country names) (and `libwebkitgtk-6.0-4`,
+  which shlibdeps also puts in Depends while the login window links WebKitGTK directly). Debian 13 and Mint /
+  Pop!_OS / Zorin use the build of their Ubuntu base. **.rpm**: CPack on the same Ubuntu build, so its automatic
+  requires carry Debian sonames and symbol versions (`libavformat.so.60`, `libcurl.so.4(CURL_OPENSSL_4)`) and it
+  installs on no current Fedora; it is built for completeness, not shipped. A Fedora build (a `fedora:latest`
+  container running `--rpm`) would fix that.
+- **AppImage** (for distributions without a .deb that don't want Flatpak): built with linuxdeploy **without its GTK
+  plugin**. Bundling GTK 4 breaks more than it fixes: the bundled GTK is then older than the system's theme, input
+  methods (IBus / Fcitx modules are built against the system GTK) and above all WebKitGTK, which cannot be relocated
+  at all (its WebProcess / NetworkProcess helpers are found through a compiled-in libexec path) and must match the GTK
+  in the process. So the AppImage needs **GTK ≥ 4.14, WebKitGTK 6.0, GLib, libcurl, libsecret, librsvg, libpulse and
+  OpenSSL 3 from the system** (every distribution from 2024 on; WebKitGTK is linked, so without it the AppImage does not start:
+  loading it with `dlopen` only for the login would lift that) and carries only what varies: its own minimal **FFmpeg
+  7.1** (`--build-suffix=-st`, so `libavcodec-st.so.61` can never clash with the system's FFmpeg; decoders, demuxers
+  and parsers for what the app plays, plus the MP3 muxer and LAME 3.100 linked in statically for MP3 downloads; no
+  network, no other external library, no AV1 decoder (video mode then picks VP9 / H.264): LGPL, the licenses and a
+  source note with both tarballs' SHA-256 under `usr/share/doc/shadetube`; `FFMPEG_CONF` in the script keys the cached
+  build, bump it when the configuration changes), and the build machine's **ICU** (the library sort's collator) and
+  **libjpeg**: their sonames differ between distributions (`libicuuc.so.74` on 24.04, newer later; `libjpeg.so.8` on
+  Debian / Ubuntu / Arch, `.62` on Fedora) and their symbols are versioned, so the bundled ones live next to the
+  system's that GTK and WebKitGTK load (their Debian copyright files as `<package>-copyright`). RUNPATH `$ORIGIN/../lib` (binary) and `$ORIGIN` (the libraries) are set with
+  `patchelf`; linuxdeploy runs with `--exclude-library '*'` so nothing else is pulled in, and its `AppRun` symlink is
+  replaced by a script that `exec`s `usr/bin/shadetube` (the process is then called `shadetube`, not `AppRun`); appimagetool 1.9.1 with the
+  pinned type-2 runtime (static, no libfuse2 needed; `fusermount3` must exist, or run it with
+  `--appimage-extract-and-run`). Size: ~28 MB (unpacked: the app 27 MB, ICU 36 MB, FFmpeg 9 MB). No update information is embedded (no zsync channel).
+- **Flatpak** (`packaging/linux/io.github.shadesofdeath.ShadeTube.yml`): GNOME runtime **51** (WebKitGTK 6.0, GTK
+  4.24, FFmpeg 8 with `org.freedesktop.Platform.codecs-extra` installed automatically for AAC / H.264, curl,
+  libsecret, librsvg); one `cmake-ninja` module, source = this checkout (`type: dir`; a Flathub submission replaces it
+  with a `git` source pinned to the release tag and commit). Permissions and why: `wayland` + `fallback-x11`, `ipc`,
+  `dri` (the window), `pulseaudio` (output, PipeWire's Pulse socket included), `network`, `xdg-music` (downloads in
+  ~/Music/ShadeTube and the local library), `org.freedesktop.secrets` (the session in the keyring), `org.freedesktop.
+  Notifications`, own `org.mpris.MediaPlayer2.ShadeTube` (+ `.ShadeTube.*` for the per-instance fallback),
+  `org.kde.StatusNotifierWatcher` (the tray icon), and
+  Discord's IPC socket (`xdg-run/discord-ipc-0`, `xdg-run/app/com.discordapp.Discord` for Flatpak Discord) for the
+  Discord status. Inside the sandbox the profile is `~/.var/app/io.github.shadesofdeath.ShadeTube/{data,config,
+  cache}/ShadeTube`. `--flatpak` builds with `flatpak-builder --user` (needs `org.gnome.Sdk//51` and `eu-strip` from
+  elfutils on the host) into a single-file bundle whose runtime repo is Flathub (`flatpak install --user ./….flatpak`
+  fetches the runtime).
+- **CI** (`.github/workflows/linux.yml`; paths-filtered to code / packaging changes so site and docs commits don't run
+  it): `build` on ubuntu-24.04 (Debug build, `tools/run-linux-tests.sh` under `xvfb-run` + `dbus-run-session`, the
+  desktop file and metainfo validated, an install into a staging dir) and `build-resolute`, the same build and tests in
+  an `ubuntu:26.04` container (GCC 15, FFmpeg 8, GTK 4.22: what the 26.04 .deb and, nearly, the Flatpak use; the
+  tests run as a normal user there, since the container's root ignores file modes); on `v*` tags and manual runs also
+  `packages-noble` (.deb + .rpm + AppImage), `packages-resolute` (an `ubuntu:26.04` container: the 26.04 .deb) and
+  `flatpak`, each uploading its files as a workflow artifact (attach them to the release by hand, see 6). The Windows
+  build is not in CI (it never was). `actionlint` passes.
+- **Tests on Linux**: `tools/run-linux-tests.sh [build-dir]` runs the programs named in `tests/CMakeLists.txt`'s
+  `_linux_tests`, each with a fresh `SHADETUBE_DATA_DIR`, the null audio backend and offline arguments; programs that
+  need the network and have no offline mode (`audio`: real YouTube streams) are skipped unless `ST_TESTS_ONLINE=1`
+  (CI runners are often refused by YouTube). Its exit code is the number of failures. Run it as a normal user: as root
+  `tags_test`'s read-only file is writable. Where bubblewrap can't create user namespaces (containers, chroots, hosts
+  that restrict them) it sets `WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1`, or WebKitGTK aborts `login_test`, which
+  only loads its own pages from 127.0.0.1.
+- **Verified** in a MelloraOS 1.0 VM (Ubuntu 26.04, GNOME 50 on Wayland, GTK 4.22, booted from a copy of its ISO
+  under QEMU/KVM, QMP screenshots; the harness is a development aid outside the repository): the 26.04 .deb installs
+  with apt (it pulls the FFmpeg 62 libraries) and starts; the AppImage (built on 24.04) starts from the user's home
+  with the system's GTK 4.22 and its own FFmpeg 7.1; the Flatpak installs the GNOME 51 runtime + codecs-extra from
+  Flathub and starts in the sandbox. The 24.04 .deb installs into a fresh minimal Ubuntu 24.04 (debootstrap, main +
+  universe) with every library found; Flathub's linter passes the manifest and the metainfo (its repo check only
+  misses the screenshots, which a local offline build cannot fetch); the offline tests pass with the AppImage's FFmpeg
+  7.1 build (`codecs`, `downloads`, `audiodsp`) as with the system's. With the whole app (every module on), each of
+  the three in the VM, on a sandbox profile, the null audio backend and no sign-in: Home, Search, an album, Settings
+  (About says Linux; no WASAPI, global hotkey or Mica rows), Now Playing with a song, video mode (YouTube's 720p
+  H.264, decoded in software with 4 threads), the mini player, the launcher entry and icon, the tray icon, GNOME's
+  media card (MPRIS) and a log without errors. The first frame comes ~1 s after the start with a warm cache (~2 s
+  through `flatpak run`); resident memory ~250-285 MB on Home, ~280-305 MB playing, ~350-385 MB with the video.
+  `codecs`, `tags` and `video` also pass in the 26.04 chroot (FFmpeg 8, as root and as a user) and inside
+  `org.gnome.Platform//51` (built with its SDK, GCC 16).
+
 ## 4. Coding conventions
 
 - C++20, MSVC `/W4 /permissive- /utf-8`. Namespace `st::<module>`. Files `PascalCase.h/.cpp`.
@@ -5781,6 +5880,18 @@ change), `--installed` / `--updated` (notice after an install or update; the set
    (`installInProgress`) and 1602 (`cancelledByUser`), `UpgradeBehavior: install`, and `update_manifests.py` hashing
    the setup instead of the zip; the in-app updater keeps working either way (it updates the installed exe in place,
    and the next start refreshes the entry's version).
+
+7. **Linux** (3.87): on Ubuntu 24.04 run `tools/package-linux.sh --deb --appimage --flatpak`, and on Ubuntu 26.04
+   (or in an `ubuntu:26.04` container) `tools/package-linux.sh --deb`; or push the tag and take the files from the
+   `linux.yml` run's artifacts (`packages-noble`, `packages-resolute`, `flatpak`). Upload
+   `shadetube_x.y.z-1~ubuntu24.04_amd64.deb`, `shadetube_x.y.z-1~ubuntu26.04_amd64.deb`,
+   `ShadeTube-x.y.z-x86_64.AppImage`, `ShadeTube-x.y.z-x86_64.flatpak` and their `.sha256` to the same release and add
+   their `sha256:` lines to the notes (the Windows updater only takes the zip, so the extra lines don't disturb it).
+   Before tagging, add a `<release version="x.y.z" date="YYYY-MM-DD">` entry at the top of `<releases>` in
+   `packaging/linux/io.github.shadesofdeath.ShadeTube.metainfo.xml` (software centers show it; `appstreamcli validate`
+   wants a date on every entry). Not done yet: a Flathub submission (a `flathub/io.github.shadesofdeath.ShadeTube`
+   repository with the manifest's source switched to the git tag) and an apt repository / PPA; until then Linux users
+   update by installing the new package.
 
 The in-app updater rejects a release whose tag differs from the exe's `ProductVersion`, and a download whose SHA-256
 differs from GitHub's asset digest or from the `sha256:` line in the notes.
@@ -6216,3 +6327,13 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   songs without a kick or bass attacks (ballads, ambient, most classical) give few beats, steady noise an occasional
   stray one. Measured on one machine only (the Intel UHD of an i7-14650HX driving a 2560 × 1440 240 Hz panel): no 4K
   display was available. The cover does not fly in from Now Playing when the view opens (it fades in with the view).
+- **Linux packaging** (3.87): one .deb per Ubuntu LTS (24.04, 26.04); Debian, Fedora, Arch, openSUSE are served by the
+  Flatpak or the AppImage only. The .rpm is built on Ubuntu and is not installable on Fedora (Debian sonames in its
+  requires). The AppImage needs the system's GTK ≥ 4.14, WebKitGTK 6.0, libcurl, libsecret and librsvg: it does
+  not start without WebKitGTK (linked, not loaded on demand) nor on older distributions (Ubuntu 22.04, Debian 12) and carries no update information.
+  Started as a plain file, it has no desktop entry: the panel shows a generic icon for its window and `shadetube:`
+  links do not reach it until a tool like Gear Lever or AppImageLauncher integrates it.
+  The Flatpak is not on Flathub yet (a local bundle; its first install downloads the GNOME runtime, ~450 MB) and it is
+  built from the checkout, not a pinned git tag. Not tested: KDE Plasma, X11 sessions, ARM64 (no aarch64 packages),
+  a real NVIDIA / AMD GPU (the test VM draws with llvmpipe), HiDPI fractional scales in the VM. CI artifacts are not
+  attached to the release automatically.

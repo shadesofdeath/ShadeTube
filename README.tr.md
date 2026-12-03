@@ -10,6 +10,7 @@ Reklam yok. Premium yok. Electron yok. Sıfırdan C++ ile yazılmış, yaklaşı
 [![Sürüm](https://img.shields.io/github/v/release/shadesofdeath/ShadeTube?style=flat-square&color=DDFF47&labelColor=0F0D0B&label=s%C3%BCr%C3%BCm)](https://github.com/shadesofdeath/ShadeTube/releases/latest)
 [![İndirme](https://img.shields.io/github/downloads/shadesofdeath/ShadeTube/total?style=flat-square&color=DDFF47&labelColor=0F0D0B&label=indirme)](https://github.com/shadesofdeath/ShadeTube/releases)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-DDFF47?style=flat-square&labelColor=0F0D0B)](#-indir)
+[![Linux](https://img.shields.io/badge/Linux-beta-DDFF47?style=flat-square&labelColor=0F0D0B)](#linux-beta)
 [![Lisans](https://img.shields.io/badge/lisans-BSD--4--Clause-DDFF47?style=flat-square&labelColor=0F0D0B)](LICENSE)
 [![Bir kahve ısmarla](https://img.shields.io/badge/Bir%20kahve%20%C4%B1smarla-destek%20ol-DDFF47?style=flat-square&logo=buymeacoffee&logoColor=DDFF47&labelColor=0F0D0B)](https://buymeacoffee.com/berkayay)
 
@@ -190,6 +191,28 @@ Güncellemeler iki sürümde de günde bir kez denetlenir ve tek tıkla kurulur.
 **Gereksinimler:** Windows 10 (1809 ve sonrası) ya da Windows 11, 64 bit. Spotify girişi için Microsoft Edge
 WebView2 Runtime gerekir; Windows 11'de hazır gelir ([Windows 10 için indir](https://developer.microsoft.com/microsoft-edge/webview2/)).
 
+### Linux (beta)
+
+ShadeTube Linux'ta (x86_64) da çalışır: aynı uygulama, aynı çizimle, GTK 4 üzerinde. Linux'u içeren sürümlerin
+[sürümler sayfasında](https://github.com/shadesofdeath/ShadeTube/releases) şu dosyalar, her birinin `.sha256`'sıyla
+birlikte bulunur:
+
+| Dosya | Nerede | Kurulum |
+|---|---|---|
+| `shadetube_<sürüm>-1~ubuntu24.04_amd64.deb` | Ubuntu 24.04 ve ona dayanan dağıtımlar (Linux Mint 22, Pop!_OS 24.04...) | `sudo apt install ./shadetube_*_amd64.deb` |
+| `shadetube_<sürüm>-1~ubuntu26.04_amd64.deb` | Ubuntu 26.04 ve ona dayanan dağıtımlar (MelloraOS) | aynı |
+| `ShadeTube-<sürüm>-x86_64.flatpak` | Flatpak olan her dağıtım (Fedora, Arch, openSUSE, Debian...) | `flatpak install --user ./ShadeTube-*-x86_64.flatpak` |
+| `ShadeTube-<sürüm>-x86_64.AppImage` | GTK 4.14 ve sonrası olan dağıtımlar | `chmod +x ShadeTube-*.AppImage`, sonra çalıştır |
+
+`.deb`'in ihtiyaç duyduklarını apt kurar. Flatpak ilk seferde GNOME çalışma ortamını Flathub'dan kurar (yaklaşık
+450 MB). AppImage kendi FFmpeg'ini taşır; GTK 4, WebKitGTK 6.0 (Spotify girişi), libcurl ve libsecret'i sistemden
+kullanır: Ubuntu'da eksikse `sudo apt install libgtk-4-1 libwebkitgtk-6.0-4 libsecret-1-0`. Güncellemek için yeni paketi
+aynı şekilde kur: uygulama içi güncelleyici yalnızca Windows'ta.
+
+Linux'ta henüz olmayanlar: uygulama içi güncelleyici ve kurulum, özel kipte ses (Windows'ta WASAPI özel kip), görev
+çubuğu düğmeleri ve atlama listeleri, genel kısayol tuşları, Japonca şarkı sözü romanizasyonunda kanji okunuşları (kana
+romanize edilir).
+
 ## ❓ SSS
 
 **Spotify Premium gerekir mi?** Hayır. Spotify kitaplığını ve bilgileri verir; ses YouTube'dan çalar.
@@ -206,6 +229,14 @@ içinde saklar. **Ayarlar → Spotify → Çıkış yap** onu siler.
 
 **Nasıl kaldırırım?** Kurduysan: Windows Ayarlar → Uygulamalar → Yüklü uygulamalar → ShadeTube → Kaldır.
 Taşınabilir kullanımda: `ShadeTube.exe`'yi ve `%LOCALAPPDATA%\ShadeTube` klasörünü sil.
+
+**Linux sürümü var mı?** Evet, beta (x86_64): Linux'u içeren sürümlerin sürümler sayfasında Ubuntu 24.04 / 26.04 ve
+onlara dayanan dağıtımlar için `.deb`, bir Flatpak ve bir AppImage bulunur; henüz olmayanlar için
+[Linux (beta)](#linux-beta) bölümüne bak. Linux'ta kitaplığın ve oturumun `~/.local/share/ShadeTube`, ayarlar
+`~/.config/ShadeTube`, önbellek `~/.cache/ShadeTube` içindedir (Flatpak bunları
+`~/.var/app/io.github.shadesofdeath.ShadeTube/` altında tutar), indirilenler `~/Müzik/ShadeTube` (ya da `~/Music`)
+içinde. Kaldırmak için `sudo apt remove shadetube` ya da `flatpak uninstall io.github.shadesofdeath.ShadeTube`.
+macOS sürümü yok.
 
 ## 🔒 Gizlilik
 
@@ -226,7 +257,9 @@ Discord ve Piped / Invidious / SoundCloud yalnızca sen açarsan kullanılır.
 build.bat Release
 ```
 
-Tek exe `build\Release\bin\ShadeTube.exe` olarak çıkar. Mimari, kurallar, testler ve sürüm yayınlama
+Tek exe `build\Release\bin\ShadeTube.exe` olarak çıkar. Linux'ta [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#1-build-and-run)'deki
+derleme bağımlılıklarını kur, sonra `cmake -S . -B build/release -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build/release`;
+`.deb`, AppImage ve Flatpak'i `tools/package-linux.sh` yapar. Mimari, kurallar, testler ve sürüm yayınlama
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)'de; sürüm notları [CHANGELOG.md](CHANGELOG.md)'de. Çeviriler
 [`assets/i18n`](assets/i18n) klasöründe (anahtar Türkçe metindir) — düzeltmelere açığız.
 
