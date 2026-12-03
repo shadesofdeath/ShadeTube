@@ -5426,12 +5426,13 @@ desktop file, the metainfo, the icons, the Flatpak, the GTK application id; the 
   and parsers for what the app plays, plus the MP3 muxer and LAME 3.100 linked in statically for MP3 downloads; no
   network, no other external library, no AV1 decoder (video mode then picks VP9 / H.264): LGPL, the licenses and a
   source note with both tarballs' SHA-256 under `usr/share/doc/shadetube`; `FFMPEG_CONF` in the script keys the cached
-  build, bump it when the configuration changes), and the build machine's **ICU** (the library sort's collator):
-  ICU's sonames carry its version (`libicuuc.so.74` on 24.04, newer later) and its symbols do too, so the bundled one
-  lives next to the system's that WebKitGTK loads (its license as `ICU-LICENSE`). RUNPATH `$ORIGIN/../lib` (binary) and `$ORIGIN` (the libraries) are set with
+  build, bump it when the configuration changes), and the build machine's **ICU** (the library sort's collator) and
+  **libjpeg**: their sonames differ between distributions (`libicuuc.so.74` on 24.04, newer later; `libjpeg.so.8` on
+  Debian / Ubuntu / Arch, `.62` on Fedora) and their symbols are versioned, so the bundled ones live next to the
+  system's that GTK and WebKitGTK load (their Debian copyright files as `<package>-copyright`). RUNPATH `$ORIGIN/../lib` (binary) and `$ORIGIN` (the libraries) are set with
   `patchelf`; linuxdeploy runs with `--exclude-library '*'` so nothing else is pulled in; appimagetool 1.9.1 with the
   pinned type-2 runtime (static, no libfuse2 needed; `fusermount3` must exist, or run it with
-  `--appimage-extract-and-run`). Size: ~4 MB plus the app. No update information is embedded (no zsync channel).
+  `--appimage-extract-and-run`). Size: ~28 MB (unpacked: the app 27 MB, ICU 36 MB, FFmpeg 9 MB). No update information is embedded (no zsync channel).
 - **Flatpak** (`packaging/linux/io.github.shadesofdeath.ShadeTube.yml`): GNOME runtime **51** (WebKitGTK 6.0, GTK
   4.24, FFmpeg 8 with `org.freedesktop.Platform.codecs-extra` installed automatically for AAC / H.264, curl,
   libsecret, librsvg); one `cmake-ninja` module, source = this checkout (`type: dir`; a Flathub submission replaces it

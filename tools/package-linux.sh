@@ -186,19 +186,24 @@ if want appimage; then
         strip --strip-unneeded "$APPDIR/usr/lib/$so"
         patchelf --set-rpath '$ORIGIN' "$APPDIR/usr/lib/$so"   # libavformat-st -> libavutil-st next to it
     done
-    # ICU (the library sort's collation): its sonames carry the version (libicuuc.so.74 on Ubuntu 24.04, 76 / 77
-    # later), so the build machine's comes along too. Its symbols are versioned as well (u_strlen_74): it lives next to
-    # the newer system ICU that WebKitGTK loads.
-    ldd "$APPDIR/usr/bin/shadetube" | awk '$1 ~ /^libicu/ && $3 ~ /^\// { print $1, $3 }' | while read -r so path; do
-        install -m755 "$(readlink -f "$path")" "$APPDIR/usr/lib/$so"
+    # Libraries whose soname differs between distributions come from the build machine too: ICU (the library sort's
+    # collation; libicuuc.so.74 on Ubuntu 24.04, 76+ later) and libjpeg (libjpeg.so.8 on Debian / Ubuntu / Arch,
+    # libjpeg.so.62 on Fedora / openSUSE). Their symbols are versioned (u_strlen_74, LIBJPEG_8.0), so they live next
+    # to the system's own that GTK / WebKitGTK load.
+    patchelf --set-rpath '$ORIGIN/../lib' "$APPDIR/usr/bin/shadetube"
+    mapfile -t extra < <(ldd "$APPDIR/usr/bin/shadetube" |
+        awk '$1 ~ /^(libicu|libjpeg\.so\.)/ && $3 ~ /^\// { print $1 " " $3 }')
+    for entry in "${extra[@]}"; do
+        so="${entry%% *}"; path="$(readlink -f "${entry#* }")"
+        install -m755 "$path" "$APPDIR/usr/lib/$so"
         strip --strip-unneeded "$APPDIR/usr/lib/$so"
         patchelf --set-rpath '$ORIGIN' "$APPDIR/usr/lib/$so"   # libicui18n -> libicuuc -> libicudata next to it
-        # its license (Unicode-3.0) from the package it came from
-        pkg="$(dpkg-query -S "$path" 2>/dev/null | head -1 | cut -d: -f1)"
-        [ -n "$pkg" ] && [ -f "/usr/share/doc/$pkg/copyright" ] &&
-            install -Dm644 "/usr/share/doc/$pkg/copyright" "$APPDIR/usr/share/doc/shadetube/ICU-LICENSE"
+        # its license from the package it came from (ICU: Unicode-3.0; libjpeg-turbo: IJG + BSD)
+        pkg="$(dpkg-query -S "$path" 2>/dev/null | head -1 | cut -d: -f1 || true)"
+        if [ -n "$pkg" ] && [ -f "/usr/share/doc/$pkg/copyright" ]; then
+            install -Dm644 "/usr/share/doc/$pkg/copyright" "$APPDIR/usr/share/doc/shadetube/$pkg-copyright"
+        fi
     done
-    patchelf --set-rpath '$ORIGIN/../lib' "$APPDIR/usr/bin/shadetube"
     install -Dm644 "$FFPREFIX/COPYING.LGPLv2.1" "$APPDIR/usr/share/doc/shadetube/FFmpeg-COPYING.LGPLv2.1"
     install -Dm644 "$FFPREFIX/LAME-COPYING" "$APPDIR/usr/share/doc/shadetube/LAME-COPYING"
     printf '%s\n' "FFmpeg $FFMPEG_VER: https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VER.tar.xz (sha256 $FFMPEG_SHA)" \
@@ -225,7 +230,8 @@ if want appimage; then
         "$AIT" --no-appstream --runtime-file "$RUNTIME" "$APPDIR" "ShadeTube-$VERSION-x86_64.AppImage")
     # What the AppImage needs from the system (for the docs / a quick check on a target machine).
     echo "system libraries the app needs:"
-    readelf -d "$APPDIR/usr/bin/shadetube" | sed -n 's/.*Shared library: \[\(.*\)\]/  \1/p' | grep -v -- '-st\.so'
+    readelf -d "$APPDIR/usr/bin/shadetube" | sed -n 's/.*Shared library: \[\(.*\)\]/\1/p' |
+        grep -v -x -F -f <(ls "$APPDIR/usr/lib") | sed 's/^/  /'
     f="$ABUILD/ShadeTube-$VERSION-x86_64.AppImage"
     [ -f "$f" ] || { echo "linuxdeploy made no $f" >&2; exit 1; }
     cp "$f" "$OUT/"; PRODUCED+=("$OUT/$(basename "$f")")
