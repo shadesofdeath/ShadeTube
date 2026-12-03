@@ -14,7 +14,7 @@
 // Temporary files go to a per-process temp folder.
 #include "app/PlaylistIO.h"
 
-#include <windows.h>
+#include "../TestEnv.h"
 
 #include <chrono>
 #include <cstdio>
@@ -219,7 +219,14 @@ static void testCsv() {
 
 static void testM3u() {
     std::printf("m3u\n");
+#ifdef _WIN32
     const fs::path base = L"C:\\Lists\\Party";
+    const std::string partyA = "C:\\Lists\\Party\\songs\\a.mp3", listsB = "C:\\Lists\\b.flac";
+#else
+    // Linux: the same list (written on Windows) in /Lists/Party: its relative paths resolve with '/', drive paths stay.
+    const fs::path base = L"/Lists/Party";
+    const std::string partyA = "/Lists/Party/songs/a.mp3", listsB = "/Lists/b.flac";
+#endif
     const std::string text = "#EXTM3U\n"
                              "#PLAYLIST:Parti\n"
                              "#EXTINF:210 tvg-id=\"x\",Artist - Song\n"
@@ -239,10 +246,10 @@ static void testM3u() {
     CHECK(p.name == "Parti");
     CHECK(p.entries.size() == 7);
     if (p.entries.size() == 7) {
-        CHECK(p.entries[0].localPath == "C:\\Lists\\Party\\songs\\a.mp3");
+        CHECK(p.entries[0].localPath == partyA);
         CHECK(p.entries[0].track.name == "Song" && p.entries[0].track.artists[0].name == "Artist" &&
               p.entries[0].track.durationMs == 210000);
-        CHECK(p.entries[1].localPath == "C:\\Lists\\b.flac" && p.entries[1].track.name == "Other" &&
+        CHECK(p.entries[1].localPath == listsB && p.entries[1].track.name == "Other" &&
               p.entries[1].track.durationMs == 0);
         CHECK(p.entries[2].localPath == "D:\\Abs\\c.m4a" && p.entries[2].track.name == "c");
         CHECK(p.entries[3].localPath == "E:\\With Space\\dü.mp3");
@@ -329,11 +336,9 @@ static void testPerformance() {
 }
 
 int main() {
-    SetConsoleOutputCP(CP_UTF8);
+    st::testenv::utf8Console();
     setvbuf(stdout, nullptr, _IONBF, 0);
-    wchar_t tmp[MAX_PATH];
-    GetTempPathW(MAX_PATH, tmp);
-    const fs::path dir = fs::path(tmp) / (L"shadetube_collections_test_" + std::to_wstring(GetCurrentProcessId()));
+    const fs::path dir = st::testenv::tempDir() / (L"shadetube_collections_test_" + std::to_wstring(st::testenv::pid()));
     std::error_code ec;
     fs::create_directories(dir, ec);
 

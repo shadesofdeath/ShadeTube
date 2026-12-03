@@ -9,7 +9,7 @@
 //   review_test
 #include "app/YearReview.h"
 
-#include <windows.h>
+#include "../TestEnv.h"
 
 #include <algorithm>
 #include <chrono>
@@ -53,9 +53,7 @@ catalog::Track song(const std::string& name, std::vector<std::string> artists, c
 
 // A per-process scratch file (never written: the plays are added in memory).
 std::filesystem::path scratchFile() {
-    wchar_t tmp[MAX_PATH];
-    GetTempPathW(MAX_PATH, tmp);
-    return std::filesystem::path(tmp) / (L"st-review-test-" + std::to_wstring(GetCurrentProcessId())) / L"listening.json";
+    return st::testenv::tempDir() / (L"st-review-test-" + std::to_wstring(st::testenv::pid())) / L"listening.json";
 }
 
 const LocalClock kUtc = [](int64_t u) { return u; };
@@ -343,7 +341,7 @@ void testTiming() {
 } // namespace
 
 int main() {
-    SetConsoleOutputCP(CP_UTF8);
+    st::testenv::utf8Console();
     testPeriods();
     testNumbers();
     testZones();

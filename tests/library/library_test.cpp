@@ -14,7 +14,7 @@
 #include "app/LibrarySort.h"
 #include "core/Utf.h"
 
-#include <windows.h>
+#include "../TestEnv.h"
 
 #include <chrono>
 #include <cstdio>
@@ -413,16 +413,14 @@ void testTiming() {
 } // namespace
 
 int main() {
-    SetConsoleOutputCP(CP_UTF8);
+    st::testenv::utf8Console();
     setvbuf(stdout, nullptr, _IONBF, 0);
-    wchar_t tmp[MAX_PATH];
-    GetTempPathW(MAX_PATH, tmp);
     // Per process: two checkouts running their tests at the same time must not share (and wipe) one folder.
-    g_dir = fs::path(tmp) / (L"shadetube_library_test_" + std::to_wstring(GetCurrentProcessId()));
+    g_dir = st::testenv::tempDir() / (L"shadetube_library_test_" + std::to_wstring(st::testenv::pid()));
     std::error_code ec;
     fs::remove_all(g_dir, ec);
     fs::create_directories(g_dir, ec);
-    SetEnvironmentVariableW(L"SHADETUBE_DATA_DIR", g_dir.c_str());   // before anything asks paths::appData()
+    st::testenv::setEnv("SHADETUBE_DATA_DIR", g_dir);   // before anything asks paths::appData()
 
     testIds();
     testRecentsTime();

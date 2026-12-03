@@ -243,6 +243,23 @@ else()
     list(REMOVE_ITEM _st_app_sources
         main.cpp LoginWindow.cpp NetworkWatch.cpp Smtc.cpp SongNotifier.cpp SystemOpen.cpp Tray.cpp WinShell.cpp
         ShadeTube.manifest ${CMAKE_CURRENT_BINARY_DIR}/resources.rc)
+    # Video mode: st_video (ST_LINUX_video) decodes on Linux, but the window side doesn't draw its pictures there yet
+    # (video/Available.h). Until VideoMode.cpp / VideoWindow.cpp are ported (then -DST_LINUX_VIDEO_MODE=ON), ui's
+    # VideoMode_linux_stub.cpp answers "off / not offered" (videomode::). The official video's lookup
+    # (OfficialVideo*.cpp) builds whenever st_video does.
+    if(NOT DEFINED ST_LINUX_VIDEO_MODE)
+        set(ST_LINUX_VIDEO_MODE OFF)
+    endif()
+    set(_st_video_mode OFF)
+    if(ST_LINUX_VIDEO_MODE AND TARGET st_video)
+        set(_st_video_mode ON)
+    endif()
+    if(NOT _st_video_mode)
+        list(REMOVE_ITEM _st_app_sources VideoMode.cpp VideoWindow.cpp)
+    endif()
+    if(NOT TARGET st_video)
+        list(REMOVE_ITEM _st_app_sources OfficialVideo.cpp OfficialVideoCache.cpp)
+    endif()
     set_target_properties(ShadeTube PROPERTIES SOURCES "${_st_app_sources}")
     target_sources(ShadeTube PRIVATE
         main_linux.cpp
@@ -262,9 +279,17 @@ else()
     st_embed_assets(ShadeTube ALL)
     pkg_check_modules(ST_APP_DESKTOP REQUIRED IMPORTED_TARGET gtk4>=4.14 webkitgtk-6.0 libsoup-3.0 librsvg-2.0 gio-unix-2.0)
     find_package(OpenSSL 3 REQUIRED COMPONENTS SSL Crypto)
-    target_link_libraries(ShadeTube PRIVATE st_ui st_video st_recognize st_player st_lyrics st_musicbrainz st_spotify st_youtube st_ytmusic st_catalog st_audio st_install st_core
+    pkg_check_modules(ST_ICU REQUIRED IMPORTED_TARGET icu-i18n icu-uc)   # LibrarySort: collation in the UI's locale
+    target_link_libraries(ShadeTube PRIVATE st_ui st_recognize st_player st_lyrics st_musicbrainz st_spotify st_youtube st_ytmusic st_catalog st_audio st_install st_core
         qrcodegen PkgConfig::ST_APP_DESKTOP PkgConfig::ST_GLIB OpenSSL::SSL OpenSSL::Crypto
-        PkgConfig::ST_FFMPEG)   # LocalLibrary reads durations and the tags of WAV / WMA / AAC through libavformat
+        PkgConfig::ST_FFMPEG    # LocalLibrary reads durations and the tags of WAV / WMA / AAC through libavformat
+        PkgConfig::ST_ICU)
+    if(TARGET st_video)
+        target_link_libraries(ShadeTube PRIVATE st_video)
+    endif()
+    if(NOT _st_video_mode)
+        target_sources(ShadeTube PRIVATE VideoMode_linux_stub.cpp)   # ui's: video mode off / not offered
+    endif()
     set_target_properties(ShadeTube PROPERTIES OUTPUT_NAME shadetube)
 endif()
 # "ShadeTube 0.3" in Ayarlar > Hakkında.

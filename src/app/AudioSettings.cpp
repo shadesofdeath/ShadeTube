@@ -374,7 +374,8 @@ private:
     Lifetime life_;
 };
 
-// "44,1 kHz" / "48 kHz" with the UI language's decimal separator.
+#ifdef _WIN32
+// "44,1 kHz" / "48 kHz" with the UI language's decimal separator (exclusive mode's status: Windows only).
 std::wstring rateText(uint32_t hz) {
     wchar_t b[32];
     if (hz % 1000 == 0) swprintf(b, 32, L"%u kHz", hz / 1000);
@@ -384,7 +385,6 @@ std::wstring rateText(uint32_t hz) {
     return s;
 }
 
-#ifdef _WIN32
 // What exclusive mode does right now, under its toggle: the device format it holds, or why it plays shared (polled
 // twice a second while the row exists; nothing shows while the mode is off).
 class ExclusiveStatus : public ui::Widget {
