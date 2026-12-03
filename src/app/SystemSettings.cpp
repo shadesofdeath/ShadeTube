@@ -25,11 +25,22 @@ using shortcuts::Combo;
 
 std::wstring problemText(shortcuts::Problem p) {
     switch (p) {
+#ifdef _WIN32
     case shortcuts::Problem::Reserved: return tr(L"Bu tuş klavyeyle gezinmeye ve Windows'a ayrılmış.");
     case shortcuts::Problem::NeedsModifier:
         return tr(L"Genel kısayollarda Ctrl, Alt ya da Win tuşlarından biri gerekir (F tuşları hariç).");
     case shortcuts::Problem::WinKey: return tr(L"Win tuşlu birleşimler Windows'a ayrılmış; uygulama içinde kullanılamaz.");
     case shortcuts::Problem::MediaKey: return tr(L"Medya tuşları zaten Windows'un medya denetimleriyle çalışıyor.");
+#else
+    // The desktop takes the Super key; the media keys reach the app through its MPRIS player.
+    case shortcuts::Problem::Reserved: return tr(L"Bu tuş klavyeyle gezinmeye ve masaüstüne ayrılmış.");
+    case shortcuts::Problem::NeedsModifier:
+        return tr(L"Genel kısayollarda Ctrl, Alt ya da Super tuşlarından biri gerekir (F tuşları hariç).");
+    case shortcuts::Problem::WinKey:
+        return tr(L"Super tuşlu birleşimler masaüstüne ayrılmış; uygulama içinde kullanılamaz.");
+    case shortcuts::Problem::MediaKey:
+        return tr(L"Medya tuşları zaten masaüstünün medya denetimleriyle (MPRIS) çalışıyor.");
+#endif
     case shortcuts::Problem::None: break;
     }
     return {};

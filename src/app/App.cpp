@@ -375,6 +375,10 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
     memdemo::schedule({[this] { hideMainToTray(); }, [this] { mini_ ? closeMini() : showMain(); }, [this] { openMini(); },
                        [this] { closeMini(); }, [this] { trimMemory(); }, [this] { quit(); },
                        [this] { return mini_ ? mini_->window() : nullptr; }});
+#ifndef _WIN32
+    // Its frame times: GTK draws the frames (Windows' loop below times its own render() calls).
+    window_->onFramePainted = [](double cpuMs) { memdemo::noteFrame(cpuMs); };
+#endif
     window_->onNavButton = [](ui::MouseButton b) {
         if (!ctx().router) return;
         if (b == ui::MouseButton::Back) ctx().router->back();

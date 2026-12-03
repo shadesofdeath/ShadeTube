@@ -218,8 +218,13 @@ void buildDisplayRows(ui::Column* c, const std::function<void()>&) {
     const std::wstring in = shortcuts::display(shortcuts::binding(o, "zoom-in", false)),
                        out = shortcuts::display(shortcuts::binding(o, "zoom-out", false)),
                        reset = shortcuts::display(shortcuts::binding(o, "zoom-reset", false));
+#ifdef _WIN32
     std::wstring desc = tr(L"Yazılar, simgeler ve boşluklar Windows ölçeğinden bağımsız olarak büyür ya da küçülür; "
                            L"pencerenin boyutu değişmez.");
+#else
+    std::wstring desc = tr(L"Yazılar, simgeler ve boşluklar masaüstünün ölçeğinden bağımsız olarak büyür ya da "
+                           L"küçülür; pencerenin boyutu değişmez.");
+#endif
     if (!in.empty() && !out.empty() && !reset.empty())
         desc += L" " + i18n::format(tr(L"Klavyeden {} ve {}, varsayılana dönmek için {}; Ctrl + fare tekerleği de çalışır."),
                                     {in, out, reset});

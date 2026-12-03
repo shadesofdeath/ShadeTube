@@ -1478,7 +1478,8 @@ void PlayerBar::paint(Canvas& c) {
     if (p && p->isPlaying()) {
         const bool flowing = seek_->waveMoving() && !LyricsFullscreen::isOpen();
         if (auto* w = window()) {   // the flowing wave: paced by presentation (~30 fps at any refresh rate)
-            if (flowing) w->invalidateAfterShown(ui::kWaveFrameMs);
+            // Only the bar changes (the wave, the times): Linux repaints just its area (Windows: whole frames).
+            if (flowing) w->invalidateAfterShown(ui::kWaveFrameMs, toWindow(r));
             else w->invalidateAfter(nowPlaying_ ? 33 : 250);
         }
     }
