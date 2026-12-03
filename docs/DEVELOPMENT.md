@@ -5469,7 +5469,14 @@ desktop file, the metainfo, the icons, the Flatpak, the GTK application id; the 
   Flathub and starts in the sandbox. The 24.04 .deb installs into a fresh minimal Ubuntu 24.04 (debootstrap, main +
   universe) with every library found; Flathub's linter passes the manifest and the metainfo (its repo check only
   misses the screenshots, which a local offline build cannot fetch); the offline tests pass with the AppImage's FFmpeg
-  7.1 build (`codecs`, `downloads`, `audiodsp`) as with the system's.
+  7.1 build (`codecs`, `downloads`, `audiodsp`) as with the system's. With the whole app (every module on), each of
+  the three in the VM, on a sandbox profile, the null audio backend and no sign-in: Home, Search, an album, Settings
+  (About says Linux; no WASAPI, global hotkey or Mica rows), Now Playing with a song, video mode (YouTube's 720p
+  H.264, decoded in software with 4 threads), the mini player, the launcher entry and icon, the tray icon, GNOME's
+  media card (MPRIS) and a log without errors. The first frame comes ~1 s after the start with a warm cache (~2 s
+  through `flatpak run`); resident memory ~250-285 MB on Home, ~280-305 MB playing, ~350-385 MB with the video.
+  `codecs`, `tags` and `video` also pass in the 26.04 chroot (FFmpeg 8, as root and as a user) and inside
+  `org.gnome.Platform//51` (built with its SDK, GCC 16).
 
 ## 4. Coding conventions
 
@@ -6232,6 +6239,8 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   Flatpak or the AppImage only. The .rpm is built on Ubuntu and is not installable on Fedora (Debian sonames in its
   requires). The AppImage needs the system's GTK ≥ 4.14, WebKitGTK 6.0, libcurl, libsecret and librsvg: it does
   not start without WebKitGTK (linked, not loaded on demand) nor on older distributions (Ubuntu 22.04, Debian 12) and carries no update information.
+  Started as a plain file, it has no desktop entry: the panel shows a generic icon for its window and `shadetube:`
+  links do not reach it until a tool like Gear Lever or AppImageLauncher integrates it.
   The Flatpak is not on Flathub yet (a local bundle; its first install downloads the GNOME runtime, ~450 MB) and it is
   built from the checkout, not a pinned git tag. Not tested: KDE Plasma, X11 sessions, ARM64 (no aarch64 packages),
   a real NVIDIA / AMD GPU (the test VM draws with llvmpipe), HiDPI fractional scales in the VM. CI artifacts are not
