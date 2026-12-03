@@ -1073,7 +1073,7 @@
   "Bu liste için öneri bulunamadı": "このリストのおすすめは見つかりませんでした",
   "Bu öneriyi listeye ekle": "このおすすめをリストに追加",
   "Geliştir": "エンハンス",
-  "Karıştırma açıkken çalan listeye uyan önerilen şarkılar her 3-4 şarkıda bir araya karışır ve \"Önerilen\" işaretiyle görünür. Karıştır düğmesine ikinci kez basarak da açılır. Öneriler Spotify radyosundan (bağlıyken), ListenBrainz'in benzer sanatçılarından ve yerel dosyalarından gelir.": "シャッフル中、再生中のリストに合うおすすめ曲が 3〜4 曲ごとに入り、「おすすめ」と表示されます。シャッフルボタンをもう一度押してもオンになります。おすすめは Spotify のラジオ(接続時)、ListenBrainz の似たアーティスト、ローカルファイルから選ばれます。",
+  "Karıştırma açıkken çalan listeye uyan önerilen şarkılar her 3-4 şarkıda bir araya karışır ve \"Önerilen\" işaretiyle görünür. Karıştır düğmesine ikinci kez basarak da açılır. Bağlıyken Spotify çalma listelerinde ve Beğenilen Şarkılar'da öneriler Spotify'ın kendi akıllı karıştırmasından gelir. Diğer listelerde Spotify şarkı radyolarından (bağlıyken), ListenBrainz'in benzer sanatçılarından ve yerel dosyalarından gelir.": "シャッフル中、再生中のリストに合うおすすめ曲が 3〜4 曲ごとに入り、「おすすめ」と表示されます。シャッフルボタンをもう一度押してもオンになります。接続時、Spotify のプレイリストとお気に入りの曲では Spotify 自身のスマートシャッフルのおすすめが使われます。その他のリストでは Spotify のソングラジオ(接続時)、ListenBrainz の似たアーティスト、ローカルファイルから選ばれます。",
   "Listeye uyan önerilen şarkıları aralara ekle": "このリストに合うおすすめ曲を間に入れる",
   "Önerilen": "おすすめ",
   "Öneriler kapatıldı": "おすすめをオフにしました",

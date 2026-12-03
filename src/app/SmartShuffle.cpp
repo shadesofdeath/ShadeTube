@@ -648,8 +648,10 @@ void buildSmartShuffleRows(ui::Column* c, const std::function<void()>&) {
     using smartshuffle::Mode;
     settingsToggle(c, tr(L"Akıllı karıştırma"),
                    tr(L"Karıştırma açıkken çalan listeye uyan önerilen şarkılar her 3-4 şarkıda bir araya karışır ve "
-                      L"\"Önerilen\" işaretiyle görünür. Karıştır düğmesine ikinci kez basarak da açılır. Öneriler "
-                      L"Spotify radyosundan (bağlıyken), ListenBrainz'in benzer sanatçılarından ve yerel dosyalarından gelir."),
+                      L"\"Önerilen\" işaretiyle görünür. Karıştır düğmesine ikinci kez basarak da açılır. Bağlıyken Spotify "
+                      L"çalma listelerinde ve Beğenilen Şarkılar'da öneriler Spotify'ın kendi akıllı karıştırmasından gelir. "
+                      L"Diğer listelerde Spotify şarkı radyolarından (bağlıyken), ListenBrainz'in benzer sanatçılarından ve "
+                      L"yerel dosyalarından gelir."),
                    smartshuffle::mode() == Mode::Smart, [](bool v) {
                        const Mode m = smartshuffle::mode();
                        smartshuffle::setMode(v ? Mode::Smart : (m == Mode::Off ? Mode::Off : Mode::Shuffle));

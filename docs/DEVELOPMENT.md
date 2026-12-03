@@ -1105,8 +1105,10 @@ the flag (session.json `"rec"`), the badges (`smartshuffle::drawBadge`) and menu
   or with smart shuffle off. "Bu şarkıyı önerme" on a pick (queue and track menus) is `hide()`: in smart shuffle the
   pick leaves the upcoming queue at once and the local hide keeps it out; a Spotify pick is also sent as `"minus"`
   (`SignalData{1: "enhance", 3: the row uid's bytes}`, base64) and the list is resolved once more for Spotify's new
-  set (the metadata fetched so far stays). "+" (`add()`) is unchanged: it adds the song to the collection and sends
-  no `"plus"` signal.
+  set (the metadata fetched so far stays). Both signals change the user's Spotify account, not only ShadeTube: after a
+  `"reset"` the Spotify apps on other devices get the new set of picks for that list too, and a `"minus"` stays in
+  effect on Spotify's side. "+" (`add()`) is unchanged: it adds the song to the collection and sends no `"plus"`
+  signal.
 - **Sources** (`recommend()`, a worker per collection, cached 30 minutes, at most 12 collections; for Spotify lists in
   smart shuffle only when Spotify's own picks aren't to be had): Spotify's song radios of up to 3 of the collection's
   Spotify songs (logged in; a 429 pauses them for 10 minutes); below 20 candidates the popular recordings of

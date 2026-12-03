@@ -1073,7 +1073,7 @@
   "Bu liste için öneri bulunamadı": "이 목록에 맞는 추천을 찾지 못했습니다",
   "Bu öneriyi listeye ekle": "이 추천을 목록에 추가",
   "Geliştir": "향상",
-  "Karıştırma açıkken çalan listeye uyan önerilen şarkılar her 3-4 şarkıda bir araya karışır ve \"Önerilen\" işaretiyle görünür. Karıştır düğmesine ikinci kez basarak da açılır. Öneriler Spotify radyosundan (bağlıyken), ListenBrainz'in benzer sanatçılarından ve yerel dosyalarından gelir.": "셔플이 켜져 있으면 재생 중인 목록에 어울리는 추천 곡이 3~4곡마다 섞이고 \"추천\" 표시가 붙습니다. 셔플 버튼을 한 번 더 눌러도 켜집니다. 추천은 Spotify 라디오(연결 시), ListenBrainz의 비슷한 아티스트, 로컬 파일에서 가져옵니다.",
+  "Karıştırma açıkken çalan listeye uyan önerilen şarkılar her 3-4 şarkıda bir araya karışır ve \"Önerilen\" işaretiyle görünür. Karıştır düğmesine ikinci kez basarak da açılır. Bağlıyken Spotify çalma listelerinde ve Beğenilen Şarkılar'da öneriler Spotify'ın kendi akıllı karıştırmasından gelir. Diğer listelerde Spotify şarkı radyolarından (bağlıyken), ListenBrainz'in benzer sanatçılarından ve yerel dosyalarından gelir.": "셔플이 켜져 있으면 재생 중인 목록에 어울리는 추천 곡이 3~4곡마다 섞이고 \"추천\" 표시가 붙습니다. 셔플 버튼을 한 번 더 눌러도 켜집니다. 연결 시 Spotify 플레이리스트와 좋아요 표시한 곡에서는 Spotify 자체 스마트 셔플의 추천을 사용합니다. 다른 목록에서는 Spotify 곡 라디오(연결 시), ListenBrainz의 비슷한 아티스트, 로컬 파일에서 가져옵니다.",
   "Listeye uyan önerilen şarkıları aralara ekle": "이 목록에 어울리는 추천 곡을 사이사이에 넣기",
   "Önerilen": "추천",
   "Öneriler kapatıldı": "추천을 껐습니다",
