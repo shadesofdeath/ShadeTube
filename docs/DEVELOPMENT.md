@@ -5267,8 +5267,8 @@ split per platform (`Foo.cpp` shared, `Foo_win.cpp` / `Foo_linux.cpp`). Windows 
   frames, from which the encoder delay is subtracted (the library loaded at run time decides). `codecs_test` checks AAC and ALAC in M4A, MP3, FLAC and WAV made with FFmpeg's encoders: exact length,
   frame 0 first, seeks landing on the sample.
 - **Network**: `ProgressiveBuffer_linux` and `HttpStream_linux` on libcurl (multi interface, `curl_multi_poll` woken by
-  the cancel event). Their handles are set up by core's `http::prepareCurl` (the process-wide connection pool, DNS
-  cache and TLS sessions, dropped on a network change; the proxy setting) and report each finished transfer to
+  the cancel event). Their handles are set up by core's `http::prepareCurl` (the process-wide DNS cache and TLS
+  sessions, dropped on a network change; the proxy setting) and report each finished transfer to
   `proxy::reportCurl` (the proxy status in Ayarlar); a proxy change reconnects a running download or stream.
   "ICY 200 OK" answers are accepted (`CURLOPT_HTTP200ALIASES`).
 - **Live radio** (3.18): `LiveDecoder_linux` decodes MP3 / MP2 / AAC with FFmpeg (Opus / Vorbis built in), HLS AES-128
@@ -5304,9 +5304,9 @@ split per platform (`Foo.cpp` shared, `Foo_win.cpp` / `Foo_linux.cpp`). Windows 
   picture: on little-endian this is cairo's `CAIRO_FORMAT_RGB24`); it is never lost and never needs a software
   fallback. The official video's soundtrack and alignment (`Soundtrack`, `AudioAlign`, 3.42) decode with the audio
   module's FFmpeg decoder.
-- **Video mode** is still not offered on Linux: `video/Available.h`'s `kAvailable` (the switch the app hides every way
-  into video mode with) stays false until the window side draws `VideoPlayer::Picture`; `kDecoderAvailable` says the
-  decoding side works.
+- **Video mode** on Linux: the window side draws `VideoPlayer::Picture` (app/VideoMode, 3.84); `video/Available.h`'s
+  `kAvailable` is the switch the app hides every way into video mode with, `kDecoderAvailable` says the decoding side
+  works.
 - **Tests**: on Linux `audio` (YouTube end to end), `audiodsp`, `autoeq`, `automix` (with the real engine on the null
   backend), `codecs`, `downloads`, `key`, `liveaudio` (the same mock Icecast / HLS server; fixtures made with
   libavcodec), `playback` (a write lease, `F_SETLEASE`, holds the file where Windows takes an oplock), `preview`,
@@ -5738,9 +5738,8 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   antialiasing (no subpixel ClearType look); the Mica window backdrop is Windows-only (the menus' and dialogs' own
   acrylic is drawn on both). `SHADETUBE_MEM_DEMO` and the pointer steps of `SHADETUBE_PREVIEW_DEMO` only log on
   Linux.
-- **Linux port — audio** (3.85): no exclusive mode; video mode is not offered yet (the FFmpeg decoder works, the
-  window side does not draw its pictures yet); video decodes in software only (no VAAPI: a 1080p60 VP9 / AV1 stream
-  needs a few cores); the system sound that song recognition hears
+- **Linux port — audio** (3.85): no exclusive mode; video decodes in software only (no VAAPI: a 1080p60 VP9 / AV1
+  stream needs a few cores); the system sound that song recognition hears
   includes ShadeTube's own playback (no per-process exclusion on PulseAudio), and a default device changed during a
   listening run is followed only when the old one goes away. Only PulseAudio on WSLg was exercised, with null sinks:
   no real headphones, Bluetooth device, call or microphone, no PipeWire and no ALSA-only system (WSL has no ALSA
