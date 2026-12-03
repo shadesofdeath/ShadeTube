@@ -176,13 +176,38 @@ bool applyLink(const links::Link& l, Track& t) {
 
 bool isAbsolutePath(const fs::path& p) { return p.is_absolute() || p.has_root_name(); }
 
+#ifndef _WIN32
+// Linux: a list written on Windows. A drive or network path ("D:\Music\a.mp3", "\\nas\x") names nothing here and is
+// kept as written (the entry keeps its name); a relative one written with backslashes is read with '/'.
+bool windowsAbsolute(std::string_view s) {
+    const bool drive = s.size() >= 3 && ((s[0] >= 'A' && s[0] <= 'Z') || (s[0] >= 'a' && s[0] <= 'z')) && s[1] == ':' &&
+                       (s[2] == '\\' || s[2] == '/');
+    return drive || s.starts_with("\\\\");
+}
+#endif
+
 std::string resolvePath(std::string_view text, const fs::path& baseDir) {
+#ifndef _WIN32
+    if (windowsAbsolute(text)) return std::string(text);
+    std::string slashed(text);
+    std::replace(slashed.begin(), slashed.end(), '\\', '/');
+    fs::path p(toWide(slashed));
+#else
     fs::path p(toWide(text));
+#endif
     if (!isAbsolutePath(p) && !baseDir.empty()) p = baseDir / p;
     return toUtf8(p.lexically_normal().wstring());
 }
 
-std::string stemOf(const std::string& path) { return toUtf8(fs::path(toWide(path)).stem().wstring()); }
+std::string stemOf(const std::string& path) {
+#ifndef _WIN32
+    std::string slashed = path;   // a Windows path's name too ("D:\Abs\c.m4a" -> "c")
+    std::replace(slashed.begin(), slashed.end(), '\\', '/');
+    return toUtf8(fs::path(toWide(slashed)).stem().wstring());
+#else
+    return toUtf8(fs::path(toWide(path)).stem().wstring());
+#endif
+}
 
 std::string shorten(std::string s) {
     if (s.size() > 120) {

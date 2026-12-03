@@ -171,7 +171,7 @@ private:
 #else
     void setSource(const Color& c);
     void applyMatrix();
-    void drawLayout(TextLayout* layout, float x, float y);
+    void drawLayout(TextLayout* layout, float x, float y, bool snapLines = false);
     void popLayerNow();
 
     cairo_t* cr_;

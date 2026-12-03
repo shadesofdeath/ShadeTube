@@ -9,7 +9,7 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
-#include <windows.h>
+#include "../TestEnv.h"
 
 #include "app/BrowseModel.h"
 
@@ -32,9 +32,7 @@ static int g_failures = 0;
     } while (0)
 
 static std::filesystem::path tempDir() {
-    wchar_t buf[MAX_PATH];
-    GetTempPathW(MAX_PATH, buf);
-    auto dir = std::filesystem::path(buf) / (L"st-browse-test-" + std::to_wstring(GetCurrentProcessId()));
+    auto dir = st::testenv::tempDir() / (L"st-browse-test-" + std::to_wstring(st::testenv::pid()));
     std::filesystem::create_directories(dir);
     return dir;
 }
@@ -230,7 +228,7 @@ static void testDiscography() {
 }
 
 int main() {
-    SetConsoleOutputCP(CP_UTF8);
+    st::testenv::utf8Console();
     const auto dir = tempDir();
     testRecentSearches(dir);
     testTopResult();

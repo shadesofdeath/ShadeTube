@@ -8,6 +8,11 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#else
+#include <unicode/ucol.h>   // ICU (WebKitGTK's own dependency): collation in a given locale
+
+#include <mutex>
+#include <unordered_map>
 #endif
 
 #include <algorithm>
@@ -21,13 +26,61 @@ constexpr int kMaxDepth = 32;   // folder nesting followed (the rootlist nests f
 
 bool startsWith(std::string_view s, std::string_view prefix) { return s.size() >= prefix.size() && s.substr(0, prefix.size()) == prefix; }
 
+#ifndef _WIN32
+// Linux: ICU's collator for `locale` ("tr-TR"; "" = the user's), weighted as LINGUISTIC_IGNORECASE |
+// SORT_DIGITSASNUMBERS: accents count, case doesn't, digits as numbers. "" when ICU can't make a key.
+std::string icuKey(const std::wstring& s, const std::wstring& locale) {
+    static std::mutex mutex;
+    static std::unordered_map<std::wstring, UCollator*> collators;   // kept for the process; null: ICU has none
+    std::lock_guard lock(mutex);
+    auto [it, added] = collators.try_emplace(locale, nullptr);
+    if (added) {
+        std::string id = toUtf8(locale);
+        std::replace(id.begin(), id.end(), '-', '_');
+        UErrorCode err = U_ZERO_ERROR;
+        UCollator* c = ucol_open(id.empty() ? nullptr : id.c_str(), &err);
+        if (U_SUCCESS(err) && c) {
+            ucol_setStrength(c, UCOL_SECONDARY);
+            ucol_setAttribute(c, UCOL_NUMERIC_COLLATION, UCOL_ON, &err);
+            it->second = c;
+        } else if (c) {
+            ucol_close(c);
+        }
+    }
+    if (!it->second) return {};
+    std::u16string units;   // wchar_t is UTF-32 here, ICU takes UTF-16
+    units.reserve(s.size());
+    for (const wchar_t ch : s) {
+        const auto cp = static_cast<uint32_t>(ch);
+        if (cp >= 0x10000 && cp <= 0x10FFFF) {
+            units.push_back(static_cast<char16_t>(0xD800 + ((cp - 0x10000) >> 10)));
+            units.push_back(static_cast<char16_t>(0xDC00 + ((cp - 0x10000) & 0x3FF)));
+        } else {
+            units.push_back(static_cast<char16_t>(cp));
+        }
+    }
+    std::string key(units.size() * 4 + 32, '\0');
+    for (int pass = 0; pass < 2; ++pass) {
+        const int32_t n = ucol_getSortKey(it->second, units.data(), static_cast<int32_t>(units.size()),
+                                          reinterpret_cast<uint8_t*>(key.data()), static_cast<int32_t>(key.size()));
+        if (n <= 0) return {};
+        if (static_cast<size_t>(n) <= key.size()) {
+            key.resize(static_cast<size_t>(n) - 1);   // without the terminating 0
+            return key;
+        }
+        key.assign(static_cast<size_t>(n), '\0');
+    }
+    return {};
+}
+#endif
+
 // Collation key of `s` in `locale` (case-insensitive, "Mix 2" before "Mix 10"): compared bytewise, it orders like
 // CompareStringEx. Falls back to the folded text when Windows can't make one.
 std::string collationKey(const std::wstring& s, const std::wstring& locale) {
     if (s.empty()) return {};
 #ifndef _WIN32
-    (void)locale;   // Linux: the process locale's collation (core/Utf sortKey)
-    return sortKey(s);
+    if (std::string key = icuKey(s, locale); !key.empty()) return key;
+    return sortKey(s);   // core/Utf: the process locale's collation
 #else
     const wchar_t* loc = locale.empty() ? LOCALE_NAME_USER_DEFAULT : locale.c_str();
     for (DWORD flags : {DWORD{LCMAP_SORTKEY | LINGUISTIC_IGNORECASE | SORT_DIGITSASNUMBERS}, DWORD{LCMAP_SORTKEY | LINGUISTIC_IGNORECASE}}) {

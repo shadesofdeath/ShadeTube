@@ -5145,7 +5145,10 @@ pass their offline tests on Linux; Windows builds exactly as before.
   11 languages' month and day names, matching Windows' output). Stores: `safefile::replace` / `move`. Dev switches
   and timers: `app/WinCompat_linux.h` (ui's). File dialogs: `ui/FileDialog` (save dialogs start in the XDG Music /
   Documents / Downloads folders as the Windows ones start in the known folders); the clipboard: `ui/Clipboard`
-  (pasting is asynchronous on Linux). Local time for the listening stats: GLib's `GTimeZone` (historic DST rules,
+  (pasting is asynchronous on Linux). The library's sort order (`LibrarySort`, in the UI's locale): ICU's collator
+  (WebKitGTK's own dependency), weighted like Windows' linguistic sort (accents count, case doesn't, numbers in
+  order). Playlists written on Windows import: relative paths with backslashes resolve, drive / network paths are
+  kept as written. Local time for the listening stats: GLib's `GTimeZone` (historic DST rules,
   as Windows' dynamic time zones; the tests' Windows zone names map to tz names). The local library walks folders
   with `readdir` / `fstatat` and reads tags with `audio/TagWriter`'s reader (MP3 / FLAC / MP4) and the Ogg reader,
   the duration and the other formats through FFmpeg's demuxer; cover crops use GdkPixbuf. Podcasts' media transport
@@ -5155,7 +5158,8 @@ pass their offline tests on Linux; Windows builds exactly as before.
 - **Tests**: `tests/TestEnv.h` (console, temp folder, environment, executable path, command line, running the UI
   queue, a millisecond clock) and `tests/TestSocket.h` (the Winsock names over BSD sockets) let a test program build
   on both; `Dispatcher::pump` replaces hand-written message loops. On Linux: `accounts altsource coreport credits links
-  lyrics matching musicbrainz proxy scrobble ytmusic` (the lyrics folder's `translate_test`, `lyrictools_test`,
+  lyrics matching musicbrainz proxy scrobble ytmusic`, the app logic's `browse collections contentfilter library
+  newreleases review rules smartlists` (the lyrics folder's `translate_test`, `lyrictools_test`,
   `romanize_test`, `wordlyrics_test`), and once `st_audio` builds also `lyrics_test`, `queues_test`, `queueundo_test`
   and `audiocache_test` (run with `SHADETUBE_AUDIO_BACKEND=null`). `smartshuffle`, `playback` and `preview` compile app
   sources and Media Foundation code and wait for those ports.

@@ -19,7 +19,7 @@
 #include "app/RuleLists.h"
 #include "audio/KeyNotation.h"
 
-#include <windows.h>
+#include "../TestEnv.h"
 
 #include <algorithm>
 #include <chrono>
@@ -631,9 +631,7 @@ void testBpmStore() {
         CHECK(k.forgetKey({"local:t"}) && !k.keyCurrent("local:t", 0) && k.current("local:t", 0) && k.music("local:t", "", L"").bpm == 170);
     }
     // A file on disk.
-    wchar_t tmp[MAX_PATH];
-    GetTempPathW(MAX_PATH, tmp);
-    const std::filesystem::path file = std::filesystem::path(tmp) / (L"rules-test-bpm-" + std::to_wstring(GetCurrentProcessId()) + L".json");
+    const std::filesystem::path file = st::testenv::tempDir() / (L"rules-test-bpm-" + std::to_wstring(st::testenv::pid()) + L".json");
     CHECK(bpm::Store::save(s.toJson(), file));
     CHECK(bpm::Store::load(file).of("local:aa", "", L"") == 170);
     std::filesystem::remove(file);
