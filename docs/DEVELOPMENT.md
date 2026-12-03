@@ -5102,9 +5102,12 @@ pass their offline tests on Linux; Windows builds exactly as before.
   runs inside it); `post` / `postDelayed` / `cancelDelayed` are GLib idle / timeout sources there, and test programs
   without a window call `pump()`. The player's prefetch check and error advance use `postDelayed` on Linux (Windows:
   `SetTimer`, as before).
-- **HTTP**: `core/Http` and YoutubeExplode's CURL backend on libcurl. All handles share one `CURLSH` (connections, DNS,
-  TLS sessions); `http::networkChanged()` starts a new one (the old one is freed when its last transfer ends), which
-  the os layer's network monitor calls before `Session::networkChanged`. A module with its own CURL handle (alternative
+- **HTTP**: `core/Http` and YoutubeExplode's CURL backend on libcurl. All handles share one `CURLSH` (DNS, TLS
+  sessions); `http::networkChanged()` starts a new one (the old one is freed when its last transfer ends), which
+  the os layer's network monitor calls before `Session::networkChanged`. Connections are not in the share (libcurl
+  doesn't support sharing its connection cache between concurrent threads: parallel cover fetches crashed in it):
+  each thread keeps its last easy handle (`curl_easy_reset` keeps its live connections) and reuses those; a new
+  network drops them. A module with its own CURL handle (alternative
   sources, radio, podcasts) calls `http::prepareCurl(handle, url)` for the shared pool and proxy, and
   `proxy::reportCurl(handle, code)` after the transfer.
 - **Proxy**: libcurl speaks HTTP and SOCKS5 (`socks5h`, the proxy resolves names) itself, so Linux has no local bridge;
