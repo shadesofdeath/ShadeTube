@@ -207,6 +207,11 @@ içinde saklar. **Ayarlar → Spotify → Çıkış yap** onu siler.
 **Nasıl kaldırırım?** Kurduysan: Windows Ayarlar → Uygulamalar → Yüklü uygulamalar → ShadeTube → Kaldır.
 Taşınabilir kullanımda: `ShadeTube.exe`'yi ve `%LOCALAPPDATA%\ShadeTube` klasörünü sil.
 
+**ShadeTube'u yapay zekâ mı yazıyor?** Evet. Kodun çoğunu Anthropic'in yapay zekâ modeli Claude yazıyor; commit'lerde
+de ortak yazar olarak görünüyor. ShadeTube'un ne olacağına ben karar veriyorum ve her değişikliği yayından önce test
+ediyorum; kaynak kodun tamamı herkesin okuyup değerlendirmesi için burada. Bir müzik çaları iyi yapan hızlı, kararlı ve
+gizliliğe saygılı olmasıdır — eksik bulduğun bir kod olursa issue ya da pull request açman yeterli.
+
 ## 🔒 Gizlilik
 
 ShadeTube'un sunucusu yoktur ve hiçbir veri toplamaz. Doğrudan şunlarla konuşur: Spotify (kitaplığın ve LRCLIB'de

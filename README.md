@@ -207,6 +207,11 @@ Now Playing screen. Your choice is remembered.
 **How do I uninstall?** If you installed it: Windows Settings → Apps → Installed apps → ShadeTube → Uninstall.
 The portable copy: delete `ShadeTube.exe` and `%LOCALAPPDATA%\ShadeTube`.
 
+**Is ShadeTube written by AI?** Yes. Most of the code is written by Claude, Anthropic's AI model, and the commits
+name it as co-author. I decide what ShadeTube becomes and test every change before it ships, and the full source is
+here for anyone to read and judge. What makes a player good is being fast, stable and respectful of your privacy — if
+you find code that falls short, open an issue or a pull request.
+
 ## 🔒 Privacy
 
 ShadeTube has no servers and collects nothing. It talks directly to Spotify (your library, and lyrics LRCLIB
