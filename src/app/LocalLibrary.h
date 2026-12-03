@@ -16,7 +16,7 @@
 // are carried over unchanged and no cover is pruned, so they come back as soon as it is reachable again. Only a
 // folder that is really gone from a reachable volume drops its tracks.
 //
-// Tracks get the id "local:<FNV-1a 64 of the lower-cased full path>" (stable across rescans); artist and album
+// Tracks get the id "local:<FNV-1a 64 of the full path, lower-cased on Windows>" (stable across rescans); artist and album
 // ids stay empty, so no Spotify / MusicBrainz action ever sees them. Covers are "file:///" catalog images
 // (gfx::ImageCache reads them in place). Paths longer than MAX_PATH are opened with the "\\?\" prefix.
 //
@@ -173,7 +173,7 @@ int pruneCovers(const std::filesystem::path& coverDir, const std::vector<Entry>&
 // Path for Settings::localFolders: absolute, normalized, no trailing separator (except a drive root); "" when it
 // can't be stored (e.g. a name with an unpaired UTF-16 surrogate, which the UTF-8 settings / index can't hold).
 std::wstring normalizeFolder(const std::wstring& path);
-// `path` equals or lies inside `folder` (both normalized, case-insensitive).
+// `path` equals or lies inside `folder` (both normalized; case-insensitive on Windows, exact on Linux).
 bool isUnder(const std::wstring& path, const std::wstring& folder);
 // A scan of `parent` reaches the folder `child`: it lies inside `parent` and no folder on the way is one the walk
 // skips (junction / symlink, hidden, system, "." prefixed). Touches the disk (attributes of each level).
@@ -184,6 +184,23 @@ bool walkedFrom(const std::wstring& parent, const std::wstring& child);
 // false when it is missing or not a regular file. isDirectory: the path is a folder.
 bool fileInfo(const std::wstring& path, int64_t& size, uint64_t& mtime);
 bool isDirectory(const std::wstring& path);
+
+// The mount points of an fstab file, each with whether a mounts file (the /proc/self/mounts format) lists it. A folder
+// on one that isn't mounted is unreachable: its drive is unplugged or its share offline, and the mount folder left
+// behind lists fine but empty (no error to go by, as there is on Windows). scan() reads the system's once per scan.
+class FstabMounts {
+public:
+    explicit FstabMounts(const char* fstab = "/etc/fstab", const char* mounts = "/proc/self/mounts");
+    // `dir` is on a mount point of the fstab that isn't mounted (the deepest one holding it decides).
+    bool offline(const std::wstring& dir) const;
+
+private:
+    struct Point {
+        std::string dir;
+        bool mounted;
+    };
+    std::vector<Point> points_;   // deepest first; "/" and "none" / "swap" entries left out
+};
 #endif
 
 } // namespace local

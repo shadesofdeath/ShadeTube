@@ -31,7 +31,13 @@
 #else
 #include "app/WinCompat_linux.h"   // Sleep, GetEnvironmentVariableW
 
-#include <unistd.h>   // getpid
+#include <sys/resource.h>   // setpriority
+#include <sys/syscall.h>    // SYS_gettid
+#include <unistd.h>         // getpid
+
+#include <cerrno>
+#include <exception>
+#include <thread>
 #endif
 
 #include <algorithm>
@@ -285,14 +291,8 @@ bool sourcesChanged() {
            Settings::get().bpmAnalysis != s.listedWithAnalysis;
 }
 
-// Worker: one batch. With `analyse`, a file is decoded unless its tags hold both the tempo and the key.
-std::vector<Done> runJob(std::vector<Candidate> batch, bool analyse, std::shared_ptr<std::atomic<bool>> cancel) {
-#ifdef _WIN32
-    const int before = GetThreadPriority(GetCurrentThread());
-    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);   // never ahead of the player's work
-#endif
-    // Linux: left at normal priority. This is a shared pool thread and a raised nice value can't be taken back without
-    // privileges (RLIMIT_NICE), so lowering it here would slow every later job on the thread.
+// One batch. With `analyse`, a file is decoded unless its tags hold both the tempo and the key.
+std::vector<Done> analyseBatch(std::vector<Candidate> batch, bool analyse, const std::shared_ptr<std::atomic<bool>>& cancel) {
     std::vector<Done> out;
     for (auto& c : batch) {
         if (cancel->load()) break;
@@ -319,10 +319,37 @@ std::vector<Done> runJob(std::vector<Candidate> batch, bool analyse, std::shared
         d.c = std::move(c);
         out.push_back(std::move(d));
     }
-#ifdef _WIN32
-    SetThreadPriority(GetCurrentThread(), before);
-#endif
     return out;
+}
+
+// Worker: one batch at a priority below the player's work.
+std::vector<Done> runJob(std::vector<Candidate> batch, bool analyse, std::shared_ptr<std::atomic<bool>> cancel) {
+#ifdef _WIN32
+    const int before = GetThreadPriority(GetCurrentThread());
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);   // never ahead of the player's work
+    std::vector<Done> out = analyseBatch(std::move(batch), analyse, cancel);
+    SetThreadPriority(GetCurrentThread(), before);
+    return out;
+#else
+    // Linux: on a thread of its own at nice +10, which ends with the batch. The pool's threads are shared, and a raised
+    // nice value can't be taken back without privileges (RLIMIT_NICE), so the pool thread only waits for it.
+    std::vector<Done> out;
+    std::exception_ptr error;
+    std::thread worker([&] {
+        const auto tid = static_cast<id_t>(::syscall(SYS_gettid));
+        errno = 0;
+        const int nice = ::getpriority(PRIO_PROCESS, tid);
+        if (errno == 0) ::setpriority(PRIO_PROCESS, tid, std::min(nice + 10, 19));
+        try {
+            out = analyseBatch(std::move(batch), analyse, cancel);
+        } catch (...) {
+            error = std::current_exception();
+        }
+    });
+    worker.join();
+    if (error) std::rethrow_exception(error);
+    return out;
+#endif
 }
 
 void apply(std::vector<Done> results) {

@@ -25,9 +25,14 @@
 
 #include <YoutubeExplode/Exceptions.hpp>
 
-#include <windows.h>
+#include "../TestEnv.h"
+#ifdef _WIN32
 // <windows.h> first
 #include <psapi.h>
+#else
+#include <strings.h>
+#define _stricmp strcasecmp
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -68,11 +73,26 @@ static int64_t utc(int y, int mo, int d, int h = 0, int mi = 0, int s = 0) {
     return listen::daysFromCivil(y, mo, d) * 86400 + h * 3600 + mi * 60 + s;
 }
 
+#ifndef _WIN32
+// A "<key> <n> kB" line of /proc/self/status, in bytes.
+static size_t procStatusBytes(std::string_view key) {
+    std::ifstream f("/proc/self/status");
+    std::string line;
+    while (std::getline(f, line))
+        if (line.starts_with(key)) return static_cast<size_t>(std::strtoull(line.c_str() + key.size(), nullptr, 10)) * 1024;
+    return 0;
+}
+#endif
+
 static size_t privateBytes() {
+#ifdef _WIN32
     PROCESS_MEMORY_COUNTERS_EX pmc{};
     pmc.cb = sizeof pmc;
     GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&pmc), sizeof pmc);
     return pmc.PrivateUsage;
+#else
+    return procStatusBytes("RssAnon:");   // Linux: the private (anonymous) memory in use
+#endif
 }
 
 static std::vector<sc::Row> readAll(sc::Service svc, const fs::path& file, sc::FileStats* stats = nullptr) {
@@ -1042,7 +1062,16 @@ static int live(int argc, char** argv) {
     const size_t max = argc > 4 ? static_cast<size_t>(std::atoll(argv[4])) : 0;
     const sc::Service svc = which == "lastfm" ? sc::Service::LastFm : sc::Service::ListenBrainz;
     char key[256] = {};
-    if (svc == sc::Service::LastFm && !GetEnvironmentVariableA("SHADETUBE_LASTFM_KEY", key, sizeof key)) {
+#ifdef _WIN32
+    const auto readKey = [&key] { return GetEnvironmentVariableA("SHADETUBE_LASTFM_KEY", key, sizeof key) != 0; };
+#else
+    const auto readKey = [&key] {
+        const char* v = std::getenv("SHADETUBE_LASTFM_KEY");
+        if (v) std::snprintf(key, sizeof key, "%s", v);
+        return key[0] != 0;
+    };
+#endif
+    if (svc == sc::Service::LastFm && !readKey()) {
         std::printf("Last.fm needs an API key: set SHADETUBE_LASTFM_KEY (never printed)\n");
         return 2;
     }
@@ -1080,13 +1109,18 @@ static int live(int argc, char** argv) {
         std::printf("%s %s, from %lld:\n", round ? "again" : "import", which.c_str(), static_cast<long long>(job.request.since));
         auto out = sc::runJob(base, job, sc::liveTransport(), progress, cancel, cts.token());
         const double secs = std::chrono::duration<double>(clk::now() - t0).count();
+#ifdef _WIN32
         PROCESS_MEMORY_COUNTERS_EX pmc{};
         GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&pmc), sizeof pmc);
+        const size_t peakCommit = pmc.PeakPagefileUsage;
+#else
+        const size_t peakCommit = procStatusBytes("VmHWM:");   // Linux: the peak resident size
+#endif
         std::printf("  %.1f s, %d requests, %zu scrobbles in %d batches: %zu new, %zu already known%s; error %d %s\n", secs,
                     out.fetch.requests, out.rows, out.batches, out.added, out.duplicates, out.cancelled ? " (stopped at the cap)" : "",
                     static_cast<int>(out.fetch.error), out.fetch.message.c_str());
         std::printf("  memory: +%.1f MB private at the peak of the run, process peak commit %.1f MB\n",
-                    (peak - std::min(peak, mem0)) / 1048576.0, pmc.PeakPagefileUsage / 1048576.0);
+                    (peak - std::min(peak, mem0)) / 1048576.0, peakCommit / 1048576.0);
         CHECK(out.fetch.error == sc::FetchError::None || out.cancelled);
         s.finishImport(std::move(out.result));
         const auto all = s.summarize(StatsPeriod::All, std::chrono::duration_cast<std::chrono::seconds>(
@@ -1101,15 +1135,13 @@ static int live(int argc, char** argv) {
 }
 
 int main(int argc, char** argv) {
-    SetConsoleOutputCP(CP_UTF8);
+    st::testenv::utf8Console();
     setvbuf(stdout, nullptr, _IONBF, 0);
-    wchar_t tmp[MAX_PATH];
-    GetTempPathW(MAX_PATH, tmp);
-    g_dir = fs::path(tmp) / (L"shadetube_history_test_" + std::to_wstring(GetCurrentProcessId()));
+    g_dir = st::testenv::tempDir() / (L"shadetube_history_test_" + std::to_wstring(st::testenv::pid()));
     std::error_code ec;
     fs::remove_all(g_dir, ec);
     fs::create_directories(g_dir, ec);
-    SetEnvironmentVariableW(L"SHADETUBE_DATA_DIR", g_dir.c_str());
+    st::testenv::setEnv("SHADETUBE_DATA_DIR", g_dir);
     ThreadPool pool(2);
     ThreadPool::setShared(&pool);
     Dispatcher::init();

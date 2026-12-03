@@ -144,8 +144,18 @@ std::vector<Track> tracksUnder(const std::wstring& path) {
     return out;
 }
 
+// A folder path as the file system tells them apart: case-folded on Windows, exact on Linux ("Music" and "music" are
+// two folders there).
+std::wstring folderKey(const std::wstring& path) {
+#ifdef _WIN32
+    return toLowerTr(path);
+#else
+    return path;
+#endif
+}
+
 player::PlayContext folderContext(const std::wstring& path, const std::wstring& name) {
-    return {"local:folder:" + toUtf8(toLowerTr(path)), name.empty() ? std::wstring(tr(L"Yerel dosyalar")) : name};
+    return {"local:folder:" + toUtf8(folderKey(path)), name.empty() ? std::wstring(tr(L"Yerel dosyalar")) : name};
 }
 
 // A folder's menu (a card's right click / the "⋯" button): the actions the song menus have, for the whole folder.
@@ -527,7 +537,7 @@ private:
         }
         if (!folder_.empty()) {
             const std::wstring now = node >= 0 ? tree->nodes[static_cast<size_t>(node)].path : std::wstring();
-            if (toLowerTr(now) != toLowerTr(folder_)) {
+            if (folderKey(now) != folderKey(folder_)) {
                 folder_ = now;
                 remember();
                 if (ctx().router) ctx().router->retarget(route());

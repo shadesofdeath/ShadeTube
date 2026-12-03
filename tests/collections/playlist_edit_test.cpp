@@ -11,9 +11,14 @@
 // Temporary files go to a per-process temp folder.
 #include "app/PlaylistEditing.h"
 
+#ifdef _WIN32
 #include <windows.h>
 #include <wincodec.h>
 #include <wrl/client.h>
+#else
+#include <gdk-pixbuf/gdk-pixbuf.h>
+#endif
+#include "../TestEnv.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -26,7 +31,9 @@
 #include <vector>
 
 using namespace st::app::pledit;
+#ifdef _WIN32
 using Microsoft::WRL::ComPtr;
+#endif
 namespace fs = std::filesystem;
 
 static int g_failures = 0;
@@ -155,6 +162,7 @@ static void testRestore() {
 
 // ---- cover ---------------------------------------------------------------------------------------------------------
 
+#ifdef _WIN32
 // A PNG (w x h) of random pixels (`noise`) or a smooth gradient, encoded with WIC.
 static std::vector<uint8_t> makePng(int w, int h, bool noise) {
     ComPtr<IWICImagingFactory> wic;
@@ -190,6 +198,34 @@ static std::vector<uint8_t> makePng(int w, int h, bool noise) {
     stream->Read(out.data(), static_cast<ULONG>(out.size()), &read);
     return out;
 }
+#else
+// The same PNG encoded with GdkPixbuf (RGBA: the pixels WIC gets as BGRA, the random numbers in the same order).
+static std::vector<uint8_t> makePng(int w, int h, bool noise) {
+    std::vector<guint8> px(static_cast<size_t>(w) * h * 4);
+    std::mt19937 rng(7);
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            guint8* p = &px[(static_cast<size_t>(y) * w + x) * 4];
+            const auto b = noise ? static_cast<guint8>(rng()) : static_cast<guint8>(x * 255 / w);
+            const auto g = noise ? static_cast<guint8>(rng()) : static_cast<guint8>(y * 255 / h);
+            const auto r = noise ? static_cast<guint8>(rng()) : guint8{128};
+            p[0] = r;
+            p[1] = g;
+            p[2] = b;
+            p[3] = 255;
+        }
+    GdkPixbuf* pb = gdk_pixbuf_new_from_data(px.data(), GDK_COLORSPACE_RGB, TRUE, 8, w, h, w * 4, nullptr, nullptr);
+    if (!pb) return {};
+    gchar* buf = nullptr;
+    gsize len = 0;
+    const bool ok = gdk_pixbuf_save_to_buffer(pb, &buf, &len, "png", nullptr, nullptr);
+    g_object_unref(pb);
+    if (!ok) return {};
+    std::vector<uint8_t> out(reinterpret_cast<const uint8_t*>(buf), reinterpret_cast<const uint8_t*>(buf) + len);
+    g_free(buf);
+    return out;
+}
+#endif
 
 static bool isJpeg(const std::vector<uint8_t>& b) { return b.size() > 4 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF; }
 
@@ -278,7 +314,7 @@ static void testLocal(const fs::path& dir) {
     CHECK(toJson(q).dump().find("cover") == std::string::npos);
 
     // The file holds the picture; a new save gets a new name (no stale cached image); delete only inside the folder.
-    std::ifstream in(p.cover, std::ios::binary);
+    std::ifstream in(fs::path(p.cover), std::ios::binary);
     const std::vector<uint8_t> back((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     in.close();
     CHECK(back == jpeg);
@@ -297,12 +333,12 @@ static void testLocal(const fs::path& dir) {
 }
 
 int main() {
-    SetConsoleOutputCP(CP_UTF8);
+    st::testenv::utf8Console();
     setvbuf(stdout, nullptr, _IONBF, 0);
+#ifdef _WIN32
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    wchar_t tmp[MAX_PATH];
-    GetTempPathW(MAX_PATH, tmp);
-    const fs::path dir = fs::path(tmp) / (L"shadetube_playlist_edit_test_" + std::to_wstring(GetCurrentProcessId()));
+#endif
+    const fs::path dir = st::testenv::tempDir() / (L"shadetube_playlist_edit_test_" + std::to_wstring(st::testenv::pid()));
     std::error_code ec;
     fs::create_directories(dir, ec);
 
@@ -312,7 +348,9 @@ int main() {
     testLocal(dir);
 
     fs::remove_all(dir, ec);
+#ifdef _WIN32
     CoUninitialize();
+#endif
     if (g_failures) {
         std::printf("\n%d of %d check(s) FAILED\n", g_failures, g_checks);
         return 1;
