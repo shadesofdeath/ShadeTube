@@ -217,9 +217,15 @@ void buildAudioFocusRows(ui::Column* c, const std::function<void()>&) {
                    tr(L"Aynı aygıt 30 dakika içinde geri gelirse çalma kaldığı yerden sürer (bu arada başka bir şey "
                       L"çalmadıysan)."),
                    Settings::get().resumeOnDeviceReturn, [](bool v) { Settings::get().resumeOnDeviceReturn = v; });
+#ifdef _WIN32
     auto* row = c->add<SettingRow>(tr(L"Aramalarda"),
                                    tr(L"Teams, Zoom ya da Discord'da bir arama başlayınca. Windows aramaları yalnızca Ses › "
                                       L"İletişim ayarı \"Hiçbir şey yapma\" değilken bildirir."));
+#else   // AudioFocus_linux: a stream with the "phone" role is a call
+    auto* row = c->add<SettingRow>(tr(L"Aramalarda"),
+                                   tr(L"Bir arama başlayınca. Yalnızca sesini arama olarak işaretleyen uygulamalar fark edilir "
+                                      L"(PulseAudio / PipeWire'da \"phone\" rolü)."));
+#endif
     const auto mode = callModeFromSetting(Settings::get().callAction);
     auto* seg = row->control<Segmented>(300.f, std::vector<std::wstring>{tr(L"Hiçbir şey yapma"), tr(L"Sesi kıs"), tr(L"Duraklat")},
                                         mode == CallMode::Duck ? 1 : mode == CallMode::Pause ? 2 : 0);
