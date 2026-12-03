@@ -105,6 +105,10 @@ public:
     // painting began: a steady cadence that doesn't depend on the refresh rate (25 ms = every second 60 Hz frame,
     // every fourth at 120 Hz, ~30 fps). For continuous low-rate motion: the seek wave, the playing bars.
     void invalidateAfterShown(double ms);
+    // The same for a repaint only `area` (window DIPs) needs: the player bar's flowing wave and time. Linux paints just
+    // that part of the frame when nothing else asks for one (its frames are drawn on the CPU); Windows presents whole
+    // frames (the flip-model swap chain), so it is invalidateAfterShown(ms) there.
+    void invalidateAfterShown(double ms, const Rect& area);
     // The display's refresh period in ms as DWM reported it for the last frame (0 = unknown).
     double refreshPeriod() const { return period_; }
     // Content changes below the overlays, for their acrylic backdrops (ui/Acrylic): the generation advances whenever
@@ -231,6 +235,12 @@ public:
     // takes types its control / printable character), and text typed into the focused field.
     void simulateKey(const KeyEvent& e);
     void simulateText(std::wstring_view text);
+    // Dev (SHADETUBE_SCROLL_DEMO, SHADETUBE_MEM_DEMO): a wheel turn at a window point (DIPs) for the widgets under it,
+    // as the wheel delivers it: `dy` / `dx` in notches (+ = away from the user / to the right; fractions: a touchpad).
+    void simulateWheel(Point windowPos, float dy, float dx = 0);
+    // Dev (SHADETUBE_MEM_DEMO's frame times): after each frame the window drew, the UI thread's CPU time of it in ms
+    // (from the frame clock's before-paint to its after-paint: the paint, the hand-over and GTK's render).
+    std::function<void(double cpuMs)> onFramePainted;
 #endif
 
     // Tooltip support (Window draws it in the overlay layer).
@@ -334,6 +344,8 @@ private:
     struct Gtk;                        // the GTK widgets, the frame image, input state (Window_gtk.cpp)
     std::unique_ptr<Gtk> gtk_;
     float scale_ = 1.f;                // pixels per DIP (the surface scale times the zoom)
+    double areaWakeAt_ = 1e300;        // invalidateAfterShown(ms, area): when, and the union of the areas
+    Rect wakeArea_{};
     friend struct WindowGtkAccess;
 #endif
     WindowOptions options_;

@@ -97,6 +97,8 @@ public:
         if (n == 0) delete this;
         return n;
     }
+    // 1: only the caller's reference is left (Offscreen redraws such a picture in place).
+    bool soleOwner() const { return refs_.load(std::memory_order_acquire) == 1; }
 
 protected:
     virtual ~RefCounted() = default;
