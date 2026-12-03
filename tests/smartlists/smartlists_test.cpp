@@ -9,7 +9,7 @@
 //   smartlists_test
 #include "app/SmartLists.h"
 
-#include <windows.h>
+#include "../TestEnv.h"
 
 #include <algorithm>
 #include <chrono>

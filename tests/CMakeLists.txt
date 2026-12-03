@@ -21,25 +21,33 @@ set(_linux_tests
     audiodsp
     autoeq
     automix
+    browse
     cast
     codecs
+    collections
+    contentfilter
     coreport
     credits
     desktop
     downloads
     jam
     key
+    library
     links
     login
     lyrics
     matching
     musicbrainz
+    newreleases
     proxy
     queues
     queueundo
     recognize
     remote
+    review
+    rules
     scrobble
+    smartlists
     smtc
     tags
     tempo
