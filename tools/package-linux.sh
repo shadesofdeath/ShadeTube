@@ -224,6 +224,12 @@ if want appimage; then
             --desktop-file "$APPDIR/usr/share/applications/$APP_ID.desktop" \
             --icon-file "$APPDIR/usr/share/icons/hicolor/256x256/apps/$APP_ID.png" \
             --exclude-library '*')
+    # AppRun: linuxdeploy's is a symlink to the binary, so the process would be called "AppRun" (ps, pkill, system
+    # monitors). A script that execs the binary keeps its name: shadetube.
+    rm -f "$APPDIR/AppRun"
+    printf '%s\n' '#!/bin/sh' '# ShadeTube AppImage: start the app under its own process name' \
+        'HERE="${APPDIR:-$(dirname "$(readlink -f "$0")")}"' 'exec "$HERE/usr/bin/shadetube" "$@"' > "$APPDIR/AppRun"
+    chmod 755 "$APPDIR/AppRun"
     # appimagetool with the pinned runtime (its default downloads the "continuous" one at build time).
     rm -f "$ABUILD"/ShadeTube-*.AppImage
     (cd "$ABUILD" && APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 \
