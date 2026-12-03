@@ -3179,5 +3179,11 @@
   "Sistem tepsisi, mini oynatıcı, oturum açınca başlat": "System tray, mini player, start on login",
   "Mini oynatıcı, oturum açınca başlat": "Mini player, start on login",
   "Pencereyi kapattığında ShadeTube sistem tepsisinde çalmaya devam eder. Tamamen çıkmak için tepsi simgesinin menüsünden Çıkış'ı seç.": "When you close the window, ShadeTube keeps playing in the system tray. To quit completely, choose Exit from the tray icon's menu.",
-  "ShadeTube penceresi görünmüyorken yeni bir şarkı başlayınca kapağı, adı ve sanatçısıyla bir masaüstü bildirimi çıkar; Sonraki ve Beğen düğmeleriyle. Mini oynatıcı ekrandayken ve medya tuşlarıyla geçişlerde çıkmaz.": "When a new song starts while no ShadeTube window is in sight, a desktop notification shows its cover, title and artist, with Next and Like buttons. Not while the mini player is on screen or for skips with the media keys."
+  "ShadeTube penceresi görünmüyorken yeni bir şarkı başlayınca kapağı, adı ve sanatçısıyla bir masaüstü bildirimi çıkar; Sonraki ve Beğen düğmeleriyle. Mini oynatıcı ekrandayken ve medya tuşlarıyla geçişlerde çıkmaz.": "When a new song starts while no ShadeTube window is in sight, a desktop notification shows its cover, title and artist, with Next and Like buttons. Not while the mini player is on screen or for skips with the media keys.",
+  "ShadeTube'u gizle": "Hide ShadeTube",
+  "Diğerlerini gizle": "Hide Others",
+  "Tümünü göster": "Show All",
+  "Pencere": "Window",
+  "Yakınlaştır": "Zoom",
+  "Tümünü öne getir": "Bring All to Front"
 }

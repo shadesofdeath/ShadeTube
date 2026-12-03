@@ -98,7 +98,7 @@ add_executable(ShadeTube WIN32
     HomeLayout.cpp HomeLayout.h     # Ana sayfayı düzenle: shelf order / hidden / pins (standalone)
     HomeCustomize.cpp HomeCustomize.h
     AudioFocus.cpp AudioFocus.h     # headphones / Bluetooth lost, calls (standalone)
-    $<IF:$<BOOL:${WIN32}>,AudioFocus_win.cpp,AudioFocus_linux.cpp>   # the watcher (COM / PulseAudio)
+    $<IF:$<BOOL:${WIN32}>,AudioFocus_win.cpp,$<IF:$<BOOL:${ST_MAC}>,AudioFocus_mac.cpp,AudioFocus_linux.cpp>>   # the watcher (COM / PulseAudio / none yet on macOS)
     AudioFocusUi.cpp
     Snooze.cpp Snooze.h             # 30 gün ertele (standalone)
     PrivateSession.cpp PrivateSession.h   # Gizli oturum (standalone)
@@ -265,7 +265,21 @@ else()
         WebSocketClient_linux.cpp WebSocketClient_linux.h   # RFC 6455 client (the MQTT broker of "Birlikte dinle")
         WinShell_linux.cpp)
     st_embed_assets(ShadeTube ALL)
-    pkg_check_modules(ST_APP_DESKTOP REQUIRED IMPORTED_TARGET gtk4>=4.14 webkitgtk-6.0 libsoup-3.0 librsvg-2.0 gio-unix-2.0)
+    if(ST_MAC)
+        # macOS: no WebKitGTK; the Spotify login window is an NSWindow + WKWebView.
+        get_target_property(_st_app_sources ShadeTube SOURCES)
+        list(REMOVE_ITEM _st_app_sources LoginWindow_linux.cpp Smtc_linux.cpp Tray_linux.cpp StatusNotifier.h StatusNotifier_linux.cpp)
+        set_target_properties(ShadeTube PROPERTIES SOURCES "${_st_app_sources}")
+        # Now Playing + media keys (MediaPlayer) instead of MPRIS, the menu bar icon (NSStatusItem) instead of the
+        # StatusNotifierItem (both D-Bus), the menu bar's app menu (⌘Q).
+        set(_st_mac_sources LoginWindow_mac.mm Smtc_mac.mm Tray_mac.mm MacMenu.mm)
+        target_sources(ShadeTube PRIVATE ${_st_mac_sources} MacMenu.h)
+        set_source_files_properties(${_st_mac_sources} PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+        target_link_libraries(ShadeTube PRIVATE "-framework AppKit" "-framework WebKit" "-framework MediaPlayer")
+        pkg_check_modules(ST_APP_DESKTOP REQUIRED IMPORTED_TARGET gtk4>=4.14 librsvg-2.0 gio-unix-2.0)
+    else()
+        pkg_check_modules(ST_APP_DESKTOP REQUIRED IMPORTED_TARGET gtk4>=4.14 webkitgtk-6.0 libsoup-3.0 librsvg-2.0 gio-unix-2.0)
+    endif()
     find_package(OpenSSL 3 REQUIRED COMPONENTS SSL Crypto)
     pkg_check_modules(ST_ICU REQUIRED IMPORTED_TARGET icu-i18n icu-uc)   # LibrarySort: collation in the UI's locale
     target_link_libraries(ShadeTube PRIVATE st_ui st_recognize st_player st_lyrics st_musicbrainz st_spotify st_youtube st_ytmusic st_catalog st_audio st_install st_core

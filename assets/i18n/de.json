@@ -3179,5 +3179,11 @@
   "Sistem tepsisi, mini oynatıcı, oturum açınca başlat": "Infobereich, Miniplayer, bei der Anmeldung starten",
   "Mini oynatıcı, oturum açınca başlat": "Miniplayer, bei der Anmeldung starten",
   "Pencereyi kapattığında ShadeTube sistem tepsisinde çalmaya devam eder. Tamamen çıkmak için tepsi simgesinin menüsünden Çıkış'ı seç.": "Wenn du das Fenster schließt, spielt ShadeTube im Infobereich weiter. Zum Beenden wähle „Beenden“ im Menü des Symbols.",
-  "ShadeTube penceresi görünmüyorken yeni bir şarkı başlayınca kapağı, adı ve sanatçısıyla bir masaüstü bildirimi çıkar; Sonraki ve Beğen düğmeleriyle. Mini oynatıcı ekrandayken ve medya tuşlarıyla geçişlerde çıkmaz.": "Startet ein neuer Song, während kein ShadeTube-Fenster zu sehen ist, zeigt eine Desktop-Benachrichtigung Cover, Titel und Künstler mit den Schaltflächen „Weiter“ und „Gefällt mir“. Nicht, solange der Miniplayer zu sehen ist, und nicht bei Wechseln über die Medientasten."
+  "ShadeTube penceresi görünmüyorken yeni bir şarkı başlayınca kapağı, adı ve sanatçısıyla bir masaüstü bildirimi çıkar; Sonraki ve Beğen düğmeleriyle. Mini oynatıcı ekrandayken ve medya tuşlarıyla geçişlerde çıkmaz.": "Startet ein neuer Song, während kein ShadeTube-Fenster zu sehen ist, zeigt eine Desktop-Benachrichtigung Cover, Titel und Künstler mit den Schaltflächen „Weiter“ und „Gefällt mir“. Nicht, solange der Miniplayer zu sehen ist, und nicht bei Wechseln über die Medientasten.",
+  "ShadeTube'u gizle": "ShadeTube ausblenden",
+  "Diğerlerini gizle": "Andere ausblenden",
+  "Tümünü göster": "Alle einblenden",
+  "Pencere": "Fenster",
+  "Yakınlaştır": "Zoomen",
+  "Tümünü öne getir": "Alle nach vorne bringen"
 }

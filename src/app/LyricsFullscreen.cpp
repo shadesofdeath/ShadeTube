@@ -593,8 +593,11 @@ void LyricsFullscreen::paintTop(Canvas& c, const Rect& r) {
     float controlsX = close_->rect().x;   // the leftmost control shown
     for (auto* b : {share_, later_, offset_, earlier_, translate_, romanize_, picker_})
         if (b->visible()) controlsX = std::min(controlsX, b->rect().x);
-    const float lw = std::max(40.f, std::min(r.w - pad - 260, controlsX - 16 - pad));
-    c.text(label_, {pad, 24, lw, 16}, backdrop_.labelColor(), gfx::VAlign::Center);
+    // macOS: the label starts after the traffic lights (ui::Window::leadingCaptionWidth).
+    const float lead = window() ? window()->leadingCaptionWidth() : 0.f;
+    const float lx = lead > 0 ? std::max(pad, lead + 16) : pad;   // the title bar's gap after them
+    const float lw = std::max(40.f, std::min(r.w - lx - 260, controlsX - 16 - lx));
+    c.text(label_, {lx, 24, lw, 16}, backdrop_.labelColor(), gfx::VAlign::Center);
     // The translation's and the romanization's state under it: "ÇEVRİLİYOR…", "ÇEVİRİ ALINAMADI", what is shown.
     std::wstring note = romanization_.note();
     if (const std::wstring t = translation_.note(); !t.empty()) note = note.empty() ? t : note + L"  ·  " + t;

@@ -2874,5 +2874,11 @@
   "Sistem tepsisi, mini oynatıcı, oturum açınca başlat": "システムトレイ、ミニプレーヤー、ログイン時に起動",
   "Mini oynatıcı, oturum açınca başlat": "ミニプレーヤー、ログイン時に起動",
   "Pencereyi kapattığında ShadeTube sistem tepsisinde çalmaya devam eder. Tamamen çıkmak için tepsi simgesinin menüsünden Çıkış'ı seç.": "ウィンドウを閉じても、ShadeTubeはシステムトレイで再生を続けます。完全に終了するには、トレイアイコンのメニューから「終了」を選んでください。",
-  "ShadeTube penceresi görünmüyorken yeni bir şarkı başlayınca kapağı, adı ve sanatçısıyla bir masaüstü bildirimi çıkar; Sonraki ve Beğen düğmeleriyle. Mini oynatıcı ekrandayken ve medya tuşlarıyla geçişlerde çıkmaz.": "ShadeTube のウィンドウが見えていないときに新しい曲が始まると、ジャケット、曲名、アーティストをデスクトップ通知で表示します（「次へ」「お気に入りに追加」ボタン付き）。ミニプレーヤーが画面にあるときや、メディアキーで曲を切り替えたときは表示されません。"
+  "ShadeTube penceresi görünmüyorken yeni bir şarkı başlayınca kapağı, adı ve sanatçısıyla bir masaüstü bildirimi çıkar; Sonraki ve Beğen düğmeleriyle. Mini oynatıcı ekrandayken ve medya tuşlarıyla geçişlerde çıkmaz.": "ShadeTube のウィンドウが見えていないときに新しい曲が始まると、ジャケット、曲名、アーティストをデスクトップ通知で表示します（「次へ」「お気に入りに追加」ボタン付き）。ミニプレーヤーが画面にあるときや、メディアキーで曲を切り替えたときは表示されません。",
+  "ShadeTube'u gizle": "ShadeTubeを非表示",
+  "Diğerlerini gizle": "ほかを非表示",
+  "Tümünü göster": "すべてを表示",
+  "Pencere": "ウインドウ",
+  "Yakınlaştır": "拡大/縮小",
+  "Tümünü öne getir": "すべてを手前に移動"
 }

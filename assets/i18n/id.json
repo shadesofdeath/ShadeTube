@@ -2874,5 +2874,11 @@
   "Sistem tepsisi, mini oynatıcı, oturum açınca başlat": "Baki sistem, pemutar mini, mulai saat masuk",
   "Mini oynatıcı, oturum açınca başlat": "Pemutar mini, mulai saat masuk",
   "Pencereyi kapattığında ShadeTube sistem tepsisinde çalmaya devam eder. Tamamen çıkmak için tepsi simgesinin menüsünden Çıkış'ı seç.": "Saat jendela ditutup, ShadeTube tetap memutar musik dari baki sistem. Untuk keluar sepenuhnya, pilih Keluar dari menu ikon baki.",
-  "ShadeTube penceresi görünmüyorken yeni bir şarkı başlayınca kapağı, adı ve sanatçısıyla bir masaüstü bildirimi çıkar; Sonraki ve Beğen düğmeleriyle. Mini oynatıcı ekrandayken ve medya tuşlarıyla geçişlerde çıkmaz.": "Saat lagu baru dimulai dan tidak ada jendela ShadeTube yang terlihat, notifikasi desktop menampilkan sampul, judul, dan artisnya dengan tombol Berikutnya dan Suka. Tidak muncul saat pemutar mini ada di layar atau saat berganti lagu dengan tombol media."
+  "ShadeTube penceresi görünmüyorken yeni bir şarkı başlayınca kapağı, adı ve sanatçısıyla bir masaüstü bildirimi çıkar; Sonraki ve Beğen düğmeleriyle. Mini oynatıcı ekrandayken ve medya tuşlarıyla geçişlerde çıkmaz.": "Saat lagu baru dimulai dan tidak ada jendela ShadeTube yang terlihat, notifikasi desktop menampilkan sampul, judul, dan artisnya dengan tombol Berikutnya dan Suka. Tidak muncul saat pemutar mini ada di layar atau saat berganti lagu dengan tombol media.",
+  "ShadeTube'u gizle": "Sembunyikan ShadeTube",
+  "Diğerlerini gizle": "Sembunyikan Lainnya",
+  "Tümünü göster": "Tampilkan Semua",
+  "Pencere": "Jendela",
+  "Yakınlaştır": "Perbesar",
+  "Tümünü öne getir": "Bawa Semua ke Depan"
 }

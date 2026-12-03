@@ -3179,5 +3179,11 @@
   "Sistem tepsisi, mini oynatıcı, oturum açınca başlat": "Zone de notification, mini-lecteur, lancement à l'ouverture de session",
   "Mini oynatıcı, oturum açınca başlat": "Mini-lecteur, lancement à l'ouverture de session",
   "Pencereyi kapattığında ShadeTube sistem tepsisinde çalmaya devam eder. Tamamen çıkmak için tepsi simgesinin menüsünden Çıkış'ı seç.": "Quand tu fermes la fenêtre, ShadeTube continue de jouer dans la zone de notification. Pour quitter complètement, choisis Quitter dans le menu de son icône.",
-  "ShadeTube penceresi görünmüyorken yeni bir şarkı başlayınca kapağı, adı ve sanatçısıyla bir masaüstü bildirimi çıkar; Sonraki ve Beğen düğmeleriyle. Mini oynatıcı ekrandayken ve medya tuşlarıyla geçişlerde çıkmaz.": "Quand un nouveau titre commence et qu'aucune fenêtre de ShadeTube n'est visible, une notification du bureau affiche sa pochette, son titre et l'artiste, avec les boutons Suivant et J'aime. Pas quand le mini-lecteur est à l'écran ni lors d'un changement avec les touches multimédia."
+  "ShadeTube penceresi görünmüyorken yeni bir şarkı başlayınca kapağı, adı ve sanatçısıyla bir masaüstü bildirimi çıkar; Sonraki ve Beğen düğmeleriyle. Mini oynatıcı ekrandayken ve medya tuşlarıyla geçişlerde çıkmaz.": "Quand un nouveau titre commence et qu'aucune fenêtre de ShadeTube n'est visible, une notification du bureau affiche sa pochette, son titre et l'artiste, avec les boutons Suivant et J'aime. Pas quand le mini-lecteur est à l'écran ni lors d'un changement avec les touches multimédia.",
+  "ShadeTube'u gizle": "Masquer ShadeTube",
+  "Diğerlerini gizle": "Masquer les autres",
+  "Tümünü göster": "Tout afficher",
+  "Pencere": "Fenêtre",
+  "Yakınlaştır": "Réduire/agrandir",
+  "Tümünü öne getir": "Tout ramener au premier plan"
 }

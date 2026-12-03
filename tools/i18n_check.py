@@ -55,7 +55,7 @@ def sources():
     for base in ('app', 'ui', 'core', 'spotify', 'youtube', 'player', 'audio', 'lyrics', 'musicbrainz', 'gfx', 'setup'):
         for dirpath, _, files in os.walk(os.path.join(SRC, base)):
             for f in sorted(files):
-                if f.endswith(('.cpp', '.h')):
+                if f.endswith(('.cpp', '.h', '.mm')):
                     yield os.path.join(dirpath, f)
 
 

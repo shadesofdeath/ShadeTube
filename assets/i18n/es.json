@@ -3179,5 +3179,11 @@
   "Sistem tepsisi, mini oynatıcı, oturum açınca başlat": "Bandeja del sistema, minirreproductor, abrir al iniciar sesión",
   "Mini oynatıcı, oturum açınca başlat": "Minirreproductor, abrir al iniciar sesión",
   "Pencereyi kapattığında ShadeTube sistem tepsisinde çalmaya devam eder. Tamamen çıkmak için tepsi simgesinin menüsünden Çıkış'ı seç.": "Al cerrar la ventana, ShadeTube sigue sonando en la bandeja del sistema. Para salir del todo, elige Salir en el menú del icono de la bandeja.",
-  "ShadeTube penceresi görünmüyorken yeni bir şarkı başlayınca kapağı, adı ve sanatçısıyla bir masaüstü bildirimi çıkar; Sonraki ve Beğen düğmeleriyle. Mini oynatıcı ekrandayken ve medya tuşlarıyla geçişlerde çıkmaz.": "Cuando empieza una canción y no se ve ninguna ventana de ShadeTube, una notificación del escritorio muestra su portada, título y artista, con los botones Siguiente y Me gusta. No aparece con el minirreproductor en pantalla ni al cambiar con las teclas multimedia."
+  "ShadeTube penceresi görünmüyorken yeni bir şarkı başlayınca kapağı, adı ve sanatçısıyla bir masaüstü bildirimi çıkar; Sonraki ve Beğen düğmeleriyle. Mini oynatıcı ekrandayken ve medya tuşlarıyla geçişlerde çıkmaz.": "Cuando empieza una canción y no se ve ninguna ventana de ShadeTube, una notificación del escritorio muestra su portada, título y artista, con los botones Siguiente y Me gusta. No aparece con el minirreproductor en pantalla ni al cambiar con las teclas multimedia.",
+  "ShadeTube'u gizle": "Ocultar ShadeTube",
+  "Diğerlerini gizle": "Ocultar otros",
+  "Tümünü göster": "Mostrar todo",
+  "Pencere": "Ventana",
+  "Yakınlaştır": "Zoom",
+  "Tümünü öne getir": "Traer todo al frente"
 }

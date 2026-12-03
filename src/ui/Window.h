@@ -94,6 +94,14 @@ public:
 #else
     float systemCaptionWidth() const { return 0.f; }
 #endif
+    // Room (DIPs from the left edge) the system's traffic lights take: macOS windows with a self-drawn title bar
+    // (ui/MacChrome) show the native close / minimize / zoom buttons there instead of the title bar's own. 0 elsewhere,
+    // and in full screen (the buttons hide with the title bar).
+#ifdef __APPLE__
+    float leadingCaptionWidth() const { return macTrafficLights_ && !fullscreen_ ? 78.f : 0.f; }
+#else
+    float leadingCaptionWidth() const { return 0.f; }
+#endif
     enum class BackdropAvailability { Available, NeedsWindows11, TransparencyOff, HighContrast };
     static BackdropAvailability backdropAvailability();
 
@@ -390,6 +398,9 @@ private:
     bool backdropOn_ = false;       // wanted, available and live: DWM Mica + translucent base surface
     bool dwmOffPending_ = false;    // DWM backdrop goes off once the next (opaque) frame is up
     bool fullscreen_ = false;       // setFullscreen(): what to go back to
+#ifdef __APPLE__
+    bool macTrafficLights_ = false; // leadingCaptionWidth()
+#endif
     bool savedMaximized_ = false;
 #ifdef _WIN32
     LONG savedStyle_ = 0;

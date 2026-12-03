@@ -32,6 +32,9 @@
 #include "app/Shell.h"
 #include "app/SmartShuffle.h"
 #include "app/Smtc.h"
+#ifdef __APPLE__
+#include "app/MacMenu.h"
+#endif
 #include "app/Social.h"
 #include "app/Source.h"
 #include "app/SongNotification.h"
@@ -513,6 +516,9 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
     }
 #else
     smtc_->init(nullptr);   // MPRIS on the session bus: the desktop's media keys and controls
+#endif
+#ifdef __APPLE__
+    mac::installMenu();     // ⌘Q, ⌘, ⌘H, ⌘M (GTK sets up no menu bar without a registered application)
 #endif
 
 #ifndef _WIN32

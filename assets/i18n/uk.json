@@ -3444,5 +3444,11 @@
   "Sistem tepsisi, mini oynatıcı, oturum açınca başlat": "Системний трей, мініплеєр, запуск під час входу в систему",
   "Mini oynatıcı, oturum açınca başlat": "Мініплеєр, запуск під час входу в систему",
   "Pencereyi kapattığında ShadeTube sistem tepsisinde çalmaya devam eder. Tamamen çıkmak için tepsi simgesinin menüsünden Çıkış'ı seç.": "Коли закриваєш вікно, ShadeTube грає далі в системному треї. Щоб повністю вийти, вибери «Вийти» в меню значка в треї.",
-  "ShadeTube penceresi görünmüyorken yeni bir şarkı başlayınca kapağı, adı ve sanatçısıyla bir masaüstü bildirimi çıkar; Sonraki ve Beğen düğmeleriyle. Mini oynatıcı ekrandayken ve medya tuşlarıyla geçişlerde çıkmaz.": "Коли починається новий трек, а вікна ShadeTube не видно, з'являється сповіщення з обкладинкою, назвою й виконавцем і кнопками «Наступний» і «Вподобати». Не з'являється, поки на екрані мініплеєр, і під час перемикання медіаклавішами."
+  "ShadeTube penceresi görünmüyorken yeni bir şarkı başlayınca kapağı, adı ve sanatçısıyla bir masaüstü bildirimi çıkar; Sonraki ve Beğen düğmeleriyle. Mini oynatıcı ekrandayken ve medya tuşlarıyla geçişlerde çıkmaz.": "Коли починається новий трек, а вікна ShadeTube не видно, з'являється сповіщення з обкладинкою, назвою й виконавцем і кнопками «Наступний» і «Вподобати». Не з'являється, поки на екрані мініплеєр, і під час перемикання медіаклавішами.",
+  "ShadeTube'u gizle": "Приховати ShadeTube",
+  "Diğerlerini gizle": "Приховати інші",
+  "Tümünü göster": "Показати всі",
+  "Pencere": "Вікно",
+  "Yakınlaştır": "Масштаб",
+  "Tümünü öne getir": "Усі вікна на передній план"
 }

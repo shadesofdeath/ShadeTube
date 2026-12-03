@@ -85,17 +85,24 @@ downloads in the Music folder's `ShadeTube`, sockets and locks in `$XDG_RUNTIME_
 `/mnt/c` (much slower); WSLg plays sound on the Windows speakers, so test programs that play audio run with the null
 backend or at volume 0.
 
-### macOS (in progress)
+### macOS
 
-macOS builds the Linux sources with Homebrew's libraries and Apple clang ([3.88](#388-macos-port)). For now the
-modules build; song recognition and the app itself follow with their macOS files.
+macOS builds the Linux sources with Homebrew's libraries and Apple clang ([3.88](#388-macos-port); Apple Silicon,
+built and run on macOS 27). The app links those libraries (no self-contained or signed bundle yet), so it runs where
+it was built.
 
 ```sh
 brew install ninja pkgconf glib libsecret curl openssl@3 ffmpeg gtk4 librsvg icu4c webp jpeg-turbo libpng \
     cairo pango harfbuzz fontconfig gdk-pixbuf
 ./build-mac.sh Debug                  # configure (Ninja, Homebrew's pkg-config paths) + build -> build/mac-debug
 ./build-mac.sh Release st_core        # one target
+packaging/macos/make-app.sh build/mac-debug   # -> build/mac-debug/ShadeTube.app (Info.plist, icon, ad-hoc signature)
+SHADETUBE_DATA_DIR=/tmp/st-dev build/mac-debug/ShadeTube.app/Contents/MacOS/shadetube   # a sandbox profile
 ```
+
+User data follows the Linux layout (`~/.local/share/ShadeTube`, `~/.config/ShadeTube`, `~/.cache/ShadeTube`, logs in
+`~/.local/state/ShadeTube/logs`). Run it from the `.app`: Now Playing, the menu bar icon and the window list use its
+bundle identifier.
 
 ## 2. Repository layout
 
@@ -5659,10 +5666,35 @@ FFmpeg, libcurl, OpenSSL, libsecret, ICU) build it. Windows and Linux build exac
   writes the Mach-O form of the embedded assets (leading underscore, `.private_extern`, `__TEXT,__const`); the ELF
   output for Linux is the same as before. `build-mac.sh` configures with Homebrew's keg-only `pkg-config` paths
   (OpenSSL 3, ICU, curl, libpng, libjpeg-turbo).
-- **Not yet**: `recognize` (PulseAudio capture) and `app` (WebKitGTK login, MPRIS, the StatusNotifierItem tray) are off
-  on macOS (`ST_LINUX_recognize` / `ST_LINUX_app` in the top-level CMakeLists.txt) until their macOS files land.
-- **Checked**: on macOS 27 (Apple Silicon, Apple clang 21, Homebrew GTK 4.24) every other module builds
-  (`./build-mac.sh Debug`).
+- **macOS files** (ObjC++ with ARC, `-framework` links in the module's CMakeLists.txt), in place of the Linux ones that
+  need D-Bus, PulseAudio or WebKitGTK:
+  - `app/LoginWindow_mac.mm`: the Spotify login in an NSWindow with a WKWebView (a non-persistent website data store per
+    login, as WebKitGTK's network session); the sp_dc cookie closes it. GTK 4's macOS backend runs the NSApplication
+    loop, so AppKit windows live beside the GTK ones. The app-wide proxy isn't applied to it yet.
+  - `app/Smtc_mac.mm`: Now Playing (`MPNowPlayingInfoCenter`: title, artists, album, cover, position) and the media keys,
+    headphone buttons and Control Center's controls (`MPRemoteCommandCenter`: play / pause / toggle / stop, next,
+    previous, seek, shuffle, repeat). A command handler block must hold its own copy of what it captures: a block
+    captures a C++ reference as a reference (one to a local of `init()` crashed the Release build on F8).
+  - `app/Tray_mac.mm`: an `NSStatusItem` with the logo mark as a template image and the tray menu. `app/MacMenu.mm`: the
+    application and Window menus (Quit ⌘Q takes `quitApp`, Settings… ⌘,, Hide, Minimize, Zoom). The GtkApplication is
+    never registered on macOS (no session bus), so GTK sets up no menu bar of its own; and since GTK reads key events
+    before AppKit, `ui/Window_gtk` hands a ⌘ key press to the main menu (`ui/MacChrome performMenuKeyEquivalent`).
+  - `ui/MacChrome.mm`: the main window shows the system's traffic lights over its self-drawn title bar (transparent
+    full-size title bar, an empty compact toolbar so they sit centered in the 40 px bar).
+    `Window::leadingCaptionWidth()` (78 DIPs, 0 elsewhere and in full screen) tells the title bar, the visualizer and the
+    full-screen lyrics to start after them; the title bar's own caption buttons are left out. The mini player keeps its
+    own.
+  - Audio: miniaudio's Core Audio backend (`MA_ENABLE_COREAUDIO`, linked, not loaded at run time).
+  - Stubs: `recognize/Capture_mac.cpp` (`start()` reports NoDevice: song recognition says there is no device) and
+    `app/AudioFocus_mac.cpp` (Init with the device unknown, then quiet: no headphone / call rules), as on a Linux
+    without PulseAudio. Notifications (GNotification needs the registered application) are only logged.
+- **Packaging**: `packaging/macos/make-app.sh` wraps a build into `ShadeTube.app` (Info.plist with the bundle id
+  `io.github.shadesofdeath.ShadeTube`, the icon from the Linux 512 px PNG, an ad-hoc signature). Not yet: bundling the
+  Homebrew libraries, a Developer ID signature, notarization, a `.dmg`.
+- **Checked**: on macOS 27 (Apple Silicon, Apple clang 21, Homebrew GTK 4.24), Debug and Release: Spotify login and
+  library, YouTube and internet radio playback through Core Audio, Now Playing read back from the system, F8 pause /
+  play, the traffic lights and the title bar / visualizer layout next to them, ⌘Q and the menu items, the menu bar
+  icon and its menu.
 
 ## 4. Coding conventions
 
