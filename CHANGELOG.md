@@ -15,11 +15,6 @@ All notable changes to ShadeTube, newest first.
   KWallet) and the app uses the usual Linux folders for its data, settings, cache and logs. Japanese lyrics are
   romanized there without kanji readings. Local files (the library, tags and covers), podcasts, internet radio,
   playlist import and export, themes and the listening stats are ported as well.
-- **Linux port, the window**: ShadeTube's screens draw on Linux the way they do on Windows (same layout, fonts, icons,
-  themes and animations) in a GTK 4 window with ShadeTube's own title bar. The clipboard, file dialogs and files
-  dropped from the file manager work the Linux way, the "Sistem" theme follows the desktop's light / dark setting,
-  and the mini player has a native menu. On Linux the mini player can't keep itself on top or remember where it was
-  (the desktop places it), and video mode isn't offered yet.
 - **Linux port: playback**: on Linux, ShadeTube plays through PulseAudio or PipeWire (or ALSA) with everything the
   Windows player does — gapless playback, crossfade and AutoMix, the equalizer, headphone correction, loudness
   normalization, playback speed, the podcast speech tools, song previews, live radio and the song cache. Local MP3,
