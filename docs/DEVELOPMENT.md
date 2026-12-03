@@ -5682,7 +5682,8 @@ FFmpeg, libcurl, OpenSSL, libsecret, ICU) build it. Windows and Linux build exac
     What the menu doesn't take, ⌘ does as the app's Ctrl (`commandAsCtrl`): ⌘C / ⌘V / ⌘X / ⌘A / ⌘Z in text fields,
     the Ctrl shortcuts (⌘K, ⌘F...), ⌘-click and ⌘-scroll; the Control key still counts as Ctrl too. GTK reports ⌘ as
     Meta (`GDK_KEY_Meta_L`, `GDK_META_MASK`), which the Linux mapping takes as Alt: on macOS it is `VK_CONTROL`, and ⌥
-    stays Alt. The shortcut list in Ayarlar › Klavye still names them "Ctrl".
+    stays Alt. `shortcuts::display` names them as macOS does (⌥⇧⌘, no "+": ⇧⌘F; the stored form stays "Ctrl+..."), and
+    the mute default is ⌥⌘↓ there (⌘M is the menu's Minimize; Apple Music's mute, beside ⌘↑ / ⌘↓ for the volume).
   - `ui/MacChrome.mm`: the main window shows the system's traffic lights over its self-drawn title bar (transparent
     full-size title bar, an empty compact toolbar so they sit centered in the 40 px bar).
     `Window::leadingCaptionWidth()` (78 DIPs, 0 elsewhere and in full screen) tells the title bar, the visualizer and the
