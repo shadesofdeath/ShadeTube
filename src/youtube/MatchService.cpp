@@ -104,6 +104,8 @@ yte::Videos::Streams::StreamManifest manifestOverFamilies(yte::YoutubeClient& cl
         throw;
     } catch (const std::exception& e) {
         if (!botCheck(e) || proxy::named()) throw;
+        // Held across up to two manifest requests: other requests refused the same way meanwhile wait for the outcome
+        // (a rare event; then they retry on the switched family instead of switching again).
         static std::mutex switching;
         std::lock_guard lock(switching);
         const auto original = std::current_exception();

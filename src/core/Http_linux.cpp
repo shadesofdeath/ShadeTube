@@ -192,7 +192,6 @@ long resolveFor(const std::string& url) {
 
 void prepare(CURL* h, const std::string& url) {
     Share::attach(h);
-    curl_easy_setopt(h, CURLOPT_IPRESOLVE, resolveFor(url));   // set every time: handles are reused
     curl_easy_setopt(h, CURLOPT_URL, url.c_str());
     curl_easy_setopt(h, CURLOPT_NOSIGNAL, 1L);
 #if LIBCURL_VERSION_NUM >= 0x075500
@@ -200,7 +199,11 @@ void prepare(CURL* h, const std::string& url) {
     curl_easy_setopt(h, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
 #endif
     curl_easy_setopt(h, CURLOPT_SUPPRESS_CONNECT_HEADERS, 1L);
-    proxy::applyToCurl(h, url);
+    // The address family (set every time: handles are reused) only for a direct transfer: through a proxy it would be
+    // the family of the connection to the proxy, and the proxy decides the route to YouTube (an IPv4-only proxy with
+    // an IPv6 exit hands out ip=<IPv6> stream URLs).
+    const bool proxied = proxy::applyToCurl(h, url);
+    curl_easy_setopt(h, CURLOPT_IPRESOLVE, proxied ? CURL_IPRESOLVE_WHATEVER : resolveFor(url));
 }
 
 using detail::quitting;

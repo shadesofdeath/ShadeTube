@@ -110,7 +110,7 @@ void prepareCurl(void* curl, const std::string& url);
 // address family set here (Any until a bot check makes the caller try another one; kept for the session, not saved).
 // googlevideo stream URLs carry the address they were handed out to (ip=<addr> / .../ip/<addr>/...) and only play
 // from it, so every transfer of such a URL goes over that address's family: a playing stream keeps working across a
-// switch. Any thread.
+// switch. Only direct transfers: through a proxy (core/Proxy::applyToCurl) the proxy decides the route. Any thread.
 enum class IpFamily { Any, V4, V6 };
 IpFamily youtubeFamily();
 void setYoutubeFamily(IpFamily family);

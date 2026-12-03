@@ -186,28 +186,33 @@ std::string proxyUrl() {
     }
 }
 
-void applyToCurl(void* handle, std::string_view url) {
+bool applyToCurl(void* handle, std::string_view url) {
     CURL* h = static_cast<CURL*>(handle);
     const Config c = current();
     switch (c.mode) {
     case Mode::System:
-        // libcurl reads the environment's proxy variables itself; GNOME's setting when there are none.
-        if (!envProxySet())
-            if (const std::string g = gnomeProxy(); !g.empty()) curl_easy_setopt(h, CURLOPT_PROXY, g.c_str());
-        return;
+        // libcurl reads the environment's proxy variables itself; GNOME's setting when there are none. (With the
+        // environment's, no_proxy may still send this target direct: counted as proxied all the same.)
+        if (envProxySet()) return true;
+        if (const std::string g = gnomeProxy(); !g.empty()) {
+            curl_easy_setopt(h, CURLOPT_PROXY, g.c_str());
+            return true;
+        }
+        return false;
     case Mode::Off:
         curl_easy_setopt(h, CURLOPT_PROXY, "");   // "" = no proxy, not even the environment's
-        return;
+        return false;
     default: break;
     }
     if (c.bypassLocal && c.usable() && isLocalName(hostOf(url))) {
         curl_easy_setopt(h, CURLOPT_PROXY, "");
-        return;
+        return false;
     }
     const std::string proxy = named(c);
     curl_easy_setopt(h, CURLOPT_PROXY, proxy.c_str());   // libcurl copies option strings
     curl_easy_setopt(h, CURLOPT_NOPROXY, c.bypassLocal ? kLocalNoProxy : "");
     if (c.mode == Mode::Http) curl_easy_setopt(h, CURLOPT_PROXYAUTH, static_cast<long>(CURLAUTH_BASIC));
+    return true;
 }
 
 int openConnection(const std::string& host, uint16_t port, int timeoutMs, const std::atomic<bool>* cancel,

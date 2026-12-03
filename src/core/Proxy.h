@@ -100,8 +100,9 @@ std::wstring browserArguments();
 // A named mode without a host or port gets a proxy that cannot resolve: requests fail, never go direct. Call it for
 // every request (it picks up a change of the setting), with the request's URL (a dotless LAN name with "Yerel
 // adresleri atla" is judged from it; the suffixes and address ranges also go to CURLOPT_NOPROXY for redirects); any
-// thread.
-void applyToCurl(void* curl, std::string_view url);
+// thread. Returns whether the transfer goes through a proxy: the named one (not for a local target bypassed), the
+// environment's or GNOME's (Sistem); false for Kapalı and direct targets.
+bool applyToCurl(void* curl, std::string_view url);
 // After a transfer on a handle set up by applyToCurl (or http::prepareCurl), with curl_easy_perform's CURLcode: tells
 // the listener when a named proxy was the problem (the problems the Windows bridge reports: unreachable, refused
 // credentials, a wrong answer...), or clears lastProblem() when it did its part. Sistem / Kapalı and targets that went
