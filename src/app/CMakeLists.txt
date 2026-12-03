@@ -243,6 +243,11 @@ else()
     list(REMOVE_ITEM _st_app_sources
         main.cpp LoginWindow.cpp NetworkWatch.cpp Smtc.cpp SongNotifier.cpp SystemOpen.cpp Tray.cpp WinShell.cpp
         ShadeTube.manifest ${CMAKE_CURRENT_BINARY_DIR}/resources.rc)
+    # Video mode (VideoMode / VideoView / VideoWindow, OfficialVideo*) on st_video's FFmpeg decoder (ST_LINUX_video);
+    # the window side draws its pictures through cairo (docs/DEVELOPMENT.md 3.84).
+    if(NOT TARGET st_video)
+        message(FATAL_ERROR "The Linux app needs st_video (ST_LINUX_video ON): video mode is part of it")
+    endif()
     set_target_properties(ShadeTube PROPERTIES SOURCES "${_st_app_sources}")
     target_sources(ShadeTube PRIVATE
         main_linux.cpp
@@ -263,10 +268,10 @@ else()
     pkg_check_modules(ST_APP_DESKTOP REQUIRED IMPORTED_TARGET gtk4>=4.14 webkitgtk-6.0 libsoup-3.0 librsvg-2.0 gio-unix-2.0)
     find_package(OpenSSL 3 REQUIRED COMPONENTS SSL Crypto)
     pkg_check_modules(ST_ICU REQUIRED IMPORTED_TARGET icu-i18n icu-uc)   # LibrarySort: collation in the UI's locale
-    target_link_libraries(ShadeTube PRIVATE st_ui st_video st_recognize st_player st_lyrics st_musicbrainz st_spotify st_youtube st_ytmusic st_catalog st_audio st_install st_core
+    target_link_libraries(ShadeTube PRIVATE st_ui st_recognize st_player st_lyrics st_musicbrainz st_spotify st_youtube st_ytmusic st_catalog st_audio st_install st_core
         qrcodegen PkgConfig::ST_APP_DESKTOP PkgConfig::ST_GLIB OpenSSL::SSL OpenSSL::Crypto
         PkgConfig::ST_FFMPEG    # LocalLibrary reads durations and the tags of WAV / WMA / AAC through libavformat
-        PkgConfig::ST_ICU)
+        PkgConfig::ST_ICU st_video)
     set_target_properties(ShadeTube PROPERTIES OUTPUT_NAME shadetube)
 endif()
 # "ShadeTube 0.3" in Ayarlar > Hakkında.
