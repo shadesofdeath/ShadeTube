@@ -1197,8 +1197,16 @@ void showTrackMenu(const std::vector<Track>& picked, gfx::Point windowPos, const
 // Formatting
 
 std::wstring greeting() {
+#ifdef __APPLE__
+    // libc++ on macOS has no time zone database (current_zone): the C library's local time.
+    const std::time_t secs = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+    std::tm local{};
+    localtime_r(&secs, &local);
+    const int h = local.tm_hour;
+#else
     const auto now = std::chrono::current_zone()->to_local(std::chrono::system_clock::now());
     const auto h = std::chrono::hh_mm_ss(now - std::chrono::floor<std::chrono::days>(now)).hours().count();
+#endif
     // Home's two-line headline, one text each so the whole sentence is translated; the page draws the line before
     // the "\n" in bold and the rest light.
     if (h >= 5 && h < 12) return tr(L"Günaydın,\nne dinliyoruz?");

@@ -1363,10 +1363,17 @@ namespace {
 // Windows zone through the OS ICU; fall back to Istanbul (the app's audience) when that is unavailable.
 std::string localTimeZone() {
     static const std::string zone = [] {
+#ifdef __APPLE__
+        // libc++ on macOS has no time zone database: /etc/localtime links to .../zoneinfo/<IANA name>.
+        std::error_code ec;
+        const std::string target = std::filesystem::read_symlink("/etc/localtime", ec).string();
+        if (const size_t at = target.find("zoneinfo/"); !ec && at != std::string::npos) return target.substr(at + 9);
+#else
         try {
             if (const auto* z = std::chrono::current_zone()) return std::string(z->name());
         } catch (...) {
         }
+#endif
         return std::string("Europe/Istanbul");
     }();
     return zone;

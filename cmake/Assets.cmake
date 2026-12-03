@@ -27,6 +27,18 @@ function(st_embed_assets target)
         set(_files ${_ea_FILES})
     endif()
     string(MAKE_C_IDENTIFIER "${target}" _id)
+    # Mach-O (macOS): C symbols carry a leading underscore, .private_extern instead of .hidden, __TEXT,__const.
+    if(APPLE)
+        set(_pfx "_")
+        set(_hidden ".private_extern")
+        set(_section ".section __TEXT,__const")
+        set(_popsection ".text")
+    else()
+        set(_pfx "")
+        set(_hidden ".hidden")
+        set(_section ".pushsection .rodata.st_assets,\\\"a\\\",@progbits")
+        set(_popsection ".popsection")
+    endif()
     set(_asm "")
     set(_decl "")
     set(_table "")
@@ -38,8 +50,9 @@ function(st_embed_assets target)
             message(FATAL_ERROR "st_embed_assets(${target}): no assets/${_f}")
         endif()
         set(_sym st_asset_${_id}_${_i})
-        string(APPEND _asm "    \".globl ${_sym}\\n.hidden ${_sym}\\n.globl ${_sym}_end\\n.hidden ${_sym}_end\\n\"\n")
-        string(APPEND _asm "    \".balign 16\\n${_sym}:\\n.incbin \\\"${_path}\\\"\\n${_sym}_end:\\n.byte 0\\n\"\n")
+        set(_asym ${_pfx}${_sym})
+        string(APPEND _asm "    \".globl ${_asym}\\n${_hidden} ${_asym}\\n.globl ${_asym}_end\\n${_hidden} ${_asym}_end\\n\"\n")
+        string(APPEND _asm "    \".balign 16\\n${_asym}:\\n.incbin \\\"${_path}\\\"\\n${_asym}_end:\\n.byte 0\\n\"\n")
         string(APPEND _decl "extern const char ${_sym}[], ${_sym}_end[];\n")
         string(APPEND _table "    {\"${_f}\", ${_sym}, ${_sym}_end},\n")
         list(APPEND _deps ${_path})
@@ -56,8 +69,8 @@ function(st_embed_assets target)
 #include <cstddef>
 
 __asm__(
-    \".pushsection .rodata.st_assets,\\\"a\\\",@progbits\\n\"
-${_asm}    \".popsection\\n\");
+    \"${_section}\\n\"
+${_asm}    \"${_popsection}\\n\");
 
 extern \"C\" {
 ${_decl}}

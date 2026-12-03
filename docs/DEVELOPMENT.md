@@ -85,6 +85,18 @@ downloads in the Music folder's `ShadeTube`, sockets and locks in `$XDG_RUNTIME_
 `/mnt/c` (much slower); WSLg plays sound on the Windows speakers, so test programs that play audio run with the null
 backend or at volume 0.
 
+### macOS (in progress)
+
+macOS builds the Linux sources with Homebrew's libraries and Apple clang ([3.88](#388-macos-port)). For now the
+modules build; song recognition and the app itself follow with their macOS files.
+
+```sh
+brew install ninja pkgconf glib libsecret curl openssl@3 ffmpeg gtk4 librsvg icu4c webp jpeg-turbo libpng \
+    cairo pango harfbuzz fontconfig gdk-pixbuf
+./build-mac.sh Debug                  # configure (Ninja, Homebrew's pkg-config paths) + build -> build/mac-debug
+./build-mac.sh Release st_core        # one target
+```
+
 ## 2. Repository layout
 
 ```
@@ -5590,6 +5602,33 @@ desktop file, the metainfo, the icons, the Flatpak, the GTK application id; the 
   The whole test list passes in a 26.04 chroot run the way the CI's `build-resolute` job runs it (Debug, a normal
   user, `xvfb-run` + `dbus-run-session`: 58 programs, `audio` skipped offline); `codecs`, `tags` and `video` also pass
   inside `org.gnome.Platform//51` (built with its SDK, GCC 16).
+
+### 3.88 macOS port
+
+macOS reuses the Linux port: `ST_MAC` is set together with `ST_LINUX`, so the
+same `_linux` sources and the same Homebrew counterparts of the Linux libraries (GLib, GTK 4, cairo / Pango, librsvg,
+FFmpeg, libcurl, OpenSSL, libsecret, ICU) build it. Windows and Linux build exactly as before.
+
+- **Shims instead of edits**: the few glibc-only names the Linux sources use are mapped in
+  `src/compat/mac/MacCompat.h`, force-included (`-include`) into every C++ / ObjC++ file of our targets on macOS only:
+  `SOCK_CLOEXEC` / `SOCK_NONBLOCK` (set with `fcntl` after `socket()`, plus `SO_NOSIGPIPE`), `accept4`, the one-argument
+  `pthread_setname_np`, `explicit_bzero` (`memset_s`), `st_mtim` (`st_mtimespec`), `AI_IDN`, `O_TMPFILE` (0: the open
+  fails and `ProgressiveBuffer` falls back to `mkostemp` + `unlink`), `posix_fallocate` (`F_PREALLOCATE` + `ftruncate`)
+  and the `ARPHRD_` constants. The same folder holds stand-ins for `<malloc.h>` (`malloc_trim` = the default zone's
+  pressure relief) and `<mntent.h>` (no `/etc/fstab` to read: no mount points). Linux and Windows never include it.
+- **Where the code differs** (`#ifdef __APPLE__`, Linux unchanged): `audio/Platform_linux` (no eventfd: an event is a
+  non-blocking pipe, readable while set; a lower thread priority is the thread's QoS class, since `setpriority` with
+  Darwin's `SYS_gettid` would lower the whole process), `app/Bpm` (the same QoS), and three places that use the time
+  zone database Apple's libc++ doesn't have (`current_zone`, `clock_cast`): Home's greeting (`localtime_r`), the
+  Spotify zone (`/etc/localtime`'s link target) and MusicBrainz's disk cache (`file_clock::to_sys`).
+- **Build**: Mach-O linker flags (`-dead_strip` instead of `--gc-sections` / `--as-needed`), and `cmake/Assets.cmake`
+  writes the Mach-O form of the embedded assets (leading underscore, `.private_extern`, `__TEXT,__const`); the ELF
+  output for Linux is the same as before. `build-mac.sh` configures with Homebrew's keg-only `pkg-config` paths
+  (OpenSSL 3, ICU, curl, libpng, libjpeg-turbo).
+- **Not yet**: `recognize` (PulseAudio capture) and `app` (WebKitGTK login, MPRIS, the StatusNotifierItem tray) are off
+  on macOS (`ST_LINUX_recognize` / `ST_LINUX_app` in the top-level CMakeLists.txt) until their macOS files land.
+- **Checked**: on macOS 27 (Apple Silicon, Apple clang 21, Homebrew GTK 4.24) every other module builds
+  (`./build-mac.sh Debug`).
 
 ## 4. Coding conventions
 

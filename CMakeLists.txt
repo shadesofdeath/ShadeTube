@@ -13,8 +13,15 @@ if(WIN32)
     set(ST_LINUX OFF)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(ST_LINUX ON)
+    set(ST_MAC OFF)
+elseif(APPLE)
+    # macOS reuses the Linux (POSIX / GLib / GTK4 / cairo) sources from Homebrew; ST_MAC swaps in the few _mac files
+    # where Linux-only APIs (D-Bus, PulseAudio, /proc, eventfd, WebKitGTK...) are used.
+    set(ST_LINUX ON)
+    set(ST_MAC ON)
+    enable_language(OBJCXX)
 else()
-    message(FATAL_ERROR "ShadeTube builds on Windows and Linux.")
+    message(FATAL_ERROR "ShadeTube builds on Windows, Linux and macOS.")
 endif()
 
 if(ST_LINUX)
@@ -68,11 +75,21 @@ else()
         $<$<COMPILE_LANG_AND_ID:CXX,GNU>:-finput-charset=UTF-8 -fexec-charset=UTF-8>
         -pthread)
     target_link_libraries(st_options INTERFACE Threads::Threads ${CMAKE_DL_LIBS})
+    if(ST_MAC)
+        # The Linux sources on macOS: a few glibc names mapped to Darwin's (src/compat/mac/MacCompat.h).
+        target_include_directories(st_options BEFORE INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/src/compat/mac)
+        target_compile_options(st_options INTERFACE
+            "$<$<COMPILE_LANGUAGE:CXX,OBJCXX>:SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/src/compat/mac/MacCompat.h>")
+    endif()
     # Release: drop what nothing references (single, smaller executable); -O2 / -O3 and NDEBUG come from CMake.
     target_compile_options(st_options INTERFACE
         $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-ffunction-sections -fdata-sections>)
-    target_link_options(st_options INTERFACE
-        $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-Wl,--gc-sections> -Wl,--as-needed)
+    if(APPLE)
+        target_link_options(st_options INTERFACE $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-Wl,-dead_strip>)
+    else()
+        target_link_options(st_options INTERFACE
+            $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-Wl,--gc-sections> -Wl,--as-needed)
+    endif()
 endif()
 
 # Embedding assets/ into an executable (Linux: st_embed_assets(); Windows: the .rc files of src/app and the tests).
@@ -115,6 +132,13 @@ set(ST_LINUX_video ON)    # FFmpeg decoding for video mode (the app needs it, do
 set(ST_LINUX_ui ON)
 
 set(ST_LINUX_app ON)
+
+# macOS (ST_MAC) builds the modules above on the Linux sources; song recognition (PulseAudio) and the app (WebKitGTK,
+# D-Bus: MPRIS, the tray) wait for their macOS counterparts.
+if(ST_MAC)
+    set(ST_LINUX_recognize OFF)
+    set(ST_LINUX_app OFF)
+endif()
 
 function(st_add_module name)
     if(WIN32 OR ST_LINUX_${name})

@@ -11,7 +11,12 @@
 
 #include <poll.h>
 #include <pthread.h>
+#ifdef __APPLE__
+#include <fcntl.h>
+#include <pthread/qos.h>
+#else
 #include <sys/eventfd.h>
+#endif
 #include <sys/resource.h>
 #include <sys/syscall.h>
 #include <time.h>
@@ -22,9 +27,22 @@ namespace st::audio::plat {
 namespace {
 
 struct Event {
-    int fd = -1;
+    int fd = -1;       // what poll() waits on (macOS: the pipe's read end)
     bool manual = false;
+#ifdef __APPLE__
+    int wfd = -1;      // macOS has no eventfd: a non-blocking pipe, readable while set
+#endif
 };
+
+#ifdef __APPLE__
+// Empties the pipe; true when it held anything (the event was set).
+bool drain(int fd) {
+    char buf[64];
+    bool any = false;
+    while (read(fd, buf, sizeof buf) > 0) any = true;
+    return any;
+}
+#endif
 
 uint64_t nowMs() {
     timespec ts{};
@@ -35,29 +53,54 @@ uint64_t nowMs() {
 } // namespace
 
 void* createEvent(bool manualReset, bool initialState) {
+#ifdef __APPLE__
+    int fds[2];
+    if (pipe(fds) != 0) return nullptr;
+    for (int fd : fds) {
+        fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
+        fcntl(fd, F_SETFD, FD_CLOEXEC);
+    }
+    auto* ev = new Event{fds[0], manualReset, fds[1]};
+    if (initialState) setEvent(ev);
+    return ev;
+#else
     const int fd = eventfd(initialState ? 1u : 0u, EFD_NONBLOCK | EFD_CLOEXEC);
     if (fd < 0) return nullptr;
     return new Event{fd, manualReset};
+#endif
 }
 
 void closeEvent(void* e) {
     if (!e) return;
     auto* ev = static_cast<Event*>(e);
     close(ev->fd);
+#ifdef __APPLE__
+    close(ev->wfd);
+#endif
     delete ev;
 }
 
 void setEvent(void* e) {
     if (!e) return;
+#ifdef __APPLE__
+    // One byte is enough to be readable; a full pipe (never in practice) is still set.
+    const char one = 1;
+    [[maybe_unused]] const ssize_t r = write(static_cast<Event*>(e)->wfd, &one, 1);
+#else
     const uint64_t one = 1;
     // The counter only has to be non-zero; a full counter (never in practice) is still set.
     [[maybe_unused]] const ssize_t r = write(static_cast<Event*>(e)->fd, &one, sizeof one);
+#endif
 }
 
 void resetEvent(void* e) {
     if (!e) return;
+#ifdef __APPLE__
+    drain(static_cast<Event*>(e)->fd);
+#else
     uint64_t v = 0;
     [[maybe_unused]] const ssize_t r = read(static_cast<Event*>(e)->fd, &v, sizeof v);
+#endif
 }
 
 int eventFd(void* e) { return e ? static_cast<Event*>(e)->fd : -1; }
@@ -66,8 +109,12 @@ bool consumeEvent(void* e) {
     if (!e) return false;
     auto* ev = static_cast<Event*>(e);
     if (ev->manual) return true;
+#ifdef __APPLE__
+    return drain(ev->fd);
+#else
     uint64_t v = 0;
     return read(ev->fd, &v, sizeof v) == static_cast<ssize_t>(sizeof v);
+#endif
 }
 
 int waitAny(void* const* events, int count, uint32_t timeoutMs) {
@@ -111,8 +158,13 @@ void setThreadName(const char* name) {
 }
 
 void lowerThreadPriority() {
+#ifdef __APPLE__
+    // macOS: the thread's QoS class (setpriority(PRIO_PROCESS) would lower the whole process).
+    pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0);
+#else
     // Linux threads have their own nice value: +5 is roughly THREAD_PRIORITY_BELOW_NORMAL.
     setpriority(PRIO_PROCESS, static_cast<id_t>(syscall(SYS_gettid)), 5);
+#endif
 }
 
 // ---- guarded copy out of a file mapping --------------------------------------------------------------------------

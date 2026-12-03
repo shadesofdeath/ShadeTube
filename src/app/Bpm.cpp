@@ -33,6 +33,9 @@
 
 #include <sys/resource.h>   // setpriority
 #include <sys/syscall.h>    // SYS_gettid
+#ifdef __APPLE__
+#include <pthread/qos.h>
+#endif
 #include <unistd.h>         // getpid
 
 #include <cerrno>
@@ -336,10 +339,15 @@ std::vector<Done> runJob(std::vector<Candidate> batch, bool analyse, std::shared
     std::vector<Done> out;
     std::exception_ptr error;
     std::thread worker([&] {
+#ifdef __APPLE__
+        // macOS: the thread's QoS class (Darwin's SYS_gettid is another call; PRIO_PROCESS is the whole process).
+        pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0);
+#else
         const auto tid = static_cast<id_t>(::syscall(SYS_gettid));
         errno = 0;
         const int nice = ::getpriority(PRIO_PROCESS, tid);
         if (errno == 0) ::setpriority(PRIO_PROCESS, tid, std::min(nice + 10, 19));
+#endif
         try {
             out = analyseBatch(std::move(batch), analyse, cancel);
         } catch (...) {
