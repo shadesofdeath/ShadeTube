@@ -1031,11 +1031,12 @@ private:
     void playFrom(int displayIndex, bool shuffle) {
         auto* p = ctx().player;
         if (!p || !table_ || !header_) return;
-        if (displayIndex < 0 && isPlayingThis()) {
+        // The play button toggles what this list started; shuffle always starts it again, shuffled.
+        if (!shuffle && displayIndex < 0 && isPlayingThis()) {
             p->togglePause();
             return;
         }
-        if (displayIndex < 0 && p->context().uri == contextUri() && p->status() == player::Status::Paused) {
+        if (!shuffle && displayIndex < 0 && p->context().uri == contextUri() && p->status() == player::Status::Paused) {
             p->play();
             return;
         }
