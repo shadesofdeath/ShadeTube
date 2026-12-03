@@ -5199,9 +5199,10 @@ Direct2D / DirectWrite / D3D11 unchanged.
   GTK 4 has no "always on top": the menu entry and the `mini-on-top` action are left out.
 - **Gated on Linux** (no dead buttons): video mode (`video::kAvailable` false; `VideoMode_linux_stub.cpp` answers "not
   offered", so the player bar, Now Playing, the palette and Ayarlar › OYNATMA show no way into it, and the
-  `video-mode` / `video-window` actions are left out of the shortcut table), the dev demos that inject Win32 messages
-  (`SHADETUBE_OVERLAY_DEMO`, `SHADETUBE_MEM_DEMO`, the pointer steps of `SHADETUBE_PREVIEW_DEMO`), Windows' touch
-  press-and-hold switch.
+  `video-mode` / `video-window` actions are left out of the shortcut table), the dev demos built on Win32 messages
+  and process counters (`SHADETUBE_MEM_DEMO`, the pointer steps of `SHADETUBE_PREVIEW_DEMO`), Windows' touch
+  press-and-hold switch. `SHADETUBE_OVERLAY_DEMO` runs on both: its `key=` / `type=` steps go through
+  `Window::simulateKey` / `simulateText` on Linux.
 - **Packages**: `libgtk-4-dev librsvg2-dev libpango1.0-dev libcairo2-dev libharfbuzz-dev libfontconfig-dev
   libjpeg-turbo8-dev libpng-dev libwebp-dev` (most come with GTK). Tests on both: `uiport_test` (text layouts of the
   bundled fonts and hit testing, caret stops over clusters, an `Offscreen` render read back, and a gallery window in
@@ -5680,9 +5681,8 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   cannot place itself (Wayland: no snapping, no remembered position, a mode switch resizes from where the desktop
   keeps the window) and cannot stay on top (GTK 4 has no such request). Text is drawn unhinted with grayscale
   antialiasing (no subpixel ClearType look); the Mica window backdrop is Windows-only (the menus' and dialogs' own
-  acrylic is drawn on both). The dev demos that
-  inject Win32 messages (`SHADETUBE_OVERLAY_DEMO`, `SHADETUBE_MEM_DEMO`, the pointer steps of `SHADETUBE_PREVIEW_DEMO`)
-  only log on Linux.
+  acrylic is drawn on both). `SHADETUBE_MEM_DEMO` and the pointer steps of `SHADETUBE_PREVIEW_DEMO` only log on
+  Linux.
 - **Linux port — audio** (3.85): no exclusive mode; video mode is not available (`st_video` needs Media Foundation and
   D3D11; an FFmpeg decoder drawing through the Linux renderer is open); the system sound that song recognition hears
   includes ShadeTube's own playback (no per-process exclusion on PulseAudio), and a default device changed during a

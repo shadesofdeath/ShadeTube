@@ -1399,6 +1399,38 @@ void Window::setZoom(float zoom) {
     invalidate();
 }
 
+void Window::simulateKey(const KeyEvent& e) {
+    const GdkModifierType saved = g_mods;
+    g_mods = static_cast<GdkModifierType>((g_mods & ~(GDK_CONTROL_MASK | GDK_SHIFT_MASK | GDK_ALT_MASK)) |
+                                          (e.ctrl ? GDK_CONTROL_MASK : 0) | (e.shift ? GDK_SHIFT_MASK : 0) |
+                                          (e.alt ? GDK_ALT_MASK : 0));
+    bool handled = false;
+    try {
+        handled = dispatchKey(e);
+        uint32_t ch = 0;
+        if (handled) ch = 0;
+        else if (e.vk == VK_BACK) ch = e.ctrl ? 127 : 8;
+        else if (e.vk == VK_RETURN) ch = 13;
+        else if (e.vk == VK_ESCAPE) ch = 27;
+        else if (e.ctrl && !e.alt && e.vk >= 'A' && e.vk <= 'Z') ch = e.vk - 'A' + 1;
+        else if (e.ch >= 32 && e.ch != 127 && !e.ctrl && !e.alt) ch = e.ch;
+        if (ch) WindowGtkAccess::typeChar(*this, ch);
+    } catch (const std::exception& ex) {
+        ST_LOG_ERROR("ui", "key handler failed: {}", ex.what());
+    }
+    g_mods = saved;
+    invalidate();
+}
+
+void Window::simulateText(std::wstring_view text) {
+    try {
+        for (const wchar_t ch : text) WindowGtkAccess::typeChar(*this, static_cast<uint32_t>(ch));
+    } catch (const std::exception& ex) {
+        ST_LOG_ERROR("ui", "char handler failed: {}", ex.what());
+    }
+    invalidate();
+}
+
 void Window::resizeClient(float widthDip, float heightDip) {
     auto& g = *gtk_;
     if (!g.window) return;
