@@ -32,7 +32,21 @@ endif()
 
 install(FILES ${ST_PKG_DIR}/${ST_APP_ID}.desktop
         DESTINATION ${CMAKE_INSTALL_DATADIR}/applications COMPONENT app)
-install(FILES ${ST_PKG_DIR}/${ST_APP_ID}.metainfo.xml
+# The metainfo's newest <release> is the project version: when the version in project() is bumped before the release
+# notes are written into packaging/linux/, the installed copy gets an entry for it (dated today, or SOURCE_DATE_EPOCH)
+# so software centers and `flatpak info` never show the previous version. The source file keeps the curated list.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${ST_PKG_DIR}/${ST_APP_ID}.metainfo.xml)
+file(READ ${ST_PKG_DIR}/${ST_APP_ID}.metainfo.xml _st_metainfo)
+string(FIND "${_st_metainfo}" "<release version=\"${PROJECT_VERSION}\"" _st_has_release)
+if(_st_has_release EQUAL -1)
+    string(TIMESTAMP _st_today "%Y-%m-%d" UTC)
+    string(REPLACE "<releases>"
+        "<releases>\n    <release version=\"${PROJECT_VERSION}\" date=\"${_st_today}\">\n      <url>https://github.com/shadesofdeath/ShadeTube/releases/tag/v${PROJECT_VERSION}</url>\n    </release>"
+        _st_metainfo "${_st_metainfo}")
+    message(STATUS "LinuxPackaging: the metainfo has no <release> ${PROJECT_VERSION}: the installed copy gets one")
+endif()
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/${ST_APP_ID}.metainfo.xml "${_st_metainfo}")
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/${ST_APP_ID}.metainfo.xml
         DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo COMPONENT app)
 install(DIRECTORY ${ST_PKG_DIR}/icons/hicolor
         DESTINATION ${CMAKE_INSTALL_DATADIR}/icons COMPONENT app)

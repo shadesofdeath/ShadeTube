@@ -5822,9 +5822,12 @@ change), `--installed` / `--updated` (notice after an install or update; the set
    `shadetube_x.y.z-1~ubuntu24.04_amd64.deb`, `shadetube_x.y.z-1~ubuntu26.04_amd64.deb`,
    `ShadeTube-x.y.z-x86_64.AppImage`, `ShadeTube-x.y.z-x86_64.flatpak` and their `.sha256` to the same release and add
    their `sha256:` lines to the notes (the Windows updater only takes the zip, so the extra lines don't disturb it).
-   Before tagging, add a `<release version="x.y.z" date="YYYY-MM-DD">` entry at the top of `<releases>` in
-   `packaging/linux/io.github.shadesofdeath.ShadeTube.metainfo.xml` (software centers show it; `appstreamcli validate`
-   wants a date on every entry). Not done yet: a Flathub submission (a `flathub/io.github.shadesofdeath.ShadeTube`
+   The packages take the version from `project()` alone (file names, the .deb / .rpm version, the AppImage and the
+   Flatpak); if the metainfo has no `<release>` for it yet, `cmake/LinuxPackaging.cmake` adds one (dated at the
+   build, or `SOURCE_DATE_EPOCH`) to the installed copy. Still, before tagging, add the
+   `<release version="x.y.z" date="YYYY-MM-DD">` entry at the top of `<releases>` in
+   `packaging/linux/io.github.shadesofdeath.ShadeTube.metainfo.xml` so the repository keeps the list (software centers
+   show it; `appstreamcli validate` wants a date on every entry). Not done yet: a Flathub submission (a `flathub/io.github.shadesofdeath.ShadeTube`
    repository with the manifest's source switched to the git tag) and an apt repository / PPA; until then Linux users
    update by installing the new package.
 
