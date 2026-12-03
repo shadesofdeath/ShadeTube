@@ -110,8 +110,8 @@ void testBlacklist(const fs::path& dir) {
     const fs::path bad = fs::path(file).concat(L".bad");
     bl::setStoreFile(file);
     CHECK(bl::empty());
-    int notified = 0;
-    bl::onChanged([&] { ++notified; });
+    static int notified = 0;   // static: the listener stays registered after this function returns
+    bl::onChanged([] { ++notified; });
     const uint64_t rev0 = bl::revision();
 
     // Tracks: by id; another release of the same recording by title + first artist (same duration within 3 s, or a

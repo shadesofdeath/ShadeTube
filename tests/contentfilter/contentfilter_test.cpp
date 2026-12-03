@@ -217,8 +217,8 @@ void testPolicy() {
     blacklist::setStoreFile(g_dir / L"blacklist.json");
     f::setStoreFile(g_dir / L"content-filters-policy.json");
     f::setAiList(std::make_shared<f::AiList>(f::parseAiList(sampleCsv())));
-    int notified = 0;
-    f::onChanged([&notified] { ++notified; });
+    static int notified = 0;   // static: the listener stays registered after this function returns
+    f::onChanged([] { ++notified; });
     const Track ai = track("spotify:track:ai", "AI Song", {{sp(kIdA), "Velvet Dawn"}});
     const Track weak = track("yt:weak", "Weak", {{"ytm:artist:UC1", "Breaking Rust"}});
     const Track expl = track("spotify:track:ex", "Explicit", {{sp(kIdReal), "Rapper"}}, true);

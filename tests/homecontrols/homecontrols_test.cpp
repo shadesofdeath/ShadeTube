@@ -230,8 +230,8 @@ void testSnooze(const fs::path& dir) {
     const fs::path file = dir / L"snoozed.json";
     sz::setStoreFile(file);
     CHECK(sz::empty());
-    int told = 0;
-    sz::onChanged([&] { ++told; });
+    static int told = 0;   // static: the listener stays registered after this function returns
+    sz::onChanged([] { ++told; });
     const uint64_t rev0 = sz::revision();
 
     const Track funeral = track("spotify:track:4i8wHq3rPMpXnUBDzkClA4", "The Funeral", {kArtist}, 322000);
@@ -337,8 +337,8 @@ void testPrivate() {
     ps::init(0);
     CHECK(!ps::active());
     CHECK(allRecord());
-    int told = 0;
-    ps::onChanged([&] { ++told; });
+    static int told = 0;   // static: the listener stays registered after this function returns
+    ps::onChanged([] { ++told; });
 
     // Six hours: every recorder stops, the end time is what Settings keeps.
     ps::start(ps::Ends::AfterHours);

@@ -115,8 +115,8 @@ static void testStore() {
     const fs::path file = g_dir / "autoeq.json";
     autoeq::setStoreFile(file);
     CHECK(autoeq::profiles().empty());
-    int notified = 0;
-    autoeq::onChanged([&] { ++notified; });
+    static int notified = 0;   // static: the listener stays registered after this function returns
+    autoeq::onChanged([] { ++notified; });
     autoeq::DeviceProfile p;
     p.deviceId = L"{0.0.0.00000000}.{aaaa}";
     p.deviceName = "Kulaklık (USB)";
