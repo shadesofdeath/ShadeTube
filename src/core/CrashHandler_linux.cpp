@@ -2,10 +2,12 @@
 // report with the signal, the faulting address and a backtrace of the crashing thread to
 // <appData>/crashes/ShadeTube-<yyyymmdd-hhmmss>-<pid>.log (the newest kMaxDumps are kept), then the signal is raised
 // again with its default action (a core dump when the system keeps them). The handler only uses async-signal-safe calls
-// (open / write / close, backtrace_symbols_fd); everything else is prepared by install(). It runs on an alternate
-// signal stack, so a stack overflow on the thread that installed it (the UI thread) is still reported.
+// (open / write / close, backtrace_symbols_fd; log::crashFlush writes the log's waiting lines first); everything else
+// is prepared by install(). It runs on an alternate signal stack, so a stack overflow on the thread that installed it
+// (the UI thread) is still reported.
 #include "core/CrashHandler.h"
 
+#include "core/Log.h"
 #include "core/Paths.h"
 
 #include <execinfo.h>
@@ -149,7 +151,10 @@ void writeReport(int sig, const siginfo_t* info) {
 
 void onSignal(int sig, siginfo_t* info, void*) {
     int expected = 0;
-    if (g.claimed.compare_exchange_strong(expected, 1)) writeReport(sig, info);
+    if (g.claimed.compare_exchange_strong(expected, 1)) {
+        log::crashFlush();   // the log's waiting lines first: the lead-up of the crash
+        writeReport(sig, info);
+    }
     // The default action now (SA_RESETHAND reset it): the process dies of the same signal.
     ::signal(sig, SIG_DFL);
     ::raise(sig);
