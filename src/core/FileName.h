@@ -8,8 +8,10 @@
 //  - then leading spaces and trailing spaces / dots go (Windows drops them from a created folder, so a path that kept
 //    them names a folder that does not exist);
 //  - device names (CON, NUL.mp3, COM1, LPT¹, CONIN$...) get a "_" in front; an empty result is "_".
-// Linux (FileName.cpp): only "/" and NUL are refused there; control characters, spaces, a leading "." and a 200-byte
-// UTF-8 cap are handled instead (see the Linux sanitizeFileName).
+// Linux (FileName.cpp): the same rules (portable names: exFAT / NTFS / FAT drives, Samba shares, a library moved
+// between the systems), the cut counted in UTF-16 units too; device names stay ordinary names there, a leading "."
+// becomes "_" and a name is at most 200 UTF-8 bytes. Only names the app makes go through it: existing files are read
+// by the bytes of their names.
 #include <string>
 #include <string_view>
 

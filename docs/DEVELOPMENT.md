@@ -5129,9 +5129,12 @@ pass their offline tests on Linux; Windows builds exactly as before.
   A sandbox profile (`SHADETUBE_DATA_DIR`), `SHADETUBE_SECRET_BACKEND=file` and `secret::useDerivedKeyOnly` (tests)
   never touch the user's keyring (`SHADETUBE_SECRET_BACKEND=keyring` tries it anyway, e.g. under a private
   `dbus-run-session`).
-- **Files**: `SafeFile` writes with fsync + rename + a directory fsync, mode 0600. `sanitizeFileName` on Linux replaces
-  only `/`, NUL and control characters, keeps names within 200 UTF-8 bytes and turns a leading dot into `_` (no hidden
-  files). `envVar()` (`core/Env`) reads the environment the same way on both (Windows: `GetEnvironmentVariableW`, which
+- **Files**: `SafeFile` writes with fsync + rename + a directory fsync, mode 0600. `sanitizeFileName` makes portable
+  names on Linux too (downloads, podcast episodes): Windows' characters and control characters become `_`, trailing
+  spaces / dots go and the cut counts UTF-16 units, so a library on an exFAT / NTFS / FAT drive or a Samba share works
+  and moves between the systems under the same names; device names (`CON`...) stay ordinary names there, a leading
+  dot becomes `_` (no hidden files) and a name keeps within 200 UTF-8 bytes. Existing files are read and scanned by
+  the bytes of their names. `envVar()` (`core/Env`) reads the environment the same way on both (Windows: `GetEnvironmentVariableW`, which
   also sees variables set at run time). The song cache (`player/AudioCache`) has small per-platform file helpers.
 - **Diagnostics**: a fatal signal writes a text report with a backtrace to `<appData>/crashes/` (no minidump);
   `MemoryStats` reads `/proc/self` and glibc's allocator.
