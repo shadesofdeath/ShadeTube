@@ -18,6 +18,7 @@
 #include "app/Radio.h"
 #include "app/Social.h"
 #include "app/Source.h"
+#include "app/SystemOpen.h"
 #include "core/I18n.h"
 #include "core/Settings.h"
 #include "core/Utf.h"
@@ -88,7 +89,7 @@ std::optional<ArtistPage> demoArtist(const std::filesystem::path& dir) {
 }
 
 void openUrl(const std::string& url) {
-    ShellExecuteW(nullptr, L"open", toWide(url).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    sysopen::url(url);
 }
 
 void playArtist(std::vector<Track> top, const std::string& uri, const std::wstring& name, bool shuffle) {

@@ -1,10 +1,12 @@
 #include "audio/Downloader.h"
 
 #include "audio/Decoder.h"
+#include "audio/FileIo.h"
 #include "audio/ProgressiveBuffer.h"
 #include "core/Log.h"
 #include "core/Utf.h"
 
+#ifdef _WIN32
 #include <windows.h>
 
 #include <mfapi.h>
@@ -12,6 +14,13 @@
 #include <mfidl.h>
 #include <mfreadwrite.h>
 #include <wrl/client.h>
+#else
+extern "C" {
+#include <libavcodec/avcodec.h>
+#include <libavformat/avformat.h>
+#include <libavutil/channel_layout.h>
+}
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -24,13 +33,16 @@
 namespace st::audio {
 namespace {
 
+#ifdef _WIN32
 using Microsoft::WRL::ComPtr;
+#endif
 
 constexpr int64_t kHnsPerSecond = 10'000'000;
 constexpr int64_t kFadeMs = 8;              // raised-cosine fade-out before / fade-in after every splice
 constexpr int64_t kResyncToleranceMs = 50;  // decoder timestamp vs. frame counter drift that means a real gap
 constexpr int64_t kMinKeptMs = 10'000;      // cuts that would leave less than this are bogus data: ignored
 
+#ifdef _WIN32
 // RAII COM + Media Foundation for one download worker call.
 struct MfScope {
     bool ok = false;
@@ -45,12 +57,137 @@ struct MfScope {
     }
 };
 
+void removeFile(const std::wstring& path) { DeleteFileW(path.c_str()); }
+
 // A sibling temp path that KEEPS the .mp3 extension — MFCreateSinkWriterFromURL picks the output container
 // from the extension, so ".part" would leave it with no MP3 sink.
 std::wstring tempSibling(const std::wstring& path) {
     std::filesystem::path p(path);
     return (p.parent_path() / (p.stem().wstring() + L".part" + p.extension().wstring())).wstring();
 }
+#else
+struct MfScope {
+    bool ok = true;   // FFmpeg needs no per-thread setup
+};
+
+void removeFile(const std::wstring& path) {
+    std::error_code ec;
+    std::filesystem::remove(plat::fsPath(path), ec);
+}
+
+std::wstring tempSibling(const std::wstring& path) {
+    const std::filesystem::path p = plat::fsPath(path);
+    return toWide((p.parent_path() / (p.stem().string() + ".part" + p.extension().string())).string());
+}
+
+// MP3 out on Linux: FFmpeg's libmp3lame encoder (CBR at the requested bitrate) through its MP3 muxer, which puts a
+// Xing / LAME header first: the exact length and the encoder delay / padding for gapless players (Media Foundation's
+// sink writes an iTunSMPB comment instead). No ID3 tag of its own: ours is prepended afterwards as on Windows.
+class Mp3Writer {
+public:
+    ~Mp3Writer() {
+        if (fmt_) {
+            if (fmt_->pb) avio_closep(&fmt_->pb);
+            avformat_free_context(fmt_);
+        }
+        av_frame_free(&frame_);
+        av_packet_free(&packet_);
+        avcodec_free_context(&codec_);
+    }
+
+    bool create(const std::wstring& path) {
+        path_ = plat::fsPath(path).string();
+        if (avformat_alloc_output_context2(&fmt_, nullptr, "mp3", path_.c_str()) < 0 || !fmt_) return false;
+        return avio_open(&fmt_->pb, path_.c_str(), AVIO_FLAG_WRITE) >= 0;
+    }
+
+    bool open(uint32_t rate, uint32_t channels, int kbps) {
+        const AVCodec* codec = avcodec_find_encoder(AV_CODEC_ID_MP3);
+        if (!codec) {
+            ST_LOG_ERROR("download", "no MP3 encoder in this FFmpeg (libmp3lame)");
+            return false;
+        }
+        codec_ = avcodec_alloc_context3(codec);
+        frame_ = av_frame_alloc();
+        packet_ = av_packet_alloc();
+        if (!codec_ || !frame_ || !packet_) return false;
+        codec_->sample_rate = static_cast<int>(rate);
+        av_channel_layout_default(&codec_->ch_layout, static_cast<int>(channels));
+        codec_->sample_fmt = AV_SAMPLE_FMT_S16P;
+        codec_->bit_rate = static_cast<int64_t>(kbps) * 1000;
+        codec_->time_base = {1, static_cast<int>(rate)};
+        if (avcodec_open2(codec_, codec, nullptr) < 0) return false;
+        stream_ = avformat_new_stream(fmt_, nullptr);
+        if (!stream_ || avcodec_parameters_from_context(stream_->codecpar, codec_) < 0) return false;
+        stream_->time_base = codec_->time_base;
+        AVDictionary* opts = nullptr;
+        av_dict_set(&opts, "id3v2_version", "0", 0);   // no tag: ours comes in front later
+        av_dict_set(&opts, "write_id3v1", "0", 0);
+        av_dict_set(&opts, "write_xing", "1", 0);
+        const bool ok = avformat_write_header(fmt_, &opts) >= 0;
+        av_dict_free(&opts);
+        channels_ = channels;
+        frameSize_ = codec_->frame_size > 0 ? codec_->frame_size : 1152;
+        return ok;
+    }
+
+    // Interleaved 16-bit frames.
+    bool write(const int16_t* pcm, size_t frames) {
+        pending_.insert(pending_.end(), pcm, pcm + frames * channels_);
+        while (pending_.size() / channels_ >= static_cast<size_t>(frameSize_))
+            if (!encode(frameSize_)) return false;
+        return true;
+    }
+
+    bool finish() {
+        if (!pending_.empty() && !encode(static_cast<int>(pending_.size() / channels_))) return false;
+        if (avcodec_send_frame(codec_, nullptr) < 0) return false;
+        if (!drain()) return false;
+        const bool ok = av_write_trailer(fmt_) >= 0;   // fills in the Xing / LAME header
+        return avio_closep(&fmt_->pb) >= 0 && ok;
+    }
+
+private:
+    bool encode(int frames) {
+        av_frame_unref(frame_);
+        frame_->nb_samples = frames;
+        frame_->format = AV_SAMPLE_FMT_S16P;
+        frame_->sample_rate = codec_->sample_rate;
+        if (av_channel_layout_copy(&frame_->ch_layout, &codec_->ch_layout) < 0 || av_frame_get_buffer(frame_, 0) < 0) return false;
+        for (uint32_t c = 0; c < channels_; ++c) {
+            auto* dst = reinterpret_cast<int16_t*>(frame_->data[c]);
+            for (int i = 0; i < frames; ++i) dst[i] = pending_[size_t(i) * channels_ + c];
+        }
+        frame_->pts = pts_;
+        pts_ += frames;
+        pending_.erase(pending_.begin(), pending_.begin() + static_cast<std::ptrdiff_t>(size_t(frames) * channels_));
+        if (avcodec_send_frame(codec_, frame_) < 0) return false;
+        return drain();
+    }
+
+    bool drain() {
+        for (;;) {
+            const int r = avcodec_receive_packet(codec_, packet_);
+            if (r == AVERROR(EAGAIN) || r == AVERROR_EOF) return true;
+            if (r < 0) return false;
+            av_packet_rescale_ts(packet_, codec_->time_base, stream_->time_base);
+            packet_->stream_index = stream_->index;
+            if (av_write_frame(fmt_, packet_) < 0) return false;   // takes the packet's data (and unrefs it)
+        }
+    }
+
+    std::string path_;
+    AVFormatContext* fmt_ = nullptr;
+    AVStream* stream_ = nullptr;
+    AVCodecContext* codec_ = nullptr;
+    AVFrame* frame_ = nullptr;
+    AVPacket* packet_ = nullptr;
+    uint32_t channels_ = 2;
+    int frameSize_ = 1152;
+    int64_t pts_ = 0;
+    std::vector<int16_t> pending_;
+};
+#endif
 
 std::shared_ptr<ProgressiveBuffer> openSource(const DownloadRequest& req) {
     // A local file ignores the URL; ProgressiveBuffer reads it into memory with the same machinery.
@@ -116,9 +253,18 @@ void apicFrame(std::vector<uint8_t>& frames, const std::vector<uint8_t>& jpeg) {
 void utf16Bom(std::vector<uint8_t>& data, const std::string& utf8, bool terminate) {
     data.push_back(0xFF);
     data.push_back(0xFE);
+    auto unit = [&](uint32_t u) {
+        data.push_back(static_cast<uint8_t>(u & 0xFF));
+        data.push_back(static_cast<uint8_t>((u >> 8) & 0xFF));
+    };
     for (wchar_t ch : toWide(utf8)) {
-        data.push_back(static_cast<uint8_t>(ch & 0xFF));
-        data.push_back(static_cast<uint8_t>((ch >> 8) & 0xFF));
+        const auto c = static_cast<uint32_t>(ch);
+        if (c > 0xFFFF) {   // Linux (UTF-32 wchar_t): a surrogate pair
+            unit(0xD800 + ((c - 0x10000) >> 10));
+            unit(0xDC00 + ((c - 0x10000) & 0x3FF));
+        } else {
+            unit(c);
+        }
     }
     if (terminate) {
         data.push_back(0);
@@ -383,6 +529,7 @@ DownloadStatus encodeMp3(const DownloadRequest& req, const std::function<void(fl
         }
     }
 
+#ifdef _WIN32
     // Output MP3 type.
     ComPtr<IMFMediaType> outType;
     MFCreateMediaType(&outType);
@@ -413,6 +560,17 @@ DownloadStatus encodeMp3(const DownloadRequest& req, const std::function<void(fl
         closeSource(buffer);
         return DownloadStatus::EncodeError;
     }
+#else
+    Mp3Writer writer;
+    if (!writer.create(tempPath)) {
+        closeSource(buffer);
+        return DownloadStatus::IoError;
+    }
+    if (!writer.open(rate, channels, req.mp3Kbps)) {
+        closeSource(buffer);
+        return DownloadStatus::EncodeError;
+    }
+#endif
 
     DownloadStatus status = DownloadStatus::Ok;
     std::vector<float> scratch;
@@ -454,6 +612,7 @@ DownloadStatus encodeMp3(const DownloadRequest& req, const std::function<void(fl
             srcFrames += frames;
 
             if (kept > 0) {
+#ifdef _WIN32
                 const DWORD bytes = static_cast<DWORD>(pcm.size() * sizeof(int16_t));
                 ComPtr<IMFMediaBuffer> mbuf;
                 ComPtr<IMFSample> sample;
@@ -477,6 +636,13 @@ DownloadStatus encodeMp3(const DownloadRequest& req, const std::function<void(fl
                     status = DownloadStatus::EncodeError;
                     break;
                 }
+#else
+                outFrames += kept;
+                if (!writer.write(pcm.data(), static_cast<size_t>(kept))) {
+                    status = DownloadStatus::EncodeError;
+                    break;
+                }
+#endif
             }
             if (progress && durationHns > 0)
                 progress(std::min(0.98f, static_cast<float>(static_cast<double>(srcPos) * kHnsPerSecond / rate / durationHns)));
@@ -485,10 +651,14 @@ DownloadStatus encodeMp3(const DownloadRequest& req, const std::function<void(fl
     }
 
     if (status == DownloadStatus::Ok && outFrames == 0) status = DownloadStatus::DecodeError;   // nothing decoded
+#ifdef _WIN32
     if (status == DownloadStatus::Ok) {
         if (FAILED(writer->Finalize())) status = DownloadStatus::EncodeError;
     }
     writer.Reset();
+#else
+    if (status == DownloadStatus::Ok && !writer.finish()) status = DownloadStatus::EncodeError;
+#endif
     closeSource(buffer);
 
     const auto toMs = [rate](int64_t frames) { return (frames * 1000 + rate / 2) / rate; };
@@ -503,13 +673,13 @@ DownloadStatus encodeMp3(const DownloadRequest& req, const std::function<void(fl
 }
 
 DownloadStatus finalizeMp3WithTag(const DownloadRequest& req, const std::wstring& tempPath) {
-    std::ifstream in(tempPath, std::ios::binary);
+    std::ifstream in(plat::fsPath(tempPath), std::ios::binary);
     if (!in) return DownloadStatus::IoError;
     std::vector<uint8_t> sinkFrames;
     const size_t sinkTag = takeSinkTag(in, sinkFrames);
     const std::vector<uint8_t> tag = buildId3(req, sinkFrames);
     if (!tag.empty() && sinkTag > 0) in.seekg(static_cast<std::streamoff>(sinkTag));   // merged into ours: skip it
-    std::ofstream outFile(req.outPath, std::ios::binary | std::ios::trunc);
+    std::ofstream outFile(plat::fsPath(req.outPath), std::ios::binary | std::ios::trunc);
     if (!outFile) return DownloadStatus::IoError;
     if (!tag.empty()) outFile.write(reinterpret_cast<const char*>(tag.data()), static_cast<std::streamsize>(tag.size()));
     auto buf = std::make_unique<char[]>(64 * 1024);
@@ -519,7 +689,7 @@ DownloadStatus finalizeMp3WithTag(const DownloadRequest& req, const std::wstring
     }
     in.close();
     outFile.close();
-    DeleteFileW(tempPath.c_str());
+    removeFile(tempPath);
     return outFile ? DownloadStatus::Ok : DownloadStatus::IoError;
 }
 
@@ -583,7 +753,7 @@ DownloadStatus downloadTrack(const DownloadRequest& req, const std::function<voi
         std::vector<uint8_t> data;
         const auto st = fetchAll(req, progress, cancel, data, 1.0f);
         if (st != DownloadStatus::Ok) return st;
-        std::ofstream f(req.outPath, std::ios::binary | std::ios::trunc);
+        std::ofstream f(plat::fsPath(req.outPath), std::ios::binary | std::ios::trunc);
         if (!f) return DownloadStatus::IoError;
         f.write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()));
         return f ? DownloadStatus::Ok : DownloadStatus::IoError;
@@ -591,15 +761,15 @@ DownloadStatus downloadTrack(const DownloadRequest& req, const std::function<voi
 
     // MP3: decode (+ cut) + encode to a temp file, then prepend the ID3 tag into the final path.
     const std::wstring temp = tempSibling(req.outPath);
-    DeleteFileW(temp.c_str());
+    removeFile(temp);
     DownloadStats local;
     const auto st = encodeMp3(req, progress, cancel, temp, local);
     if (st != DownloadStatus::Ok) {
-        DeleteFileW(temp.c_str());
+        removeFile(temp);
         return st;
     }
     const auto fin = finalizeMp3WithTag(req, temp);
-    DeleteFileW(temp.c_str());   // finalize's early IoError returns leave it behind (no-op when already gone)
+    removeFile(temp);   // finalize's early IoError returns leave it behind (no-op when already gone)
     if (fin == DownloadStatus::Ok) {
         if (stats) *stats = local;
         if (progress) progress(1.0f);

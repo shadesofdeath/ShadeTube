@@ -8,8 +8,17 @@
 #include "core/SafeFile.h"
 #include "core/Utf.h"
 
+#ifdef _WIN32
 #include <windows.h>
 #include <winhttp.h>
+#else
+// Linux: the media transport over libcurl (core/Http prepareCurl: the shared pool and the proxy); Sleep / DWORD.
+#include "app/WinCompat_linux.h"
+
+#include <curl/curl.h>
+
+#include <cstring>
+#endif
 
 #include <YoutubeExplode/Exceptions.hpp>
 
@@ -25,7 +34,9 @@
 #include <sstream>
 #include <unordered_set>
 
+#ifdef _WIN32
 #pragma comment(lib, "winhttp.lib")
+#endif
 
 namespace st::app::podcast {
 
@@ -38,6 +49,10 @@ namespace {
 // ---- small string helpers -------------------------------------------------------------------------------------------
 
 bool isSpace(char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; }
+
+#ifndef _WIN32
+long long _atoi64(const char* s) { return std::strtoll(s, nullptr, 10); }   // MSVC's CRT name
+#endif
 
 std::string trim(std::string_view s) {
     size_t b = 0, e = s.size();
@@ -252,13 +267,27 @@ bool validUtf8(std::string_view s) {
     return true;
 }
 
-std::string fromCodePage(std::string_view s, UINT codePage) {
-    if (s.empty()) return {};
-    const int wn = MultiByteToWideChar(codePage, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
-    std::wstring w(static_cast<size_t>(std::max(0, wn)), L'\0');
-    if (wn > 0) MultiByteToWideChar(codePage, 0, s.data(), static_cast<int>(s.size()), w.data(), wn);
-    return toUtf8(w);
+#ifndef _WIN32
+// Linux: wchar_t holds UTF-32, so text read as UTF-16 units gets its surrogate pairs joined (an unpaired one stays and
+// becomes U+FFFD in toUtf8, as it does on Windows).
+std::wstring joinSurrogates(const std::wstring& w) {
+    std::wstring out;
+    out.reserve(w.size());
+    for (size_t i = 0; i < w.size(); ++i) {
+        const auto c = static_cast<uint32_t>(w[i]);
+        if (c >= 0xD800 && c <= 0xDBFF && i + 1 < w.size()) {
+            const auto d = static_cast<uint32_t>(w[i + 1]);
+            if (d >= 0xDC00 && d <= 0xDFFF) {
+                out.push_back(static_cast<wchar_t>(0x10000 + ((c - 0xD800) << 10) + (d - 0xDC00)));
+                ++i;
+                continue;
+            }
+        }
+        out.push_back(w[i]);
+    }
+    return out;
 }
+#endif
 
 // The document as UTF-8: BOMs removed, UTF-16 converted, and bytes that aren't valid UTF-8 read as Windows-1252 (what
 // feeds declaring ISO-8859-1 / windows-1252 really contain). A declaration of Latin-1 over valid UTF-8 is a mistake
@@ -276,6 +305,9 @@ std::string documentUtf8(std::string_view doc) {
                 const auto hi = static_cast<unsigned char>(doc[2 + i * 2 + (b0 == 0xFF ? 1 : 0)]);
                 w[i] = static_cast<wchar_t>(lo | (hi << 8));
             }
+#ifndef _WIN32
+            w = joinSurrogates(w);
+#endif
             return toUtf8(w);
         }
     }
@@ -1068,7 +1100,7 @@ std::vector<std::wstring> matchWords(std::string_view text) {
     return kept.empty() ? all : kept;
 }
 
-std::wstring joined(const std::vector<std::wstring>& words) {
+[[maybe_unused]] std::wstring joined(const std::vector<std::wstring>& words) {
     std::wstring s;
     for (const auto& w : words) s += (s.empty() ? L"" : L" ") + w;
     return s;
@@ -1354,6 +1386,7 @@ fs::path downloadPath(const fs::path& root, const Episode& e) {
 
 namespace {
 
+#ifdef _WIN32
 struct Handle {
     HINTERNET h = nullptr;
     Handle() = default;
@@ -1468,6 +1501,206 @@ Response openGet(HINTERNET session, const std::string& firstUrl, const std::wstr
     }
 }
 
+// Up to `n` bytes of the body; 0 at its end.
+size_t readSome(Response& r, char* buf, size_t n) {
+    DWORD available = 0;
+    if (!WinHttpQueryDataAvailable(r.req, &available)) throw winHttpError("read");
+    if (available == 0) return 0;
+    DWORD got = 0;
+    if (!WinHttpReadData(r.req, buf, static_cast<DWORD>(std::min<size_t>(available, n)), &got)) throw winHttpError("read");
+    return got;
+}
+#else
+// Linux: one GET through libcurl with WinHTTP's contract above. A curl multi handle drives the transfer so the body can
+// be pulled piece by piece like WinHttpQueryDataAvailable / WinHttpReadData: readSome() runs it until data is there or
+// it ended. Connect within 10 s, then no 20 s without a byte (WinHTTP's timeouts); no cookies (none are kept), raw
+// bodies (no Accept-Encoding, as WinHTTP sent none here).
+struct Request {
+    CURL* easy = nullptr;
+    CURLM* multi = nullptr;
+    curl_slist* headers = nullptr;
+    std::string buffer;              // received, not read yet (from `offset`)
+    size_t offset = 0;
+    bool done = false;
+    CURLcode result = CURLE_OK;
+    bool headersDone = false;        // the final response's headers are in
+    bool follow = false;             // libcurl follows redirects itself
+    bool hasLocation = false;        // the response being read has a Location
+    std::string contentType, contentLength, contentRange, location;
+    char errorBuffer[CURL_ERROR_SIZE] = {};
+
+    Request() = default;
+    Request(const Request&) = delete;
+    Request& operator=(const Request&) = delete;
+    ~Request() {
+        if (multi && easy) curl_multi_remove_handle(multi, easy);
+        if (easy) curl_easy_cleanup(easy);
+        if (multi) curl_multi_cleanup(multi);
+        if (headers) curl_slist_free_all(headers);
+    }
+
+    std::string error(const char* what) const {
+        if (result == CURLE_OPERATION_TIMEDOUT) return std::format("{} failed (timed out)", what);
+        return std::format("{} failed (curl {}: {})", what, static_cast<int>(result), *errorBuffer ? errorBuffer : curl_easy_strerror(result));
+    }
+
+    // Runs the transfer until there is unread data, the final headers are in (`untilHeaders`) or it ended.
+    void pump(bool untilHeaders) {
+        while (!done && offset >= buffer.size() && !(untilHeaders && headersDone)) {
+            int running = 0;
+            if (curl_multi_perform(multi, &running) != CURLM_OK) {
+                done = true;
+                result = CURLE_RECV_ERROR;
+                break;
+            }
+            int left = 0;
+            while (CURLMsg* msg = curl_multi_info_read(multi, &left)) {
+                if (msg->msg != CURLMSG_DONE) continue;
+                done = true;
+                result = msg->data.result;
+                proxy::reportCurl(easy, static_cast<int>(result));
+            }
+            if (done || offset < buffer.size() || (untilHeaders && headersDone)) break;
+            curl_multi_poll(multi, nullptr, 0, 1000, nullptr);
+        }
+    }
+
+    static size_t onBody(char* data, size_t size, size_t count, void* user) {
+        auto* q = static_cast<Request*>(user);
+        if (q->offset >= q->buffer.size()) {
+            q->buffer.clear();
+            q->offset = 0;
+        }
+        q->buffer.append(data, size * count);
+        return size * count;
+    }
+
+    static size_t onHeader(char* data, size_t size, size_t count, void* user) {
+        auto* q = static_cast<Request*>(user);
+        std::string_view line(data, size * count);
+        while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) line.remove_suffix(1);
+        if (line.starts_with("HTTP/")) {   // a new response (a redirect's, 100 Continue): its headers start here
+            q->contentType.clear();
+            q->contentLength.clear();
+            q->contentRange.clear();
+            q->location.clear();
+            q->hasLocation = false;
+            return size * count;
+        }
+        if (line.empty()) {   // the end of a response's headers: the final one unless libcurl goes on
+            long status = 0;
+            curl_easy_getinfo(q->easy, CURLINFO_RESPONSE_CODE, &status);
+            const bool redirect = status >= 300 && status < 400 && q->hasLocation;
+            if (status >= 200 && !(q->follow && redirect)) q->headersDone = true;
+            return size * count;
+        }
+        const size_t colon = line.find(':');
+        if (colon == std::string_view::npos) return size * count;
+        const std::string name = asciiLower(std::string(line.substr(0, colon)));
+        std::string value = trim(line.substr(colon + 1));
+        if (name == "content-type") q->contentType = std::move(value);
+        else if (name == "content-length") q->contentLength = std::move(value);
+        else if (name == "content-range") q->contentRange = std::move(value);
+        else if (name == "location") {
+            q->location = std::move(value);
+            q->hasLocation = true;
+        }
+        return size * count;
+    }
+};
+
+struct Response {
+    std::unique_ptr<Request> req;
+    int status = 0;
+    std::string finalUrl;
+    std::string contentType;        // lower case, without parameters
+    int64_t contentLength = -1;     // -1 = unknown
+    int64_t rangeTotal = -1;        // "Content-Range: bytes a-b/total" (-1 = none / unknown)
+};
+
+std::string mediaType(std::wstring raw) {
+    std::string t = asciiLower(toUtf8(raw));
+    if (const size_t semi = t.find(';'); semi != std::string::npos) t.resize(semi);
+    return trim(t);
+}
+
+// A GET of `firstUrl`; redirects as in the Windows openGet (checked hop by hop here with `allow`, else libcurl follows).
+Response openGet(const std::string& userAgent, const std::string& firstUrl, const std::wstring& headers,
+                 const std::function<bool(const std::string&)>& allow) {
+    std::string url = firstUrl;
+    for (int hop = 0;; ++hop) {
+        if (allow && !allow(url)) throw PodcastError(hop == 0 ? "an address on the local network" : "redirected to the local network");
+        const std::string lower = asciiLower(url.substr(0, 8));
+        if (lower.rfind("http://", 0) != 0 && lower.rfind("https://", 0) != 0) throw PodcastError("invalid URL");
+        Response r;
+        r.req = std::make_unique<Request>();
+        Request& q = *r.req;
+        q.easy = curl_easy_init();
+        q.multi = curl_multi_init();
+        if (!q.easy || !q.multi) throw PodcastError("libcurl unavailable");
+        q.follow = !allow;
+        http::prepareCurl(q.easy, url);
+        curl_easy_setopt(q.easy, CURLOPT_HTTPGET, 1L);
+        curl_easy_setopt(q.easy, CURLOPT_USERAGENT, userAgent.c_str());
+        curl_easy_setopt(q.easy, CURLOPT_CONNECTTIMEOUT, 10L);
+        curl_easy_setopt(q.easy, CURLOPT_LOW_SPEED_LIMIT, 1L);
+        curl_easy_setopt(q.easy, CURLOPT_LOW_SPEED_TIME, 20L);
+        curl_easy_setopt(q.easy, CURLOPT_FOLLOWLOCATION, q.follow ? 1L : 0L);
+        curl_easy_setopt(q.easy, CURLOPT_MAXREDIRS, static_cast<long>(http::kMaxRedirects));
+        curl_easy_setopt(q.easy, CURLOPT_WRITEFUNCTION, &Request::onBody);
+        curl_easy_setopt(q.easy, CURLOPT_WRITEDATA, &q);
+        curl_easy_setopt(q.easy, CURLOPT_HEADERFUNCTION, &Request::onHeader);
+        curl_easy_setopt(q.easy, CURLOPT_HEADERDATA, &q);
+        curl_easy_setopt(q.easy, CURLOPT_ERRORBUFFER, q.errorBuffer);
+        for (size_t at = 0; at < headers.size();) {   // "Name: value\r\n..." as WinHTTP takes them
+            size_t end = headers.find(L"\r\n", at);
+            if (end == std::wstring::npos) end = headers.size();
+            if (end > at) q.headers = curl_slist_append(q.headers, toUtf8(headers.substr(at, end - at)).c_str());
+            at = end + 2;
+        }
+        if (q.headers) curl_easy_setopt(q.easy, CURLOPT_HTTPHEADER, q.headers);
+        if (curl_multi_add_handle(q.multi, q.easy) != CURLM_OK) throw PodcastError("libcurl unavailable");
+        q.pump(true);
+        long status = 0;
+        curl_easy_getinfo(q.easy, CURLINFO_RESPONSE_CODE, &status);
+        if (!q.headersDone && (q.result != CURLE_OK || status == 0)) throw PodcastError(q.error("receive"));
+        r.status = static_cast<int>(status);
+        if (allow && (status == 301 || status == 302 || status == 303 || status == 307 || status == 308)) {
+            if (std::string next = http::resolveUrl(url, q.location); !next.empty()) {
+                if (hop >= http::kMaxRedirects) throw PodcastError("too many redirects");
+                url = std::move(next);
+                continue;
+            }
+        }
+        if (const char* effective = nullptr; curl_easy_getinfo(q.easy, CURLINFO_EFFECTIVE_URL, &effective) == CURLE_OK && effective)
+            r.finalUrl = effective;
+        if (r.finalUrl.empty()) r.finalUrl = url;
+        r.contentType = mediaType(toWide(q.contentType));
+        if (!q.contentLength.empty()) r.contentLength = std::strtoll(q.contentLength.c_str(), nullptr, 10);
+        if (const std::string& range = q.contentRange; !range.empty()) {
+            const size_t slash = range.rfind('/');
+            if (slash != std::string::npos && slash + 1 < range.size() && range[slash + 1] != '*')
+                r.rangeTotal = std::strtoll(range.c_str() + slash + 1, nullptr, 10);
+        }
+        return r;
+    }
+}
+
+// Up to `n` bytes of the body; 0 at its end.
+size_t readSome(Response& r, char* buf, size_t n) {
+    Request& q = *r.req;
+    q.pump(false);
+    if (q.offset >= q.buffer.size()) {
+        if (q.result != CURLE_OK) throw PodcastError(q.error("read"));
+        return 0;
+    }
+    const size_t got = std::min(n, q.buffer.size() - q.offset);
+    std::memcpy(buf, q.buffer.data() + q.offset, got);
+    q.offset += got;
+    return got;
+}
+#endif
+
 bool htmlPage(const std::string& contentType) { return contentType == "text/html" || contentType == "application/xhtml+xml"; }
 
 } // namespace
@@ -1498,7 +1731,9 @@ struct Client::Impl {
         Clock::time_point at;
     };
     std::unordered_map<std::string, Entry> cache;
+#ifdef _WIN32
     HINTERNET sessions[3] = {};     // one per kind of the app-wide proxy setting (core/Proxy)
+#endif
     std::mutex politeMu;            // findFeed's request slots
     Clock::time_point nextPolite{};
     // Where a call without `allowLocal` may send requests (the URL and every redirect hop); tests replace it.
@@ -1531,6 +1766,7 @@ struct Client::Impl {
         ct.throwIfCancellationRequested();
     }
 
+#ifdef _WIN32
     ~Impl() {
         for (HINTERNET s : sessions)
             if (s) WinHttpCloseHandle(s);
@@ -1542,6 +1778,13 @@ struct Client::Impl {
         if (!s) s = static_cast<HINTERNET>(proxy::openSession(toWide(userAgent).c_str(), 0, kind));
         return s;
     }
+#else
+    // Linux: a transfer per request on core/Http's shared pool, with the proxy setting of the moment.
+    std::string mediaSession() {
+        std::lock_guard lock(mu);
+        return userAgent;
+    }
+#endif
 };
 
 Client& Client::shared() {
@@ -1747,12 +1990,7 @@ std::string Client::fetchHead(const std::string& url, size_t bytes, bool allowLo
     std::vector<char> buf(64 * 1024);
     while (out.size() < bytes) {
         ct.throwIfCancellationRequested();
-        DWORD available = 0;
-        if (!WinHttpQueryDataAvailable(r.req, &available)) throw winHttpError("read");
-        if (available == 0) break;
-        DWORD got = 0;
-        const DWORD want = static_cast<DWORD>(std::min<size_t>({available, buf.size(), bytes - out.size()}));
-        if (!WinHttpReadData(r.req, buf.data(), want, &got)) throw winHttpError("read");
+        const size_t got = readSome(r, buf.data(), std::min(buf.size(), bytes - out.size()));
         if (got == 0) break;
         out.append(buf.data(), got);
     }
@@ -1773,14 +2011,14 @@ int64_t Client::download(const std::string& url, const fs::path& target, bool al
         have = 0;
     }
     auto finish = [&](int64_t size) {
-        if (!MoveFileExW(part.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-            throw PodcastError(std::format("could not move the file into place (error {})", GetLastError()));
+        if (!safefile::replace(part, target))
+            throw PodcastError(std::format("could not move the file into place (error {})", safefile::lastError()));
         return size;
     };
     if (media.length > 0 && have == media.length) return finish(have);
 
     const uint64_t proxyGeneration = proxy::generation();
-    const HINTERNET session = impl_->mediaSession();
+    const auto session = impl_->mediaSession();
     // The resolved URL may redirect again now (its server decides): the same per-hop check.
     const auto check = impl_->urlCheck(allowLocal);
     Response r = openGet(session, media.url, have > 0 ? std::format(L"Range: bytes={}-\r\n", have) : std::wstring(), check);
@@ -1795,7 +2033,11 @@ int64_t Client::download(const std::string& url, const fs::path& target, bool al
     const int64_t total = media.length > 0 ? media.length : r.contentLength >= 0 ? have + r.contentLength : 0;
     if (total > kMaxDownload) throw PodcastError("file too large");
 
+#ifdef _WIN32
     FILE* f = _wfopen(part.c_str(), have > 0 ? L"ab" : L"wb");
+#else
+    FILE* f = std::fopen(part.c_str(), have > 0 ? "ab" : "wb");
+#endif
     if (!f) throw PodcastError("could not create the file");
     int64_t done = have;
     int64_t reported = -1;
@@ -1805,14 +2047,10 @@ int64_t Client::download(const std::string& url, const fs::path& target, bool al
             if (cancel.load()) throw PodcastError("canceled");
             // Not another byte the old way once the proxy setting changed (the .part file resumes on a retry).
             if (proxy::generation() != proxyGeneration) throw PodcastError("the proxy setting changed");
-            DWORD available = 0;
-            if (!WinHttpQueryDataAvailable(r.req, &available)) throw winHttpError("read");
-            if (available == 0) break;
-            DWORD got = 0;
-            if (!WinHttpReadData(r.req, buf.data(), std::min<DWORD>(available, static_cast<DWORD>(buf.size())), &got)) throw winHttpError("read");
+            const size_t got = readSome(r, buf.data(), buf.size());
             if (got == 0) break;
             if (std::fwrite(buf.data(), 1, got, f) != got) throw PodcastError("could not write the file (disk full?)");
-            done += got;
+            done += static_cast<int64_t>(got);
             if (done > kMaxDownload) throw PodcastError("file too large");
             if (progress && (done - reported >= 256 * 1024 || done == total)) {
                 reported = done;

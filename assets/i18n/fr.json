@@ -3136,5 +3136,16 @@
   "Proxy sunucusu kullanıcı adı ve şifre istiyor.": "Le serveur proxy demande un nom d'utilisateur et un mot de passe.",
   "Proxy sunucusu kullanıcı adını ya da şifreyi kabul etmedi.": "Le serveur proxy n'a pas accepté le nom d'utilisateur ou le mot de passe.",
   "Bu sunucu seçilen türde bir proxy gibi yanıt vermiyor: HTTP mi, SOCKS5 mi?": "Ce serveur ne répond pas comme un proxy du type choisi : HTTP ou SOCKS5 ?",
-  "Proxy sunucusu bu bağlantıyı reddetti.": "Le serveur proxy a refusé cette connexion."
+  "Proxy sunucusu bu bağlantıyı reddetti.": "Le serveur proxy a refusé cette connexion.",
+  "Sürüm sayfası": "Page de la version",
+  "Linux'ta güncellemeyi paket yöneticin, Flathub ya da sürüm sayfasındaki yeni AppImage yapar.": "Sous Linux, la mise à jour passe par ton gestionnaire de paquets, Flathub ou un nouvel AppImage depuis la page de la version.",
+  "Yeni sürümler GitHub'da yayımlanır; bulunduğunda haber verilir. {}": "Les nouvelles versions sont publiées sur GitHub ; tu es prévenu dès qu'une version sort. {}",
+  "C++ ile yazılmış yerel Linux uygulaması. Katalog: MusicBrainz, Cover Art Archive, ListenBrainz ve Wikimedia Commons (açık veri). Ses: YouTube (YoutubeExplode C++). Sözler: LRCLIB.": "Application Linux native écrite en C++. Catalogue : MusicBrainz, Cover Art Archive, ListenBrainz et Wikimedia Commons (données ouvertes). Audio : YouTube (YoutubeExplode C++). Paroles : LRCLIB.",
+  "Oturum açınca ShadeTube kendiliğinden açılır.": "ShadeTube s'ouvre tout seul à l'ouverture de session.",
+  "Şu an masaüstünün başlangıç uygulamaları ayarında kapalı; kapatıp açarsan yeniden etkinleşir.": "C'est actuellement désactivé dans les applications de démarrage de ton bureau ; désactive puis réactive cette option pour le rétablir.",
+  "Oturum açınca başlat": "Lancer à l'ouverture de session",
+  "Oturum açılırken pencere gösterilmez: ShadeTube sistem tepsisinde bekler, kaldığın sıra yüklü ama duraklatılmış olur.": "Au lancement avec la session, aucune fenêtre ne s'ouvre : ShadeTube attend dans la zone de notification, ta file d'attente chargée mais en pause.",
+  "Sistem tepsisi, mini oynatıcı, oturum açınca başlat": "Zone de notification, mini-lecteur, lancement à l'ouverture de session",
+  "Pencereyi kapattığında ShadeTube sistem tepsisinde çalmaya devam eder. Tamamen çıkmak için tepsi simgesinin menüsünden Çıkış'ı seç.": "Quand tu fermes la fenêtre, ShadeTube continue de jouer dans la zone de notification. Pour quitter complètement, choisis Quitter dans le menu de son icône.",
+  "ShadeTube penceresi görünmüyorken yeni bir şarkı başlayınca kapağı, adı ve sanatçısıyla bir masaüstü bildirimi çıkar; Sonraki ve Beğen düğmeleriyle. Mini oynatıcı ekrandayken ve medya tuşlarıyla geçişlerde çıkmaz.": "Quand un nouveau titre commence et qu'aucune fenêtre de ShadeTube n'est visible, une notification du bureau affiche sa pochette, son titre et l'artiste, avec les boutons Suivant et J'aime. Pas quand le mini-lecteur est à l'écran ni lors d'un changement avec les touches multimédia."
 }

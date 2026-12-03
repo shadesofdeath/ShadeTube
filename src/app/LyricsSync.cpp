@@ -5,6 +5,7 @@
 #include "app/BrowseWidgets.h"
 #include "app/InternetRadio.h"
 #include "app/LyricsService.h"
+#include "app/SystemOpen.h"
 #include "catalog/TrackKind.h"
 #include "core/Dispatcher.h"
 #include "core/I18n.h"
@@ -781,8 +782,7 @@ bool writeText(const fs::path& file, const std::string& text) {
 
 void showFileToast(const std::wstring& message, const fs::path& file) {
     ui::Toasts::show(ctx().window, message, ui::ToastKind::Success, tr(L"Dosyayı göster"), [file] {
-        const std::wstring arg = L"/select,\"" + file.wstring() + L"\"";
-        ShellExecuteW(nullptr, L"open", L"explorer.exe", arg.c_str(), nullptr, SW_SHOWNORMAL);
+        sysopen::reveal(file.wstring());
     });
 }
 

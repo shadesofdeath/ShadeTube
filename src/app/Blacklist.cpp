@@ -9,7 +9,11 @@
 #include "core/SafeFile.h"
 #include "core/Utf.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include "app/WinCompat_linux.h"
+#endif
 
 #include <nlohmann/json.hpp>
 

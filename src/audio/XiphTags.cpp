@@ -1,5 +1,7 @@
 #include "audio/XiphTags.h"
 
+#include "audio/FileIo.h"
+
 #include <opusfile.h>
 #include <vorbis/vorbisfile.h>
 
@@ -14,12 +16,12 @@ namespace {
 int fRead(void* s, unsigned char* p, int n) {
     return n <= 0 ? 0 : static_cast<int>(fread(p, 1, static_cast<size_t>(n), static_cast<FILE*>(s)));
 }
-int fSeek(void* s, opus_int64 offset, int whence) { return _fseeki64(static_cast<FILE*>(s), offset, whence) == 0 ? 0 : -1; }
-opus_int64 fTell(void* s) { return _ftelli64(static_cast<FILE*>(s)); }
+int fSeek(void* s, opus_int64 offset, int whence) { return plat::seekFile(static_cast<FILE*>(s), offset, whence) == 0 ? 0 : -1; }
+opus_int64 fTell(void* s) { return plat::tellFile(static_cast<FILE*>(s)); }
 
 size_t vRead(void* p, size_t size, size_t n, void* s) { return fread(p, size, n, static_cast<FILE*>(s)); }
-int vSeek(void* s, ogg_int64_t offset, int whence) { return _fseeki64(static_cast<FILE*>(s), offset, whence) == 0 ? 0 : -1; }
-long vTell(void* s) { return static_cast<long>(_ftelli64(static_cast<FILE*>(s))); }
+int vSeek(void* s, ogg_int64_t offset, int whence) { return plat::seekFile(static_cast<FILE*>(s), offset, whence) == 0 ? 0 : -1; }
+long vTell(void* s) { return static_cast<long>(plat::tellFile(static_cast<FILE*>(s))); }
 
 struct FileCloser {
     void operator()(FILE* f) const {
@@ -75,12 +77,12 @@ std::vector<std::string> FileInfo::tagValues(std::string_view key) const {
 }
 
 std::optional<FileInfo> readOggFile(const std::filesystem::path& path, bool withPicture) {
-    std::unique_ptr<FILE, FileCloser> f(_wfopen(path.c_str(), L"rb"));
+    std::unique_ptr<FILE, FileCloser> f(plat::openFile(path, "rb"));
     if (!f) return std::nullopt;
     char magic[4] = {};
     if (fread(magic, 1, 4, f.get()) != 4 || std::memcmp(magic, "OggS", 4) != 0) return std::nullopt;
     FileInfo info;
-    _fseeki64(f.get(), 0, SEEK_SET);
+    plat::seekFile(f.get(), 0, SEEK_SET);
     static const OpusFileCallbacks kOpus = {fRead, fSeek, fTell, nullptr};
     int err = 0;
     if (OggOpusFile* of = op_open_callbacks(f.get(), &kOpus, nullptr, 0, &err)) {
@@ -94,7 +96,7 @@ std::optional<FileInfo> readOggFile(const std::filesystem::path& path, bool with
         if (const OpusTags* tags = op_tags(of, 0)) addComments(tags->user_comments, tags->comment_lengths, tags->comments, info);
         op_free(of);
     } else {
-        _fseeki64(f.get(), 0, SEEK_SET);
+        plat::seekFile(f.get(), 0, SEEK_SET);
         static const ov_callbacks kVorbis = {vRead, vSeek, nullptr, vTell};
         OggVorbis_File vf;
         if (ov_open_callbacks(f.get(), &vf, nullptr, 0, kVorbis) != 0) return std::nullopt;

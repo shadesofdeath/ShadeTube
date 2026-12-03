@@ -16,7 +16,9 @@
 // This is a hook of its own, separate from the audio engine's device handling (audio/WasapiOutput's notifier reopens
 // the stream on the new device; this one only decides about pause / resume / volume). Rules is the pure decision part
 // (tests feed it fake events); Watcher is the COM side on a thread of its own (MTA, as Windows wants for session
-// notifications) that reports events through a callback on that thread. Standalone (core + Windows only).
+// notifications) that reports events through a callback on that thread (AudioFocus_win.cpp); on Linux it is a PulseAudio
+// client that reports sinks coming and going, the default sink moving, a sink switching between headphone and speaker
+// ports, and "phone" role streams as calls (AudioFocus_linux.cpp). Standalone (core + the platform audio API).
 #include <cstdint>
 #include <functional>
 #include <memory>

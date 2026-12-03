@@ -17,8 +17,12 @@
 #include "ui/TextBox.h"
 #include "ui/Window.h"
 
+#ifdef _WIN32
 #include <shobjidl.h>
 #include <wrl/client.h>
+#else
+#include "ui/FileDialog.h"
+#endif
 
 #include <filesystem>
 
@@ -26,7 +30,9 @@ namespace st::app {
 
 using gfx::accent;
 using gfx::colors;
+#ifdef _WIN32
 using Microsoft::WRL::ComPtr;
+#endif
 namespace type = gfx::type;
 
 namespace {
@@ -51,6 +57,15 @@ std::filesystem::path previewDir() {
 
 // Image file picker (IFileOpenDialog) owned by the main window. Modal: call it posted (outside a widget event).
 std::wstring pickImageFile() {
+#ifndef _WIN32
+    ui::filedialog::Options o;
+    o.title = tr(L"Kapak görseli seç");
+    o.filters = {{tr(L"Görseller (JPEG, PNG, WebP)"),
+                  {L"*.jpg", L"*.jpeg", L"*.jfif", L"*.png", L"*.webp", L"*.bmp", L"*.gif"}},
+                 {tr(L"Tüm dosyalar"), {L"*"}}};
+    const auto files = ui::filedialog::open(ctx().window, o);
+    return files.empty() ? std::wstring() : files[0].wstring();
+#else
     ComPtr<IFileOpenDialog> dlg;
     if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dlg)))) return {};
     FILEOPENDIALOGOPTIONS opts = 0;
@@ -68,6 +83,7 @@ std::wstring pickImageFile() {
     std::wstring file = path;
     CoTaskMemFree(path);
     return file;
+#endif
 }
 
 namespace {

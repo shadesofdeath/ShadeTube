@@ -26,7 +26,7 @@
 #include "audio/TimeStretch.h"
 #include "audio/ReplayGain.h"
 
-#include <windows.h>
+#include "../common/TestPlatform.h"
 
 #include <cmath>
 #include <cstdio>

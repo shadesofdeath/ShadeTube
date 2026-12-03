@@ -11,6 +11,8 @@
 // Networking is raw WinHTTP in asynchronous mode, wrapped so the download thread can wait on
 // "operation completed" OR "attention" (cancel / restart request). Every WinHTTP handle is only
 // ever touched by the download thread itself, which makes cancellation immediate and race-free.
+// Linux: libcurl's multi interface on the download thread, waiting on the sockets and the same attention / cancel
+// events (eventfds) at once (ProgressiveBuffer_linux.cpp).
 //
 // Threading:
 //   - download thread: writes into the not-yet-published part of the buffer, then publishes the
@@ -25,7 +27,8 @@
 // cache, not to the process: the current song, the preloaded next one and the one fading out cost no private memory,
 // a three-hour episode or a large FLAC neither, and Windows can drop them under memory pressure (they are reread from
 // the file). Only a tiny stream, or a temporary file that cannot be created, uses a heap block. A read from a mapping
-// that fails (a network share went away, a full disk) fails the buffer instead of crashing.
+// that fails (a network share went away, a full disk) fails the buffer instead of crashing. Linux: an unlinked
+// temporary file (O_TMPFILE) and the local file, mmap()ed; SIGBUS is caught the same way (audio/Platform guardedCopy).
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
@@ -89,11 +92,16 @@ public:
 
 private:
     enum class Fetch { Ok, Restart, Cancelled, Retry, Fatal };
-    struct HttpState;  // WinHTTP session/connection + parsed URL (download thread only)
+    struct HttpState;  // WinHTTP session/connection or libcurl share + parsed URL (download thread only)
 
     void run();
     void runLocal();
     void runHttp();
+    // Per platform (ProgressiveBuffer_win.cpp / _linux.cpp): a connection for the proxy setting now (null: fail()ed),
+    // whether the proxy setting changed since, and a copy out of a mapping that survives an unreadable page.
+    std::shared_ptr<HttpState> connect();
+    static bool stale(const HttpState& http);
+    static bool copyMapped(void* dst, const uint8_t* src, size_t n);
     // Downloads [start, end) (end = -1: unknown length, probe). `got` = bytes stored.
     // side = the parallel tail request: ignores restart requests and does not touch reqPos_.
     Fetch fetch(HttpState& http, int64_t start, int64_t end, bool side, int64_t& got, std::string& error);
@@ -122,8 +130,8 @@ private:
     uint8_t* data_ = nullptr;              // heap block or mapped view; guarded by mutex_ for reads, written outside
                                            // it by the thread
     std::unique_ptr<uint8_t[]> heap_;      // owns data_ unless mapped
-    void* file_ = nullptr;                 // HANDLE behind a mapping (the local file, or the temporary file)
-    void* mapping_ = nullptr;              // HANDLE of the file mapping
+    void* file_ = nullptr;                 // HANDLE behind a mapping (the local file, or the temporary file); Windows
+    void* mapping_ = nullptr;              // HANDLE of the file mapping; Windows
     bool mapped_ = false;
     int64_t allocated_ = 0;
     std::vector<std::pair<int64_t, int64_t>> ranges_;  // sorted, merged [begin, end)
@@ -148,8 +156,8 @@ private:
     std::atomic<bool> expired_{false};
     std::atomic<bool> finished_{false};
 
-    void* attention_ = nullptr;    // HANDLE, auto-reset: cancel / restart / side-done for the main loop
-    void* cancelEvent_ = nullptr;  // HANDLE, manual-reset: set by cancel() (wakes the side request)
+    void* attention_ = nullptr;    // event (audio/Platform), auto-reset: cancel / restart / side-done for the main loop
+    void* cancelEvent_ = nullptr;  // event, manual-reset: set by cancel() (wakes the side request)
     std::thread thread_;
 };
 

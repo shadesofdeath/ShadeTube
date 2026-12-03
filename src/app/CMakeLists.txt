@@ -32,12 +32,24 @@ set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/resources.rc PROPERTIES 
 
 # Per-user install / uninstall, the uninstall key, "Windows ile başlat", the updater's exe verification and swap: shared
 # by the app and the setup (src/setup, ShadeTubeSetup.exe). Standalone (core only), see docs/DEVELOPMENT.md 4.
-add_library(st_install STATIC
-    Autostart.cpp Autostart.h
-    Installer.cpp Installer.h
-    Updater.cpp Updater.h
-)
-target_link_libraries(st_install PUBLIC st_core PRIVATE version bcrypt)
+# Linux: the XDG autostart entry (the Background portal in a Flatpak), the running exe and the release check; no
+# install / uninstall / in-app update of our own (Installer_linux.cpp, Updater.cpp).
+if(WIN32)
+    add_library(st_install STATIC
+        Autostart.cpp Autostart.h
+        Installer.cpp Installer.h
+        Updater.cpp Updater.h
+    )
+    target_link_libraries(st_install PUBLIC st_core PRIVATE version bcrypt)
+else()
+    add_library(st_install STATIC
+        Autostart_linux.cpp Autostart.h
+        Installer_linux.cpp Installer.h
+        Updater.cpp Updater.h
+    )
+    target_link_libraries(st_install PUBLIC st_core PRIVATE PkgConfig::ST_GLIB)
+    target_compile_definitions(st_install PRIVATE ST_APP_VERSION="${PROJECT_VERSION}")
+endif()
 
 add_executable(ShadeTube WIN32
     main.cpp
@@ -86,6 +98,7 @@ add_executable(ShadeTube WIN32
     HomeLayout.cpp HomeLayout.h     # Ana sayfayı düzenle: shelf order / hidden / pins (standalone)
     HomeCustomize.cpp HomeCustomize.h
     AudioFocus.cpp AudioFocus.h     # headphones / Bluetooth lost, calls (standalone)
+    $<IF:$<BOOL:${WIN32}>,AudioFocus_win.cpp,AudioFocus_linux.cpp>   # the watcher (COM / PulseAudio)
     AudioFocusUi.cpp
     Snooze.cpp Snooze.h             # 30 gün ertele (standalone)
     PrivateSession.cpp PrivateSession.h   # Gizli oturum (standalone)
@@ -190,6 +203,7 @@ add_executable(ShadeTube WIN32
     SponsorBlock.cpp SponsorBlock.h
     StatsPage.cpp
     SyncRules.cpp SyncRules.h
+    SystemOpen.cpp SystemOpen.h     # URLs / files / folders to the desktop (ShellExecuteW; SystemOpen_linux.cpp)
     SystemSettings.cpp
     TagEditor.cpp TagEditor.h
     ThemeStore.cpp ThemeStore.h
@@ -215,15 +229,50 @@ add_executable(ShadeTube WIN32
     ShadeTube.manifest
     ${CMAKE_CURRENT_BINARY_DIR}/resources.rc
 )
-# windowsapp: C++/WinRT SystemMediaTransportControls (Smtc). bcrypt: MD5 for Last.fm signatures, AES-GCM / ECDH for
-# "Birlikte dinle". crypt32: DPAPI. winhttp: the MQTT WebSocket of "Birlikte dinle". secur32: the Windows display name.
-# ws2_32 + iphlpapi + qrcodegen: the phone remote control (LAN server, adapter addresses, pairing QR code).
-target_link_libraries(ShadeTube PRIVATE st_ui st_video st_recognize st_player st_lyrics st_musicbrainz st_spotify st_youtube st_ytmusic st_catalog st_audio st_install st_core webview2
-    windowsapp bcrypt crypt32 winhttp secur32 ws2_32 iphlpapi qrcodegen)
+if(WIN32)
+    # windowsapp: C++/WinRT SystemMediaTransportControls (Smtc). bcrypt: MD5 for Last.fm signatures, AES-GCM / ECDH for
+    # "Birlikte dinle". crypt32: DPAPI. winhttp: the MQTT WebSocket of "Birlikte dinle". secur32: the Windows display name.
+    # ws2_32 + iphlpapi + qrcodegen: the phone remote control (LAN server, adapter addresses, pairing QR code).
+    target_link_libraries(ShadeTube PRIVATE st_ui st_video st_recognize st_player st_lyrics st_musicbrainz st_spotify st_youtube st_ytmusic st_catalog st_audio st_install st_core webview2
+        windowsapp bcrypt crypt32 winhttp secur32 ws2_32 iphlpapi qrcodegen)
+else()
+    # Linux (docs/DEVELOPMENT.md 3.86): the Windows-only sources out, their Linux counterparts in. GtkApplication +
+    # GDBus (MPRIS, tray, notifications, single instance), WebKitGTK 6.0 (the Spotify login window), librsvg (the
+    # tray icon), OpenSSL (TLS for Cast / "Birlikte dinle", AES-GCM / ECDH). Secrets at rest: core/Secret.
+    get_target_property(_st_app_sources ShadeTube SOURCES)
+    list(REMOVE_ITEM _st_app_sources
+        main.cpp LoginWindow.cpp NetworkWatch.cpp Smtc.cpp SongNotifier.cpp SystemOpen.cpp Tray.cpp WinShell.cpp
+        ShadeTube.manifest ${CMAKE_CURRENT_BINARY_DIR}/resources.rc)
+    set_target_properties(ShadeTube PROPERTIES SOURCES "${_st_app_sources}")
+    target_sources(ShadeTube PRIVATE
+        main_linux.cpp
+        Instance.h Instance_linux.cpp           # single instance: the GtkApplication's bus name, links / commands forwarded
+        JamCrypto_linux.cpp                     # "Birlikte dinle": OpenSSL AES-GCM / ECDH P-256
+        LoginWindow_linux.cpp                   # WebKitGTK 6.0
+        NetStream_linux.cpp NetStream_linux.h   # TCP + OpenSSL TLS (Cast, the WebSocket client)
+        NetworkWatch_linux.cpp                  # GNetworkMonitor
+        Smtc_linux.cpp                          # MPRIS
+        SocketCompat_linux.h                    # Winsock names over POSIX sockets
+        SongNotifier_linux.cpp                  # GNotification
+        StatusNotifier.h StatusNotifier_linux.cpp   # the tray icon (StatusNotifierItem + dbusmenu)
+        SystemOpen_linux.cpp                    # GtkUriLauncher / GtkFileLauncher
+        Tray_linux.cpp
+        WebSocketClient_linux.cpp WebSocketClient_linux.h   # RFC 6455 client (the MQTT broker of "Birlikte dinle")
+        WinShell_linux.cpp)
+    st_embed_assets(ShadeTube ALL)
+    pkg_check_modules(ST_APP_DESKTOP REQUIRED IMPORTED_TARGET gtk4>=4.14 webkitgtk-6.0 libsoup-3.0 librsvg-2.0 gio-unix-2.0)
+    find_package(OpenSSL 3 REQUIRED COMPONENTS SSL Crypto)
+    target_link_libraries(ShadeTube PRIVATE st_ui st_video st_recognize st_player st_lyrics st_musicbrainz st_spotify st_youtube st_ytmusic st_catalog st_audio st_install st_core
+        qrcodegen PkgConfig::ST_APP_DESKTOP PkgConfig::ST_GLIB OpenSSL::SSL OpenSSL::Crypto
+        PkgConfig::ST_FFMPEG)   # LocalLibrary reads durations and the tags of WAV / WMA / AAC through libavformat
+    set_target_properties(ShadeTube PROPERTIES OUTPUT_NAME shadetube)
+endif()
 # "ShadeTube 0.3" in Ayarlar > Hakkında.
 target_compile_definitions(ShadeTube PRIVATE ST_VERSION_SHORT="${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}")
-# The WebView2 static loader is built with the release static CRT; in a Debug (/MTd) build let the debug CRT win.
-target_link_options(ShadeTube PRIVATE $<$<CONFIG:Debug>:/NODEFAULTLIB:libcmt>)
+if(MSVC)
+    # The WebView2 static loader is built with the release static CRT; in a Debug (/MTd) build let the debug CRT win.
+    target_link_options(ShadeTube PRIVATE $<$<CONFIG:Debug>:/NODEFAULTLIB:libcmt>)
+endif()
 set_target_properties(ShadeTube PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 # Dev: heap profile of operator new by call stack (app/MemProfile.h, SHADETUBE_MEMPROFILE=1). Off in every normal build:
 # the shipped exe keeps the CRT's own operator new.

@@ -3,7 +3,9 @@
 #include "app/Links.h"
 #include "core/Utf.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 #include <nlohmann/json.hpp>
 
@@ -76,7 +78,11 @@ std::string isoTime(int64_t unix) {
     if (unix <= 0) return {};
     const time_t t = static_cast<time_t>(unix);
     std::tm tm{};
+#ifdef _WIN32
     if (gmtime_s(&tm, &t) != 0) return {};
+#else
+    if (!gmtime_r(&t, &tm)) return {};
+#endif
     char b[32];
     std::strftime(b, sizeof b, "%Y-%m-%dT%H:%M:%SZ", &tm);
     return b;
@@ -770,19 +776,20 @@ std::string decodeText(std::string_view b) {
     if (b.size() >= 3 && u(0) == 0xEF && u(1) == 0xBB && u(2) == 0xBF) return std::string(b.substr(3));
     if (b.size() >= 2 && ((u(0) == 0xFF && u(1) == 0xFE) || (u(0) == 0xFE && u(1) == 0xFF))) {
         const bool be = u(0) == 0xFE;
-        std::wstring w;
+        std::u16string w;
         w.reserve(b.size() / 2);
-        for (size_t i = 2; i + 1 < b.size(); i += 2) w += static_cast<wchar_t>(be ? (u(i) << 8 | u(i + 1)) : (u(i + 1) << 8 | u(i)));
-        return toUtf8(w);
+        for (size_t i = 2; i + 1 < b.size(); i += 2) w += static_cast<char16_t>(be ? (u(i) << 8 | u(i + 1)) : (u(i + 1) << 8 | u(i)));
+        return toUtf8(fromUtf16(w));
     }
     if (b.empty()) return {};
     // Valid UTF-8 stays as it is; anything else is the ANSI code page of the PC (old M3U files).
+#ifdef _WIN32
     if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, b.data(), static_cast<int>(b.size()), nullptr, 0) > 0)
         return std::string(b);
-    const int n = MultiByteToWideChar(CP_ACP, 0, b.data(), static_cast<int>(b.size()), nullptr, 0);
-    std::wstring w(static_cast<size_t>(std::max(0, n)), L'\0');
-    if (n > 0) MultiByteToWideChar(CP_ACP, 0, b.data(), static_cast<int>(b.size()), w.data(), n);
-    return toUtf8(w);
+#else
+    if (toUtf8(toWide(b)) == b) return std::string(b);   // the round trip changes only invalid UTF-8
+#endif
+    return fromCodePage(b, 0);   // the ANSI code page (core/Utf: the UI language's on Linux)
 }
 
 std::vector<std::vector<std::string>> readCsv(std::string_view text, char delimiter, char* detected) {
@@ -911,7 +918,11 @@ int64_t parseIsoTime(std::string_view text) {
     tm.tm_hour = n >= 4 ? h : 0;
     tm.tm_min = n >= 5 ? mi : 0;
     tm.tm_sec = n >= 6 ? sec : 0;
+#ifdef _WIN32
     int64_t t = _mkgmtime(&tm);
+#else
+    int64_t t = timegm(&tm);
+#endif
     if (t < 0) return 0;
     // A zone offset after the time ("+03:00", "-0500"); "Z" or none = UTC.
     const size_t tpos = s.find_first_of("T ");

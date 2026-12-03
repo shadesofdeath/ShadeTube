@@ -22,7 +22,7 @@
 #include "audio/KeyNotation.h"
 #include "audio/Tempo.h"
 
-#include <windows.h>
+#include "../common/TestPlatform.h"
 
 #include <algorithm>
 #include <chrono>

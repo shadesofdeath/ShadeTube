@@ -10,8 +10,6 @@
 #include <opusfile.h>
 #include <vorbis/vorbisfile.h>
 
-#include <mferror.h>
-
 #include <algorithm>
 #include <cerrno>
 #include <cmath>

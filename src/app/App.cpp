@@ -30,6 +30,7 @@
 #include "app/Router.h"
 #include "app/RuleListsPage.h"
 #include "app/Shell.h"
+#include "app/SmartShuffle.h"
 #include "app/Smtc.h"
 #include "app/Social.h"
 #include "app/Source.h"
@@ -64,6 +65,13 @@
 #include <fstream>
 #include <memory>
 #include <utility>
+
+#ifndef _WIN32
+#include "app/Installer.h"   // launch (restart)
+#include "app/Instance.h"    // a second launch's activate / link / command (GtkApplication)
+
+#include <unistd.h>
+#endif
 
 namespace st::app {
 
@@ -466,6 +474,23 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
     smtc_->onSeek = [this](int64_t ms) {
         if (player_) player_->seek(ms);
     };
+    // MPRIS (Linux) also lets the desktop set these and asks to show / quit / open a link; SMTC has none of them, so on
+    // Windows they never fire.
+    smtc_->onVolume = [this](double v) {
+        if (player_) player_->setVolume(static_cast<float>(v));
+    };
+    smtc_->onShuffle = [this](bool on) {
+        if (player_ && on != player_->shuffle()) smartshuffle::setMode(on ? smartshuffle::Mode::Shuffle : smartshuffle::Mode::Off);
+    };
+    smtc_->onLoop = [this](Smtc::Loop l) {
+        if (player_) player_->setRepeat(l == Smtc::Loop::Track ? RepeatMode::One : l == Smtc::Loop::Playlist ? RepeatMode::All : RepeatMode::Off);
+    };
+    smtc_->onRaise = [this] { activate(); };
+    smtc_->onQuit = [this] { quit(); };
+    smtc_->onOpenUri = [this](const std::string& uri) {
+        activate();
+        openLink(links::parse(std::wstring_view(toWide(uri))));
+    };
     // With SMTC, Windows routes the media keys to the current media session. A RegisterHotKey on the same keys
     // would swallow them before SMTC sees them (and steal them from every other player), so the global hotkeys
     // are only a fallback when SMTC is unavailable.
@@ -479,6 +504,19 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
     }
 #else
     smtc_->init(nullptr);   // MPRIS on the session bus: the desktop's media keys and controls
+#endif
+
+#ifndef _WIN32
+    // Linux: a second launch reaches this one through the GtkApplication (app/Instance, main_linux.cpp) instead of
+    // WM_COPYDATA / the registered messages: the window comes back, its link opens, its command runs.
+    instance::setHandlers({[this] { activate(); },
+                           [this](const std::wstring& link) {
+                               activate();
+                               openLink(links::parse(std::wstring_view(link)));
+                           },
+                           [this](const std::wstring& name) {
+                               if (const auto cmd = winshell::parseCommand(name); cmd != winshell::Command::None) postCommand(cmd);
+                           }});
 #endif
 
     gfx::ImageCache::get().onLoaded = [this] {
@@ -543,6 +581,7 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
     session_->onExpired = [this](const std::string& accountId) { spotifyExpired(accountId); };
     // The network coming back: a connect / token renewal waiting for its next try goes at once.
     netWatch_ = std::make_unique<NetworkWatch>([this] {
+        http::networkChanged();   // Linux: drop pooled connections and cached names; Windows: nothing to do
         if (session_) session_->networkChanged();
     });
     c.showConnect = [this](bool on) {
@@ -683,10 +722,15 @@ bool App::servicesKept() { return g_servicesKept; }
 App::~App() {
 #ifdef _WIN32
     if (window_) SetPropW(window_->hwnd(), kExitingProp, reinterpret_cast<HANDLE>(1));   // a launch now waits for us
+#else
+    instance::beginExit();   // the same on Linux (quit() did it already unless another way ended the loop)
 #endif
     smtc_.reset();   // while its window still exists; drops any queued button callbacks
     commands::shutdownGlobalHotkeys();
     commands::clearHandlers();   // they capture this
+#ifndef _WIN32
+    instance::clearHandlers();   // they capture this too
+#endif
     persist();       // also stores the mini player position while it is still on screen; the persist hooks stop the
                      // features' long pool work (a sync listing, imports, scans, podcast downloads, video lookups)
     ctx().downloads.shutdown();   // the active download stops (its record was saved queued just now)
@@ -1010,6 +1054,11 @@ void App::syncSmtc() {
     smtc_->setNavigation(true, player_->order().size() > 1);   // previous() always restarts or steps back
     const int64_t duration = player_->durationMs() > 0 ? player_->durationMs() : t->durationMs;
     smtc_->setTimeline(player_->positionMs(), duration);
+    // MPRIS (Linux) shows these too; no-ops on Windows.
+    smtc_->setVolume(player_->volume());
+    smtc_->setShuffle(player_->shuffle());
+    const RepeatMode r = player_->repeat();
+    smtc_->setLoop(r == RepeatMode::One ? Smtc::Loop::Track : r == RepeatMode::All ? Smtc::Loop::Playlist : Smtc::Loop::None);
 }
 
 void App::syncDiscord() {
@@ -1430,9 +1479,22 @@ void App::quit() {
     if (mini_) mini_->savePosition();
     saveMainPlacement();
     running_ = false;
+#ifndef _WIN32
+    instance::beginExit();   // a launch from now on starts a new ShadeTube (after this one) instead of forwarding to it
+#endif
 }
 
 void App::restart() {
+#ifndef _WIN32
+    // Linux: the new process waits for this one to exit (main_linux.cpp: --restart-after, then the instance lock). An
+    // AppImage restarts from its own file (commands::autostartExe), not from the mount that goes away with us.
+    const std::filesystem::path exe = commands::autostartExe();
+    if (exe.empty() || !installer::launch(exe, L"--restart-after " + std::to_wstring(static_cast<long>(getpid())))) {
+        toast(tr(L"ShadeTube yeniden başlatılamadı"), true);
+        return;
+    }
+    quit();
+#else
     wchar_t exe[MAX_PATH];
     const DWORD n = GetModuleFileNameW(nullptr, exe, MAX_PATH);
     if (n == 0 || n >= MAX_PATH) return;
@@ -1447,6 +1509,7 @@ void App::restart() {
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
     quit();
+#endif
 }
 
 void App::saveMainPlacement() {

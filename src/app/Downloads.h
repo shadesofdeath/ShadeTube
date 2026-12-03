@@ -6,8 +6,8 @@
 // With Settings::sponsorBlockEnabled, MP3 downloads are trimmed: the matched video's SponsorBlock segments
 // (music_offtopic / sponsor / selfpromo / interaction) are cut out before encoding. A failed lookup never fails
 // the download (it's just not trimmed). Passthrough (.m4a) downloads are never trimmed (no re-encode).
-// Two records can share one file (the Spotify and the YouTube Music copy of a song map to the same Artist \ Album \
-// Title): the second one takes the file the first downloaded, and a file is deleted only with its last record.
+// Two records can share one file (the Spotify and the YouTube Music copy of a song map to the same
+// Artist \ Album \ Title): the second one takes the file the first downloaded, and a file is deleted only with its last record.
 // The user's own queued downloads are kept in downloads.json (a quit or a crash doesn't lose them); at exit the active
 // download stops (shutdown()) and comes back queued at the next start.
 #include "app/DownloadRecords.h"

@@ -8,6 +8,7 @@
 #include "app/Radio.h"
 #include "app/Recognition.h"
 #include "app/Source.h"
+#include "app/SystemOpen.h"
 #include "core/Dispatcher.h"
 #include "core/I18n.h"
 #include "core/Log.h"
@@ -21,8 +22,12 @@
 #include "ui/Popups.h"
 #include "ui/Window.h"
 
+#ifdef _WIN32
 #include <shellapi.h>
 #include <windows.h>
+#else
+#include "app/WinCompat_linux.h"
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -608,9 +613,11 @@ private:
             case Failure::AccessDenied:
                 title = tr(L"Mikrofon izni kapalı");
                 line = tr(L"Windows Ayarları › Gizlilik ve güvenlik › Mikrofon'da masaüstü uygulamalarının mikrofona erişimini aç.");
+#ifdef _WIN32
                 action = tr(L"Ayarları aç");
                 actionIcon = "external-link";
-                act = [] { ShellExecuteW(nullptr, L"open", L"ms-settings:privacy-microphone", nullptr, nullptr, SW_SHOWNORMAL); };
+                act = [] { sysopen::url(std::wstring_view(L"ms-settings:privacy-microphone")); };
+#endif
                 break;
             case Failure::Network:
                 title = tr(L"Tanıma hizmetine ulaşılamadı");
@@ -838,11 +845,16 @@ void initSongRecognition() {
     commands::setHandler("recognize-song", [] {
         // A global key while the window is away: bring it up first (show-window toggles, so only when it is not in front).
         if (auto* w = ctx().window) {
+#ifdef _WIN32
             const HWND h = w->hwnd();
             if (!IsWindowVisible(h) || IsIconic(h) || GetForegroundWindow() != h) commands::run("show-window");
             // Still hidden: the mini player was brought up instead (it stands for the main window). The dialog lives in
             // the main window, so the mini player closes (its toggle shows the main window again).
             if (!IsWindowVisible(h)) commands::run("mini-player");
+#else
+            if (!w->isShown() || !w->isActive()) commands::run("show-window");
+            if (!w->isShown()) commands::run("mini-player");   // the mini player came up instead (see above)
+#endif
         }
         openSongRecognition();
         return true;

@@ -8,7 +8,21 @@ All notable changes to ShadeTube, newest first.
   Spotify, YouTube Music and MusicBrainz catalogs, matching songs to YouTube, lyrics with translation and
   romanization, the song cache and the proxy. On Linux, saved sign-ins go to the system keyring (GNOME Keyring,
   KWallet) and the app uses the usual Linux folders for its data, settings, cache and logs. Japanese lyrics are
-  romanized there without kanji readings.
+  romanized there without kanji readings. Local files (the library, tags and covers), podcasts, internet radio,
+  playlist import and export, themes and the listening stats are ported as well.
+- **Linux port: playback**: on Linux, ShadeTube plays through PulseAudio or PipeWire (or ALSA) with everything the
+  Windows player does — gapless playback, crossfade and AutoMix, the equalizer, headphone correction, loudness
+  normalization, playback speed, the podcast speech tools, song previews, live radio and the song cache. Local MP3,
+  M4A, FLAC, WAV and Ogg files play, downloads are saved as MP3, the tag editor works on MP3 / FLAC / M4A files, song
+  recognition listens to the system sound or the microphone, and pausing when headphones are unplugged or a call
+  starts works there too. Exclusive mode and video mode stay Windows-only for now.
+- **Linux port, the desktop side**: the parts that connect ShadeTube to a Linux desktop are ready and tested. The
+  playing song shows in the desktop's media controls (GNOME's media card and lock screen, KDE, the media keys,
+  playerctl), which can also pause, skip, seek, change the volume, shuffle and repeat. Song notifications have "Next"
+  and "Like"; the tray icon appears on desktops that show tray icons (KDE, Cinnamon, XFCE; GNOME with the AppIndicator
+  extension); ShadeTube can start at sign-in. Spotify sign-in opens in its own window, links open in the running
+  ShadeTube, and Discord shows what you listen to. Casting, the phone remote and Listen Together work as on Windows.
+  Updates come from your package manager, Flathub or a new AppImage; ShadeTube tells you when a new version is out.
 - **Linux port, the window**: ShadeTube's screens draw on Linux the way they do on Windows (same layout, fonts, icons,
   themes and animations) in a GTK 4 window with ShadeTube's own title bar. The clipboard, file dialogs and files
   dropped from the file manager work the Linux way, the "Sistem" theme follows the desktop's light / dark setting,

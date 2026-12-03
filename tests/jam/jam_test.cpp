@@ -24,7 +24,8 @@
 //                 encrypted state to a late subscriber, a guest request back, clock pings, the last will, clearing the
 //                 retained state; prints the connect time and round trips
 //
-// Runs in a per-process temp profile (SHADETUBE_DATA_DIR) and a per-process test registry key.
+// Runs in a per-process temp profile (SHADETUBE_DATA_DIR) and a per-process test registry key. Linux: the same checks
+// but the URL protocol (the desktop file's job there); DPAPI's part is the profile's own data key (JamCrypto_linux.cpp).
 #include "app/JamCrypto.h"
 #include "app/JamInvite.h"
 #include "app/JamMqtt.h"
@@ -32,7 +33,12 @@
 #include "app/JamSync.h"
 #include "core/Log.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <cstdlib>
+#include <unistd.h>
+#endif
 
 #include <atomic>
 #include <cctype>
@@ -976,6 +982,7 @@ static void testBlendInvite() {
 
 // ---- URL protocol -----------------------------------------------------------------------------------------------------
 
+#ifdef _WIN32
 static void testProtocol() {
     std::printf("protocol\n");
     CHECK(protocolKeyOverridden());
@@ -990,6 +997,7 @@ static void testProtocol() {
     CHECK(unregisterUrlProtocol(key) && registeredCommand(key).empty());
     CHECK(unregisterUrlProtocol(key));   // already gone
 }
+#endif
 
 // ---- live -------------------------------------------------------------------------------------------------------------
 
@@ -1202,6 +1210,7 @@ static int runLive(int argc, char** argv) {
 }
 
 int main(int argc, char** argv) {
+#ifdef _WIN32
     SetConsoleOutputCP(CP_UTF8);
     // A per-process temp profile and registry key: nothing of the user's is touched.
     wchar_t tmp[MAX_PATH];
@@ -1211,6 +1220,12 @@ int main(int argc, char** argv) {
     SetEnvironmentVariableW(L"SHADETUBE_DATA_DIR", dir.c_str());
     const std::wstring key = L"Software\\ShadeTubeTest\\jam_test_" + std::to_wstring(GetCurrentProcessId());
     SetEnvironmentVariableW(L"SHADETUBE_PROTOCOL_KEY", (L"HKCU\\" + key).c_str());
+#else
+    // A per-process temp profile: nothing of the user's is touched (nor the keyring: the profile's own data key).
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / ("shadetube-jam-test-" + std::to_string(getpid()));
+    std::filesystem::create_directories(dir);
+    setenv("SHADETUBE_DATA_DIR", dir.c_str(), 1);
+#endif
     st::log::init();
 
     const bool live = argc > 1 && std::strcmp(argv[1], "live") == 0;
@@ -1231,10 +1246,14 @@ int main(int argc, char** argv) {
         testLevel2();
         testSavedHost();
         testBlendInvite();
+#ifdef _WIN32
         testProtocol();
+#endif
     }
+#ifdef _WIN32
     RegDeleteTreeW(HKEY_CURRENT_USER, key.c_str());
     RegDeleteKeyW(HKEY_CURRENT_USER, L"Software\\ShadeTubeTest");   // only when empty
+#endif
     st::log::shutdown();
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);

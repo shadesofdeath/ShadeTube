@@ -1,6 +1,7 @@
 #include "app/ShareCard.h"
 
 #include "app/AppContext.h"
+#include "app/SystemOpen.h"
 #include "core/Dispatcher.h"
 #include "core/I18n.h"
 #include "core/Log.h"
@@ -230,8 +231,7 @@ std::wstring askSavePath(const std::wstring& name) {
 
 void showFileToast(const std::wstring& message, const std::wstring& file) {
     ui::Toasts::show(ctx().window, message, ui::ToastKind::Success, tr(L"Dosyayı göster"), [file] {
-        const std::wstring arg = L"/select,\"" + file + L"\"";
-        ShellExecuteW(nullptr, L"open", L"explorer.exe", arg.c_str(), nullptr, SW_SHOWNORMAL);
+        sysopen::reveal(file);
     });
 }
 

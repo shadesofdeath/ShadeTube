@@ -5,7 +5,9 @@
 #include "core/Paths.h"
 #include "core/Utf.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 #include <YoutubeExplode/Exceptions.hpp>
 #include <nlohmann/json.hpp>
@@ -100,10 +102,18 @@ bool writeFile(const std::filesystem::path& file, std::string_view data) {
             return false;
         }
     }
+#ifdef _WIN32
     if (!MoveFileExW(tmp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
         std::filesystem::remove(tmp, ec);
         return false;
     }
+#else
+    std::filesystem::rename(tmp, file, ec);   // rename(2): replaces the old file atomically
+    if (ec) {
+        std::filesystem::remove(tmp, ec);
+        return false;
+    }
+#endif
     return true;
 }
 

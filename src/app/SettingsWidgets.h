@@ -5,12 +5,15 @@
 #include "app/AppContext.h"
 #include "app/PageWidgets.h"
 #include "app/Pages.h"
+#include "app/SystemOpen.h"
 #include "core/Settings.h"
 #include "gfx/Theme.h"
 #include "ui/Controls.h"
 #include "ui/Layout.h"
 
+#ifdef _WIN32
 #include <shellapi.h>
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -21,7 +24,7 @@
 
 namespace st::app {
 
-inline void openPath(const std::wstring& path) { ShellExecuteW(nullptr, L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL); }
+inline void openPath(const std::wstring& path) { sysopen::path(path); }
 
 // A row the Ayarlar search can find: its visible texts (title, description...), as shown in the UI language. The
 // filter (app/SettingsCards.h) walks a card's widgets: rows with this interface are matched and hidden one by one,

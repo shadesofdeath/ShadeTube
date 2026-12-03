@@ -2,7 +2,9 @@
 
 #include "core/Utf.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 #include <algorithm>
 #include <random>
@@ -14,7 +16,7 @@ namespace {
 // Lower case, letters and digits only (any script); the text stops at a " - " suffix and skips bracketed parts.
 std::string fold(const std::string& utf8, bool cutSuffix) {
     std::wstring w = toWide(utf8);
-    if (!w.empty()) CharLowerBuffW(w.data(), static_cast<DWORD>(w.size()));   // Unicode, not the C locale
+    w = toLowerSimple(w);   // Unicode, not the C locale
     if (cutSuffix) {
         if (const size_t dash = w.find(L" - "); dash != std::wstring::npos && dash > 0) w.resize(dash);
     }
@@ -31,7 +33,7 @@ std::string fold(const std::string& utf8, bool cutSuffix) {
         }
         if (depth > 0) continue;
         if (c == L'ı' || c == L'İ') c = L'i';   // Turkish dotless / dotted I: "ISTANBUL" == "İstanbul" == "istanbul"
-        if (IsCharAlphaNumericW(c)) out.push_back(c);
+        if (isAlnum(c)) out.push_back(c);
     }
     return toUtf8(out);
 }

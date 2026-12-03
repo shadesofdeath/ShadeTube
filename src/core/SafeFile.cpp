@@ -79,7 +79,7 @@ enum class Got { Missing, Read, Locked };
 
 #ifdef _WIN32
 
-unsigned long lastError() { return GetLastError(); }
+unsigned long systemError() { return GetLastError(); }
 bool fileExists(const fs::path& p) { return GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES; }
 void removeFile(const fs::path& p) { DeleteFileW(p.c_str()); }
 // A rename to a name that is free (the .corrupt copy, the current file back from .old), write-through.
@@ -156,7 +156,7 @@ Got readAll(const fs::path& file, std::string& out) {
 
 #else // POSIX: the same steps with fsync (the data, then the folder after each rename: the renames' write-through)
 
-unsigned long lastError() { return static_cast<unsigned long>(errno); }
+unsigned long systemError() { return static_cast<unsigned long>(errno); }
 bool fileExists(const fs::path& p) {
     struct stat st{};
     return ::lstat(p.c_str(), &st) == 0;
@@ -290,7 +290,7 @@ bool write(const fs::path& file, std::string_view data, const WriteOptions& opti
     if (file.has_parent_path()) fs::create_directories(file.parent_path(), ec);
     const fs::path tmp = sibling(file, L".tmp");
     if (!writeFlushed(tmp, data)) {
-        ST_LOG_ERROR(kTag, "could not write {}.tmp (error {})", nameOf(file), lastError());
+        ST_LOG_ERROR(kTag, "could not write {}.tmp (error {})", nameOf(file), systemError());
         return false;
     }
     // The previous generation stays as .old (read()'s fallback); a failed rotation only costs that copy.
@@ -299,10 +299,10 @@ bool write(const fs::path& file, std::string_view data, const WriteOptions& opti
     bool rotated = false;
     if (options.keepOld && hadFile) {
         rotated = moveWithRetry(file, old);
-        if (!rotated) ST_LOG_WARN(kTag, "could not keep {}.old (error {})", nameOf(file), lastError());
+        if (!rotated) ST_LOG_WARN(kTag, "could not keep {}.old (error {})", nameOf(file), systemError());
     }
     if (!moveWithRetry(tmp, file)) {
-        ST_LOG_ERROR(kTag, "could not replace {} (error {})", nameOf(file), lastError());
+        ST_LOG_ERROR(kTag, "could not replace {} (error {})", nameOf(file), systemError());
         removeFile(tmp);
         if (rotated) moveAside(old, file);   // the current file back in place
         return false;
@@ -350,7 +350,7 @@ ReadResult read(const fs::path& file, const std::function<bool(const std::string
     case Got::Locked:
         r.locked = true;
         protect(file);
-        ST_LOG_WARN(kTag, "{} could not be read (error {}); it is left alone this session", nameOf(file), lastError());
+        ST_LOG_WARN(kTag, "{} could not be read (error {}); it is left alone this session", nameOf(file), systemError());
         fallback(false);
         return r;
     case Got::Read: break;
@@ -368,7 +368,7 @@ ReadResult read(const fs::path& file, const std::function<bool(const std::string
         r.keptAs = aside;
     } else {
         protect(file);
-        ST_LOG_WARN(kTag, "{} could not be set aside (error {}); it is left alone this session", nameOf(file), lastError());
+        ST_LOG_WARN(kTag, "{} could not be set aside (error {}); it is left alone this session", nameOf(file), systemError());
     }
     if (fallback(false) && !r.keptAs.empty()) putBack();
     ST_LOG_WARN(kTag, "{} is damaged ({} bytes){}{}", nameOf(file), text.size(),
@@ -397,5 +397,61 @@ std::vector<Incident> takeIncidents() {
     std::lock_guard lock(r.m);
     return std::exchange(r.incidents, {});
 }
+
+#ifdef _WIN32
+
+bool replace(const fs::path& from, const fs::path& to) {
+    return MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != FALSE;
+}
+
+bool move(const fs::path& from, const fs::path& to) {
+    return MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_COPY_ALLOWED | MOVEFILE_WRITE_THROUGH) != FALSE;
+}
+
+unsigned long lastError() { return GetLastError(); }
+
+#else
+
+bool replace(const fs::path& from, const fs::path& to) {
+    if (::rename(from.c_str(), to.c_str()) != 0) return false;
+    syncFolder(to);
+    return true;
+}
+
+bool move(const fs::path& from, const fs::path& to) {
+    if (fileExists(to)) {
+        errno = EEXIST;
+        return false;
+    }
+    if (::rename(from.c_str(), to.c_str()) == 0) {
+        syncFolder(to);
+        return true;
+    }
+    if (errno != EXDEV) return false;
+    // Another file system: copy, flush, then drop the original (a failed copy leaves nothing behind).
+    std::error_code ec;
+    if (!fs::copy_file(from, to, fs::copy_options::none, ec)) {
+        const int e = ec.value() ? ec.value() : EIO;
+        ::unlink(to.c_str());
+        errno = e;
+        return false;
+    }
+    const int fd = ::open(to.c_str(), O_RDONLY | O_CLOEXEC);
+    const bool flushed = fd >= 0 && ::fsync(fd) == 0;
+    if (fd >= 0) ::close(fd);
+    if (!flushed) {
+        const int e = errno ? errno : EIO;
+        ::unlink(to.c_str());
+        errno = e;
+        return false;
+    }
+    syncFolder(to);
+    ::unlink(from.c_str());
+    return true;
+}
+
+unsigned long lastError() { return static_cast<unsigned long>(errno); }
+
+#endif
 
 } // namespace st::safefile

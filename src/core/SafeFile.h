@@ -67,4 +67,13 @@ bool isProtected(const std::filesystem::path& file);
 // <file><suffix> (".old", ".tmp", ".corrupt"...).
 std::filesystem::path sibling(const std::filesystem::path& file, std::wstring_view suffix);
 
+// Renames `from` over `to` (replacing it), on the disk before it returns: a file written next to its target swapped in.
+// Windows: MoveFileExW(REPLACE_EXISTING | WRITE_THROUGH); Linux: rename() and the folder's fsync. false: see lastError().
+bool replace(const std::filesystem::path& from, const std::filesystem::path& to);
+// Moves `from` to `to`, a name that is free, across volumes too. Windows: MoveFileExW(COPY_ALLOWED | WRITE_THROUGH);
+// Linux: rename(), else (another file system) a copy that is flushed, then the original removed.
+bool move(const std::filesystem::path& from, const std::filesystem::path& to);
+// The system error of the last failed replace() / move() on this thread (GetLastError / errno), for logs.
+unsigned long lastError();
+
 } // namespace st::safefile
