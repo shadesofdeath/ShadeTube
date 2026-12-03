@@ -33,31 +33,36 @@ bool reservedBase(std::wstring_view name) {
 #endif
 
 #ifndef _WIN32
-// Linux: only "/" and NUL are refused by the file system. Control characters still become "_" (tabs / line breaks a
-// space), runs of spaces one space, leading / trailing spaces go; a leading "." becomes "_" (it would hide the file or
-// folder), "." and ".." are never a name. Cut to `maxChars` code points (wchar_t is UTF-32 here: an emoji is one), then
-// to 200 UTF-8 bytes (NAME_MAX is 255 bytes; the rest is room for an extension or a ".part" suffix).
+// Linux: the file system refuses only "/" and NUL, but the names follow Windows' rules too (portable names), so a
+// library on an exFAT / NTFS / FAT drive or a Samba share works and moves between the two systems under the same
+// names: the characters Windows refuses and control characters become "_" (tabs / line breaks a space), runs of spaces
+// one space; the cut counts UTF-16 units as Windows does (an emoji is two, never split); then leading spaces and
+// trailing spaces / dots go. Device names (CON, NUL...) stay ordinary names here. Linux only: a leading "." becomes "_"
+// (it would hide the file or folder), and at most 200 UTF-8 bytes (NAME_MAX is 255 bytes; the rest is room for an
+// extension or a ".part" suffix).
 std::wstring sanitizeFileName(std::wstring_view name, size_t maxChars) {
     std::wstring w;
     w.reserve(name.size());
     for (wchar_t c : name) {
         if (c == L'\t' || c == L'\n' || c == L'\r' || c == L'\v' || c == L'\f') c = L' ';
-        else if (c < 32 || c == 127 || c == L'/' || (c >= 0xD800 && c <= 0xDFFF) || static_cast<uint32_t>(c) > 0x10FFFF) c = L'_';
+        else if (c < 32 || c == 127 || std::wcschr(L"\\/:*?\"<>|", c) || (c >= 0xD800 && c <= 0xDFFF) ||
+                 static_cast<uint32_t>(c) > 0x10FFFF)
+            c = L'_';
         if (c == L' ' && (w.empty() || w.back() == L' ')) continue;   // no leading / repeated spaces
         w += c;
     }
     if (maxChars < 1) maxChars = 1;
-    if (w.size() > maxChars) w.resize(maxChars);
-    const auto utf8Bytes = [](wchar_t c) { return c < 0x80 ? 1u : c < 0x800 ? 2u : c < 0x10000 ? 3u : 4u; };
-    size_t bytes = 0;
+    size_t units = 0, bytes = 0;   // UTF-16 units (Windows' count) and UTF-8 bytes: the first limit reached cuts
     for (size_t i = 0; i < w.size(); ++i) {
-        bytes += utf8Bytes(w[i]);
-        if (bytes > 200) {
+        const auto c = static_cast<uint32_t>(w[i]);
+        units += c > 0xFFFF ? 2 : 1;
+        bytes += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+        if (units > maxChars || bytes > 200) {
             w.resize(i);
             break;
         }
     }
-    while (!w.empty() && w.back() == L' ') w.pop_back();
+    while (!w.empty() && (w.back() == L' ' || w.back() == L'.')) w.pop_back();
     if (!w.empty() && w.front() == L'.') w.front() = L'_';
     if (w.empty()) w = L"_";
     return w;

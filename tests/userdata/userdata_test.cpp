@@ -225,9 +225,10 @@ static bool unpaired(const std::wstring& s) {
 
 static void testNames() {
     std::printf("names\n");
-#ifdef _WIN32
+    // The same on both systems (portable names: Linux follows Windows' rules for the names the app makes).
     const std::wstring a79(79, L'a');
-    // An emoji across the limit: cut before it, not inside it (0.12 kept its first half: U+FFFD in the record).
+    // An emoji across the limit: cut before it, not inside it (0.12 kept its first half: U+FFFD in the record). The
+    // limit counts UTF-16 units on Linux too: an emoji is two.
     std::wstring n = sanitizeFileName(a79 + L"\U0001F600" + L"tail", 80);
     CHECK(n == a79 && !unpaired(n));
     n = sanitizeFileName(toUtf8(std::wstring(78, L'b') + L"\U0001F600\U0001F600"), 80);
@@ -238,6 +239,16 @@ static void testNames() {
     CHECK(sanitizeFileName(a79 + L". next", 80) == a79);
     CHECK(sanitizeFileName(std::wstring(78, L'c') + L" .x", 80) == std::wstring(78, L'c'));
     CHECK(sanitizeFileName(L"  Album name . . ") == L"Album name");
+    // Characters Windows refuses, control characters, line breaks.
+    CHECK(sanitizeFileName(L"AC/DC: Back?") == L"AC_DC_ Back_");
+    CHECK(sanitizeFileName(L"a<b>c|d\"e*f\\g") == L"a_b_c_d_e_f_g");
+    CHECK(sanitizeFileName(L"a\tb\r\nc") == L"a b c");
+    CHECK(sanitizeFileName(std::wstring(L"a\x01") + L"b") == L"a_b");
+    CHECK(sanitizeFileName(std::wstring(L"a\x7F") + L"b") == L"a_b");
+    CHECK(sanitizeFileName(L"") == L"_" && sanitizeFileName(L"...") == L"_" && sanitizeFileName(L"   ") == L"_");
+    CHECK(sanitizeFileName("Beyonc\xC3\xA9", 80) == L"Beyonc\u00E9");
+    CHECK(sanitizeFileName(L"Con Te Partir\u00F2") == L"Con Te Partir\u00F2");
+#ifdef _WIN32
     // Reserved device names, with an extension too; look-alikes stay.
     CHECK(sanitizeFileName(L"CON") == L"_CON");
     CHECK(sanitizeFileName(L"con.mp3") == L"_con.mp3");
@@ -249,40 +260,19 @@ static void testNames() {
     CHECK(sanitizeFileName(L"AUX .txt") == L"_AUX .txt");
     CHECK(sanitizeFileName(L"CONSOLE") == L"CONSOLE");
     CHECK(sanitizeFileName(L"COM10") == L"COM10");
-    CHECK(sanitizeFileName(L"Con Te Partirò") == L"Con Te Partirò");
     n = sanitizeFileName(L"CON." + std::wstring(200, L'x'), 80);
     CHECK(n.size() <= 80 && n.starts_with(L"_CON."));
-    // Characters Windows refuses, control characters, line breaks.
-    CHECK(sanitizeFileName(L"AC/DC: Back?") == L"AC_DC_ Back_");
-    CHECK(sanitizeFileName(L"a\tb\r\nc") == L"a b c");
-    CHECK(sanitizeFileName(std::wstring(L"a\x01") + L"b") == L"a_b");
-    CHECK(sanitizeFileName(L"") == L"_" && sanitizeFileName(L"...") == L"_" && sanitizeFileName(L"   ") == L"_");
-    CHECK(sanitizeFileName("Beyonc\xC3\xA9", 80) == L"Beyonc\u00E9");
 #else
-    // Linux (core/FileName.cpp): only "/" and control characters are refused, no reserved names, dots stay; wchar_t is
-    // UTF-32 there, so an emoji is one unit and a cut never splits it.
-    const std::wstring a79(79, L'a');
-    std::wstring n = sanitizeFileName(a79 + L"\U0001F600" + L"tail", 80);
-    CHECK(n == a79 + L"\U0001F600" && !unpaired(n));
-    n = sanitizeFileName(toUtf8(std::wstring(78, L'b') + L"\U0001F600\U0001F600"), 80);
-    CHECK(n == std::wstring(78, L'b') + L"\U0001F600\U0001F600");
-    CHECK(sanitizeFileName(std::wstring(L"x\xD83D") + L"y") == L"x_y");   // a surrogate code point is no character
-    // Cut first, then trim: a space at the limit does not stay; a dot does (Linux keeps it).
-    CHECK(sanitizeFileName(a79 + L" next", 80) == a79);
-    CHECK(sanitizeFileName(a79 + L". next", 80) == a79 + L".");
-    CHECK(sanitizeFileName(L"  Album name . . ") == L"Album name . .");
-    // Device names are ordinary names; a leading dot would hide the file.
+    // Linux: device names are ordinary names; a leading dot would hide the file; at most 200 UTF-8 bytes (NAME_MAX is
+    // 255 bytes), whichever limit comes first.
     CHECK(sanitizeFileName(L"CON") == L"CON");
     CHECK(sanitizeFileName(L"con.mp3") == L"con.mp3");
     CHECK(sanitizeFileName(L".hidden") == L"_hidden");
-    CHECK(sanitizeFileName(L"..") == L"_.");
-    CHECK(sanitizeFileName(L"AC/DC: Back?") == L"AC_DC: Back?");
-    CHECK(sanitizeFileName(L"a\tb\r\nc") == L"a b c");
-    CHECK(sanitizeFileName(std::wstring(L"a\x01") + L"b") == L"a_b");
-    CHECK(sanitizeFileName(L"") == L"_" && sanitizeFileName(L"   ") == L"_");
-    // At most 200 UTF-8 bytes (NAME_MAX is 255 bytes): 150 two-byte letters keep 100.
-    CHECK(sanitizeFileName(std::wstring(150, L'\u011F'), 200) == std::wstring(100, L'\u011F'));
-    CHECK(sanitizeFileName("Beyonc\xC3\xA9", 80) == L"Beyonc\u00E9");
+    CHECK(sanitizeFileName(L"..") == L"_" && sanitizeFileName(L".") == L"_");
+    CHECK(sanitizeFileName(std::wstring(150, L'\u011F'), 200) == std::wstring(100, L'\u011F'));   // 2 bytes each
+    CHECK(sanitizeFileName(std::wstring(100, L'\u4E2D'), 100) == std::wstring(66, L'\u4E2D'));    // 3 bytes each
+    n = sanitizeFileName(std::wstring(60, L'\U0001F600'), 200);   // 4 bytes, 2 units each: 50 fit 200 bytes
+    CHECK(n == std::wstring(50, L'\U0001F600'));
 #endif
 }
 

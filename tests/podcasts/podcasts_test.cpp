@@ -385,15 +385,13 @@ static void testModel() {
     CHECK(withType("application/octet-stream", "https://a/x.mp3") == "audio/mpeg");
     CHECK(withType("", "https://a/stream") == "");
 
-#ifdef _WIN32
+    // Portable names on both systems (Linux follows Windows' characters, core/FileName); device names: Windows only.
     CHECK(podcast::sanitizeFileName("a/b:c*?\"<>|d") == L"a_b_c______d");
     CHECK(podcast::sanitizeFileName("  trailing dots... ") == L"trailing dots");
+#ifdef _WIN32
     CHECK(podcast::sanitizeFileName("CON") == L"_CON");
     CHECK(podcast::sanitizeFileName("nul.txt") == L"_nul.txt");
 #else
-    // Linux file-name rules (core/FileName.cpp): only "/" and control characters go, no reserved names, dots stay.
-    CHECK(podcast::sanitizeFileName("a/b:c*?\"<>|d") == L"a_b:c*?\"<>|d");
-    CHECK(podcast::sanitizeFileName("  trailing dots... ") == L"trailing dots...");
     CHECK(podcast::sanitizeFileName("CON") == L"CON");
     CHECK(podcast::sanitizeFileName(".hidden") == L"_hidden");
 #endif
@@ -408,7 +406,7 @@ static void testModel() {
 #ifdef _WIN32
     CHECK(podcast::downloadPath(L"C:\\Music", named) == fs::path(L"C:\\Music\\Podcasts\\My_Show\\2024-01-01 Part 1_ Start_.m4a"));
 #else
-    CHECK(podcast::downloadPath(L"/home/u/Music", named) == fs::path(L"/home/u/Music/Podcasts/My_Show/2024-01-01 Part 1: Start?.m4a"));
+    CHECK(podcast::downloadPath(L"/home/u/Music", named) == fs::path(L"/home/u/Music/Podcasts/My_Show/2024-01-01 Part 1_ Start_.m4a"));
 #endif
     named.published = 0;
     named.mimeType.clear();
@@ -416,7 +414,7 @@ static void testModel() {
 #ifdef _WIN32
     CHECK(podcast::downloadPath(L"C:\\Music", named) == fs::path(L"C:\\Music\\Podcasts\\My_Show\\Part 1_ Start_.mp3"));
 #else
-    CHECK(podcast::downloadPath(L"/home/u/Music", named) == fs::path(L"/home/u/Music/Podcasts/My_Show/Part 1: Start?.mp3"));
+    CHECK(podcast::downloadPath(L"/home/u/Music", named) == fs::path(L"/home/u/Music/Podcasts/My_Show/Part 1_ Start_.mp3"));
 #endif
     named.url = "https://cdn.example/file";
     CHECK(podcast::downloadPath(L"C:\\Music", named).extension() == L".mp3");
