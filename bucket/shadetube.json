@@ -1,5 +1,5 @@
 {
-    "version": "0.14.3",
+    "version": "0.14.4",
     "description": "Your Spotify library, played from YouTube, in a fast native Windows app.",
     "homepage": "https://github.com/shadesofdeath/ShadeTube",
     "license": "BSD-4-Clause",
@@ -9,8 +9,8 @@
     ],
     "architecture": {
         "64bit": {
-            "url": "https://github.com/shadesofdeath/ShadeTube/releases/download/v0.14.3/ShadeTube-0.14.3-win64.zip",
-            "hash": "beda796896f1b8a2a5e66917034ed49cf6cfb2174376be73fccf899e6f5f5b73"
+            "url": "https://github.com/shadesofdeath/ShadeTube/releases/download/v0.14.4/ShadeTube-0.14.4-win64.zip",
+            "hash": "2c559e82e1430d8b9b9cf4ea53748d858388a13f6b895c362062eac722d9e30e"
         }
     },
     "bin": "ShadeTube.exe",
