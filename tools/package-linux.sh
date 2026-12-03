@@ -13,6 +13,8 @@
 #   --skip-build      reuse the build folders as they are
 #   --tools DIR       download / build cache: linuxdeploy, FFmpeg (default ~/.cache/shadetube-packaging)
 #   --jobs N          parallel build jobs (default 8)
+#   ST_DEB_RELEASE    environment: the .deb's revision (default 1~<os-release ID><VERSION_ID>, e.g. 1~ubuntu24.04;
+#                     a derivative builds for its Ubuntu base with ST_DEB_RELEASE=1~ubuntu26.04)
 #
 # Needs: cmake, ninja, the build dependencies (docs/DEVELOPMENT.md 1), dpkg-dev (.deb), rpm (.rpm), nasm + patchelf + curl + gpg
 # (the AppImage), flatpak-builder + elfutils + org.gnome.Sdk//51 (.flatpak). Run on the oldest distro release the packages
@@ -35,7 +37,7 @@ while [ $# -gt 0 ]; do
         --tools) TOOLS="$(realpath -m "$2")"; shift ;;
         --jobs) JOBS="$2"; shift ;;
         --skip-build) SKIP_BUILD=1 ;;
-        -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
         *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
     shift
@@ -84,7 +86,7 @@ configure() {   # configure <build dir> [extra cmake args...]
 if want deb || want rpm; then
     if [ "$SKIP_BUILD" = 0 ]; then
         log "Release build ($BUILD)"
-        configure "$BUILD" -DST_DEB_RELEASE="1~$DISTRO"
+        configure "$BUILD" -DST_DEB_RELEASE="${ST_DEB_RELEASE:-1~$DISTRO}"
         cmake --build "$BUILD" -j "$JOBS"
     fi
     if want deb; then
