@@ -1,10 +1,17 @@
 #include "audio/LiveStream.h"
 
 #include "audio/HttpStream.h"
+#include "audio/Platform.h"
 #include "core/Log.h"
 
-#include <windows.h>
+#ifdef _WIN32
 #include <bcrypt.h>
+#else
+extern "C" {
+#include <libavutil/aes.h>
+#include <libavutil/mem.h>
+}
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -39,6 +46,22 @@ bool looksLikeFmp4(const std::string& d) {
 // AES-128-CBC with PKCS#7 padding (HLS METHOD=AES-128), in place.
 bool aes128Decrypt(std::string& data, const std::string& key, std::array<uint8_t, 16> iv) {
     if (key.size() != 16 || data.empty() || data.size() % 16 != 0) return false;
+#ifndef _WIN32
+    // FFmpeg's AES (libavutil, already linked for the decoders).
+    AVAES* aes = av_aes_alloc();
+    if (!aes) return false;
+    bool done = av_aes_init(aes, reinterpret_cast<const uint8_t*>(key.data()), 128, 1) == 0;
+    if (done) {
+        auto* p = reinterpret_cast<uint8_t*>(data.data());
+        av_aes_crypt(aes, p, p, static_cast<int>(data.size() / 16), iv.data(), 1);
+        const uint8_t pad = p[data.size() - 1];   // PKCS#7
+        done = pad >= 1 && pad <= 16 && pad <= data.size();
+        for (size_t i = 0; done && i < pad; ++i) done = p[data.size() - 1 - i] == pad;
+        if (done) data.resize(data.size() - pad);
+    }
+    av_free(aes);
+    return done;
+#else
     BCRYPT_ALG_HANDLE alg = nullptr;
     if (BCryptOpenAlgorithmProvider(&alg, BCRYPT_AES_ALGORITHM, nullptr, 0) != 0) return false;
     BCRYPT_KEY_HANDLE handle = nullptr;
@@ -55,27 +78,28 @@ bool aes128Decrypt(std::string& data, const std::string& key, std::array<uint8_t
     if (handle) BCryptDestroyKey(handle);
     BCryptCloseAlgorithmProvider(alg, 0);
     return ok;
+#endif
 }
 
 } // namespace
 
 LiveStream::LiveStream(std::string url, std::string mimeHint, std::atomic<int64_t>* memCounter, bool allowLocalNetwork)
     : url_(std::move(url)), mimeHint_(std::move(mimeHint)), memCounter_(memCounter), allowLocalNetwork_(allowLocalNetwork) {
-    cancelEvent_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    cancelEvent_ = plat::createEvent(true);
     info_.streamUrl = url_;
 }
 
 LiveStream::~LiveStream() {
     cancel();
     join();
-    if (cancelEvent_) CloseHandle(cancelEvent_);
+    plat::closeEvent(cancelEvent_);
 }
 
 void LiveStream::start() { thread_ = std::thread([this] { run(); }); }
 
 void LiveStream::cancel() {
     cancelled_.store(true, std::memory_order_release);
-    if (cancelEvent_) SetEvent(cancelEvent_);
+    if (cancelEvent_) plat::setEvent(cancelEvent_);
     std::lock_guard lock(mutex_);
     dataCv_.notify_all();
     spaceCv_.notify_all();
@@ -115,7 +139,7 @@ void LiveStream::setPaused(bool paused) {
     std::lock_guard lock(mutex_);
     if (paused_ == paused) return;
     paused_ = paused;
-    if (paused) pausedAt_ = GetTickCount64();
+    if (paused) pausedAt_ = plat::tickMs();
     else suspended_ = false;   // reconnects if the pause had closed the connection
     spaceCv_.notify_all();
 }
@@ -214,7 +238,7 @@ bool LiveStream::push(live::Frame&& f) {
 
 bool LiveStream::suspendDue() {
     std::lock_guard lock(mutex_);
-    return paused_ && GetTickCount64() - pausedAt_ >= static_cast<uint64_t>(kSuspendAfterMs);
+    return paused_ && plat::tickMs() - pausedAt_ >= static_cast<uint64_t>(kSuspendAfterMs);
 }
 
 void LiveStream::suspend() {
@@ -253,10 +277,10 @@ void LiveStream::fail(ErrorKind kind, std::string message) {
     dataCv_.notify_all();
 }
 
-bool LiveStream::sleep(uint32_t ms) { return WaitForSingleObject(cancelEvent_, ms) == WAIT_TIMEOUT; }
+bool LiveStream::sleep(uint32_t ms) { return plat::wait(cancelEvent_, ms) != 0; }
 
 void LiveStream::run() {
-    SetThreadDescription(GetCurrentThread(), L"st-live-stream");
+    plat::setThreadName("st-live-stream");
     HttpStream http(cancelEvent_);
     http.setPublicOnly(!allowLocalNetwork_);
     int failures = 0;   // failed attempts in a row that count toward the limit (not paused)
@@ -463,7 +487,7 @@ LiveStream::Outcome LiveStream::hlsSession(HttpStream& http, std::string url, st
     std::map<std::string, std::string> keys;
     std::vector<uint8_t> es;
     int64_t nextSeq = -1;
-    uint64_t lastNew = GetTickCount64(), lastLoad = GetTickCount64(), lastAudio = GetTickCount64();
+    uint64_t lastNew = plat::tickMs(), lastLoad = plat::tickMs(), lastAudio = plat::tickMs();
     int64_t audioSeen = 0;
     int playlistFailures = 0;
     // Live: start three segments from the end (the spec's minimum distance); VOD: from the start.
@@ -562,7 +586,7 @@ LiveStream::Outcome LiveStream::hlsSession(HttpStream& http, std::string url, st
             if (parser.hunted() > kMaxHunt && deliveredUs_ == 0)
                 return {End::Fatal, ErrorKind::UnsupportedFormat, "no MP3 / AAC audio in the HLS segments"};
             progressed = true;
-            lastNew = GetTickCount64();
+            lastNew = plat::tickMs();
             if (deliveredUs_ != audioSeen) {
                 audioSeen = deliveredUs_;
                 lastAudio = lastNew;
@@ -573,14 +597,14 @@ LiveStream::Outcome LiveStream::hlsSession(HttpStream& http, std::string url, st
         // Reload after a target duration when the playlist had new segments, after half of one when it had none.
         const double target = pl.targetDuration > 0 ? std::min(pl.targetDuration, 30.0) : 6.0;
         const uint64_t interval = static_cast<uint64_t>(target * (progressed ? 1000 : 500));
-        const uint64_t since = GetTickCount64() - lastLoad;
+        const uint64_t since = plat::tickMs() - lastLoad;
         if (since < interval && !sleep(static_cast<uint32_t>(interval - since))) return {End::Cancelled};
         const uint64_t patience = static_cast<uint64_t>(target * 3000) + 10'000;
-        if (GetTickCount64() - lastNew > patience) return {End::Dropped, ErrorKind::Network, "the HLS playlist stopped updating"};
+        if (plat::tickMs() - lastNew > patience) return {End::Dropped, ErrorKind::Network, "the HLS playlist stopped updating"};
         // Segments keep coming but none of them has playable audio any more (e.g. a stream the demuxer lost).
-        if (GetTickCount64() - lastAudio > patience) return {End::Dropped, ErrorKind::Network, "no audio in the new HLS segments"};
+        if (plat::tickMs() - lastAudio > patience) return {End::Dropped, ErrorKind::Network, "no audio in the new HLS segments"};
         if (suspendDue()) return {End::Suspended};
-        lastLoad = GetTickCount64();
+        lastLoad = plat::tickMs();
         if (!fetch(http, url, -1, -1, kMaxPlaylistBytes, body, error)) {
             if (cancelled_.load()) return {End::Cancelled};
             if (++playlistFailures >= 3) return {End::Dropped, ErrorKind::Network, "HLS playlist: " + error};

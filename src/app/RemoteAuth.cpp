@@ -5,9 +5,17 @@
 
 #include <nlohmann/json.hpp>
 
+#ifdef _WIN32
 #include <windows.h>
 #include <bcrypt.h>
 #include <wincrypt.h>
+#else
+#include "core/Secret.h"
+
+#include <openssl/crypto.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+#endif
 
 #include <algorithm>
 #include <fstream>
@@ -25,6 +33,7 @@ constexpr const char* kTag = "remote";
 constexpr size_t kSecretBytes = 16;   // 128 bits
 constexpr size_t kTokenBytes = 32;    // 256 bits
 
+#ifdef _WIN32
 std::string protect(const std::string& plain) {
     DATA_BLOB in{static_cast<DWORD>(plain.size()), reinterpret_cast<BYTE*>(const_cast<char*>(plain.data()))};
     DATA_BLOB out{};
@@ -50,14 +59,50 @@ std::string unprotect(std::string enc) {
     return plain;
 }
 
+void secureZero(void* p, size_t n) { SecureZeroMemory(p, n); }
+bool fillRandom(uint8_t* p, size_t n) {
+    return BCRYPT_SUCCESS(BCryptGenRandom(nullptr, p, static_cast<ULONG>(n), BCRYPT_USE_SYSTEM_PREFERRED_RNG));
+}
+void sha256(std::string_view data, uint8_t (&digest)[32]) {
+    BCryptHash(BCRYPT_SHA256_ALG_HANDLE, nullptr, 0, reinterpret_cast<PUCHAR>(const_cast<char*>(data.data())),
+               static_cast<ULONG>(data.size()), digest, sizeof digest);
+}
+#else
+// Linux: core/Secret (AES-GCM, the user's key in the Secret Service) does DPAPI's job; OpenSSL the rest.
+std::string protect(const std::string& plain) {
+    auto sealed = st::secret::protect(plain, L"ShadeTube remote");
+    if (!sealed) {
+        ST_LOG_WARN(kTag, "{}", "protecting the device list failed (no Secret Service?)");
+        return {};
+    }
+    return std::move(*sealed);
+}
+
+std::string unprotect(std::string enc) {
+    auto plain = st::secret::unprotect(enc);
+    if (!plain) {
+        ST_LOG_WARN(kTag, "{}", "unprotecting the device list failed");
+        return {};
+    }
+    return std::move(*plain);
+}
+
+void secureZero(void* p, size_t n) { OPENSSL_cleanse(p, n); }
+bool fillRandom(uint8_t* p, size_t n) { return RAND_bytes(p, static_cast<int>(n)) == 1; }
+void sha256(std::string_view data, uint8_t (&digest)[32]) {
+    unsigned int n = 0;
+    EVP_Digest(data.data(), data.size(), digest, &n, EVP_sha256(), nullptr);
+}
+#endif
+
 void wipe(std::string& s) {
-    if (!s.empty()) SecureZeroMemory(s.data(), s.size());
+    if (!s.empty()) secureZero(s.data(), s.size());
     s.clear();
 }
 
 std::string hexId(size_t bytes) {
     std::vector<uint8_t> b(bytes);
-    BCryptGenRandom(nullptr, b.data(), static_cast<ULONG>(b.size()), BCRYPT_USE_SYSTEM_PREFERRED_RNG);
+    fillRandom(b.data(), b.size());
     static const char* digits = "0123456789abcdef";
     std::string s;
     for (uint8_t v : b) {
@@ -98,17 +143,15 @@ std::string base64Url(const uint8_t* data, size_t size) {
 
 std::string randomToken(size_t bytes) {
     std::vector<uint8_t> b(bytes);
-    if (!BCRYPT_SUCCESS(BCryptGenRandom(nullptr, b.data(), static_cast<ULONG>(b.size()), BCRYPT_USE_SYSTEM_PREFERRED_RNG)))
-        throw std::runtime_error("BCryptGenRandom failed");
+    if (!fillRandom(b.data(), b.size())) throw std::runtime_error("BCryptGenRandom failed");
     std::string s = base64Url(b.data(), b.size());
-    SecureZeroMemory(b.data(), b.size());
+    secureZero(b.data(), b.size());
     return s;
 }
 
 std::string sha256Hex(std::string_view data) {
     uint8_t digest[32]{};
-    BCryptHash(BCRYPT_SHA256_ALG_HANDLE, nullptr, 0, reinterpret_cast<PUCHAR>(const_cast<char*>(data.data())),
-               static_cast<ULONG>(data.size()), digest, sizeof digest);
+    sha256(data, digest);
     static const char* digits = "0123456789abcdef";
     std::string s;
     s.reserve(64);

@@ -4,7 +4,8 @@
 //   - caller threads (UI): public methods only enqueue commands / store atomics; getters read
 //     atomics (lock-free) or take a tiny mutex (bufferedFraction, spectrum).
 //   - engine thread ("st-audio-engine", MMCSS "Audio"): owns every Track, the WASAPI client and
-//     all playback state. It sleeps in WaitForMultipleObjects on {wake event, WASAPI event}:
+//     all playback state. It sleeps in plat::waitAny on {wake event, output event} (WASAPI's event; on Linux the
+//     miniaudio output's, set when its callback took audio):
 //     the WASAPI event drives rendering (~every 10 ms while the client runs); the wake event is
 //     signalled by commands, tracks (format known / data / end / error) and device notifications.
 //     It never blocks on the network or on Media Foundation: tracks decode on their own threads
@@ -58,15 +59,21 @@
 #include "audio/Spectrum.h"
 #include "audio/TimeStretch.h"
 #include "audio/Track.h"
-#include "audio/WasapiOutput.h"
+#include "audio/Platform.h"
 #include "core/Log.h"
 
-#include <windows.h>
+#ifdef _WIN32
+#include "audio/WasapiOutput.h"
+
 #include <avrt.h>
 #include <mfapi.h>
-#include <mferror.h>
 #include <mfidl.h>
 #include <mftransform.h>
+#else
+#include "audio/MiniaudioOutput.h"
+
+#include <time.h>
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -83,16 +90,22 @@
 
 namespace st::audio {
 
+#ifdef _WIN32
+using Output = WasapiOutput;
+#else
+using Output = MiniaudioOutput;
+#endif
+
 namespace {
 
 constexpr float kFadeSeconds = 0.010f;        // pause / resume / seek / open fades
 constexpr float kVolumeRampSeconds = 0.030f;  // full-scale volume slew time
-constexpr ULONGLONG kLoadingDelayMs = 150;    // stalls / seeks shorter than this don't flash "Loading"
+constexpr uint64_t kLoadingDelayMs = 150;    // stalls / seeks shorter than this don't flash "Loading"
 constexpr double kPrebufferSeconds = 0.25;    // decoded audio needed before (re)starting after open/seek
 constexpr double kRebufferSeconds = 0.75;     // ... after a mid-track stall (avoid stutter)
 constexpr int64_t kLivePrebufferMs = 2000;    // live: audio buffered ahead before starting (jitter margin)
 constexpr int64_t kLiveRebufferMs = 3000;     // ... after a stall (the network just proved to be slow)
-constexpr ULONGLONG kLiveMaxWaitMs = 10000;   // ... but never wait longer than this once something is decoded
+constexpr uint64_t kLiveMaxWaitMs = 10000;   // ... but never wait longer than this once something is decoded
 // Smart crossfade: under this peak level (-50 dBFS) audio counts as silence. A song whose last seconds went silent hands
 // over at once (after kSilentTailMs of it, within kSilentTailWindowMs of its end), and the incoming song starts at its
 // first sound (up to kSkipLeadMs of leading silence dropped).
@@ -163,7 +176,7 @@ struct Voice {
 // automix::kTailSeconds and the incoming one's first kHeadSeconds and finds their beat grids. The engine thread polls
 // `done`; a dropped job is cancelled and destroyed once done (its thread joined then, never waited for).
 struct MixJob {
-    MixJob(const Track& outTrack, const Track& inTrack, HANDLE wakeEvent)
+    MixJob(const Track& outTrack, const Track& inTrack, void* wakeEvent)
         : outTag(outTrack.tag()), inTag(inTrack.tag()), outBuf(outTrack.buffer()), inBuf(inTrack.buffer()),
           outMime(outTrack.source().mimeType), inMime(inTrack.source().mimeType), wake(wakeEvent) {
         thread = std::thread([this] { run(); });
@@ -178,7 +191,7 @@ struct MixJob {
     const uint64_t outTag, inTag;
     const std::shared_ptr<ProgressiveBuffer> outBuf, inBuf;
     const std::string outMime, inMime;
-    HANDLE wake;
+    void* wake;
     std::atomic<bool> cancel{false}, done{false};
     // Valid once done (written by the job thread before `done`).
     automix::Grid out, in;
@@ -192,19 +205,21 @@ private:
         while (!cancel.load()) {
             if (!b || b->failed()) return false;
             if (b->length() > 0 && b->fraction() >= 0.9999f) return true;
-            Sleep(50);
+            plat::sleepMs(50);
         }
         return false;
     }
     void run() {
-        SetThreadDescription(GetCurrentThread(), L"st-automix");
-        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+        plat::setThreadName("st-automix");
+        plat::lowerThreadPriority();
+#ifdef _WIN32
         const HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
         const HRESULT mf = MFStartup(MF_VERSION, MFSTARTUP_LITE);
+#endif
         if (!downloaded(inBuf) || !downloaded(outBuf)) {
             error = cancel.load() ? "cancelled" : "download failed";
         } else {
-            const ULONGLONG t0 = GetTickCount64();
+            const uint64_t t0 = plat::tickMs();
             const automix::Decoded b = automix::decodeMono(inBuf, inMime, 0, automix::kHeadSeconds, &cancel);
             const automix::Decoded a =
                 b.error.empty() ? automix::decodeMono(outBuf, outMime, -automix::kTailSeconds, automix::kTailSeconds, &cancel)
@@ -217,12 +232,14 @@ private:
                 inDuration = b.duration;
                 outDuration = a.duration;
             }
-            seconds = static_cast<double>(GetTickCount64() - t0) / 1000.0;
+            seconds = static_cast<double>(plat::tickMs() - t0) / 1000.0;
         }
+#ifdef _WIN32
         if (SUCCEEDED(mf)) MFShutdown();
         if (SUCCEEDED(co)) CoUninitialize();
+#endif
         done.store(true, std::memory_order_release);
-        SetEvent(wake);
+        plat::setEvent(wake);
     }
 };
 
@@ -230,14 +247,14 @@ private:
 
 struct AudioEngine::Impl {
     explicit Impl(EngineEvents e) : events(std::move(e)) {
-        wake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+        wake = plat::createEvent(false);
         thread = std::thread([this] { threadMain(); });
     }
     ~Impl() {
         quit.store(true);
-        SetEvent(wake);
+        plat::setEvent(wake);
         if (thread.joinable()) thread.join();
-        CloseHandle(wake);
+        plat::closeEvent(wake);
     }
 
     void post(Command c) {
@@ -245,12 +262,12 @@ struct AudioEngine::Impl {
             std::lock_guard lock(cmdMutex);
             commands.push_back(std::move(c));
         }
-        SetEvent(wake);
+        plat::setEvent(wake);
     }
 
     // ---- shared (any thread) -------------------------------------------------------------------
     EngineEvents events;
-    HANDLE wake = nullptr;
+    void* wake = nullptr;   // auto-reset event (audio/Platform)
     std::mutex cmdMutex;
     std::deque<Command> commands;
     std::atomic<bool> quit{false};
@@ -280,13 +297,13 @@ struct AudioEngine::Impl {
     std::thread thread;
 
     // ---- engine thread only --------------------------------------------------------------------
-    std::unique_ptr<WasapiOutput> out;
+    std::unique_ptr<Output> out;
     std::unique_ptr<Track> cur, next;
     std::vector<std::unique_ptr<Track>> retired;
     Phase phase = Phase::None;
     bool wantPlay = false;
     Rebuffer rebuffer = Rebuffer::None;
-    ULONGLONG rebufferSince = 0;
+    uint64_t rebufferSince = 0;
     bool endPending = false;          // natural end reached in the writer; fire when audible
     uint64_t pendingFinishedTag = 0;  // natural transition waiting for the next track's first run
     uint32_t serial = 0;
@@ -358,20 +375,22 @@ struct AudioEngine::Impl {
 
     bool deviceLost = false;
     bool deviceErrorReported = false;
-    ULONGLONG deviceRetryAt = 0;
+    uint64_t deviceRetryAt = 0;
 
     State published = State::Idle;
     uint64_t publishedTag = 0;
 
     // ---------------------------------------------------------------------------------------------
     void threadMain() {
-        SetThreadDescription(GetCurrentThread(), L"st-audio-engine");
+        plat::setThreadName("st-audio-engine");
+#ifdef _WIN32
         const HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
         const HRESULT mf = MFStartup(MF_VERSION, MFSTARTUP_LITE);
         if (FAILED(mf)) ST_LOG_ERROR("audio", "MFStartup failed (hr=0x{:08X})", static_cast<uint32_t>(mf));
         DWORD taskIndex = 0;
         HANDLE mmcss = AvSetMmThreadCharacteristicsW(L"Audio", &taskIndex);
-        out = std::make_unique<WasapiOutput>(wake);
+#endif
+        out = std::make_unique<Output>(wake);
         out->setExclusive(exclusiveSetting.load());
         vol = perceptualGain(volume.load());
         // Shared mode: tracks decode to the device's mix rate (Decoder: the Source Reader's / built-in resampler), so
@@ -389,9 +408,9 @@ struct AudioEngine::Impl {
         publishOutput();
 
         while (!quit.load()) {
-            HANDLE handles[2] = {wake, static_cast<HANDLE>(out->event())};
-            const DWORD r = WaitForMultipleObjects(2, handles, FALSE, waitTimeout());
-            if (r == WAIT_OBJECT_0 + 1) out->signalled();   // exclusive mode: the device wants its next buffer
+            void* handles[2] = {wake, out->event()};
+            const int r = plat::waitAny(handles, 2, waitTimeout());
+            if (r == 1) out->signalled();   // exclusive mode: the device wants its next buffer
             if (quit.load()) break;
             step();
         }
@@ -412,19 +431,21 @@ struct AudioEngine::Impl {
             audibleBuffer.reset();
             audibleLive.reset();
         }
+#ifdef _WIN32
         if (mmcss) AvRevertMmThreadCharacteristics(mmcss);
         if (SUCCEEDED(mf)) MFShutdown();
         if (SUCCEEDED(co)) CoUninitialize();
+#endif
     }
 
-    DWORD waitTimeout() const {
-        DWORD t = INFINITE;
+    uint32_t waitTimeout() const {
+        uint32_t t = plat::kInfinite;
         if (out->running()) t = 100;  // safety net; the WASAPI event normally fires every ~10 ms
-        if (phase == Phase::Active && rebuffer != Rebuffer::None) t = std::min<DWORD>(t, 40);
-        if (!retired.empty()) t = std::min<DWORD>(t, 15);
-        if (!retiredJobs.empty()) t = std::min<DWORD>(t, 50);
-        if (deviceLost) t = std::min<DWORD>(t, 500);
-        if (pvPhase == PreviewPhase::Loading) t = std::min<DWORD>(t, 40);
+        if (phase == Phase::Active && rebuffer != Rebuffer::None) t = std::min<uint32_t>(t, 40);
+        if (!retired.empty()) t = std::min<uint32_t>(t, 15);
+        if (!retiredJobs.empty()) t = std::min<uint32_t>(t, 50);
+        if (deviceLost) t = std::min<uint32_t>(t, 500);
+        if (pvPhase == PreviewPhase::Loading) t = std::min<uint32_t>(t, 40);
         return t;
     }
 
@@ -514,7 +535,7 @@ struct AudioEngine::Impl {
         OutputInfo i;
         i.exclusiveWanted = out->exclusiveWanted();
         i.open = out->isOpen();
-        const WasapiOutput::Info& o = out->info();
+        const Output::Info& o = out->info();
         i.exclusive = i.open && o.exclusive;
         i.fallback = static_cast<OutputInfo::Fallback>(o.fallback);
         if (!i.exclusiveWanted) i.fallback = OutputInfo::Fallback::None;
@@ -684,7 +705,7 @@ struct AudioEngine::Impl {
 
     void beginRebuffer(Rebuffer kind) {
         rebuffer = kind;
-        rebufferSince = GetTickCount64();
+        rebufferSince = plat::tickMs();
         fade = 0.f;
         if (cur) cur->requestWake();
     }
@@ -735,7 +756,7 @@ struct AudioEngine::Impl {
             if (ready && cur->live() && !cur->failed()) {
                 // A live stream arrives in real time: start only with a margin, or it stalls again right away.
                 const int64_t margin = rebuffer == Rebuffer::Stall ? kLiveRebufferMs : kLivePrebufferMs;
-                ready = cur->bufferedAheadMs() >= margin || GetTickCount64() - rebufferSince >= kLiveMaxWaitMs;
+                ready = cur->bufferedAheadMs() >= margin || plat::tickMs() - rebufferSince >= kLiveMaxWaitMs;
             }
             if (ready) {
                 if (out->isOpen() && !formatMatches(*cur)) {
@@ -796,7 +817,7 @@ struct AudioEngine::Impl {
 
     // ---- device --------------------------------------------------------------------------------
     bool openDevice(uint32_t rate, uint32_t channels) {
-        const ULONGLONG now = GetTickCount64();
+        const uint64_t now = plat::tickMs();
         if (deviceLost && now < deviceRetryAt) return false;
         const HRESULT hr = out->open(rate, channels);
         publishOutput();
@@ -824,7 +845,7 @@ struct AudioEngine::Impl {
         out->close();
         fade = 0.f;
         deviceLost = true;
-        deviceRetryAt = GetTickCount64();  // retry right away (the default device may have changed)
+        deviceRetryAt = plat::tickMs();  // retry right away (the default device may have changed)
         publishOutput();
     }
 
@@ -1751,7 +1772,7 @@ struct AudioEngine::Impl {
             else if (!wantPlay) s = State::Paused;
             else if (deviceLost && !out->isOpen()) s = State::Loading;   // no device opens (yet): waiting, not playing
             else if (rebuffer == Rebuffer::None) s = State::Playing;
-            else if (rebuffer == Rebuffer::Open || GetTickCount64() - rebufferSince >= kLoadingDelayMs) s = State::Loading;
+            else if (rebuffer == Rebuffer::Open || plat::tickMs() - rebufferSince >= kLoadingDelayMs) s = State::Loading;
             else s = published == State::Loading ? State::Loading : State::Playing;
             break;
         }
@@ -1782,7 +1803,7 @@ void AudioEngine::seek(int64_t ms) { impl_->post({Command::Type::Seek, {}, ms});
 
 void AudioEngine::setVolume(float linear) {
     impl_->volume.store(std::clamp(linear, 0.f, 1.f));
-    SetEvent(impl_->wake);  // not strictly needed while playing; keeps paused state consistent
+    plat::setEvent(impl_->wake);  // not strictly needed while playing; keeps paused state consistent
 }
 float AudioEngine::volume() const { return impl_->volume.load(); }
 
@@ -1792,7 +1813,7 @@ void AudioEngine::setEqualizer(const EqSettings& eq) {
         impl_->eqPending = eq;
     }
     impl_->eqVersion.fetch_add(1, std::memory_order_release);
-    SetEvent(impl_->wake);
+    plat::setEvent(impl_->wake);
 }
 
 void AudioEngine::setDeviceEq(std::map<std::wstring, PeqProfile> profiles) {
@@ -1801,7 +1822,7 @@ void AudioEngine::setDeviceEq(std::map<std::wstring, PeqProfile> profiles) {
         impl_->peqPending = std::move(profiles);
     }
     impl_->peqVersion.fetch_add(1, std::memory_order_release);
-    SetEvent(impl_->wake);
+    plat::setEvent(impl_->wake);
 }
 
 void AudioEngine::setSpeech(uint64_t tag, SpeechDsp speech) {
@@ -1846,7 +1867,7 @@ void AudioEngine::setOutputDevice(const std::wstring& id) {
 std::vector<OutputDevice> AudioEngine::outputDevices() {
     std::wstring defaultId;
     std::vector<OutputDevice> devices;
-    for (auto& e : WasapiOutput::endpoints(defaultId)) devices.push_back({e.id, e.name, e.id == defaultId, e.headphones});
+    for (auto& e : Output::endpoints(defaultId)) devices.push_back({e.id, e.name, e.id == defaultId, e.headphones});
     return devices;
 }
 
@@ -1855,6 +1876,7 @@ uint64_t AudioEngine::currentTag() const { return impl_->tag.load(std::memory_or
 int64_t AudioEngine::positionMs() const { return impl_->posMs.load(std::memory_order_relaxed); }
 
 double AudioEngine::qpcNowMs() {
+#ifdef _WIN32
     static const double perMs = [] {
         LARGE_INTEGER f;
         QueryPerformanceFrequency(&f);
@@ -1863,6 +1885,12 @@ double AudioEngine::qpcNowMs() {
     LARGE_INTEGER c;
     QueryPerformanceCounter(&c);
     return static_cast<double>(c.QuadPart) / perMs;
+#else
+    // CLOCK_MONOTONIC: std::chrono::steady_clock's clock on Linux (the UI's frame clock uses it too).
+    timespec ts{};
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return static_cast<double>(ts.tv_sec) * 1000.0 + static_cast<double>(ts.tv_nsec) / 1e6;
+#endif
 }
 
 double AudioEngine::Clock::at(double qpcMs) const {

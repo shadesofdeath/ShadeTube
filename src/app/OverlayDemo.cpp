@@ -22,7 +22,11 @@
 #include "ui/Popups.h"
 #include "ui/Window.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include "app/WinCompat_linux.h"
+#endif
 
 #include <algorithm>
 #include <cstdio>
@@ -78,6 +82,17 @@ void run(const Step& s) {
             ST_LOG_WARN("overlaydemo", "\"{}\" is not a key", s.arg);
             return;
         }
+#ifndef _WIN32
+        // Linux: dispatched by the window as a real press would be (ui::Window::simulateKey).
+        for (int i = 0; i < times; ++i) {
+            ui::KeyEvent e;
+            e.vk = combo->vk;
+            e.ctrl = combo->ctrl;
+            e.alt = combo->alt;
+            e.shift = combo->shift;
+            w->simulateKey(e);
+        }
+#else
         const UINT scan = MapVirtualKeyW(combo->vk, MAPVK_VK_TO_VSC);
         const bool mods = combo->ctrl || combo->alt || combo->shift;
         for (int i = 0; i < times; ++i) {
@@ -101,6 +116,7 @@ void run(const Step& s) {
             SendMessageW(w->hwnd(), up, combo->vk, static_cast<LPARAM>(1 | (scan << 16) | 0xC0000000u) | ctx);
             SetKeyboardState(saved);
         }
+#endif
     } else if (s.action == "focus") {
         // "focus=queue": the keyboard focus (with its ring) on the visible queue panel, as if Tabbed to, so the keys that
         // follow ("key=Down*2", "key=Alt+Down"...) drive its row cursor.
@@ -139,7 +155,11 @@ void run(const Step& s) {
         showAddToPlaylistMenu({sampleTrack()}, pointArg(s.arg, {600, 300}));   // "Çalma listesine ekle" (filterable)
     } else if (s.action == "type") {
         // Characters as typed (WM_CHAR, as TranslateMessage makes them): into the focused text field.
+#ifdef _WIN32
         for (const wchar_t ch : toWide(s.arg)) PostMessageW(w->hwnd(), WM_CHAR, ch, 1);
+#else
+        w->simulateText(toWide(s.arg));
+#endif
     } else if (s.action == "clearqueue") {
         clearQueueWithUndo();                                    // "Sırayı temizle" with its "Geri al" toast
     } else if (s.action == "hover") {

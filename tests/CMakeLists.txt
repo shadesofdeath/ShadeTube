@@ -16,16 +16,47 @@ endif()
 set(_linux_tests
     accounts
     altsource
+    audio
     audiocache
+    audiodsp
+    autoeq
+    automix
+    browse
+    cast
+    codecs
+    collections
+    contentfilter
     coreport
     credits
+    desktop
+    downloads
+    jam
+    key
+    library
     links
+    liveaudio
+    login
     lyrics
     matching
     musicbrainz
+    newreleases
+    playback
+    preview
     proxy
     queues
     queueundo
+    recognize
+    remote
+    review
+    rules
+    scrobble
+    smartlists
+    smtc
+    tags
+    tempo
+    uiport
+    video
+    visualizer
     ytmusic
 )
 foreach(_dir ${_linux_tests})

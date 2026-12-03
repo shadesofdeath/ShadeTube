@@ -3,9 +3,13 @@
 #include "app/CatalogJson.h"
 #include "core/Utf.h"
 
+#ifdef _WIN32
 #include <windows.h>
 #include <wincodec.h>
 #include <wrl/client.h>
+#else
+#include <gdk-pixbuf/gdk-pixbuf.h>   // GTK's image loader (JPEG, PNG, GIF, BMP; WebP with its loader installed)
+#endif
 
 #include <atomic>
 #include <cctype>
@@ -13,12 +17,16 @@
 #include <fstream>
 #include <iterator>
 
+#ifdef _WIN32
 #pragma comment(lib, "windowscodecs.lib")
 #pragma comment(lib, "ole32.lib")
+#endif
 
 namespace st::app::pledit {
 
+#ifdef _WIN32
 using Microsoft::WRL::ComPtr;
+#endif
 namespace fs = std::filesystem;
 
 // ---- Reordering ------------------------------------------------------------------------------------------------
@@ -96,6 +104,7 @@ std::vector<Run> restoreRuns(int count, const std::vector<int>& removed) {
 
 // ---- Cover images ----------------------------------------------------------------------------------------------
 
+#ifdef _WIN32
 namespace {
 
 // COM for the calling thread (MTA); a thread that already has COM keeps it (and we don't uninitialize it).
@@ -246,6 +255,88 @@ Cover squareJpeg(const uint8_t* data, size_t size, int maxSide, size_t maxBytes)
         if (side <= 64) return {};
     }
 }
+#else
+namespace {
+
+// The image decoded with its EXIF orientation applied (upright), nullptr when GdkPixbuf can't read it.
+GdkPixbuf* decode(const uint8_t* data, size_t size, bool upright) {
+    if (!data || size == 0) return nullptr;
+    GdkPixbufLoader* loader = gdk_pixbuf_loader_new();
+    GError* err = nullptr;
+    bool ok = gdk_pixbuf_loader_write(loader, data, size, &err);
+    g_clear_error(&err);
+    ok = gdk_pixbuf_loader_close(loader, &err) && ok;   // closed in every case (a loader must be)
+    g_clear_error(&err);
+    GdkPixbuf* pb = ok ? gdk_pixbuf_loader_get_pixbuf(loader) : nullptr;   // owned by the loader
+    GdkPixbuf* out = !pb ? nullptr : upright ? gdk_pixbuf_apply_embedded_orientation(pb) : GDK_PIXBUF(g_object_ref(pb));
+    g_object_unref(loader);
+    return out;
+}
+
+// The centered square of `src`, `side` pixels at most, composed over black (like the dark placeholder it replaces), as
+// RGB without alpha.
+GdkPixbuf* squarePixbuf(GdkPixbuf* src, int side) {
+    const int w = gdk_pixbuf_get_width(src), h = gdk_pixbuf_get_height(src);
+    if (w <= 0 || h <= 0) return nullptr;
+    const int s = std::min(w, h);
+    GdkPixbuf* crop = gdk_pixbuf_new_subpixbuf(src, (w - s) / 2, (h - s) / 2, s, s);   // shares the pixels
+    if (!crop) return nullptr;
+    const int out = std::min(s, std::max(side, 1));
+    GdkPixbuf* rgb = gdk_pixbuf_new(GDK_COLORSPACE_RGB, FALSE, 8, out, out);
+    if (rgb) {
+        gdk_pixbuf_fill(rgb, 0x000000ff);
+        const double scale = static_cast<double>(out) / s;
+        gdk_pixbuf_composite(crop, rgb, 0, 0, out, out, 0, 0, scale, scale, GDK_INTERP_BILINEAR, 255);
+    }
+    g_object_unref(crop);
+    return rgb;
+}
+
+std::vector<uint8_t> encodeJpeg(GdkPixbuf* pb, float quality) {
+    gchar* buf = nullptr;
+    gsize len = 0;
+    GError* err = nullptr;
+    const std::string q = std::to_string(std::clamp(static_cast<int>(quality * 100.f + 0.5f), 1, 100));
+    if (!gdk_pixbuf_save_to_buffer(pb, &buf, &len, "jpeg", &err, "quality", q.c_str(), nullptr)) {
+        g_clear_error(&err);
+        return {};
+    }
+    std::vector<uint8_t> bytes(reinterpret_cast<const uint8_t*>(buf), reinterpret_cast<const uint8_t*>(buf) + len);
+    g_free(buf);
+    return bytes;
+}
+
+} // namespace
+
+Cover squareJpeg(const uint8_t* data, size_t size, int maxSide, size_t maxBytes) {
+    GdkPixbuf* src = decode(data, size, true);
+    if (!src) return {};
+    Cover result;
+    // Quality steps down first (a photo fits at the first or second step); a noisy image also gets smaller.
+    for (int side = std::max(maxSide, 1);; side = side * 4 / 5) {
+        GdkPixbuf* sq = squarePixbuf(src, side);
+        if (!sq) break;
+        const int w = gdk_pixbuf_get_width(sq);
+        bool stop = false;
+        for (const float q : {0.9f, 0.82f, 0.74f, 0.65f, 0.55f}) {
+            auto jpeg = encodeJpeg(sq, q);
+            if (jpeg.empty()) {
+                stop = true;
+                break;
+            }
+            if (jpeg.size() <= maxBytes) {
+                result = {std::move(jpeg), w};
+                stop = true;
+                break;
+            }
+        }
+        g_object_unref(sq);
+        if (stop || side <= 64) break;
+    }
+    g_object_unref(src);
+    return result;
+}
+#endif
 
 Cover squareJpeg(const fs::path& file, int maxSide, size_t maxBytes) {
     std::ifstream f(file, std::ios::binary);
@@ -260,6 +351,13 @@ Cover squareJpeg(const fs::path& file, int maxSide, size_t maxBytes) {
 }
 
 std::pair<int, int> imageSize(const uint8_t* data, size_t size) {
+#ifndef _WIN32
+    GdkPixbuf* pb = decode(data, size, false);   // the stored frame's size, as WIC's GetSize
+    if (!pb) return {0, 0};
+    const std::pair<int, int> wh{gdk_pixbuf_get_width(pb), gdk_pixbuf_get_height(pb)};
+    g_object_unref(pb);
+    return wh;
+#else
     ComScope com;
     const auto wic = factory();
     if (!wic) return {0, 0};
@@ -267,6 +365,7 @@ std::pair<int, int> imageSize(const uint8_t* data, size_t size) {
     UINT w = 0, h = 0;
     if (!frame || FAILED(frame->GetSize(&w, &h))) return {0, 0};
     return {static_cast<int>(w), static_cast<int>(h)};
+#endif
 }
 
 // ---- Local playlists -------------------------------------------------------------------------------------------

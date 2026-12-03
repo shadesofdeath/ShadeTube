@@ -20,6 +20,13 @@
 #include <cmath>
 #include <memory>
 
+#ifndef _WIN32
+#include "app/WinCompat_linux.h"
+
+#include <cwctype>
+#include <filesystem>
+#endif
+
 namespace st::app {
 
 namespace review {
@@ -51,6 +58,7 @@ std::wstring periodTitle(int year) { return year == kRolling ? std::wstring(tr(L
 std::wstring monthDay(int64_t day) {
     int y, m, d;
     listen::civil(day, y, m, d);
+#ifdef _WIN32
     SYSTEMTIME st{};
     st.wYear = static_cast<WORD>(y);
     st.wMonth = static_cast<WORD>(m);
@@ -59,6 +67,7 @@ std::wstring monthDay(int64_t day) {
     GetLocaleInfoEx(i18n::localeName(), LOCALE_SMONTHDAY, pattern, 80);
     wchar_t out[96];
     if (GetDateFormatEx(i18n::localeName(), 0, &st, pattern, out, 96, nullptr) > 0) return out;
+#endif
     return std::to_wstring(d) + L" " + i18n::monthName(m);
 }
 
@@ -80,7 +89,11 @@ std::wstring percent(double share) { return i18n::format(tr(L"%{}"), {std::to_ws
 
 std::wstring capitalized(const std::string& s) {
     std::wstring w = toWide(s);
+#ifdef _WIN32
     if (!w.empty()) CharUpperBuffW(w.data(), 1);
+#else
+    if (!w.empty()) w[0] = static_cast<wchar_t>(std::towupper(static_cast<wint_t>(w[0])));
+#endif
     return w;
 }
 
@@ -242,7 +255,7 @@ private:
     }
     void art(const std::vector<catalog::Image>& images, const Rect& box, float units, float a, bool circle, const std::string& seed) {
         if (a <= 0.01f) return;
-        if (ID2D1Bitmap1* bmp = cx_.image(images, units)) {
+        if (gfx::Bitmap* bmp = cx_.image(images, units)) {
             if (circle) c_.imageCircle(bmp, box, a);
             else c_.image(bmp, box, 2 * u_, a);
             return;
@@ -1037,7 +1050,12 @@ void startReviewDemo() {
             review::open(demo.year);
             if (g_story) g_story->show(demo.card, demo.pause);
             if (!demo.png.empty() && g_story) {
+#ifdef _WIN32
                 CreateDirectoryW(demo.png.c_str(), nullptr);
+#else
+                std::error_code ec;
+                std::filesystem::create_directory(demo.png, ec);
+#endif
                 // Give the covers / pictures a moment (lookups) as a viewer would, then write every card.
                 auto d = g_story->data();
                 share::runAfter(4000, [d] { exportAll(d, demo.png, 0, 0); });

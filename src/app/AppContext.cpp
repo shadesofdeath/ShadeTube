@@ -18,6 +18,7 @@
 #include "app/Source.h"
 #include "app/Stations.h"
 #include "app/Preview.h"
+#include "app/SystemOpen.h"
 #include "app/TagEditor.h"
 #include "catalog/TrackKind.h"
 #include "core/I18n.h"
@@ -31,8 +32,13 @@
 #include "ui/Window.h"
 #include "ytmusic/Parse.h"
 
+#ifdef _WIN32
 #include <dwmapi.h>
 #include <shellapi.h>
+#else
+#include "app/WinCompat_linux.h"   // localtime_s
+#include "ui/Clipboard.h"
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -43,7 +49,9 @@
 #include <random>
 #include <unordered_map>
 
+#ifdef _WIN32
 #pragma comment(lib, "dwmapi.lib")
+#endif
 
 namespace st::app {
 
@@ -609,6 +617,7 @@ void applyFrame(W& w) {
     if constexpr (requires { w.applyTheme(); }) {
         w.applyTheme();
     } else {
+#ifdef _WIN32
         const HWND h = w.hwnd();
         if (!h) return;
         const BOOL dark = gfx::Theme::get().isLight() ? FALSE : TRUE;
@@ -617,6 +626,7 @@ void applyFrame(W& w) {
         const COLORREF border = RGB(static_cast<int>(bg.r * 255), static_cast<int>(bg.g * 255), static_cast<int>(bg.b * 255));
         DwmSetWindowAttribute(h, DWMWA_BORDER_COLOR, &border, sizeof border);
         DwmSetWindowAttribute(h, DWMWA_CAPTION_COLOR, &border, sizeof border);
+#endif
     }
     w.scheduleLayout();
     w.invalidate();
@@ -641,6 +651,9 @@ void setThemeMode(ThemeMode mode) {
 }
 
 void copyText(const std::wstring& s) {
+#ifndef _WIN32
+    ui::clipboard::setText(ctx().window, s);
+#else
     HWND hwnd = ctx().window ? ctx().window->hwnd() : nullptr;
     if (!OpenClipboard(hwnd)) return;
     EmptyClipboard();
@@ -651,6 +664,7 @@ void copyText(const std::wstring& s) {
         SetClipboardData(CF_UNICODETEXT, h);
     }
     CloseClipboard();
+#endif
 }
 
 static std::wstring trimmed(std::wstring s) {
@@ -1018,8 +1032,7 @@ void showTrackMenu(const std::vector<Track>& picked, gfx::Point windowPos, const
         const std::wstring path = LocalLibrary::get().pathFor(track.id);
         if (!path.empty()) {
             items.push_back({tr(L"Dosya konumunu aç"), "folder", L"", [path] {
-                                 const std::wstring arg = L"/select,\"" + path + L"\"";
-                                 ShellExecuteW(nullptr, L"open", L"explorer.exe", arg.c_str(), nullptr, SW_SHOWNORMAL);
+                                 sysopen::reveal(path);
                              }});
             fileGroup = true;
         }
@@ -1041,8 +1054,7 @@ void showTrackMenu(const std::vector<Track>& picked, gfx::Point windowPos, const
                          downloaded ? "downloaded" : "download", L"", [downloadable, downloaded] {
                              if (downloaded) {
                                  if (const auto* it = ctx().downloads.item(downloadable.front().id); it && !it->filePath.empty()) {
-                                     const std::wstring arg = L"/select,\"" + toWide(it->filePath) + L"\"";
-                                     ShellExecuteW(nullptr, L"open", L"explorer.exe", arg.c_str(), nullptr, SW_SHOWNORMAL);
+                                     sysopen::reveal(toWide(it->filePath));
                                  }
                                  return;
                              }
@@ -1203,9 +1215,7 @@ std::wstring trDate(int64_t unixSeconds, bool withYear) {
     localtime_s(&tm, &t);
     // Day / month order and the month form come from Windows' month-day picture of the UI locale ("d MMMM" tr,
     // "MMMM d" en, "d. MMMM" de, "M月d日" ja) with an abbreviated month: "28 EYL", "SEP 28", "9月28日".
-    wchar_t picture[80] = L"d MMMM";
-    GetLocaleInfoEx(i18n::localeName(), LOCALE_SMONTHDAY, picture, 80);
-    std::wstring pat = picture;
+    std::wstring pat = i18n::monthDayPattern();
     if (const auto m = pat.find(L"MMMM"); m != std::wstring::npos) pat.erase(m, 1);
     if (withYear) {
         const bool cjk = pat.find(L'\u6708') != std::wstring::npos || pat.find(L'\uC6D4') != std::wstring::npos;   // 月 / 월
@@ -1213,12 +1223,8 @@ std::wstring trDate(int64_t unixSeconds, bool withYear) {
         pat = cjk ? (pat.find(L'\uC6D4') != std::wstring::npos ? L"yyyy'\uB144' " : L"yyyy'\u5E74'") + pat
                   : pat + (en ? L", yyyy" : L" yyyy");
     }
-    SYSTEMTIME st{};
-    st.wYear = static_cast<WORD>(tm.tm_year + 1900);
-    st.wMonth = static_cast<WORD>(tm.tm_mon + 1);
-    st.wDay = static_cast<WORD>(tm.tm_mday);
-    wchar_t out[80];
-    if (GetDateFormatEx(i18n::localeName(), 0, &st, pat.c_str(), out, 80, nullptr) <= 0) return std::to_wstring(tm.tm_mday);
+    const std::wstring out = i18n::formatDate(pat, tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);
+    if (out.empty()) return std::to_wstring(tm.tm_mday);
     return toUpperTr(out);
 }
 

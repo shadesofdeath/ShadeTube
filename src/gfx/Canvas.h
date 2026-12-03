@@ -1,14 +1,23 @@
 #pragma once
-// Immediate-mode drawing helpers over an ID2D1DeviceContext5, used by every widget's paint().
-// One reusable solid brush; effects (blur/shadow) are created lazily and reused.
+// Immediate-mode drawing helpers used by every widget's paint(). Windows: over an ID2D1DeviceContext5 (Canvas_d2d.cpp;
+// one reusable solid brush, effects created lazily and reused). Linux: over a cairo context on an image surface
+// (Canvas_cairo.cpp; layers are cairo groups, blur and shadows are CPU box blurs of cached masks).
+#include "gfx/Bitmap.h"
 #include "gfx/Device.h"
 #include "gfx/Text.h"
 #include "gfx/Types.h"
 
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
+#include <memory>
 #include <string_view>
+#include <utility>
 #include <vector>
+
+#ifndef _WIN32
+typedef struct _cairo cairo_t;
+#endif
 
 namespace st::gfx {
 
@@ -25,16 +34,32 @@ inline float skeletonBand(double nowMs, float width, float* bandW = nullptr) {
     return -w * 0.5f + (width + w) * u;   // from just left of the window to just past its right edge, linear
 }
 
+// How a bitmap is resampled (Canvas::drawBitmap).
+enum class Interp { Nearest, Linear, Cubic, HighQuality };
+
 class Canvas {
 public:
+#ifdef _WIN32
     Canvas(ID2D1DeviceContext5* dc, float scale);
-    ~Canvas();
-
     ID2D1DeviceContext5* dc() const { return dc_; }
-    float scale() const { return scale_; }
     // The canvas' shared solid brush set to `c` (valid until the next call that sets a color): for drawing straight on
     // dc() (gfx::TextShape).
     ID2D1SolidColorBrush* solid(const Color& c) { return brush(c); }
+#else
+    // `cr` draws on a surface whose device scale is 1 (pixels); the canvas applies `scale` (pixels per DIP) itself.
+    // `size` = the target's size in DIPs.
+    Canvas(cairo_t* cr, float scale, Size size);
+    cairo_t* cr() const { return cr_; }
+#endif
+    ~Canvas();
+    Canvas(const Canvas&) = delete;
+    Canvas& operator=(const Canvas&) = delete;
+
+    float scale() const { return scale_; }
+    // The target's size in DIPs (window space before any transform).
+    Size targetSize() const;
+    // The current transform (DIPs of the current local space -> the target's DIPs).
+    Matrix transform() const;
     // Visible area in the CURRENT local coordinate space (clip + transforms applied), used to skip
     // off-screen work.
     const Rect& clip() const { return clips_.back().r; }
@@ -84,7 +109,7 @@ public:
 
     // --- text -----------------------------------------------------------------------------------
     // Draws text at (x, y) = top-left of the layout box.
-    void text(IDWriteTextLayout* layout, float x, float y, const Color& c);
+    void text(TextLayout* layout, float x, float y, const Color& c);
     void text(Text& t, const Rect& r, const Color& c, VAlign valign = VAlign::Top);
     // One-shot text (creates a layout; prefer Text for anything drawn every frame).
     void text(std::wstring_view s, const TextStyle& style, const Rect& r, const Color& c,
@@ -93,9 +118,16 @@ public:
     // --- icons & images -------------------------------------------------------------------------
     void icon(std::string_view name, const Rect& r, const Color& c);
     void iconColored(std::string_view name, const Rect& r, float opacity = 1.f);
+    // A multi-color SVG with the color `key` swapped for `color` (gfx::Icons::drawRecolored: the logo mark's accent).
+    void iconRecolored(std::string_view name, const Rect& r, const Color& key, const Color& color);
     // Draws a bitmap covering r (center-crop), clipped to a rounded rect / circle.
-    void image(ID2D1Bitmap1* bmp, const Rect& r, float radius = 0, float opacity = 1.f);
-    void imageCircle(ID2D1Bitmap1* bmp, const Rect& r, float opacity = 1.f);
+    void image(Bitmap* bmp, const Rect& r, float radius = 0, float opacity = 1.f);
+    void imageCircle(Bitmap* bmp, const Rect& r, float opacity = 1.f);
+    // The bitmap's pixels `src` (all when nullptr) stretched over `dst`.
+    void drawBitmap(Bitmap* bmp, const Rect& dst, float opacity = 1.f, Interp interp = Interp::Linear,
+                    const Rect* src = nullptr);
+    // `r` filled with `tile` repeated (a noise / grain texture: one texel per device pixel at tileScale 1).
+    void fillTiled(const Rect& r, Bitmap* tile, float opacity = 1.f);
     // Skeleton block: skeleton.base, plus the shimmer band at `nowMs` (< 0: static, reduced motion). The band lives in
     // window space (skeletonBand), so every block on screen shimmers in step. Callers in the app use
     // ui::paintSkeleton (gate + repaint pacing).
@@ -106,7 +138,7 @@ public:
     void shadow(const Rect& r, float radius, float blur, float offsetY, const Color& c);
     // Blurred, saturated, scaled copy of an image filling r (Now Playing backdrop). Cheap when cached
     // by the caller via drawBlurred into its own bitmap - see BackdropCache.
-    void blurredImage(ID2D1Bitmap1* bmp, const Rect& r, float blurDip, float scale, float saturation);
+    void blurredImage(Bitmap* bmp, const Rect& r, float blurDip, float scale, float saturation);
 
     // --- state stack ----------------------------------------------------------------------------
     void pushClip(const Rect& r);        // axis-aligned, cheap
@@ -114,26 +146,80 @@ public:
     void pushRoundedClip(const Rect& r, float radius);   // layer-based
     void popLayer();
     void pushOpacity(float opacity);     // layer-based group opacity
-    void pushTransform(const D2D1_MATRIX_3X2_F& m);      // multiplied with the current transform
+    void pushTransform(const Matrix& m);      // multiplied with the current transform
     void popTransform();
     // Scale around a point (press/hover micro-interactions).
     void pushScale(float s, Point center);
 
+#ifndef _WIN32
+    // Linux only: a layout drawn with a horizontal gradient from `a` at layout x `x0` to `b` at `x1` (the karaoke fill),
+    // its top-left at `origin` (not snapped).
+    void textGradient(TextLayout* layout, Point origin, float x0, float x1, const Color& a, const Color& b);
+    // Linux only: a layout drawn at `origin` without snapping to whole pixels (under a scale transform).
+    void textUnsnapped(TextLayout* layout, Point origin, const Color& c);
+    // Linux only: r filled with a linear gradient from `from` to `to` through `stops` (offset 0..1, color).
+    void fillLinearGradient(const Rect& r, Point from, Point to, std::initializer_list<std::pair<float, Color>> stops);
+#endif
+
 private:
+#ifdef _WIN32
     ID2D1SolidColorBrush* brush(const Color& c);
 
     ID2D1DeviceContext5* dc_;
-    float scale_;
     ComPtr<ID2D1SolidColorBrush> brush_;
+    std::vector<D2D1_MATRIX_3X2_F> transforms_;
+#else
+    void setSource(const Color& c);
+    void applyMatrix();
+    void drawLayout(TextLayout* layout, float x, float y);
+    void popLayerNow();
+
+    cairo_t* cr_;
+    Size size_;
+    Matrix current_;                   // DIPs -> target DIPs
+    std::vector<Matrix> transforms_;
+    struct Layer {
+        int kind;                      // 0 clip only (rounded), 1 group with opacity, 2 group with a fade mask
+        float opacity;
+        Point from, to;
+        float opacityFrom, opacityTo;
+        Matrix at;                     // the transform the layer was pushed under (its fade points' space)
+    };
+    std::vector<Layer> layers_;
+    std::vector<uint8_t> saves_;       // cairo's save stack in push order: 0 an axis clip, 1 a layer
+#endif
+    float scale_;
     struct ClipEntry {
         Rect r;
         bool axisClip;   // true: PushAxisAlignedClip, false: transform push
     };
     std::vector<ClipEntry> clips_;
-    std::vector<D2D1_MATRIX_3X2_F> transforms_;
     int layerDepth_ = 0;
     std::vector<int> surfaceGroups_;   // layerDepth_ of each open pushSurfaceGroup()
     bool translucent_ = false;
+};
+
+// Draws into a bitmap of its own (share cards, screenshots, tests): begin() returns a Canvas whose DIPs are `scale`
+// pixels each, cleared to transparent; end() finishes it. Then the result can be drawn (bitmap()) or read (pixels()).
+// UI thread. Windows: a target bitmap on the shared device's resource context.
+class Offscreen {
+public:
+    Offscreen(int widthPx, int heightPx, float scale);
+    ~Offscreen();
+    Offscreen(const Offscreen&) = delete;
+    Offscreen& operator=(const Offscreen&) = delete;
+    Canvas* begin();   // nullptr on failure
+    bool end();        // false: the drawing failed (device trouble)
+    BitmapPtr bitmap() const;
+    bool pixels(Pixels& out) const;
+    int width() const { return w_; }
+    int height() const { return h_; }
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+    int w_, h_;
+    float scale_;
 };
 
 } // namespace st::gfx

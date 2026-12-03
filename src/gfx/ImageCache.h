@@ -1,6 +1,7 @@
 #pragma once
-// Artwork cache: URL -> disk cache -> WIC decode scaled to the requested pixel bucket (worker thread)
-// -> D2D bitmap (UI thread) in a GPU LRU bounded by a byte budget. "file:///" URLs (local music covers) are read
+// Artwork cache: URL -> disk cache -> decode scaled to the requested pixel bucket (worker thread; WIC on Windows,
+// libjpeg-turbo / libpng / libwebp on Linux: ImageDecode_*.cpp) -> gfx::Bitmap (UI thread) in an LRU bounded by a byte
+// budget. "file:///" URLs (local music covers) are read
 // from the file itself (no disk-cache copy). Downloads are bounded in size and time and refuse audio / video / HTML
 // responses and local-network hosts: station logos come from a public directory anyone can submit to.
 //
@@ -35,7 +36,7 @@ public:
 
     // `px` = desired physical pixel width; rounded up to a bucket (64/128/192/256/384/512/768/1024/1280: steps of
     // 1.5-2x, so a 200 DIP card at 175 % decodes at 384 px, 0.56 MB, not 512 px, 1 MB).
-    ID2D1Bitmap1* request(const std::string& url, int px, Priority priority = Priority::High);
+    Bitmap* request(const std::string& url, int px, Priority priority = Priority::High);
     bool isFailed(const std::string& url, int px) const;   // failed, and not being tried again yet
 
     static constexpr uint64_t kRetryMs = 30'000, kRetryCapMs = 5 * 60'000;
@@ -82,10 +83,7 @@ public:
     // Worker threads only: the picture at `url` decoded to at most `px` pixels wide, as 32bpp premultiplied BGRA
     // (from the disk cache like request(), else downloaded; nothing is kept here). Throws on failure. For colors taken
     // from a cover (Now Playing's backdrop, app/CoverBackdrop).
-    struct Pixels {
-        std::vector<uint8_t> bgra;
-        int width = 0, height = 0, stride = 0;
-    };
+    using Pixels = gfx::Pixels;
     static Pixels decodePixels(const std::string& url, int px);
 
 private:

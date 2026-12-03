@@ -23,7 +23,11 @@
 
 #include <nlohmann/json.hpp>
 
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <unistd.h>
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -514,14 +518,18 @@ std::optional<std::string> recoverLossyFile(const std::string& stored) {
     const fs::path clean = dlrec::cleanedPath(*actual);
     std::error_code ec;
     fs::create_directories(clean.parent_path(), ec);
-    if (!fs::exists(clean, ec) && !MoveFileExW(actual->c_str(), clean.c_str(), MOVEFILE_COPY_ALLOWED | MOVEFILE_WRITE_THROUGH)) {
-        ST_LOG_WARN("downloads", "could not rename a download with a broken name (error {})", GetLastError());
+    if (!fs::exists(clean, ec) && !safefile::move(*actual, clean)) {
+        ST_LOG_WARN("downloads", "could not rename a download with a broken name (error {})", safefile::lastError());
         return std::nullopt;
     }
     if (const fs::path lrc = lyrics::sidecarPath(*actual); fs::exists(lrc, ec))
-        MoveFileExW(lrc.c_str(), lyrics::sidecarPath(clean).c_str(), MOVEFILE_COPY_ALLOWED | MOVEFILE_WRITE_THROUGH);
+        safefile::move(lrc, lyrics::sidecarPath(clean));
     for (fs::path dir = actual->parent_path(); dir.has_relative_path() && dir != clean.parent_path(); dir = dir.parent_path())
+#ifdef _WIN32
         if (dlrec::cleanedPath(dir) == dir || !RemoveDirectoryW(dir.c_str())) break;   // only the broken, now empty ones
+#else
+        if (dlrec::cleanedPath(dir) == dir || ::rmdir(dir.c_str()) != 0) break;   // only the broken, now empty ones
+#endif
     ST_LOG_INFO("downloads", "a download with a broken file name found again and renamed");
     return toUtf8(clean.wstring());
 }

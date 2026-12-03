@@ -2,10 +2,17 @@
 #include "app/Autostart.h"
 #include "app/Commands.h"
 #include "app/SettingsWidgets.h"
+#ifndef _WIN32
+#include "app/Tray.h"   // Tray::shownInDesktop (Windows: the notification area is always there)
+#endif
 #include "app/Shortcuts.h"
 #include "core/I18n.h"
 #include "ui/Popups.h"
 #include "ui/Window.h"
+
+#ifndef _WIN32
+#include "ui/Platform.h"   // ui::sys::keyDown (GetKeyState's stand-in)
+#endif
 
 namespace st::app {
 
@@ -68,7 +75,11 @@ public:
     bool onKeyDown(const ui::KeyEvent& e) override {
         if (!recording_) return false;
         if (shortcuts::isModifierKey(e.vk) || e.repeat) return true;
+#ifdef _WIN32
         const bool win = GetKeyState(VK_LWIN) < 0 || GetKeyState(VK_RWIN) < 0;
+#else
+        const bool win = ui::sys::keyDown(VK_LWIN) || ui::sys::keyDown(VK_RWIN);
+#endif
         const bool plain = !e.ctrl && !e.alt && !e.shift && !win;
         if (e.vk == VK_ESCAPE && plain) {
             stop();
@@ -237,11 +248,21 @@ void groupLabel(ui::Column* c, std::wstring text) {
 void buildStartupRows(ui::Column* c, const std::function<void()>& rebuild) {
     auto& s = Settings::get();
     const bool blocked = s.startWithWindows && autostart::disabledByWindows();
+#ifdef _WIN32
     std::wstring desc = tr(L"Windows'ta oturum açınca ShadeTube kendiliğinden açılır.");
     if (blocked)
         desc += L" " + std::wstring(tr(L"Şu an Windows'un Başlangıç uygulamaları ayarında kapalı; kapatıp açarsan yeniden "
                                       L"etkinleşir."));
-    settingsToggle(c, tr(L"Windows ile başlat"), desc, s.startWithWindows, [rebuild](bool v) {
+    const wchar_t* title = tr(L"Windows ile başlat");
+#else
+    // Linux: an XDG autostart entry (app/Autostart_linux; the Background portal in a Flatpak).
+    std::wstring desc = tr(L"Oturum açınca ShadeTube kendiliğinden açılır.");
+    if (blocked)
+        desc += L" " + std::wstring(tr(L"Şu an masaüstünün başlangıç uygulamaları ayarında kapalı; kapatıp açarsan yeniden "
+                                      L"etkinleşir."));
+    const wchar_t* title = tr(L"Oturum açınca başlat");
+#endif
+    settingsToggle(c, title, desc, s.startWithWindows, [rebuild](bool v) {
         Settings::get().startWithWindows = v;
         if (autostart::allowed()) {
             if (v) autostart::clearWindowsDisabled();
@@ -250,10 +271,18 @@ void buildStartupRows(ui::Column* c, const std::function<void()>& rebuild) {
         }
         rebuild();
     });
+#ifdef _WIN32
     auto* tray = settingsToggle(c, tr(L"Tepside başlat"),
                                 tr(L"Windows ile açılırken pencere gösterilmez: ShadeTube bildirim alanında bekler, "
                                    L"kaldığın sıra yüklü ama duraklatılmış olur."),
                                 s.startInTray, [](bool v) { Settings::get().startInTray = v; });
+#else
+    if (!Tray::shownInDesktop()) return;   // no tray on this desktop (stock GNOME): nothing to start into
+    auto* tray = settingsToggle(c, tr(L"Tepside başlat"),
+                                tr(L"Oturum açılırken pencere gösterilmez: ShadeTube sistem tepsisinde bekler, kaldığın sıra "
+                                   L"yüklü ama duraklatılmış olur."),
+                                s.startInTray, [](bool v) { Settings::get().startInTray = v; });
+#endif
     tray->setEnabled(s.startWithWindows);
 }
 
@@ -282,7 +311,11 @@ void buildShortcutRows(ui::Column* c, const std::function<void()>&) {
             if (a.category == cat && !(a.flags & shortcuts::kGlobalOnly)) list->add<ShortcutRow>(a, false, refreshAll);
     }
 
-    // Global hotkeys: no defaults, registered on the main window for the whole run.
+    // Global hotkeys: no defaults, registered on the main window for the whole run. Linux: none (Wayland gives apps no
+    // system-wide keys; the media keys reach the app through MPRIS).
+#ifndef _WIN32
+    return;
+#endif
     groupLabel(list, tr(L"Genel kısayollar"));
     list->add<SettingRow>(tr(L"Uygulama arka plandayken de çalışır"),
                           tr(L"ShadeTube başka bir pencerenin arkasında ya da tepsideyken de bu birleşimlere cevap verir. "

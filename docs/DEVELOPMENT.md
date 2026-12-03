@@ -61,8 +61,9 @@ build there, the list in `tests/CMakeLists.txt` which test programs ([3.83](#383
 # core, catalog, musicbrainz, spotify, youtube, ytmusic, lyrics, player
 sudo apt-get install build-essential cmake ninja-build pkg-config \
     libglib2.0-dev libsecret-1-dev libcurl4-openssl-dev libssl-dev
-# audio (FFmpeg decoding)
-sudo apt-get install libavformat-dev libavcodec-dev libswresample-dev libavutil-dev
+# audio and video (FFmpeg decoding, libswscale for video frames; PulseAudio for song recognition and the
+# headphones / calls watcher)
+sudo apt-get install libavformat-dev libavcodec-dev libswresample-dev libswscale-dev libavutil-dev libpulse-dev
 # the desktop integration and the Spotify login window
 sudo apt-get install libgtk-4-dev librsvg2-dev libwebkitgtk-6.0-dev
 ```
@@ -142,7 +143,7 @@ ShadeTube/
 │                                device plays, 3.74)
 │   gfx/         st_gfx          Device, Canvas, Text, TextShape (display text as geometry, 3.62), Icons, ImageCache, Theme,
 │                                Types
-│   video/       st_video        video mode's picture: VideoDecoder (MF + DXVA), SyncScheduler, VideoPlayer, Fmp4Index;
+│   video/       st_video        video mode's picture: VideoDecoder (MF + DXVA; FFmpeg on Linux), SyncScheduler, VideoPlayer, Fmp4Index;
 │                                Soundtrack + AudioAlign (the official video's alignment, 3.42)
 │   ui/          st_ui           Widget, Window, Layout, Controls, TextBox, Popups (menu/toast/dialog), Acrylic (the
 │                                overlay surface and material, 3.36), Anim,
@@ -5108,9 +5109,12 @@ pass their offline tests on Linux; Windows builds exactly as before.
   runs inside it); `post` / `postDelayed` / `cancelDelayed` are GLib idle / timeout sources there, and test programs
   without a window call `pump()`. The player's prefetch check and error advance use `postDelayed` on Linux (Windows:
   `SetTimer`, as before).
-- **HTTP**: `core/Http` and YoutubeExplode's CURL backend on libcurl. All handles share one `CURLSH` (connections, DNS,
-  TLS sessions); `http::networkChanged()` starts a new one (the old one is freed when its last transfer ends), which
-  the os layer's network monitor calls before `Session::networkChanged`. A module with its own CURL handle (alternative
+- **HTTP**: `core/Http` and YoutubeExplode's CURL backend on libcurl. All handles share one `CURLSH` (DNS, TLS
+  sessions); `http::networkChanged()` starts a new one (the old one is freed when its last transfer ends), which
+  the os layer's network monitor calls before `Session::networkChanged`. Connections are not in the share (libcurl
+  doesn't support sharing its connection cache between concurrent threads: parallel cover fetches crashed in it):
+  each thread keeps its last easy handle (`curl_easy_reset` keeps its live connections) and reuses those; a new
+  network drops them. A module with its own CURL handle (alternative
   sources, radio, podcasts) calls `http::prepareCurl(handle, url)` for the shared pool and proxy, and
   `proxy::reportCurl(handle, code)` after the transfer.
 - **Proxy**: libcurl speaks HTTP and SOCKS5 (`socks5h`, the proxy resolves names) itself, so Linux has no local bridge;
@@ -5140,13 +5144,246 @@ pass their offline tests on Linux; Windows builds exactly as before.
   Thai, Greek, Hebrew, Turkish letters), then the short words of the Latin-script languages the app translates; ""
   when unsure (Google detects the source). ANSI `.lrc` files are converted with GLib (Windows-1254 for a Turkish
   locale, else 1252).
+- **The app's own files** (everything in `src/app` that isn't window, desktop or audio code): Windows keeps its calls;
+  the shared code goes through portable helpers instead of Win32. Text: `core/Utf` (`isAlnum`, `toLowerSimple`,
+  `equalsIgnoreCase`, `compareText` with numbers in order, `sortKey`, `fromCodePage`, `fromUtf16`). Dates:
+  `core/I18n` (`dayAbbrev`, `monthDayPattern`, `formatDate` with Windows' date pictures, `longDate`; Linux carries the
+  11 languages' month and day names, matching Windows' output). Stores: `safefile::replace` / `move`. Dev switches
+  and timers: `app/WinCompat_linux.h` (ui's). File dialogs: `ui/FileDialog` (save dialogs start in the XDG Music /
+  Documents / Downloads folders as the Windows ones start in the known folders); the clipboard: `ui/Clipboard`
+  (pasting is asynchronous on Linux). The library's sort order (`LibrarySort`, in the UI's locale): ICU's collator
+  (WebKitGTK's own dependency), weighted like Windows' linguistic sort (accents count, case doesn't, numbers in
+  order). Playlists written on Windows import: relative paths with backslashes resolve, drive / network paths are
+  kept as written. Local time for the listening stats: GLib's `GTimeZone` (historic DST rules,
+  as Windows' dynamic time zones; the tests' Windows zone names map to tz names). The local library walks folders
+  with `readdir` / `fstatat` and reads tags with `audio/TagWriter`'s reader (MP3 / FLAC / MP4) and the Ogg reader,
+  the duration and the other formats through FFmpeg's demuxer; cover crops use GdkPixbuf. Podcasts' media transport
+  and the radio directory use libcurl through `http::prepareCurl` (WinHTTP's timeouts, redirect checks and size
+  limits kept); radio country names come from iso-codes (`dgettext("iso_3166-1")`); the metered-network check is
+  `GNetworkMonitor`; SponsorBlock's hash is GLib's SHA-256.
 - **Tests**: `tests/TestEnv.h` (console, temp folder, environment, executable path, command line, running the UI
   queue, a millisecond clock) and `tests/TestSocket.h` (the Winsock names over BSD sockets) let a test program build
   on both; `Dispatcher::pump` replaces hand-written message loops. On Linux: `accounts altsource coreport credits links
-  lyrics matching musicbrainz proxy ytmusic` (the lyrics folder's `translate_test`, `lyrictools_test`,
+  lyrics matching musicbrainz proxy scrobble ytmusic`, the app logic's `browse collections contentfilter library
+  newreleases review rules smartlists` (the lyrics folder's `translate_test`, `lyrictools_test`,
   `romanize_test`, `wordlyrics_test`), and once `st_audio` builds also `lyrics_test`, `queues_test`, `queueundo_test`
   and `audiocache_test` (run with `SHADETUBE_AUDIO_BACKEND=null`). `smartshuffle`, `playback` and `preview` compile app
   sources and Media Foundation code and wait for those ports.
+
+### 3.84 Linux port — ui
+
+The drawing (`st_gfx`), the widget toolkit (`st_ui`) and the app's pages draw the same pixels on Linux as on Windows:
+the same widgets, layout, themes, fonts, icons and animations, on cairo + Pango inside a GTK 4 window. Windows keeps
+Direct2D / DirectWrite / D3D11 unchanged.
+
+- **gfx**: `Canvas_cairo.cpp` (cairo's image backend: Linux draws on the CPU, so `Device` has nothing to create, lose or
+  recreate; its release hooks still drop baked pictures when the window has been hidden a while), `Text_pango.cpp`
+  (Pango + HarfBuzz with the bundled variable fonts registered in fontconfig; every line placed by the code itself to
+  match DirectWrite's uniform line spacing, wrapping and "…" trimming, weight / optical size through the variable axes,
+  Turkish casing), `Icons_rsvg.cpp` (the same SVGs through librsvg: tinted icons as 8-bit alpha masks per pixel size),
+  `ImageDecode_linux.cpp` (libjpeg-turbo / libpng / libwebp, gdk-pixbuf for the rest), `Bitmap_cairo.cpp`. The app
+  sees one API: `gfx::Matrix`, `gfx::Bitmap` / `BitmapPtr`, `gfx::TextLayout`, `Offscreen` (draw into a picture, read
+  its pixels back: the share card, the cover palette, blurred backdrops), `encodePng`. A few Linux-only helpers stand in
+  for Direct2D effects (`fillLinearGradient` with stops, `textGradient`).
+- **ui::Window** (`Window_gtk.cpp`): one GtkDrawingArea in a GtkWindow with client-side decorations and an empty title
+  bar (the app draws its own, as on Windows). A press on a drag region moves the window (`gdk_toplevel_begin_move`;
+  double click maximizes, right click the window menu, unless `onDragRegionDoubleClick` / `onDragRegionMenu` are set);
+  an 8 px band inside the edges resizes it. Frames on demand: a GLib source looks at every window before the loop
+  sleeps and queues a draw for one that needs a frame, painted at the frame clock's tick; an idle window costs no CPU.
+  Keys arrive as `KeyEvent`s with Windows' virtual-key codes (`ui/Platform.h` keeps the Win32 names on Linux), text
+  through GTK's input method. `resizeClient()` resizes around a content size (the desktop keeps the position).
+  `ui::sys`: key / button state, the layout's character of a key (`keyChar`, shortcut labels), the desktop's
+  animation switch.
+- **Platform glue** (`st_ui`, Linux only): `ui/Clipboard` (GdkClipboard; reading another app's text completes in a
+  callback), `ui/FileDialog` (GtkFileDialog run modally: save / open / folder, filters, a default extension),
+  `ui/NativeMenu` (a GtkPopoverMenu for windows too small for the drawn menus: the mini player). Files dropped from the
+  file manager arrive through a GtkDropTarget (`onFilesDragOver` with the paths once GTK has them, `onFilesDropped`);
+  `app/DragDrop` turns them into the same drag as Explorer's (the ghost, the targets' highlight, play / queue / import).
+- **App** (`App.cpp`): the UI thread runs GLib's default main context; `App::run` lets everything ready run (GTK input,
+  the frame pump, `Dispatcher` posts and timers), does the app's timed work (housekeeping, the media controls'
+  timeline, SponsorBlock, the dev switches) and sleeps in the main context until the next. "Sistem" theme: the
+  desktop's `color-scheme` (`org.gnome.desktop.interface`), else GTK's dark preference or a `-dark` theme name, followed
+  live. The main window's size and maximized state are saved; the desktop places windows (Wayland lets no app position
+  itself). `--screenshot` renders through `Window::renderToPng` (cairo, the same layers as a frame), so captures work
+  under WSLg too. `app/WinCompat_linux.h` keeps the pages' Win32 dev switches (`GetEnvironmentVariableW`, `SetTimer` on a
+  GLib timeout, `_wtoi`, …) compiling unchanged.
+- **Mini player on Linux**: no position of its own (no snapping, remembered place or anchored corner): a mode switch
+  resizes the window while the content cross-fades, the square grows from its right / bottom edges, the saved place
+  keeps the size. The menu is native (`ui/NativeMenu`), a double click on the surface goes back to the main window.
+  GTK 4 has no "always on top": the menu entry and the `mini-on-top` action are left out.
+- **Gated on Linux** (no dead buttons): video mode (`video::kAvailable` false; `VideoMode_linux_stub.cpp` answers "not
+  offered", so the player bar, Now Playing, the palette and Ayarlar › OYNATMA show no way into it, and the
+  `video-mode` / `video-window` actions are left out of the shortcut table), the dev demos built on Win32 messages
+  and process counters (`SHADETUBE_MEM_DEMO`, the pointer steps of `SHADETUBE_PREVIEW_DEMO`), Windows' touch
+  press-and-hold switch. `SHADETUBE_OVERLAY_DEMO` runs on both: its `key=` / `type=` steps go through
+  `Window::simulateKey` / `simulateText` on Linux.
+- **Packages**: `libgtk-4-dev librsvg2-dev libpango1.0-dev libcairo2-dev libharfbuzz-dev libfontconfig-dev
+  libjpeg-turbo8-dev libpng-dev libwebp-dev` (most come with GTK). Tests on both: `uiport_test` (text layouts of the
+  bundled fonts and hit testing, caret stops over clusters, an `Offscreen` render read back, and a gallery window in
+  both themes with a menu, a toast and a dialog over it; `SHADETUBE_UIPORT_SHOTS` keeps the PNGs to compare the two
+  platforms side by side).
+
+### 3.85 Linux port — audio
+
+The playback engine, its DSP and everything around it run on Linux with the same code; what touches the system is
+split per platform (`Foo.cpp` shared, `Foo_win.cpp` / `Foo_linux.cpp`). Windows is unchanged.
+
+- **Platform layer** (`audio/Platform.h`, `Platform_linux.cpp`): events are `eventfd`s (pollable: the network code
+  hands them to libcurl as an extra wait fd), `tickMs` is `CLOCK_MONOTONIC`, thread names via `pthread_setname_np`,
+  copies out of the memory-mapped download file are guarded against `SIGBUS` (a truncated file), and the few HRESULT
+  values the engine passes around are defined there.
+- **Output** (`MiniaudioOutput`, vendored miniaudio 0.11.26 in `external/miniaudio`): the same interface as
+  `WasapiOutput`, so `AudioEngine` keeps its pull model — the engine thread fills a 40 ms single-producer ring and waits
+  on the output's event; miniaudio's callback drains the ring (`padding` / `writable` / `getBuffer` / `releaseBuffer`
+  are WASAPI's, emulated). Shared mode, 32-bit float, 10 ms periods. Backends: PulseAudio (PipeWire's pulse server
+  too), then ALSA; only those and the null backend are compiled in, and miniaudio loads them at run time (no link
+  dependency). `SHADETUBE_AUDIO_BACKEND=pulse|alsa|null` picks one; `null` runs the clock without a device (silent:
+  tests and sandboxed runs use it). The device list (Ayarlar › Ses › Çıkış aygıtı, headphone correction per device)
+  is miniaudio's enumeration: the id is the sink's name, "headphones" a guess from Bluetooth and the name. Device loss
+  and rerouting come from miniaudio's notifications. **Exclusive mode** is Windows-only: its toggle and status are not
+  shown on Linux.
+- **Decoding** (`Decoder_linux.cpp`): the built-in Opus / Vorbis decoders first (3.52), then FFmpeg: libavformat over a
+  custom `AVIOContext` on the `ProgressiveBuffer` (`FfmpegIo`), libavcodec, libswresample to stereo float at the rate
+  the engine asks for. Sample-exact like Media Foundation: positions start at the first presentable sample (an MP3's
+  LAME delay), MP4 edit lists apply (a fragmented MP4's list is freed by `Fmp4Index` and the priming dropped here), an
+  MP4's encoder padding past the container's duration is cut (at most 8192 frames), seeks into lossy streams start
+  200 ms early so the decoder is primed (the Track drops what precedes the target), and a seek to 0 goes back to the
+  first packet. An MP3's length: FFmpeg 8's demuxer (libavformat 62) reports the exact one, older ones the whole
+  frames, from which the encoder delay is subtracted (the library loaded at run time decides). `codecs_test` checks AAC and ALAC in M4A, MP3, FLAC and WAV made with FFmpeg's encoders: exact length,
+  frame 0 first, seeks landing on the sample.
+- **Network**: `ProgressiveBuffer_linux` and `HttpStream_linux` on libcurl (multi interface, `curl_multi_poll` woken by
+  the cancel event). Their handles are set up by core's `http::prepareCurl` (the process-wide connection pool, DNS
+  cache and TLS sessions, dropped on a network change; the proxy setting) and report each finished transfer to
+  `proxy::reportCurl` (the proxy status in Ayarlar); a proxy change reconnects a running download or stream.
+  "ICY 200 OK" answers are accepted (`CURLOPT_HTTP200ALIASES`).
+- **Live radio** (3.18): `LiveDecoder_linux` decodes MP3 / MP2 / AAC with FFmpeg (Opus / Vorbis built in), HLS AES-128
+  segments with libavutil's AES, and legacy ICY titles are decoded from Windows-1252 / Windows-1254 like on Windows.
+- **Downloads** (3.7): the MP3 encoder is FFmpeg's `mp3` muxer with libmp3lame; its Xing / LAME header carries the
+  encoder delay and padding, so a downloaded MP3 decodes to the exact length.
+- **Tag editor core** (`TagWriter`): POSIX reads and writes, the temporary is a dot file that takes the original's
+  permissions (and owner where allowed), is `fsync`ed and swapped in with `rename(2)` (whoever has the original open
+  keeps its data); no write permission counts as read-only; a symbolic link has its target rewritten. SHA-256 through
+  OpenSSL, ID3v1's Latin-1 best fit through GLib, ID3 UTF-16 with surrogate pairs (`wchar_t` is UTF-32 on Linux).
+- **Headphones, Bluetooth and calls** (3.70, `AudioFocus_linux.cpp`): a PulseAudio client reports sinks coming and
+  going, the default sink moving and a sink switching between a headphone and a speaker port (pulling headphones out of
+  a jack keeps the sink); "personal" is the port type, the form factor or Bluetooth. A playback or recording stream with
+  the `phone` role (what VoIP apps set) is a call.
+- **Song recognition** (3.59, `Capture_linux.cpp`): libpulse-simple records the default sink's monitor (system sound,
+  ShadeTube's own playback included: `ownSoundIncluded()`) or the default source, already converted to 16 kHz mono by
+  the server; a failed read reopens on the current default for 4 s.
+- **Headphone correction** (3.66): the AutoEq store's write-then-rename uses `rename(2)`.
+- **Texts**: what names Windows in the audio settings has its own Linux wording, chosen with `#ifdef` (the default
+  output device is "Sistem varsayılanı", the headphones line says the device looks like headphones, the call
+  setting's note names the `phone` role, song recognition's microphone permission names the sound server).
+- **Video decoding** (3.41): `st_video` builds on Linux. `VideoDecoder` is split: the frame queue, slots, seeks and
+  skips are shared (`VideoDecoder.cpp`), the decode thread is Media Foundation (`VideoDecoder_win.cpp`) or FFmpeg
+  (`VideoDecoder_linux.cpp`). On Linux libavformat reads the `ProgressiveBuffer` through the same `FfmpegIo` as the
+  audio decoder (a fragmented MP4's edit list freed by `Fmp4Index` and subtracted, as on Windows), libavcodec decodes
+  in software with frame threads (H.264, VP9; AV1 through libdav1d or libaom, FFmpeg's own `av1` decoder being
+  hardware-only) and libswscale converts to BGRA in the slot's memory (BT.709 / BT.601 and the range from the stream,
+  as Media Foundation's processor picks them). A seek lands on the key frame at or before the target: libavformat
+  indexes by decode time, so when the first frame after a seek starts past the target the decoder steps back a key
+  frame (at most 3 times). Same-position rules as Windows (a seek ahead within the buffered part is a skip, a
+  `skipUntil` drops frames without converting them). `VideoPlayer_linux.cpp` keeps the Windows scheduler and hands
+  the frame out as `VideoPlayer::Picture` (BGRA, alpha 255, `stride = width * 4`, a `serial` that changes with the
+  picture: on little-endian this is cairo's `CAIRO_FORMAT_RGB24`); it is never lost and never needs a software
+  fallback. The official video's soundtrack and alignment (`Soundtrack`, `AudioAlign`, 3.42) decode with the audio
+  module's FFmpeg decoder.
+- **Video mode** is still not offered on Linux: `video/Available.h`'s `kAvailable` (the switch the app hides every way
+  into video mode with) stays false until the window side draws `VideoPlayer::Picture`; `kDecoderAvailable` says the
+  decoding side works.
+- **Tests**: on Linux `audio` (YouTube end to end), `audiodsp`, `autoeq`, `automix` (with the real engine on the null
+  backend), `codecs`, `downloads`, `key`, `liveaudio` (the same mock Icecast / HLS server; fixtures made with
+  libavcodec), `playback` (a write lease, `F_SETLEASE`, holds the file where Windows takes an oplock), `preview` (its
+  gesture part once gfx builds on Linux), `recognize` (offline; its `yt` mode recognized a YouTube song end to end),
+  `tags` (`tags_test_linux.cpp`: FFmpeg-made files), `tempo`, `video` (H.264 in a fragmented MP4 with an edit list and
+  VP9 in WebM, made with libavcodec: every frame's color and time, seeks, the player at 1x / 2x and after a jump; its
+  `play` mode played a YouTube video end to end) and `visualizer` build and pass; they run with
+  `SHADETUBE_AUDIO_BACKEND=null`. `tests/common/TestPlatform.h` gives test programs the few Windows names they use
+  (process id, ticks, `Sleep`, temp folder, environment, `wmain`, the UI queue's pump).
+- **Checked on WSLg's PulseAudio server**, silently: playback into a temporary null sink at volume 0 (a "ShadeTube"
+  sink input, 32-bit float, position advancing), capture from a null sink's monitor fed with a test tone (440 Hz read
+  back, the microphone path through `PULSE_SOURCE`), the AudioFocus watcher with a null sink of headphone form factor
+  and a phone-role recording of its monitor; public Icecast MP3 / AAC stations and an HLS stream played on the null
+  backend.
+### 3.86 Linux port — os
+
+The app's system integration on Linux, everything that isn't drawing: what Windows does with Win32, WinRT, WebView2
+and DPAPI. Windows builds and behaves as before. The Linux files sit next to the Windows ones as `*_linux.cpp` (listed
+per platform in `src/app/CMakeLists.txt`, the binary is `shadetube`); shared files keep small `#ifdef _WIN32` parts.
+
+- **One instance** (`app/Instance.h`, `main_linux.cpp`): a `GtkApplication` (id `io.github.shadesofdeath.ShadeTube`,
+  `SHADETUBE_APP_ID` for tests) owns that name on the session bus. A second launch hands over what it was started for
+  and exits: nothing → the window comes back, `--open-link <url>` or a bare link (the desktop file's `%U`) → it opens,
+  `--command play-pause|next|previous|mini` → it runs. App sets the handlers; what arrives while it is still starting
+  waits for them. On the way out (`quit()`, and the first lines of `~App` like `kExitingProp` on Windows)
+  `instance::beginExit()` gives the name up, so a later launch becomes the next instance and waits up to 20 s for the
+  old process's `instance.lock`. `restart()` starts the program with `--restart-after <pid>` (an AppImage from its own
+  file, `$APPIMAGE`). SIGTERM (the session ending, systemd, `kill`), SIGINT and SIGHUP quit like "Çıkış" (GLib's
+  `g_unix_signal_add` on the UI loop → `quitApp`: settings, queue and window placements saved); a second signal, or one
+  before App exists, ends the process the default way.
+- **Media controls** (`app/Smtc`, `Smtc_linux.cpp`): an MPRIS 2.2 player, `org.mpris.MediaPlayer2.ShadeTube` (a
+  second copy, e.g. `--preview`: `.instance<pid>`), seen by GNOME's media card and lock screen, the media keys
+  (gsd-media-keys), KDE, waybar and playerctl. It publishes the metadata (title, artists, album, length, track id, the
+  cover as a `file://` URL: fetched through the app's own HTTP stack and proxy into `<cache>/mpris`, since desktops
+  read local files reliably), the playback state, position (`Seeked` on jumps), next / previous, volume, shuffle and
+  repeat. Every method and writable property goes back to the player: Play / Pause / PlayPause / Stop / Next /
+  Previous / Seek / SetPosition (ignored for another track id), Volume, Shuffle, LoopStatus, Raise, Quit and OpenUri
+  (a `shadetube:` / Spotify / YouTube link). Changes go out as one `PropertiesChanged` per main-loop turn. The extra
+  setters and callbacks exist on Windows too and do nothing there (SMTC has no such fields).
+- **Notifications** (`SongNotifier_linux.cpp`, `Tray::balloon`): `GNotification` through the GtkApplication (GNOME's
+  `org.gtk.Notifications`, the portal in a Flatpak, `org.freedesktop.Notifications` elsewhere). The song notification
+  (id `song`) is replaced by the next song and withdrawn when the song would have ended and at exit; its buttons are
+  `app.song-next` / `app.song-like` with the song's key as the target (a stale notification never acts on another
+  song), its body `app.show-window`. Shown only when no ShadeTube window has the focus and the mini player is hidden (a
+  Wayland app can't tell whether another window covers it); Do Not Disturb is the desktop's.
+- **Tray** (`Tray_linux.cpp`, `StatusNotifier_linux.cpp`): a StatusNotifierItem with a `com.canonical.dbusmenu` menu
+  (`/MenuBar`, the same entries as on Windows, refreshed on `AboutToShow`) and icon pixmaps of 22 to 64 px from the app's
+  SVG; a click shows the window. It needs a watcher (KDE, Cinnamon, XFCE, waybar; GNOME only with the AppIndicator
+  extension) and registers again when the watcher restarts. Without one `Tray::added()` and `Tray::shownInDesktop()`
+  are false: App never hides to a tray nobody can see, and Ayarlar hides "close to tray" and "start in tray".
+- **Opening things** (`SystemOpen_linux.cpp`): URLs with `GtkUriLauncher`, files and folders with `GtkFileLauncher`
+  (the OpenURI portal in a Flatpak, the desktop's default apps otherwise), "show in folder" through
+  `org.freedesktop.FileManager1.ShowItems`. `ms-settings:` links (Windows' Settings pages) are dropped; a URL given to
+  `sysopen::path` opens as a URL, as `ShellExecuteW` does.
+- **Spotify sign-in** (`LoginWindow_linux.cpp`): a GTK window with a WebKitGTK 6.0 web view and the WebView2 flow:
+  accounts.spotify.com in a network session of its own, kept in the login's folder; after each load and cookie change
+  the cookie manager is asked for open.spotify.com's cookies, and `sp_dc` closes the window. The app's proxy is given
+  to the session (Sistem: the desktop's own setting). `SHADETUBE_LOGIN_URL` / `SHADETUBE_LOGIN_COOKIE_URL` point it at
+  a local page: `login_test` serves one that sets a fake `sp_dc`.
+- **Start at sign-in** (`Autostart_linux.cpp`): an XDG autostart entry,
+  `~/.config/autostart/io.github.shadesofdeath.ShadeTube.desktop` with `Exec="<exe>" --autostart` (`$APPIMAGE` or
+  `/proc/self/exe`). The desktop's own switch for it (`Hidden` / `X-GNOME-Autostart-enabled=false`) shows in Ayarlar as
+  the blocked state, like Windows' Startup apps. In a Flatpak the Background portal writes the entry. A sandbox profile
+  never touches it (`SHADETUBE_AUTOSTART_DIR` names a test folder).
+- **Network** (`NetworkWatch_linux.cpp`): `GNetworkMonitor` (NetworkManager, the portal in a Flatpak, netlink
+  otherwise); a change with the network available, or connectivity becoming full, fires once for changes close
+  together.
+- **Discord** (`DiscordRpc.cpp`): the IPC is a unix socket, `discord-ipc-0..9` in `$XDG_RUNTIME_DIR`, its Flatpak
+  (`app/com.discordapp.Discord`, `app/dev.vencord.Vesktop`) and Snap (`snap.discord`) folders, `$TMPDIR` and `/tmp`.
+- **LAN and the brokers** (Cast, the phone remote, listen together): POSIX sockets under the Winsock names
+  (`app/SocketCompat_linux.h`; sends use `MSG_NOSIGNAL`), TLS through OpenSSL with the system's CA store
+  (`NetStream_linux`: CASTV2, the MQTT brokers over `wss://`) and the RFC 6455 client `WebSocketClient_linux` over
+  core/Proxy. Listen together's cryptography is OpenSSL with Windows' wire formats (`JamCrypto_linux.cpp`: AES-256-GCM
+  as nonce ‖ ciphertext ‖ tag, P-256 public keys as X ‖ Y, SHA-256(Z ‖ label) as CNG's `BCRYPT_KDF_HASH`), so Windows and
+  Linux share a session. What `JamCrypto::protect` and `RemoteAuth` keep on disk is sealed by `core/Secret` (3.83).
+- **Updates** (`Updater.cpp`, `AboutSettings`): the check and the "new version" notice stay, installing doesn't (the
+  package manager, Flathub or a new AppImage does that): the notice opens the release page. The running version is the
+  build's (`ST_APP_VERSION`). `Installer_linux.cpp`: no install of our own, so never "Kurulu" / "Uygulamayı kaldır";
+  the exe's location, the command line and starting a process (now, or once this one has exited).
+- **Windows-only features** are left out of the Linux UI: global hotkeys (the desktop's own shortcut settings can run
+  `shadetube --command next`), the taskbar buttons and jump list, the in-app installer; texts that name Windows have
+  Linux wording ("Oturum açınca başlat").
+- **Tests on Linux**: `smtc_test` (MPRIS through a second bus connection: every property and method, the cover file,
+  the name given up), `login_test` (the web view against the local fake page; `--shot <png>` saves the window),
+  `desktop_test` (mock StatusNotifierWatcher, Notifications and FileManager1 services on the session bus; links and
+  files opened by a test handler from a temporary XDG folder; the autostart entry), `jam_test`, `remote_test`, and
+  `cast_test` once `st_audio` builds. `scrobble_test`'s Discord part uses a fake unix socket. They need a session bus
+  and a display (WSLg is enough) and a sandbox profile.
+- **Packaging**: the desktop file `io.github.shadesofdeath.ShadeTube.desktop` (the app id, which MPRIS' `DesktopEntry`
+  and the notifications refer to) with `Exec=shadetube %U` and `MimeType=x-scheme-handler/shadetube;`. A Flatpak needs
+  `--own-name=org.mpris.MediaPlayer2.ShadeTube`, `--talk-name=org.kde.StatusNotifierWatcher` (the tray) and access
+  to Discord's socket (`--filesystem=xdg-run/discord-ipc-0` or the Discord Flatpak's `xdg-run/app/com.discordapp.Discord`).
 
 ### 3.87 Linux port — packaging
 
@@ -5427,6 +5664,9 @@ change), `--installed` / `--updated` (notice after an install or update; the set
 | `SHADETUBE_INSTANCE_CLASS`, `SHADETUBE_INSTANCE_MUTEX` | how the uninstaller recognizes a running ShadeTube |
 | `SHADETUBE_SPDC` | `sp_dc` cookie for the live `spotify_test` modes (never printed) |
 | `SHADETUBE_DISCORD_APPID` | Discord application id for `scrobble_test`'s live presence |
+| `SHADETUBE_APP_ID` | Linux: the GtkApplication / D-Bus name instead of `io.github.shadesofdeath.ShadeTube` (a second instance beside a running one, tests; 3.86) |
+| `SHADETUBE_AUTOSTART_DIR` | Linux: the folder of the autostart entry instead of `~/.config/autostart` (3.86); without it a sandbox profile never touches the real entry |
+| `SHADETUBE_LOGIN_URL`, `SHADETUBE_LOGIN_COOKIE_URL` | Linux: the sign-in window's start page and the URL whose cookies are read, instead of Spotify's (a local test page; 3.86) |
 | `SHADETUBE_RUN_KEY` | HKCU key used instead of `…\CurrentVersion\Run` for *Start with Windows* (its `StartupApproved` stand-in is a subkey); without it a sandbox profile never touches the real value |
 | `SHADETUBE_DRAG_DEMO` | `x,y[,queue][,drop]`: 2.5 s after startup drags the first Liked Songs to window DIPs x,y and holds (for `--screenshot`) or drops them a second later; `queue` opens the queue panel first |
 | `SHADETUBE_DRAG_DEMO_FILES` | `path\|path`: with `SHADETUBE_DRAG_DEMO`, drags these files / folders as if from Explorer (a playlist file opens the import preview) |
@@ -5562,8 +5802,36 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   property store are not read; language detection for translation knows fewer languages than ELS (Latin-script text
   outside en / de / es / fr / pt / it / nl / tr / id / pl is "unknown" and Google detects it); a crash leaves a text
   backtrace, not a minidump. Without a Secret Service, secrets fall back to the derived key (3.83): weaker than
-  DPAPI against other programs of the same user. The app's other DPAPI users (`app/JamCrypto`, `ProxySettings`,
-  `RemoteAuth`, `Scrobbler`) still call DPAPI directly and move to `core/Secret` with the app's port.
+  DPAPI against other programs of the same user. The app's own files on Linux: the local library treats names
+  that differ only in case as one file (paths are compared case-folded, as on Windows); cancelling a scan can't
+  interrupt a read stuck on a dead network mount; an unplugged drive is guessed from the mount folders (`/media`,
+  `/run/media`, `/mnt`, gvfs), not a volume check; tags of WAV / WMA / AAC depend on the installed FFmpeg and covers
+  on the GdkPixbuf loaders (WebP only with its loader); BPM analysis runs at normal priority. Radio country names
+  need iso-codes (else the station's English name). The metered check knows NetworkManager's flag only (no roaming
+  or over-limit). The "find the lossy copy" lookup of the downloads has no Linux counterpart yet. The microphone
+  privacy shortcut of song recognition is Windows-only.
+- **Linux port — ui** (3.84): video mode is not offered on Linux until st_video has a decoder there. The mini player
+  cannot place itself (Wayland: no snapping, no remembered position, a mode switch resizes from where the desktop
+  keeps the window) and cannot stay on top (GTK 4 has no such request). Text is drawn unhinted with grayscale
+  antialiasing (no subpixel ClearType look); the Mica window backdrop is Windows-only (the menus' and dialogs' own
+  acrylic is drawn on both). `SHADETUBE_MEM_DEMO` and the pointer steps of `SHADETUBE_PREVIEW_DEMO` only log on
+  Linux.
+- **Linux port — audio** (3.85): no exclusive mode; video mode is not offered yet (the FFmpeg decoder works, the
+  window side does not draw its pictures yet); video decodes in software only (no VAAPI: a 1080p60 VP9 / AV1 stream
+  needs a few cores); the system sound that song recognition hears
+  includes ShadeTube's own playback (no per-process exclusion on PulseAudio), and a default device changed during a
+  listening run is followed only when the old one goes away. Only PulseAudio on WSLg was exercised, with null sinks:
+  no real headphones, Bluetooth device, call or microphone, no PipeWire and no ALSA-only system (WSL has no ALSA
+  card); the "headphones" guess of the device list is the name / Bluetooth, the watcher's the port type / form factor.
+  A freshly woken PulseAudio source took up to ~2 s to deliver its first samples there. `preview_test` skips its
+  gesture part until gfx builds on Linux.
+- **Linux port — os** (3.86): the tray needs a StatusNotifierItem watcher (stock GNOME has none: no tray icon, and the
+  close / start to tray options are hidden there). No global hotkeys of our own (Wayland gives apps none; the
+  desktop's shortcut settings can run `shadetube --command …`). No in-app update or uninstall. Whether a window is
+  covered by another isn't known on Wayland: the song notification only checks the focus. Listen together between
+  Windows and Linux relies on OpenSSL's ECDH + SHA-256(Z ‖ label) matching CNG's `BCRYPT_KDF_HASH` (same inputs by the
+  spec, not yet tried across the two). The public EMQX broker's retained messages failed in `jam_test live` on both
+  systems (the broker's side).
 - **Windows nobody can see** (3.3): the cover check looks at whole windows above ours; a window that is opaque but
   has a region (`SetWindowRgn`) or a layered one that paints opaque at full alpha counts as covering by its frame
   bounds, and a translucent one never covers. A covered window is checked every 250 ms, so a covering window that

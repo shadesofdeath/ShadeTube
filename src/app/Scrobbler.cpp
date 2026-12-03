@@ -10,10 +10,19 @@
 
 #include <nlohmann/json.hpp>
 
+#ifdef _WIN32
 #include <windows.h>
 // <windows.h> must precede <bcrypt.h> / <wincrypt.h>
 #include <bcrypt.h>
 #include <wincrypt.h>
+#else
+// Linux: GLib's MD5, core/Secret for what DPAPI does.
+#include "core/Secret.h"
+
+#include <glib.h>
+
+#include <cstring>
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -32,7 +41,11 @@ constexpr const char* kTag = "scrobble";
 constexpr const char* kLastfmApi = "https://ws.audioscrobbler.com/2.0/";
 constexpr const char* kLastfmAuthPage = "https://www.last.fm/api/auth/";
 constexpr const char* kLbApi = "https://api.listenbrainz.org/1/";
+#ifdef _WIN32
 constexpr const char* kUserAgent = "ShadeTube/0.2 (Windows; scrobbler)";
+#else
+constexpr const char* kUserAgent = "ShadeTube/0.2 (Linux; scrobbler)";
+#endif
 constexpr size_t kMaxQueue = 500;       // per service; oldest dropped beyond this
 constexpr size_t kLastfmBatch = 50;     // track.scrobble accepts up to 50 per call
 constexpr size_t kLbBatch = 100;
@@ -59,7 +72,11 @@ std::string jstr(const json& o, const char* key) {
 }
 
 void wipe(std::string& s) {
+#ifdef _WIN32
     if (!s.empty()) SecureZeroMemory(s.data(), s.size());
+#else
+    if (!s.empty()) explicit_bzero(s.data(), s.size());
+#endif
     s.clear();
 }
 
@@ -71,8 +88,9 @@ void postGuarded(Lifetime::Ref ref, std::function<void()> fn) {
     });
 }
 
-// --- DPAPI (CurrentUser) -----------------------------------------------------------------------------------
+// --- DPAPI (CurrentUser); Linux: core/Secret --------------------------------------------------------------
 
+#ifdef _WIN32
 std::string protect(const std::string& plain) {
     DATA_BLOB in{static_cast<DWORD>(plain.size()), reinterpret_cast<BYTE*>(const_cast<char*>(plain.data()))};
     DATA_BLOB out{};
@@ -97,6 +115,25 @@ std::string unprotect(std::string enc) {
     LocalFree(out.pbData);
     return plain;
 }
+#else
+std::string protect(const std::string& plain) {
+    auto sealed = secret::protect(plain, L"ShadeTube scrobble");
+    if (!sealed) {
+        ST_LOG_WARN(kTag, "{}", "protecting the scrobbler keys failed");
+        return {};
+    }
+    return std::move(*sealed);
+}
+
+std::string unprotect(std::string enc) {
+    auto plain = secret::unprotect(enc);
+    if (!plain) {
+        ST_LOG_WARN(kTag, "{}", "unprotecting the scrobbler keys failed");
+        return {};
+    }
+    return std::move(*plain);
+}
+#endif
 
 // --- Last.fm -----------------------------------------------------------------------------------------------
 
@@ -243,6 +280,13 @@ ScrobbleTrack scrobbleTrackFrom(const catalog::Track& t) {
 namespace scrobble {
 
 std::string md5Hex(std::string_view bytes) {
+#ifndef _WIN32
+    gchar* hexDigest = g_compute_checksum_for_data(G_CHECKSUM_MD5, reinterpret_cast<const guchar*>(bytes.data()), bytes.size());
+    if (!hexDigest) throw std::runtime_error("MD5 computation failed");
+    std::string out(hexDigest);   // lower-case hex, like the CNG branch
+    g_free(hexDigest);
+    return out;
+#else
     BCRYPT_ALG_HANDLE alg = nullptr;
     NTSTATUS st = BCryptOpenAlgorithmProvider(&alg, BCRYPT_MD5_ALGORITHM, nullptr, 0);
     if (st < 0) throw std::runtime_error("BCryptOpenAlgorithmProvider(MD5) failed");
@@ -264,6 +308,7 @@ std::string md5Hex(std::string_view bytes) {
         out.push_back(hex[b & 15]);
     }
     return out;
+#endif
 }
 
 std::string lastfmSignature(const Params& params, std::string_view secret) {

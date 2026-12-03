@@ -7,7 +7,7 @@
 // built-in decoder trims its pre-skip, so the timeline is the presentation one the picture runs on as well (measured
 // before that, Media Foundation's Opus came out 6.5 ms late and AAC-LC 36 ms after it, HE-AAC 96 ms).
 //
-// Worker threads only (blocks on the network; initialises COM / Media Foundation for the call).
+// Worker threads only (blocks on the network; Windows: initialises COM / Media Foundation for the call).
 #include <cstdint>
 #include <functional>
 #include <string>

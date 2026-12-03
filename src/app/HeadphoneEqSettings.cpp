@@ -4,6 +4,7 @@
 #include "app/AutoEq.h"
 #include "app/PageWidgets.h"
 #include "app/SettingsWidgets.h"
+#include "app/SystemOpen.h"
 #include "audio/AudioEngine.h"
 #include "audio/ParametricEq.h"
 #include "core/Async.h"
@@ -18,9 +19,16 @@
 #include "ui/TextBox.h"
 #include "ui/Window.h"
 
+#ifdef _WIN32
 #include <shellapi.h>
 #include <shobjidl.h>
 #include <wrl/client.h>
+#else
+#include "app/WinCompat_linux.h"
+#include "ui/FileDialog.h"
+
+#include <glib.h>   // g_get_user_special_dir
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -32,7 +40,9 @@ namespace st::app {
 
 using gfx::accent;
 using gfx::colors;
+#ifdef _WIN32
 using Microsoft::WRL::ComPtr;
+#endif
 namespace type = gfx::type;
 
 namespace {
@@ -94,7 +104,7 @@ Device currentDevice(const DeviceList& list) {
 
 void openPage(const std::string& url) {
     if (url.rfind("https://", 0) != 0) return;
-    ShellExecuteW(nullptr, L"open", toWide(url).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    sysopen::url(url);
 }
 
 // ---- the AutoEq search dialog --------------------------------------------------------------------------------------
@@ -295,6 +305,13 @@ void showSearch(const Device& device) {
 // ---- import from a file -----------------------------------------------------------------------------------------
 
 std::wstring pickEqFile() {
+#ifndef _WIN32
+    ui::filedialog::Options o;
+    o.title = tr(L"Ekolayzer dosyası seç");
+    o.filters = {{tr(L"Ekolayzer ayarları (.txt, .cfg)"), {L"*.txt", L"*.cfg"}}, {tr(L"Tüm dosyalar"), {L"*"}}};
+    const auto files = ui::filedialog::open(ctx().window, o);
+    return files.empty() ? std::wstring() : files[0].wstring();
+#else
     ComPtr<IFileOpenDialog> dlg;
     if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dlg)))) return {};
     FILEOPENDIALOGOPTIONS opts = 0;
@@ -312,6 +329,7 @@ std::wstring pickEqFile() {
     std::wstring file = path;
     CoTaskMemFree(path);
     return file;
+#endif
 }
 
 struct Imported {
@@ -517,7 +535,11 @@ private:
             meta_->setText(meta);
         } else {
             name_->setText(tr(L"Bu aygıt için profil yok"));
+#ifdef _WIN32
             meta_->setText(dev_.headphones ? tr(L"Windows bu aygıtı kulaklık olarak tanıyor.") : std::wstring());
+#else   // a guess from the name and Bluetooth (audio/MiniaudioOutput)
+            meta_->setText(dev_.headphones ? tr(L"Bu aygıt kulaklığa benziyor.") : std::wstring());
+#endif
         }
         toggle_->setOn(prof && prof->profile.enabled, profileChanged);
         search_->setEnabled(!dev_.id.empty());

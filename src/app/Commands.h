@@ -5,7 +5,9 @@
 #include "app/Shortcuts.h"
 #include "ui/Widget.h"
 
-#include <windows.h>
+#ifdef _WIN32
+#include <windows.h>   // HWND / WPARAM of the global hotkeys (Linux: UINT and VK_* come through app/Shortcuts.h)
+#endif
 
 #include <filesystem>
 #include <functional>
@@ -28,12 +30,20 @@ void clearHandlers();
 bool dispatchKey(const ui::KeyEvent& e, Scope scope, bool inTextField);
 
 // ---- Global hotkeys (Settings::shortcuts "global:<id>") -------------------------------------------------------------
+#ifdef _WIN32
 void initGlobalHotkeys(HWND hwnd);   // App, once the main window exists (it lives for the whole run)
+#else
+// Linux: no system-wide hotkeys (Wayland gives apps none; the media keys reach ShadeTube through MPRIS). These are
+// no-ops there and Ayarlar › KLAVYE hides the "Genel kısayollar" group.
+void initGlobalHotkeys(void* window);
+#endif
 // Re-registers every global binding (after a change in Ayarlar). A combo another app already holds fails:
 // globalHotkeyFailed() tells which.
 void applyGlobalHotkeys();
 bool globalHotkeyFailed(std::string_view id);
+#ifdef _WIN32
 bool handleHotkey(WPARAM id);        // WM_HOTKEY; true when it was one of ours
+#endif
 void shutdownGlobalHotkeys();
 
 // The in-app key combo bound to an action, as menus show it right-aligned ("Ctrl+L"); "" when unbound.

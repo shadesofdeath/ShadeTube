@@ -1,25 +1,29 @@
 // Listen together: CNG primitives (see JamCrypto.h).
 #include "app/JamCrypto.h"
 
+#ifdef _WIN32
 #include <windows.h>
 #include <bcrypt.h>
 #include <wincrypt.h>
 
-#include <cstring>
-#include <stdexcept>
-
 #pragma comment(lib, "bcrypt.lib")
 #pragma comment(lib, "crypt32.lib")
+#endif
+
+#include <cstring>
+#include <stdexcept>
 
 namespace st::app::jam {
 
 namespace {
 
+#ifdef _WIN32
 bool ok(NTSTATUS s) { return s >= 0; }
 
 void check(NTSTATUS s, const char* what) {
     if (!ok(s)) throw std::runtime_error(std::string("CNG ") + what + " failed");
 }
+#endif
 
 constexpr char kB64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
@@ -39,6 +43,7 @@ int hexValue(char c) {
     return -1;
 }
 
+#ifdef _WIN32
 // AES-256 key object for one operation (GCM: the pseudo-handle already has the chaining mode set).
 struct AesKey {
     BCRYPT_KEY_HANDLE h = nullptr;
@@ -54,15 +59,19 @@ struct AesKey {
         if (h) BCryptDestroyKey(h);
     }
 };
+#endif
 
 } // namespace
 
+#ifdef _WIN32   // Linux: JamCrypto_linux.cpp (OpenSSL libcrypto)
 Bytes randomBytes(size_t n) {
     Bytes out(n);
     if (n > 0)
         check(BCryptGenRandom(nullptr, out.data(), static_cast<ULONG>(n), BCRYPT_USE_SYSTEM_PREFERRED_RNG), "BCryptGenRandom");
     return out;
 }
+
+#endif
 
 uint64_t randomU64() {
     const Bytes b = randomBytes(8);
@@ -71,6 +80,7 @@ uint64_t randomU64() {
     return v;
 }
 
+#ifdef _WIN32
 std::array<uint8_t, 32> sha256(std::span<const uint8_t> data) {
     std::array<uint8_t, 32> out{};
     // One-shot hash on the SHA-256 pseudo-handle (Windows 10+).
@@ -79,9 +89,11 @@ std::array<uint8_t, 32> sha256(std::span<const uint8_t> data) {
           "BCryptHash");
     return out;
 }
+#endif
 
 std::array<uint8_t, 32> sha256(std::string_view text) { return sha256(asBytes(text)); }
 
+#ifdef _WIN32
 std::optional<Bytes> protect(std::span<const uint8_t> plain, const wchar_t* description) {
     DATA_BLOB in{static_cast<DWORD>(plain.size()), const_cast<BYTE*>(plain.data())};
     DATA_BLOB out{};
@@ -101,6 +113,7 @@ std::optional<Bytes> unprotect(std::span<const uint8_t> sealed) {
     LocalFree(out.pbData);
     return plain;
 }
+#endif
 
 std::string toHex(std::span<const uint8_t> data) {
     static constexpr char kDigits[] = "0123456789abcdef";
@@ -170,6 +183,7 @@ std::optional<Bytes> fromBase64url(std::string_view text) {
     return out;
 }
 
+#ifdef _WIN32
 Bytes seal(std::span<const uint8_t> key, std::span<const uint8_t> plaintext, std::span<const uint8_t> aad) {
     AesKey k(key);
     Bytes out = randomBytes(kNonceBytes);
@@ -285,5 +299,6 @@ std::optional<Bytes> EcdhKey::derive(std::span<const uint8_t> peerPublic, std::s
     BCryptDestroyKey(peer);
     return out;
 }
+#endif
 
 } // namespace st::app::jam

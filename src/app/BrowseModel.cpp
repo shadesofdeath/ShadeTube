@@ -6,7 +6,9 @@
 
 #include <nlohmann/json.hpp>
 
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 #include <algorithm>
 #include <cwctype>
@@ -63,8 +65,7 @@ bool RecentSearches::sameQuery(std::wstring a, std::wstring b) {
     b = normalizeQuery(b);
     std::replace(a.begin(), a.end(), L'İ', L'i');
     std::replace(b.begin(), b.end(), L'İ', L'i');
-    return CompareStringOrdinal(a.data(), static_cast<int>(a.size()), b.data(), static_cast<int>(b.size()), TRUE) ==
-           CSTR_EQUAL;
+    return equalsIgnoreCase(a, b);
 }
 
 bool RecentSearches::same(const RecentItem& a, const RecentItem& b) {
@@ -298,9 +299,7 @@ void sortReleases(std::vector<Album>& releases, Order order) {
     if (order == Order::Name) {
         std::stable_sort(releases.begin(), releases.end(), [](const Album& x, const Album& y) {
             const std::wstring a = toWide(x.name), b = toWide(y.name);
-            return CompareStringEx(LOCALE_NAME_USER_DEFAULT, LINGUISTIC_IGNORECASE | SORT_DIGITSASNUMBERS, a.data(),
-                                   static_cast<int>(a.size()), b.data(), static_cast<int>(b.size()), nullptr, nullptr,
-                                   0) == CSTR_LESS_THAN;
+            return compareText(a, b, true) < 0;
         });
         return;
     }

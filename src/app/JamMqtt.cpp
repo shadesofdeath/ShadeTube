@@ -4,8 +4,14 @@
 #include "core/Log.h"
 #include "core/Proxy.h"
 
+#ifdef _WIN32
 #include <windows.h>
 #include <winhttp.h>
+#else
+#include "app/WebSocketClient_linux.h"
+
+#include <pthread.h>
+#endif
 
 #include <algorithm>
 #include <cctype>
@@ -17,7 +23,9 @@
 #include <random>
 #include <thread>
 
+#ifdef _WIN32
 #pragma comment(lib, "winhttp.lib")
+#endif
 
 namespace st::app::jam::mqtt {
 
@@ -107,6 +115,7 @@ bool validUtf8(std::string_view s) {
     return true;
 }
 
+#ifdef _WIN32
 std::wstring widen(std::string_view s) {
     if (s.empty()) return {};
     const int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
@@ -114,6 +123,7 @@ std::wstring widen(std::string_view s) {
     MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), w.data(), n);
     return w;
 }
+#endif
 
 int64_t steadyMs() {
     using namespace std::chrono;
@@ -416,6 +426,7 @@ std::string brokerHost(std::string_view url) {
 
 namespace {
 
+#ifdef _WIN32
 // One WebSocket connection. The reader thread blocks in WinHttpWebSocketReceive; abort() closes the socket handle
 // from another thread, which makes that call return.
 struct Conn {
@@ -506,6 +517,37 @@ std::shared_ptr<Conn> openSocket(const BrokerUrl& b, const std::shared_ptr<Conn>
     }
     return conn;
 }
+#else
+// One WebSocket connection (app/WebSocketClient_linux: RFC 6455 over core/Proxy's connection + OpenSSL). The reader
+// thread blocks in receive(); abort() cuts the socket from another thread, which makes that call return. `ws` is set
+// once the upgrade is done (null again after abort()), as on Windows.
+struct Conn {
+    uint64_t proxyGeneration = 0;
+    net::WebSocketClient client;
+    std::atomic<net::WebSocketClient*> ws{nullptr};
+    std::atomic<bool> aborted{false};
+
+    void abort() {
+        aborted = true;
+        ws = nullptr;
+        client.abort();
+    }
+};
+
+std::shared_ptr<Conn> openSocket(const BrokerUrl& b, const std::shared_ptr<Conn>& conn, std::string& err) {
+    conn->proxyGeneration = proxy::generation();
+    if (!conn->client.connect(b.host, b.port, b.secure, b.path, "mqtt", 15'000, err)) return nullptr;
+    conn->ws = &conn->client;
+    if (conn->aborted) {   // aborted meanwhile
+        conn->ws = nullptr;
+        err = "cancelled";
+        return nullptr;
+    }
+    return conn;
+}
+
+void nameThread(const char* name) { pthread_setname_np(pthread_self(), name); }
+#endif
 
 } // namespace
 
@@ -544,11 +586,16 @@ struct Client::Impl : std::enable_shared_from_this<Impl> {
     }
 
     void readerLoop(std::shared_ptr<Conn> c) {
+#ifdef _WIN32
         SetThreadDescription(GetCurrentThread(), L"st-jam-mqtt-rx");
+#else
+        nameThread("st-jam-mqtt-rx");
+#endif
         StreamDecoder dec;
         Bytes buf(64 * 1024);
         std::string why;
         for (;;) {
+#ifdef _WIN32
             HINTERNET ws = c->ws.load();
             if (!ws) {
                 why = "closed";
@@ -566,6 +613,26 @@ struct Client::Impl : std::enable_shared_from_this<Impl> {
                 break;
             }
             dec.feed(std::span(buf.data(), read));
+#else
+            net::WebSocketClient* ws = c->ws.load();
+            if (!ws) {
+                why = "closed";
+                break;
+            }
+            // A minute of silence ends the receive, as WinHTTP's receive timeout does (keep-alive notices sooner).
+            buf.clear();
+            std::string rwhy;
+            const auto r = ws->receive(buf, 60'000, rwhy);
+            if (r == net::WebSocketClient::Result::Timeout) {
+                why = "receive: timed out";
+                break;
+            }
+            if (r != net::WebSocketClient::Result::Data) {
+                why = rwhy == "closed by the server" ? "closed by the broker" : "receive: " + rwhy;
+                break;
+            }
+            dec.feed(std::span(buf.data(), buf.size()));
+#endif
             bool stop = false;
             while (auto p = dec.next()) {
                 {
@@ -634,11 +701,16 @@ struct Client::Impl : std::enable_shared_from_this<Impl> {
     }
 
     bool sendRaw(const std::shared_ptr<Conn>& c, const Bytes& data) {
+#ifdef _WIN32
         HINTERNET ws = c->ws.load();
         if (!ws) return false;
         const DWORD e = WinHttpWebSocketSend(ws, WINHTTP_WEB_SOCKET_BINARY_MESSAGE_BUFFER_TYPE,
                                              const_cast<uint8_t*>(data.data()), static_cast<DWORD>(data.size()));
         if (e != NO_ERROR) return false;
+#else
+        net::WebSocketClient* ws = c->ws.load();
+        if (!ws || !ws->sendBinary(data)) return false;
+#endif
         std::lock_guard lk(m);
         ++stats.packetsSent;
         return true;
@@ -651,7 +723,11 @@ struct Client::Impl : std::enable_shared_from_this<Impl> {
     }
 
     void run() {
+#ifdef _WIN32
         SetThreadDescription(GetCurrentThread(), L"st-jam-mqtt");
+#else
+        nameThread("st-jam-mqtt");
+#endif
         std::mt19937 rng(std::random_device{}());
         for (;;) {
             Config cfg;
@@ -721,8 +797,12 @@ struct Client::Impl : std::enable_shared_from_this<Impl> {
                         // Left on purpose (stop / restart) after a DISCONNECT: closing the socket at once could drop
                         // what is still in flight (the last messages of a session). Close the WebSocket properly and
                         // give the broker a moment to read everything and hang up.
+#ifdef _WIN32
                         if (HINTERNET ws = c->ws.load())
                             WinHttpWebSocketShutdown(ws, WINHTTP_WEB_SOCKET_SUCCESS_CLOSE_STATUS, nullptr, 0);
+#else
+                        if (net::WebSocketClient* ws = c->ws.load()) ws->close();
+#endif
                         std::unique_lock lk(m);
                         cv.wait_for(lk, std::chrono::milliseconds(1500), [&] { return readerDead; });
                     }

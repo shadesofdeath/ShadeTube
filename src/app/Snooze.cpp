@@ -4,9 +4,12 @@
 
 #include "core/Log.h"
 #include "core/Paths.h"
+#include "core/SafeFile.h"
 #include "core/Utf.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 #include <nlohmann/json.hpp>
 
@@ -179,8 +182,8 @@ void save() {
             return;
         }
     }
-    if (!MoveFileExW(tmp.c_str(), storeFile().c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-        ST_LOG_ERROR("snooze", "failed to replace snoozed.json (error {})", GetLastError());
+    if (!safefile::replace(tmp, storeFile())) {
+        ST_LOG_ERROR("snooze", "failed to replace snoozed.json (error {})", safefile::lastError());
         std::filesystem::remove(tmp, ec);
     }
 }

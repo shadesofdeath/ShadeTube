@@ -12,6 +12,10 @@
 
 #include <cmath>
 #include <memory>
+#ifndef _WIN32
+#include <chrono>
+#include <cstdlib>
+#endif
 
 namespace st::app {
 
@@ -86,6 +90,7 @@ void act(Action a, bool call) {
     case Action::Resume:
         // A moment later: the engine first moves its stream to the device that came back (audio/WasapiOutput), so
         // nothing plays on the speakers on the way.
+#ifdef _WIN32
         SetTimer(nullptr, 0, call ? 600 : 1500, [](HWND, UINT, UINT_PTR id, DWORD) {
             KillTimer(nullptr, id);
             if (!pausedHere()) return;
@@ -93,6 +98,14 @@ void act(Action a, bool call) {
             ctx().player->play();
             fs().acting = false;
         });
+#else
+        Dispatcher::postDelayed(std::chrono::milliseconds(call ? 600 : 1500), [] {
+            if (!pausedHere()) return;
+            fs().acting = true;
+            ctx().player->play();
+            fs().acting = false;
+        });
+#endif
         break;
     case Action::Duck:
         if (f.duckedFrom < 0 && !casting()) {
@@ -121,6 +134,7 @@ void handle(const Watcher::Event& e) {
 
 // Dev (SHADETUBE_AUDIOFOCUS_DEMO, docs 5.4): fake events a few seconds after start, through the same path as the real
 // ones: "unplug" = headphones in use, then the default moves to speakers; "call" = a call starts (and ends 6 s later).
+#ifdef _WIN32
 void startDemo() {
     wchar_t buf[32] = {};
     if (GetEnvironmentVariableW(L"SHADETUBE_AUDIOFOCUS_DEMO", buf, 32) == 0) return;
@@ -141,6 +155,23 @@ void startDemo() {
         handle({Watcher::Event::Kind::DefaultChanged, {L"demo:speakers", false}, true});
     });
 }
+#else
+void startDemo() {
+    const char* demo = std::getenv("SHADETUBE_AUDIOFOCUS_DEMO");
+    if (!demo || !*demo) return;
+    const bool call = std::string(demo) == "call";
+    Dispatcher::postDelayed(std::chrono::seconds(4), [call] {
+        if (call) {
+            handle({Watcher::Event::Kind::CallStarted, {}, false});
+            Dispatcher::postDelayed(std::chrono::seconds(6), [] { handle({Watcher::Event::Kind::CallEnded, {}, false}); });
+            return;
+        }
+        fs().preferred.clear();
+        handle({Watcher::Event::Kind::Init, {L"demo:headphones", true}, false});
+        handle({Watcher::Event::Kind::DefaultChanged, {L"demo:speakers", false}, true});
+    });
+}
+#endif
 
 } // namespace
 
@@ -186,9 +217,15 @@ void buildAudioFocusRows(ui::Column* c, const std::function<void()>&) {
                    tr(L"Aynı aygıt 30 dakika içinde geri gelirse çalma kaldığı yerden sürer (bu arada başka bir şey "
                       L"çalmadıysan)."),
                    Settings::get().resumeOnDeviceReturn, [](bool v) { Settings::get().resumeOnDeviceReturn = v; });
+#ifdef _WIN32
     auto* row = c->add<SettingRow>(tr(L"Aramalarda"),
                                    tr(L"Teams, Zoom ya da Discord'da bir arama başlayınca. Windows aramaları yalnızca Ses › "
                                       L"İletişim ayarı \"Hiçbir şey yapma\" değilken bildirir."));
+#else   // AudioFocus_linux: a stream with the "phone" role is a call
+    auto* row = c->add<SettingRow>(tr(L"Aramalarda"),
+                                   tr(L"Bir arama başlayınca. Yalnızca sesini arama olarak işaretleyen uygulamalar fark edilir "
+                                      L"(PulseAudio / PipeWire'da \"phone\" rolü)."));
+#endif
     const auto mode = callModeFromSetting(Settings::get().callAction);
     auto* seg = row->control<Segmented>(300.f, std::vector<std::wstring>{tr(L"Hiçbir şey yapma"), tr(L"Sesi kıs"), tr(L"Duraklat")},
                                         mode == CallMode::Duck ? 1 : mode == CallMode::Pause ? 2 : 0);

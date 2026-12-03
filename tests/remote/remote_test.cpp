@@ -23,10 +23,22 @@
 
 #include <nlohmann/json.hpp>
 
+#ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
 #include <winhttp.h>
+#else
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <unistd.h>
+using SOCKET = int;
+constexpr SOCKET INVALID_SOCKET = -1;
+static int closesocket(SOCKET s) { return ::close(s); }
+static unsigned GetCurrentProcessId() { return static_cast<unsigned>(getpid()); }
+#endif
 
 #include <atomic>
 #include <chrono>
@@ -661,6 +673,7 @@ static void testLan() {
 
 // ---- live -------------------------------------------------------------------------------------------------------------
 
+#ifdef _WIN32
 struct WinHttp {
     HINTERNET session = nullptr, connect = nullptr;
     WinHttp(uint16_t port) {
@@ -711,6 +724,81 @@ struct WinHttp {
         return r;
     }
 };
+#else
+// Linux: the same requests over a plain socket (one connection per request, Connection: close); the answer's body by
+// Content-Length / chunked / until the close.
+struct WinHttp {
+    uint16_t port;
+    explicit WinHttp(uint16_t p) : port(p) {}
+    struct Result {
+        int status = 0;
+        std::string body;
+        std::wstring headers;
+    };
+    static std::string narrow(const std::wstring& w) { return std::string(w.begin(), w.end()); }   // ASCII here
+    Result request(const wchar_t* method, const std::wstring& path, const std::string& body = {}, std::wstring headers = {}) {
+        Result r;
+        const SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        sockaddr_in a{};
+        a.sin_family = AF_INET;
+        a.sin_port = htons(port);
+        inet_pton(AF_INET, "127.0.0.1", &a.sin_addr);
+        timeval tv{5, 0};
+        setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+        if (connect(s, reinterpret_cast<sockaddr*>(&a), sizeof a) != 0) {
+            closesocket(s);
+            return r;
+        }
+        if (!body.empty()) headers += L"Content-Type: application/json\r\n";
+        const std::string m = narrow(method);
+        std::string req = m + " " + narrow(path) + " HTTP/1.1\r\nHost: 127.0.0.1:" + std::to_string(port) +
+                          "\r\nConnection: close\r\n" + narrow(headers);
+        if (!body.empty() || m == "POST") req += "Content-Length: " + std::to_string(body.size()) + "\r\n";
+        req += "\r\n" + body;
+        send(s, req.data(), req.size(), MSG_NOSIGNAL);
+        std::string in;
+        char buf[4096];
+        size_t headEnd = std::string::npos;
+        long long want = -1;
+        for (;;) {
+            if (headEnd == std::string::npos && (headEnd = in.find("\r\n\r\n")) != std::string::npos) {
+                std::string lower = in.substr(0, headEnd);
+                for (auto& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                if (const size_t cl = lower.find("\r\ncontent-length:"); cl != std::string::npos)
+                    want = std::atoll(lower.c_str() + cl + 17);
+            }
+            if (headEnd != std::string::npos && want >= 0 && in.size() >= headEnd + 4 + static_cast<size_t>(want)) break;
+            const ssize_t n = recv(s, buf, sizeof buf, 0);
+            if (n <= 0) break;
+            in.append(buf, static_cast<size_t>(n));
+        }
+        closesocket(s);
+        if (headEnd == std::string::npos) return r;
+        const std::string head = in.substr(0, headEnd + 2);
+        const size_t sp = head.find(' ');
+        r.status = sp == std::string::npos ? 0 : std::atoi(head.c_str() + sp + 1);
+        r.headers.assign(head.begin(), head.end());
+        std::string rest = in.substr(headEnd + 4);
+        std::string lowerHead = head;
+        for (auto& c : lowerHead) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (lowerHead.find("transfer-encoding: chunked") != std::string::npos) {
+            size_t p = 0;
+            for (;;) {
+                const size_t eol = rest.find("\r\n", p);
+                if (eol == std::string::npos) break;
+                const size_t size = std::strtoul(rest.c_str() + p, nullptr, 16);
+                if (size == 0 || eol + 2 + size > rest.size()) break;
+                r.body.append(rest, eol + 2, size);
+                p = eol + 2 + size + 2;
+            }
+        } else {
+            r.body = want >= 0 ? rest.substr(0, static_cast<size_t>(want)) : rest;
+        }
+        if (m == "HEAD") r.body.clear();
+        return r;
+    }
+};
+#endif
 
 // A raw TCP client for what WinHTTP won't send.
 struct RawClient {
@@ -725,13 +813,22 @@ struct RawClient {
             closesocket(s);
             s = INVALID_SOCKET;
         }
+#ifdef _WIN32
         DWORD timeout = 3000;
         setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&timeout), sizeof timeout);
+#else
+        timeval timeout{3, 0};
+        setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof timeout);
+#endif
     }
     ~RawClient() {
         if (s != INVALID_SOCKET) closesocket(s);
     }
+#ifdef _WIN32
     void sendAll(std::string_view d) { send(s, d.data(), static_cast<int>(d.size()), 0); }
+#else
+    void sendAll(std::string_view d) { send(s, d.data(), d.size(), MSG_NOSIGNAL); }
+#endif
     // Reads until `pred(buffer)` or the connection closes / times out.
     template <class Pred>
     std::string readUntil(Pred pred) {
@@ -757,8 +854,10 @@ static size_t countOf(const std::string& s, const std::string& part) {
 
 static void testLive() {
     std::printf("live server on 127.0.0.1:\n");
+#ifdef _WIN32
     WSADATA wsa{};
     WSAStartup(MAKEWORD(2, 2), &wsa);
+#endif
     const fs::path file = g_dir / L"live.dat";
     DeviceStore store(file);
     store.load();
@@ -961,18 +1060,28 @@ static void testLive() {
     }
     server.broadcast("state", "{}");   // after stop: a no-op
     for (auto& w : workers) w.join();
+#ifdef _WIN32
     WSACleanup();
+#endif
 }
 
 int main(int argc, char** argv) {
+#ifdef _WIN32
     SetConsoleOutputCP(CP_UTF8);
     wchar_t tmp[MAX_PATH];
     GetTempPathW(MAX_PATH, tmp);
     g_dir = fs::path(tmp) / (L"shadetube_remote_test_" + std::to_wstring(GetCurrentProcessId()));   // runs may overlap
+#else
+    g_dir = fs::temp_directory_path() / ("shadetube_remote_test_" + std::to_string(GetCurrentProcessId()));
+#endif
     std::error_code ec;
     fs::remove_all(g_dir, ec);
     fs::create_directories(g_dir, ec);
+#ifdef _WIN32
     SetEnvironmentVariableW(L"SHADETUBE_DATA_DIR", g_dir.c_str());   // logs never reach the real profile
+#else
+    setenv("SHADETUBE_DATA_DIR", g_dir.c_str(), 1);   // logs and the data key never reach the real profile / keyring
+#endif
 
     const std::string only = argc > 1 ? argv[1] : "";
     if (only.empty() || only == "http") testHttp();

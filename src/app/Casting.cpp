@@ -19,7 +19,13 @@
 #include "ui/Popups.h"
 #include "ui/Window.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include "core/Env.h"
+
+#include <cstdlib>
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -67,6 +73,7 @@ std::string extFor(const std::string& mime) {
     return "bin";
 }
 
+#ifdef _WIN32
 int64_t envInt(const wchar_t* name, int64_t fallback) {
     wchar_t v[32] = {};
     return GetEnvironmentVariableW(name, v, 32) ? _wtoi64(v) : fallback;
@@ -77,6 +84,21 @@ std::string envString(const wchar_t* name) {
     const DWORD n = GetEnvironmentVariableW(name, v, 2048);
     return n > 0 && n < 2048 ? toUtf8(v) : std::string();
 }
+
+uint64_t tickMs() { return GetTickCount64(); }
+#else
+int64_t envInt(const wchar_t* name, int64_t fallback) {
+    const std::string v = envVar(toUtf8(name).c_str());
+    return v.empty() ? fallback : std::strtoll(v.c_str(), nullptr, 10);
+}
+
+std::string envString(const wchar_t* name) { return envVar(toUtf8(name).c_str()); }
+
+uint64_t tickMs() {   // GetTickCount64's stand-in: a monotonic millisecond clock
+    return static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
+}
+#endif
 
 // ---- served resources ------------------------------------------------------------------------------------------------
 
@@ -116,7 +138,11 @@ private:
         try {
             if (url_.rfind("file:", 0) == 0) {
                 const std::string path = playlistio::pathFromFileUri(url_);
+#ifdef _WIN32
                 std::ifstream f(toWide(path), std::ios::binary);
+#else
+                std::ifstream f(path, std::ios::binary);   // UTF-8, as the file system takes it
+#endif
                 bytes_.assign(std::istreambuf_iterator<char>(f), {});
                 if (bytes_.size() > 8u << 20) bytes_.clear();
             } else {
@@ -284,12 +310,12 @@ public:
 
     void setVolume(float v) override {
         volume_ = std::clamp(v, 0.f, 1.f);
-        volumeSetAt_ = GetTickCount64();
+        volumeSetAt_ = tickMs();
         if (renderer_) renderer_->setVolume(static_cast<int>(std::lround(volume_ * 100)));
     }
     float volume() const override {
         // Just set: what was asked (the device confirms with its next status); else what the device says.
-        if (GetTickCount64() - volumeSetAt_ < 3000 || !renderer_) return volume_;
+        if (tickMs() - volumeSetAt_ < 3000 || !renderer_) return volume_;
         const auto s = renderer_->status();
         return s.volume >= 0 ? s.volume / 100.f : volume_;
     }
@@ -804,7 +830,9 @@ struct DemoStep {
     std::string name, arg;
 };
 std::vector<DemoStep> g_demo;
+#ifdef _WIN32
 std::map<UINT_PTR, size_t> g_demoTimers;
+#endif
 
 void runDemo(const DemoStep& s) {
     ST_LOG_INFO(kTag, "demo: {} {}", s.name, s.arg);
@@ -841,6 +869,7 @@ void runDemo(const DemoStep& s) {
     }
 }
 
+#ifdef _WIN32
 void CALLBACK demoTick(HWND, UINT, UINT_PTR id, DWORD) {
     KillTimer(nullptr, id);
     const auto it = g_demoTimers.find(id);
@@ -849,6 +878,7 @@ void CALLBACK demoTick(HWND, UINT, UINT_PTR id, DWORD) {
     g_demoTimers.erase(it);
     if (index < g_demo.size()) runDemo(g_demo[index]);
 }
+#endif
 
 void scheduleDemo() {
     const std::string all = envString(L"SHADETUBE_CAST_DEMO");
@@ -861,7 +891,14 @@ void scheduleDemo() {
         const size_t eq = step.find('=', at);
         const int ms = std::atoi(step.substr(at + 1, eq == std::string::npos ? std::string::npos : eq - at - 1).c_str());
         g_demo.push_back({step.substr(0, at), eq == std::string::npos ? std::string() : step.substr(eq + 1)});
+#ifdef _WIN32
         if (const UINT_PTR id = SetTimer(nullptr, 0, static_cast<UINT>(std::max(1, ms)), demoTick)) g_demoTimers[id] = g_demo.size() - 1;
+#else
+        const size_t index = g_demo.size() - 1;
+        Dispatcher::postDelayed(std::chrono::milliseconds(std::max(1, ms)), [index] {
+            if (index < g_demo.size()) runDemo(g_demo[index]);
+        });
+#endif
     }
     if (!g_demo.empty()) ST_LOG_INFO(kTag, "demo: {} steps", g_demo.size());
 }
@@ -905,7 +942,7 @@ void scan() {
         },
         [](Result<std::vector<Device>> r) {
             g.scanning = false;
-            g.scannedAt = GetTickCount64();
+            g.scannedAt = tickMs();
             if (r) {
                 for (const auto& d : *r) merge(d);
                 ST_LOG_INFO(kTag, "search: {} device(s)", r->size());
@@ -921,7 +958,7 @@ void scan() {
 
 void showPicker(ui::Window* window, gfx::Point anchor) {
     if (!window) return;
-    if (!g.scanning && (g.scannedAt == 0 || GetTickCount64() - g.scannedAt > 30'000)) scan();
+    if (!g.scanning && (g.scannedAt == 0 || tickMs() - g.scannedAt > 30'000)) scan();
     if (g.picker) g.picker->close();
     g.picker = ui::Menu::open(window, anchor, pickerItems());
     if (g.picker) {

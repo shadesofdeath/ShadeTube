@@ -1,6 +1,7 @@
 #include "ui/TextBox.h"
 
 #include "gfx/Theme.h"
+#include "ui/Clipboard.h"
 #include "ui/Window.h"
 
 #include <algorithm>
@@ -17,16 +18,25 @@ namespace {
 
 // Windows' caret settings: the blink half-period (Control Panel › Keyboard; INFINITE = no blinking) and how long the
 // caret blinks after the last input before it stays on (SPI_GETCARETTIMEOUT, 5 s by default).
+// Linux: GTK's (ui::sys).
 double caretBlinkMs() {
+#ifndef _WIN32
+    return sys::caretBlinkMs();
+#else
     const UINT t = GetCaretBlinkTime();
     return t == INFINITE || t == 0 ? 0.0 : static_cast<double>(t);
+#endif
 }
 
 double caretTimeoutMs() {
+#ifndef _WIN32
+    return sys::caretTimeoutMs();
+#else
     constexpr UINT kGetCaretTimeout = 0x2022;   // SPI_GETCARETTIMEOUT (Windows 10+)
     DWORD ms = 0;
     if (!SystemParametersInfoW(kGetCaretTimeout, 0, &ms, 0) || ms == 0) ms = 5000;
     return static_cast<double>(ms);
+#endif
 }
 
 } // namespace
@@ -84,9 +94,8 @@ Rect TextBox::clearRect() const {
 size_t TextBox::indexAt(float x) {
     auto* l = shown_.layout(100000.f);
     if (!l) return 0;
-    BOOL trailing = FALSE, inside = FALSE;
-    DWRITE_HIT_TEST_METRICS m{};
-    l->HitTestPoint(x - textRect().x + scrollX_, 1, &trailing, &inside, &m);
+    bool trailing = false;
+    const gfx::HitTestMetrics m = gfx::hitTestPoint(l, x - textRect().x + scrollX_, 1, &trailing, nullptr);
     return textedit::snapStop(text_, std::min(text_.size(), static_cast<size_t>(m.textPosition + (trailing ? m.length : 0))));
 }
 
@@ -172,31 +181,6 @@ void TextBox::insert(const std::wstring& s, Kind kind) {
     apply(std::move(t), a + clean.size(), kind, wordStart);
 }
 
-static std::wstring clipboardText(HWND hwnd) {
-    std::wstring out;
-    if (!OpenClipboard(hwnd)) return out;
-    if (HANDLE h = GetClipboardData(CF_UNICODETEXT)) {
-        if (auto* p = static_cast<const wchar_t*>(GlobalLock(h))) {
-            out = p;
-            GlobalUnlock(h);
-        }
-    }
-    CloseClipboard();
-    return out;
-}
-
-static void setClipboardText(HWND hwnd, const std::wstring& s) {
-    if (!OpenClipboard(hwnd)) return;
-    EmptyClipboard();
-    const size_t bytes = (s.size() + 1) * sizeof(wchar_t);
-    if (HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, bytes)) {
-        memcpy(GlobalLock(h), s.c_str(), bytes);
-        GlobalUnlock(h);
-        SetClipboardData(CF_UNICODETEXT, h);
-    }
-    CloseClipboard();
-}
-
 bool TextBox::onKeyDown(const KeyEvent& e) {
     if (onKey && onKey(e)) return true;
     const size_t a = std::min(anchor_, caret_), b = std::max(anchor_, caret_);
@@ -256,13 +240,12 @@ bool TextBox::onKeyDown(const KeyEvent& e) {
     }
     if (ctrl) {
         auto* w = window();
-        HWND hwnd = w ? w->hwnd() : nullptr;
         switch (e.vk) {
         case 'A': selectAll(); return true;
-        case 'C': if (hasSelection() && !masked_) setClipboardText(hwnd, text_.substr(a, b - a)); return true;
+        case 'C': if (hasSelection() && !masked_) clipboard::setText(w, text_.substr(a, b - a)); return true;
         case 'X':
             if (hasSelection() && !masked_) {
-                setClipboardText(hwnd, text_.substr(a, b - a));
+                clipboard::setText(w, text_.substr(a, b - a));
                 std::wstring t = text_;
                 t.erase(a, b - a);
                 apply(std::move(t), a, Kind::Other);
@@ -270,7 +253,14 @@ bool TextBox::onKeyDown(const KeyEvent& e) {
             return true;
         case 'V':
             history_.close();   // a paste is a step of its own
-            insert(clipboardText(hwnd), Kind::Other);
+#ifdef _WIN32
+            clipboard::readText(w, [this](std::wstring text) { insert(text, Kind::Other); });   // at once
+#else
+            // The text arrives later (GDK reads it asynchronously): only if the field still exists then.
+            clipboard::readText(w, [this, alive = std::weak_ptr<bool>(alive_)](std::wstring text) {
+                if (!alive.expired()) insert(text, Kind::Other);
+            });
+#endif
             return true;
         case 'Z':
         case 'Y': {
@@ -306,7 +296,11 @@ bool TextBox::onChar(wchar_t ch) {
             t.erase(a, b - a);
             apply(std::move(t), a, Kind::Backspace);
         } else if (caret_ > 0) {
+#ifdef _WIN32
             const bool ctrl = GetKeyState(VK_CONTROL) < 0;
+#else
+            const bool ctrl = sys::keyDown(VK_CONTROL);
+#endif
             const size_t from = ctrl ? wordBack(caret_) : textedit::backspaceFrom(text_, caret_);
             std::wstring t = text_;
             t.erase(from, caret_ - from);
@@ -361,9 +355,8 @@ void TextBox::paint(Canvas& c) {
     auto* l = shown_.layout(100000.f);
     float caretX = 0;
     if (l && !text_.empty()) {
-        DWRITE_HIT_TEST_METRICS m{};
-        float px, py;
-        l->HitTestTextPosition(static_cast<UINT32>(caret_), FALSE, &px, &py, &m);
+        float px = 0, py = 0;
+        gfx::hitTestPosition(l, static_cast<uint32_t>(caret_), false, &px, &py);
         caretX = px;
         // Keep the caret visible.
         if (caretX - scrollX_ > tr.w - 2) scrollX_ = caretX - tr.w + 2;
@@ -371,17 +364,11 @@ void TextBox::paint(Canvas& c) {
     } else {
         scrollX_ = 0;
     }
-    DWRITE_TEXT_METRICS tm{};
-    if (l) l->GetMetrics(&tm);
     const float lineH = shown_.style().size * shown_.style().lineHeight;
     const float ty = r.cy() - lineH * 0.5f;
     if (hasSelection() && l) {
-        const UINT32 a = static_cast<UINT32>(std::min(anchor_, caret_)), b = static_cast<UINT32>(std::max(anchor_, caret_));
-        UINT32 count = 0;
-        l->HitTestTextRange(a, b - a, 0, 0, nullptr, 0, &count);
-        std::vector<DWRITE_HIT_TEST_METRICS> ms(count);
-        l->HitTestTextRange(a, b - a, 0, 0, ms.data(), count, &count);
-        for (auto& m : ms) c.fillRect({tr.x + m.left - scrollX_, ty, m.width, lineH}, acc.tint25);
+        const uint32_t a = static_cast<uint32_t>(std::min(anchor_, caret_)), b = static_cast<uint32_t>(std::max(anchor_, caret_));
+        for (auto& m : gfx::hitTestRange(l, a, b - a)) c.fillRect({tr.x + m.left - scrollX_, ty, m.width, lineH}, acc.tint25);
     }
     if (text_.empty()) {
         c.text(placeholder_, {tr.x, r.y, tr.w, r.h}, col.fgTertiary, gfx::VAlign::Center);

@@ -31,9 +31,13 @@
 
 #include <YoutubeExplode/YoutubeClient.hpp>
 #include <nlohmann/json.hpp>
+#ifdef _WIN32
 #include <mfapi.h>
 #include <shellapi.h>
 #include <windows.h>
+#else
+#include "../common/TestPlatform.h"
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -846,6 +850,7 @@ static void liveLevel(Source source, double seconds) {
                 c.reopened());
 }
 
+#ifdef _WIN32
 int wmain(int, wchar_t**) {
     SetConsoleOutputCP(CP_UTF8);
     int argc = 0;
@@ -856,6 +861,11 @@ int wmain(int, wchar_t**) {
     const std::string mode = args.empty() ? "offline" : args[0];
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     MFStartup(MF_VERSION, MFSTARTUP_LITE);
+#else
+int main(int argc, char** argv) {
+    const std::vector<std::string> args(argv + 1, argv + argc);
+    const std::string mode = args.empty() ? "offline" : args[0];
+#endif
 
     if (mode == "offline") {
         testHelpers();
@@ -925,7 +935,9 @@ int wmain(int, wchar_t**) {
                     "capture <system|mic> [seconds] | level <system|mic> [seconds]]\n");
         return 2;
     }
+#ifdef _WIN32
     MFShutdown();
+#endif
     std::printf(g_failures ? "\n%d FAILURE(S)\n" : "\nall passed\n", g_failures);
     return g_failures ? 1 : 0;
 }

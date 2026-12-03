@@ -8,7 +8,7 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
-#include <windows.h>
+#include "../TestEnv.h"
 
 #include "app/NewReleases.h"
 
@@ -149,7 +149,7 @@ static void testGroups() {
 
 static void testStore() {
     std::printf("store, seen and notifications:\n");
-    const fs::path dir = fs::temp_directory_path() / ("shadetube_newreleases_test_" + std::to_string(GetCurrentProcessId()));
+    const fs::path dir = fs::temp_directory_path() / ("shadetube_newreleases_test_" + std::to_string(st::testenv::pid()));
     std::error_code ec;
     fs::remove_all(dir, ec);
     fs::create_directories(dir, ec);
@@ -200,7 +200,7 @@ static void testStore() {
 
     // Missing / broken files load as an empty store.
     CHECK(releases::load(dir / "missing.json").items.empty());
-    { std::FILE* f = _wfopen((dir / L"broken.json").c_str(), L"wb"); if (f) { std::fputs("{nope", f); std::fclose(f); } }
+    { std::FILE* f = st::testenv::openFile(dir / L"broken.json", "wb"); if (f) { std::fputs("{nope", f); std::fclose(f); } }
     CHECK(releases::load(dir / "broken.json").user.empty());
     back.clear();
     CHECK(back.items.empty() && back.user.empty() && back.fetchedAt == 0);
@@ -208,7 +208,7 @@ static void testStore() {
 }
 
 int main() {
-    SetConsoleOutputCP(CP_UTF8);
+    st::testenv::utf8Console();
     testDays();
     testMerge();
     testGroups();

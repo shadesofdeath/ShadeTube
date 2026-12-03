@@ -9,7 +9,9 @@
 //   secret     : protect / unprotect round trips; a changed or foreign blob is refused (Linux: the derived key only,
 //                never the user's keyring; the salt file is 0600)
 //   filename   : sanitizeFileName's rules of the platform (Windows: reserved names / characters; Linux: "/" and NUL)
-//   http       : networkChanged() (Linux: a new libcurl share) is harmless at any time; local URLs are told apart
+//   http       : networkChanged() (Linux: a new libcurl share) is harmless at any time; local URLs are told apart;
+//                parallel requests from many threads to a local keep-alive server while the network "changes"
+//                (Linux: libcurl's connection cache can't be shared between threads); one thread reuses its connection
 #include "core/Dispatcher.h"
 #include "core/FileName.h"
 #include "core/Http.h"
@@ -21,18 +23,22 @@
 #include "core/ThreadPool.h"
 #include "core/Utf.h"
 
+#include "../TestSocket.h"
+
 #include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
 
 #ifdef _WIN32
 #include <process.h>
+#include <windows.h>
 #define getpid _getpid
 #else
 #include <sys/stat.h>
@@ -111,6 +117,26 @@ static void utf() {
     CHECK(toUpperTr(L"istanbul") == L"ISTANBUL");
     CHECK(foldForSearch(L"Sürüş ŞARKI ıI") == L"surus sarki ii");
     CHECK(foldForSearch(L"Beyoncé") == L"beyonce");
+
+    CHECK(isAlnum(L'ş') && isAlnum(L'5') && isAlnum(L'Ж') && !isAlnum(L'-') && !isAlnum(L' '));
+    CHECK(toLowerSimple(L"ŞEN Müzik IŞIK") == L"şen müzik işik");
+    CHECK(equalsIgnoreCase(L"Çay Saati", L"çAY sAATİ") == false);   // İ is not I in the simple mappings
+    CHECK(equalsIgnoreCase(L"Çay Saati", L"çAY sAATI"));
+    CHECK(!equalsIgnoreCase(L"Straße", L"STRASSE"));
+    CHECK(!equalsIgnoreCase(L"ısık", L"isik") && !equalsIgnoreCase(L"ısık", L"ISIK"));   // ı is not i / I ordinally
+    CHECK(equalsIgnoreCase(L"ısık", L"ıSıK"));
+    CHECK(compareText(L"Mix 2", L"Mix 10", true) < 0);
+    CHECK(compareText(L"Mix 2", L"Mix 10") > 0);
+    CHECK(compareText(L"abc", L"ABD") < 0);
+    CHECK(compareText(L"Abba", L"abba") == 0);
+    CHECK(sortKey(L"Mix 2") < sortKey(L"Mix 10"));
+    CHECK(sortKey(L"alpha") < sortKey(L"Beta"));
+    CHECK(fromCodePage("\x80 caf\xE9", 1252) == "€ café");
+    CHECK(fromCodePage("\xFE\xF0\xFD", 1254) == "şğı");
+    CHECK(fromCodePage("caf\xE9", 28591) == "café");
+    CHECK(toUtf8(fromUtf16(u"a\U0001F3B5b")) == "a\xF0\x9F\x8E\xB5" "b");
+    CHECK(toUtf8(fromUtf16(std::u16string(1, char16_t(0xD800)) + u"x")) == "\xEF\xBF\xBDx");
+    i18n::init("tr");
 }
 
 static void resources() {
@@ -147,6 +173,18 @@ static void safefileTest(const fs::path& dir) {
     const auto incidents = safefile::takeIncidents();
     CHECK(incidents.size() == 1 && incidents[0].restored);
     CHECK(!fs::exists(fs::path(f).concat(L".tmp")));
+    // replace(): over an existing file; move(): never over one
+    const fs::path a = dir / L"a.txt", b = dir / L"b.txt", c = dir / L"c.txt";
+    { std::ofstream(a, std::ios::binary) << "A"; }
+    { std::ofstream(b, std::ios::binary) << "B"; }
+    CHECK(safefile::replace(a, b));
+    CHECK(!fs::exists(a) && fs::file_size(b) == 1);
+    { std::ofstream(a, std::ios::binary) << "AA"; }
+    CHECK(!safefile::move(a, b));
+    CHECK(safefile::lastError() != 0);
+    CHECK(fs::exists(a) && fs::file_size(b) == 1);
+    CHECK(safefile::move(a, c));
+    CHECK(!fs::exists(a) && fs::file_size(c) == 2);
 }
 
 static void i18nData() {
@@ -160,9 +198,22 @@ static void i18nData() {
     CHECK(i18n::monthName(9) == L"September");
     CHECK(i18n::number(-1234) == L"-1,234");
     CHECK(i18n::weekdayName(0) == L"Sunday");
+    CHECK(i18n::dayAbbrev(4) == L"Thu");
+    CHECK(i18n::longDate(2026, 9, 3) == L"Thursday, September 3, 2026");
+    CHECK(i18n::formatDate(i18n::monthDayPattern(), 2026, 9, 3) == L"September 3");
+    CHECK(i18n::formatDate(L"dd.MM.yy ddd 'o''clock'", 2024, 2, 29) == L"29.02.24 Thu o'clock");
+    CHECK(i18n::formatDate(L"d MMMM", 2026, 2, 30).empty());
     i18n::init("de");
     CHECK(i18n::monthAbbrev(3) == L"Mrz");
+    CHECK(i18n::longDate(2026, 9, 3) == L"Donnerstag, 3. September 2026");
+    i18n::init("ru");
+    CHECK(i18n::formatDate(L"d MMMM", 2026, 9, 3) == L"3 сентября");   // a day: the genitive
+    CHECK(i18n::formatDate(L"MMMM yyyy", 2026, 9, 3) == L"Сентябрь 2026");
+    i18n::init("es");
+    CHECK(i18n::longDate(2026, 9, 3) == L"jueves, 3 de septiembre de 2026");
     i18n::init("tr");
+    CHECK(i18n::longDate(2026, 9, 3) == L"3 Eylül 2026 Perşembe");
+    CHECK(i18n::dayAbbrev(0) == L"Paz");
 }
 
 static void secretTest(const fs::path& dir) {
@@ -220,12 +271,130 @@ static void fileNameTest() {
 #endif
 }
 
+// HTTP/1.1 on 127.0.0.1 with keep-alive, a thread per connection: "/n/<k>" answers "body <k>".
+class KeepAliveServer {
+public:
+    ~KeepAliveServer() { stop(); }
+    bool start() {
+        WSADATA wsa;
+        if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) return false;
+        listen_ = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        sockaddr_in a{};
+        a.sin_family = AF_INET;
+        inet_pton(AF_INET, "127.0.0.1", &a.sin_addr);
+        if (listen_ == INVALID_SOCKET || bind(listen_, reinterpret_cast<sockaddr*>(&a), sizeof a) != 0 || listen(listen_, 64) != 0)
+            return false;
+        socklen_type len = sizeof a;
+        getsockname(listen_, reinterpret_cast<sockaddr*>(&a), &len);
+        port_ = ntohs(a.sin_port);
+        acceptor_ = std::thread([this] {
+            for (;;) {
+                const SOCKET c = accept(listen_, nullptr, nullptr);
+                if (c == INVALID_SOCKET) return;
+                ++connections_;
+                std::lock_guard lock(mutex_);
+                clients_.push_back(c);
+                workers_.emplace_back([this, c] { serve(c); });
+            }
+        });
+        return true;
+    }
+    void stop() {
+        if (listen_ != INVALID_SOCKET) {
+            closesocket(listen_);
+            listen_ = INVALID_SOCKET;
+        }
+        if (acceptor_.joinable()) acceptor_.join();
+        std::lock_guard lock(mutex_);
+        for (SOCKET c : clients_) closesocket(c);
+        for (auto& w : workers_) w.join();
+        clients_.clear();
+        workers_.clear();
+    }
+    std::string base() const { return "http://127.0.0.1:" + std::to_string(port_); }
+    int connections() const { return connections_.load(); }
+
+private:
+    void serve(SOCKET c) {
+        std::string in;
+        char buf[4096];
+        for (;;) {
+            size_t end;
+            while ((end = in.find("\r\n\r\n")) == std::string::npos) {
+                const int n = recv(c, buf, sizeof buf, 0);
+                if (n <= 0) return;
+                in.append(buf, static_cast<size_t>(n));
+            }
+            const std::string head = in.substr(0, end);
+            in.erase(0, end + 4);
+            const size_t sp1 = head.find(' '), sp2 = head.find(' ', sp1 + 1);
+            const std::string path = head.substr(sp1 + 1, sp2 - sp1 - 1);
+            const std::string body = path.starts_with("/n/") ? "body " + path.substr(3) : "no";
+            const std::string out = std::string(path.starts_with("/n/") ? "HTTP/1.1 200 OK" : "HTTP/1.1 404 Not Found") +
+                                    "\r\nContent-Type: text/plain\r\nContent-Length: " + std::to_string(body.size()) +
+                                    "\r\n\r\n" + body;
+            if (send(c, out.data(), static_cast<int>(out.size()), 0) <= 0) return;
+        }
+    }
+    SOCKET listen_ = INVALID_SOCKET;
+    uint16_t port_ = 0;
+    std::thread acceptor_;
+    std::mutex mutex_;
+    std::vector<SOCKET> clients_;
+    std::vector<std::thread> workers_;
+    std::atomic<int> connections_{0};
+};
+
 static void httpTest() {
     std::printf("http\n");
     http::networkChanged();
     http::networkChanged();
     CHECK(http::isLocalUrl("http://127.0.0.1:9/x", false));
     CHECK(!http::isLocalUrl("https://music.youtube.com/", false));
+
+    const http::Limits limits{1 << 20, std::chrono::milliseconds(10000), {}, {}};
+    KeepAliveServer server;
+    CHECK(server.start());
+    if (server.connections() != 0) return;
+    // One thread, one host: its requests share a connection.
+    int sequentialOk = 0;
+    for (int i = 0; i < 20; ++i) {
+        try {
+            const auto r = http::getLimited(server.base() + "/n/" + std::to_string(i), limits);
+            sequentialOk += r.statusCode == 200 && r.body == "body " + std::to_string(i);
+        } catch (const std::exception&) {
+        }
+    }
+    CHECK(sequentialOk == 20);
+    CHECK(server.connections() <= 2);
+    // Many threads at once while the network "changes" (the Home page's cover fetches after a Wi-Fi switch).
+    constexpr int kThreads = 8, kEach = 40;
+    std::atomic<int> ok{0};
+    std::atomic<bool> done{false};
+    std::thread changer([&] {
+        while (!done.load()) {
+            http::networkChanged();
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+    });
+    std::vector<std::thread> threads;
+    for (int t = 0; t < kThreads; ++t)
+        threads.emplace_back([&, t] {
+            for (int i = 0; i < kEach; ++i) {
+                const std::string k = std::to_string(t * 1000 + i);
+                try {
+                    const auto r = http::getLimited(server.base() + "/n/" + k, limits);
+                    if (r.statusCode == 200 && r.body == "body " + k) ++ok;
+                } catch (const std::exception&) {
+                }
+            }
+        });
+    for (auto& th : threads) th.join();
+    done = true;
+    changer.join();
+    std::printf("  %d of %d parallel requests, %d connections in all\n", ok.load(), kThreads * kEach, server.connections());
+    CHECK(ok.load() == kThreads * kEach);
+    server.stop();
 }
 
 // `coreport_test locale`: every UI language's locale data as one UTF-8 text (Windows prints what Windows says; the
@@ -241,6 +410,23 @@ static void dumpLocale() {
         out += " |";
         for (int d = 0; d < 7; ++d) out += " " + toUtf8(i18n::weekdayName(d));
         out += " | " + toUtf8(i18n::number(1234567)) + " | " + toUtf8(std::wstring(1, i18n::decimalSeparator())) + "\n";
+        // dates: day abbreviations (Sunday first) | MMMM next to a day | LOCALE_SMONTHDAY | LOCALE_SLONGDATE as a
+        // formatted sample (Thursday 3 September 2026), from which core/I18nDates.inc's picture is checked
+        out += std::string(lang.code) + " dates:";
+        for (int d = 0; d < 7; ++d) out += " " + toUtf8(i18n::dayAbbrev(d));
+        out += " |";
+        for (int m = 1; m <= 12; ++m) {
+            const std::wstring g = i18n::formatDate(L"d MMMM", 2026, m, 1);
+            const size_t sp = g.find(L' ');
+            out += " " + toUtf8(sp == std::wstring::npos ? g : g.substr(sp + 1));
+        }
+        out += " | " + toUtf8(i18n::monthDayPattern()) + " | " + toUtf8(i18n::longDate(2026, 9, 3));
+#ifdef _WIN32
+        wchar_t longPicture[80] = L"";
+        GetLocaleInfoEx(i18n::localeName(), LOCALE_SLONGDATE, longPicture, 80);
+        out += " | " + toUtf8(longPicture);
+#endif
+        out += "\n";
     }
     std::fwrite(out.data(), 1, out.size(), stdout);
 }

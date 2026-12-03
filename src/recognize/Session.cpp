@@ -1,8 +1,7 @@
 #include "recognize/Session.h"
 
+#include "audio/Platform.h"
 #include "core/Log.h"
-
-#include <windows.h>
 
 #include <YoutubeExplode/Exceptions.hpp>
 
@@ -70,7 +69,7 @@ Session::Session(Options options, std::function<void(const Event&)> onEvent)
     shared_->onEvent = std::move(onEvent);
     if (!options_.testAudio) capture_ = std::make_unique<Capture>();
     thread_ = std::jthread([this](std::stop_token st) {
-        SetThreadDescription(GetCurrentThread(), L"st-recognize");
+        audio::plat::setThreadName("st-recognize");
         run(st);
     });
 }
@@ -237,7 +236,7 @@ void Session::run(std::stop_token st) {
                 shared_->pending = pending;
             }
             std::thread([pending, sig = std::move(sig), service = options_.service] {
-                SetThreadDescription(GetCurrentThread(), L"st-recognize-request");
+                audio::plat::setThreadName("st-recognize-request");
                 std::optional<Answer> answer;
                 Failure failure = Failure::None;
                 int status = 0;

@@ -3,10 +3,13 @@
 #include "audio/XiphCodecs.h"
 #include "core/Utf.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
 #include <cstring>
 
 namespace st::audio::live {
@@ -87,15 +90,46 @@ std::string_view stripBom(std::string_view s) {
     return s;
 }
 
-std::string utf16ToUtf8(const uint8_t* p, size_t n, bool bigEndian) {
-    std::wstring w;
-    w.reserve(n / 2);
-    for (size_t i = 0; i + 1 < n; i += 2) {
-        const wchar_t c = bigEndian ? static_cast<wchar_t>((p[i] << 8) | p[i + 1]) : static_cast<wchar_t>(p[i] | (p[i + 1] << 8));
-        if (c == 0) break;
-        w.push_back(c);
+void appendUtf8(std::string& out, uint32_t cp) {
+    if (cp < 0x80) {
+        out.push_back(static_cast<char>(cp));
+    } else if (cp < 0x800) {
+        out.push_back(static_cast<char>(0xC0 | (cp >> 6)));
+        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+    } else if (cp < 0x10000) {
+        out.push_back(static_cast<char>(0xE0 | (cp >> 12)));
+        out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+    } else {
+        out.push_back(static_cast<char>(0xF0 | (cp >> 18)));
+        out.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3F)));
+        out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
     }
-    return toUtf8(w);
+}
+
+// UTF-16 code units -> UTF-8 (whatever wchar_t's width): surrogate pairs joined, a lone surrogate becomes U+FFFD (what
+// WideCharToMultiByte made of it).
+std::string utf16ToUtf8(const uint8_t* p, size_t n, bool bigEndian) {
+    std::string out;
+    out.reserve(n);
+    for (size_t i = 0; i + 1 < n; i += 2) {
+        uint32_t c = bigEndian ? static_cast<uint32_t>((p[i] << 8) | p[i + 1]) : static_cast<uint32_t>(p[i] | (p[i + 1] << 8));
+        if (c == 0) break;
+        if (c >= 0xD800 && c <= 0xDBFF && i + 3 < n) {
+            const uint32_t lo = bigEndian ? static_cast<uint32_t>((p[i + 2] << 8) | p[i + 3]) : static_cast<uint32_t>(p[i + 2] | (p[i + 3] << 8));
+            if (lo >= 0xDC00 && lo <= 0xDFFF) {
+                c = 0x10000 + ((c - 0xD800) << 10) + (lo - 0xDC00);
+                i += 2;
+            } else {
+                c = 0xFFFD;
+            }
+        } else if (c >= 0xD800 && c <= 0xDFFF) {
+            c = 0xFFFD;
+        }
+        appendUtf8(out, c);
+    }
+    return out;
 }
 
 // ID3 text frame body: encoding byte + text (the first value when several are NUL-separated).
@@ -181,8 +215,8 @@ std::string attribute(const std::vector<std::pair<std::string, std::string>>& at
 
 void parseByteRange(std::string_view s, int64_t& offset, int64_t& length) {
     const size_t at = s.find('@');
-    length = _atoi64(std::string(s.substr(0, at)).c_str());
-    offset = at == std::string_view::npos ? -1 : _atoi64(std::string(s.substr(at + 1)).c_str());
+    length = std::strtoll(std::string(s.substr(0, at)).c_str(), nullptr, 10);
+    offset = at == std::string_view::npos ? -1 : std::strtoll(std::string(s.substr(at + 1)).c_str(), nullptr, 10);
     if (length <= 0) length = offset = -1;
 }
 
@@ -897,9 +931,73 @@ std::optional<std::string> icyStreamTitle(std::string_view meta) {
     return cleanText(decodeLegacyText(meta.substr(start, end - start)));
 }
 
+#ifndef _WIN32
+namespace {
+
+bool validUtf8(std::string_view s) {
+    size_t i = 0;
+    while (i < s.size()) {
+        const auto c = static_cast<unsigned char>(s[i]);
+        size_t extra = c < 0x80 ? 0 : (c & 0xE0) == 0xC0 ? 1 : (c & 0xF0) == 0xE0 ? 2 : (c & 0xF8) == 0xF0 ? 3 : 9;
+        if (extra == 9 || (extra == 1 && c < 0xC2) || (extra == 3 && c > 0xF4) || i + extra >= s.size() + (extra ? 0 : 1)) return false;
+        uint32_t cp = extra == 0 ? c : extra == 1 ? (c & 0x1F) : extra == 2 ? (c & 0x0F) : (c & 0x07);
+        for (size_t k = 1; k <= extra; ++k) {
+            const auto cc = static_cast<unsigned char>(s[i + k]);
+            if ((cc & 0xC0) != 0x80) return false;
+            cp = (cp << 6) | (cc & 0x3F);
+        }
+        if ((extra == 2 && (cp < 0x800 || (cp >= 0xD800 && cp <= 0xDFFF))) || (extra == 3 && (cp < 0x10000 || cp > 0x10FFFF)))
+            return false;
+        i += extra + 1;
+    }
+    return true;
+}
+
+// Windows-1252's 0x80..0x9F (0 = undefined there; the rest of the upper half is Latin-1).
+constexpr uint16_t kCp1252High[32] = {0x20AC, 0, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160,
+                                      0x2039, 0x0152, 0, 0x017D, 0, 0, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013,
+                                      0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0, 0x017E, 0x0178};
+
+// The legacy code page Windows would pick: Turkish (1254) for a Turkish locale, else Western (1252).
+bool turkishLocale() {
+    static const bool tr = [] {
+        for (const char* var : {"LC_ALL", "LC_CTYPE", "LANG"}) {
+            const char* v = std::getenv(var);
+            if (v && *v) return v[0] == 't' && v[1] == 'r';
+        }
+        return false;
+    }();
+    return tr;
+}
+
+uint32_t legacyChar(unsigned char c, bool turkish) {
+    if (c < 0x80) return c;
+    if (turkish) {
+        switch (c) {
+        case 0xD0: return 0x011E;   // Ğ
+        case 0xDD: return 0x0130;   // İ
+        case 0xDE: return 0x015E;   // Ş
+        case 0xF0: return 0x011F;   // ğ
+        case 0xFD: return 0x0131;   // ı
+        case 0xFE: return 0x015F;   // ş
+        case 0x8E: case 0x9E: return 0xFFFD;
+        default: break;
+        }
+    }
+    if (c < 0xA0) {
+        const uint16_t m = kCp1252High[c - 0x80];
+        return m ? m : c;   // undefined bytes map to the C1 control of the same value (as MultiByteToWideChar does)
+    }
+    return c;
+}
+
+} // namespace
+#endif
+
 std::string decodeLegacyText(std::string_view bytes) {
     if (bytes.empty()) return {};
     const int len = static_cast<int>(std::min<size_t>(bytes.size(), 1 << 20));
+#ifdef _WIN32
     if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, bytes.data(), len, nullptr, 0) > 0) return std::string(bytes.substr(0, len));
     const UINT cp = GetACP() == 1254 ? 1254 : 1252;
     const int n = MultiByteToWideChar(cp, 0, bytes.data(), len, nullptr, 0);
@@ -907,6 +1005,15 @@ std::string decodeLegacyText(std::string_view bytes) {
     std::wstring w(static_cast<size_t>(n), L'\0');
     MultiByteToWideChar(cp, 0, bytes.data(), len, w.data(), n);
     return toUtf8(w);
+#else
+    const std::string_view s = bytes.substr(0, static_cast<size_t>(len));
+    if (validUtf8(s)) return std::string(s);
+    const bool turkish = turkishLocale();
+    std::string out;
+    out.reserve(s.size() * 2);
+    for (const char ch : s) appendUtf8(out, legacyChar(static_cast<unsigned char>(ch), turkish));
+    return out;
+#endif
 }
 
 // ---- playlists ----------------------------------------------------------------------------------------------------
@@ -1044,7 +1151,7 @@ HlsPlaylist parseHls(std::string_view body, const std::string& baseUrl) {
             if (line.starts_with("#EXT-X-STREAM-INF:")) {
                 const auto attrs = parseAttributes(line.substr(18));
                 HlsVariant v;
-                v.bandwidth = _atoi64(attribute(attrs, "BANDWIDTH").c_str());
+                v.bandwidth = std::strtoll(attribute(attrs, "BANDWIDTH").c_str(), nullptr, 10);
                 v.codecs = attribute(attrs, "CODECS");
                 v.audioGroup = attribute(attrs, "AUDIO");
                 pendingVariant = std::move(v);
@@ -1061,7 +1168,7 @@ HlsPlaylist parseHls(std::string_view body, const std::string& baseUrl) {
             } else if (line.starts_with("#EXT-X-TARGETDURATION:")) {
                 pl.targetDuration = atof(std::string(line.substr(22)).c_str());
             } else if (line.starts_with("#EXT-X-MEDIA-SEQUENCE:")) {
-                pl.mediaSequence = _atoi64(std::string(line.substr(22)).c_str());
+                pl.mediaSequence = std::strtoll(std::string(line.substr(22)).c_str(), nullptr, 10);
             } else if (line.starts_with("#EXT-X-ENDLIST")) {
                 pl.endList = true;
             } else if (line.starts_with("#EXTINF:")) {

@@ -16,6 +16,10 @@
 #include <algorithm>
 #include <cmath>
 
+#ifndef _WIN32
+#include "app/WinCompat_linux.h"
+#endif
+
 namespace st::app {
 
 using gfx::accent;
@@ -100,7 +104,7 @@ void paintLyricsCard(Canvas& c, const Rect& r, CardContext& ctx, const LyricsCar
     const gfx::TextStyle titleStyle{(wide ? 16.f : story ? 17.f : 15.f) * u, 700, 1.2f, -0.01f};
     const gfx::TextStyle artistStyle{(wide ? 13.f : story ? 14.f : 12.5f) * u, 400, 1.25f, 0};
     auto drawCover = [&](const Rect& a, float units) {
-        if (ID2D1Bitmap1* bmp = ctx.image(card.images, units)) c.image(bmp, a, 2 * u);
+        if (gfx::Bitmap* bmp = ctx.image(card.images, units)) c.image(bmp, a, 2 * u);
         else c.fillRounded(a, 2 * u, ink.hair);
     };
     if (wide) {

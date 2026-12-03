@@ -8,6 +8,7 @@
 #include "app/DownloadSync.h"
 #include "app/Preview.h"
 #include "app/Router.h"
+#include "app/SystemOpen.h"
 #include "core/Dispatcher.h"
 #include "core/I18n.h"
 #include "core/Log.h"
@@ -17,7 +18,11 @@
 #include "spotify/SpotifyApi.h"
 #include "ui/Window.h"
 
+#ifdef _WIN32
 #include <shellapi.h>
+#else
+#include "app/WinCompat_linux.h"
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -312,7 +317,7 @@ void Editor::paint(Canvas& c) {
     for (size_t i = 1; i < rows_.size(); ++i) c.hline(r.x + 16, r.right() - 16, top + static_cast<float>(i) * kRowH, col.hairSubtle);
     paintChildren(c);
     if (drag_ && dragging_) {
-        c.pushTransform(D2D1::Matrix3x2F::Translation(r.x, r.y));
+        c.pushTransform(gfx::Matrix::Translation(r.x, r.y));
         paintingDragged_ = true;
         drag_->paint(c);
         paintingDragged_ = false;
@@ -652,7 +657,7 @@ void addPinnedShelf(ui::Column* c, const std::function<std::optional<Item>(const
 void openSupportPage() {
     ST_LOG_INFO("support", "opening {}", toUtf8(kSupportUrl));
     if (wchar_t buf[8]; GetEnvironmentVariableW(L"SHADETUBE_NO_BROWSER", buf, 8) > 0) return;   // dev: logged only
-    ShellExecuteW(nullptr, L"open", kSupportUrl, nullptr, nullptr, SW_SHOWNORMAL);
+    sysopen::url(std::wstring_view(kSupportUrl));
 }
 
 bool supportCardDue(int64_t hiddenAt, int64_t nowUnix) {

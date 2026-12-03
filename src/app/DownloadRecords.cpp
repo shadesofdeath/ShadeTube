@@ -3,7 +3,9 @@
 #include "app/CatalogJson.h"
 #include "core/Utf.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 #include <algorithm>
 
@@ -42,12 +44,17 @@ std::wstring withoutUnpaired(std::wstring_view s) {
     return out;
 }
 
+#ifdef _WIN32
 // Windows compares file names case-insensitively (ordinal, upper-cased).
 bool samePath(std::wstring_view a, std::wstring_view b) {
     return CompareStringOrdinal(a.data(), static_cast<int>(a.size()), b.data(), static_cast<int>(b.size()), TRUE) == CSTR_EQUAL;
 }
 
 bool present(const fs::path& p) { return GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES; }
+#else
+// Linux file systems tell names apart by case.
+bool samePath(std::wstring_view a, std::wstring_view b) { return a == b; }
+#endif
 
 } // namespace
 
@@ -154,6 +161,11 @@ const DownloadItem* doneWithFile(const std::vector<DownloadItem>& items, const s
 }
 
 std::optional<fs::path> findLossyPath(const std::string& utf8Path) {
+#ifndef _WIN32
+    // Linux: names are bytes, and the ones this app makes are valid UTF-8: nothing is stored lossily.
+    (void)utf8Path;
+    return std::nullopt;
+#else
     const fs::path stored(toWide(utf8Path));
     if (utf8Path.find("\xEF\xBF\xBD") == std::string::npos || !stored.is_absolute() || present(stored)) return std::nullopt;
     fs::path at = stored.root_path();
@@ -184,6 +196,7 @@ std::optional<fs::path> findLossyPath(const std::string& utf8Path) {
         if (!found) return std::nullopt;
     }
     return at;
+#endif
 }
 
 fs::path cleanedPath(const fs::path& actual) {

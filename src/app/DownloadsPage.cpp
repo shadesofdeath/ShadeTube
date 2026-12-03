@@ -3,6 +3,7 @@
 #include "app/Downloads.h"
 #include "app/PageWidgets.h"
 #include "app/Pages.h"
+#include "app/SystemOpen.h"
 #include "core/I18n.h"
 #include "core/Paths.h"
 #include "core/Settings.h"
@@ -13,7 +14,11 @@
 #include "ui/TextBox.h"
 #include "ui/Window.h"
 
+#ifdef _WIN32
 #include <shellapi.h>
+#else
+#include "app/WinCompat_linux.h"
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -148,7 +153,7 @@ private:
         std::filesystem::path p = s.downloadsDir.empty() ? paths::downloadsDir() : std::filesystem::path(toWide(s.downloadsDir));
         std::error_code ec;
         std::filesystem::create_directories(p, ec);
-        ShellExecuteW(nullptr, L"open", p.wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        sysopen::path(p.wstring());
     }
 
     void rebuild() {

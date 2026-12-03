@@ -2,10 +2,21 @@
 
 #include "core/Log.h"
 
+#ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <iphlpapi.h>
 #include <windows.h>
+#else
+// POSIX sockets under Winsock's names (the server loop is the same on both): poll(), errno, close().
+#include "app/SocketCompat_linux.h"
+
+#include <fstream>
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <net/if_arp.h>
+#include <pthread.h>
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -16,6 +27,16 @@ namespace st::app::remote {
 namespace {
 
 constexpr const char* kTag = "remote";
+
+#ifndef _WIN32
+// IANA ifType values (what GetAdaptersAddresses reports on Windows; lanAddresses() maps Linux interfaces onto them).
+constexpr unsigned long IF_TYPE_OTHER = 1, IF_TYPE_ETHERNET_CSMACD = 6, IF_TYPE_PPP = 23, IF_TYPE_PROP_VIRTUAL = 53,
+                        IF_TYPE_IEEE80211 = 71, IF_TYPE_TUNNEL = 131;
+constexpr int kSendFlags = MSG_NOSIGNAL;   // a phone that went away must not raise SIGPIPE
+#else
+using SockLen = int;
+constexpr int kSendFlags = 0;
+#endif
 
 int64_t steadyMs() {
     return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -28,8 +49,14 @@ int64_t unixNow() {
 SOCKET sock(uintptr_t s) { return static_cast<SOCKET>(s); }
 
 bool setNonBlocking(SOCKET s) {
+#ifdef _WIN32
     u_long on = 1;
     return ioctlsocket(s, FIONBIO, &on) == 0;
+#else
+    const int fl = fcntl(s, F_GETFL, 0);
+    fcntl(s, F_SETFD, fcntl(s, F_GETFD, 0) | FD_CLOEXEC);
+    return fl >= 0 && fcntl(s, F_SETFL, fl | O_NONBLOCK) == 0;
+#endif
 }
 
 std::wstring lowerW(std::wstring s) {
@@ -78,6 +105,7 @@ void rankAddresses(std::vector<LanAddress>& list) {
     std::stable_sort(list.begin(), list.end(), [](const LanAddress& x, const LanAddress& y) { return x.score > y.score; });
 }
 
+#ifdef _WIN32
 std::vector<LanAddress> lanAddresses() {
     std::vector<LanAddress> out;
     ULONG size = 16 * 1024;
@@ -115,6 +143,78 @@ std::vector<LanAddress> lanAddresses() {
     rankAddresses(out);
     return out;
 }
+#else
+// Linux: getifaddrs() for the addresses; /sys/class/net/<if> for what kind of interface it is (wireless/, type, a real
+// device behind it or not: bridges, veth, docker, tun are "virtual"); /proc/net/route for the default gateway.
+namespace {
+
+std::string readLine(const std::string& file) {
+    std::ifstream in(file);
+    std::string s;
+    std::getline(in, s);
+    return s;
+}
+
+std::vector<std::string> gatewayInterfaces() {
+    std::vector<std::string> out;
+    std::ifstream in("/proc/net/route");
+    std::string line;
+    std::getline(in, line);   // header
+    while (std::getline(in, line)) {
+        char ifname[64] = {};
+        unsigned long dest = 1, gw = 0;
+        if (std::sscanf(line.c_str(), "%63s %lx %lx", ifname, &dest, &gw) == 3 && dest == 0) out.emplace_back(ifname);
+    }
+    return out;
+}
+
+} // namespace
+
+std::vector<LanAddress> lanAddresses() {
+    std::vector<LanAddress> out;
+    ifaddrs* list = nullptr;
+    if (getifaddrs(&list) != 0) {
+        ST_LOG_WARN(kTag, "getifaddrs failed: {}", errno);
+        return out;
+    }
+    const auto gateways = gatewayInterfaces();
+    for (ifaddrs* a = list; a; a = a->ifa_next) {
+        if (!a->ifa_addr || a->ifa_addr->sa_family != AF_INET || !a->ifa_name) continue;
+        if (!(a->ifa_flags & IFF_UP) || (a->ifa_flags & IFF_LOOPBACK)) continue;
+        const auto* sin = reinterpret_cast<const sockaddr_in*>(a->ifa_addr);
+        char ip[INET_ADDRSTRLEN] = {};
+        if (!inet_ntop(AF_INET, &sin->sin_addr, ip, sizeof ip)) continue;
+        const std::string s = ip;
+        if (s.rfind("127.", 0) == 0 || s.rfind("169.254.", 0) == 0 || s == "0.0.0.0") continue;
+        const std::string name = a->ifa_name;
+        const std::string sys = "/sys/class/net/" + name;
+        std::error_code ec;
+        const bool wireless = std::filesystem::exists(sys + "/wireless", ec) || std::filesystem::exists(sys + "/phy80211", ec);
+        const bool device = std::filesystem::exists(sys + "/device", ec);
+        const int arp = std::atoi(readLine(sys + "/type").c_str());
+        LanAddress l;
+        l.ip = s;
+        l.adapter = std::wstring(name.begin(), name.end());
+        if (device) {   // the driver ("iwlwifi", "r8169") stands in for Windows' adapter description
+            const auto driver = std::filesystem::read_symlink(sys + "/device/driver", ec).filename().string();
+            l.description = std::wstring(driver.begin(), driver.end());
+        } else {
+            l.description = L"virtual";   // bridge / veth / docker / VPN: nothing a phone reaches
+        }
+        l.ifType = wireless                               ? IF_TYPE_IEEE80211
+                   : arp == ARPHRD_ETHER && device        ? IF_TYPE_ETHERNET_CSMACD
+                   : arp == ARPHRD_ETHER                  ? IF_TYPE_PROP_VIRTUAL
+                   : arp == ARPHRD_PPP                    ? IF_TYPE_PPP
+                   : arp == ARPHRD_NONE || arp == ARPHRD_TUNNEL ? IF_TYPE_TUNNEL
+                                                          : IF_TYPE_OTHER;
+        l.gateway = std::find(gateways.begin(), gateways.end(), name) != gateways.end();
+        out.push_back(std::move(l));
+    }
+    freeifaddrs(list);
+    rankAddresses(out);
+    return out;
+}
+#endif
 
 // ---- Server ---------------------------------------------------------------------------------------------------------
 
@@ -169,13 +269,17 @@ bool Server::start(const Options& options, std::string* error, bool* inUse) {
         if (listen_ != ~uintptr_t(0)) closesocket(sock(listen_));
         if (wake_ != ~uintptr_t(0)) closesocket(sock(wake_));
         listen_ = wake_ = ~uintptr_t(0);
+#ifdef _WIN32
         if (wsa_) WSACleanup();
+#endif
         wsa_ = false;
         return false;
     };
+#ifdef _WIN32
     WSADATA wsa{};
     if (const int rc = WSAStartup(MAKEWORD(2, 2), &wsa); rc != 0) return failWith("WSAStartup failed: " + std::to_string(rc));
     wsa_ = true;
+#endif
 
     in_addr bindAddr{};
     if (inet_pton(AF_INET, opt_.bindAddress.c_str(), &bindAddr) != 1) return failWith("bad bind address " + opt_.bindAddress);
@@ -187,14 +291,20 @@ bool Server::start(const Options& options, std::string* error, bool* inUse) {
     for (int i = 0; i < std::max(1, opt_.portAttempts) && ls == INVALID_SOCKET; ++i) {
         const int port = opt_.port + i;
         if (port > 65535) break;
+#ifdef _WIN32
         SOCKET s = WSASocketW(AF_INET, SOCK_STREAM, IPPROTO_TCP, nullptr, 0, WSA_FLAG_OVERLAPPED | WSA_FLAG_NO_HANDLE_INHERIT);
         if (s == INVALID_SOCKET) return failWith("socket() failed: " + std::to_string(WSAGetLastError()));
         BOOL exclusive = TRUE;
         setsockopt(s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, reinterpret_cast<const char*>(&exclusive), sizeof exclusive);
+#else
+        // Linux binds exclusively by default (no SO_REUSEADDR / SO_REUSEPORT): another process can't share the port.
+        SOCKET s = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, IPPROTO_TCP);
+        if (s == INVALID_SOCKET) return failWith("socket() failed: " + std::to_string(WSAGetLastError()));
+#endif
         sockaddr_in addr{};
         addr.sin_family = AF_INET;
         addr.sin_addr = bindAddr;
-        addr.sin_port = htons(static_cast<u_short>(port));
+        addr.sin_port = htons(static_cast<uint16_t>(port));
         if (bind(s, reinterpret_cast<const sockaddr*>(&addr), sizeof addr) == 0 && listen(s, SOMAXCONN) == 0 && setNonBlocking(s)) {
             ls = s;
             bound = static_cast<uint16_t>(port);
@@ -213,13 +323,21 @@ bool Server::start(const Options& options, std::string* error, bool* inUse) {
     listen_ = static_cast<uintptr_t>(ls);
 
     // The wake-up socket: datagrams to itself on 127.0.0.1.
+#ifdef _WIN32
     SOCKET ws = WSASocketW(AF_INET, SOCK_DGRAM, IPPROTO_UDP, nullptr, 0, WSA_FLAG_OVERLAPPED | WSA_FLAG_NO_HANDLE_INHERIT);
+#else
+    SOCKET ws = ::socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, IPPROTO_UDP);
+#endif
     if (ws == INVALID_SOCKET) return failWith("wake socket failed: " + std::to_string(WSAGetLastError()));
     wake_ = static_cast<uintptr_t>(ws);
     sockaddr_in wa{};
     wa.sin_family = AF_INET;
     wa.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+#ifdef _WIN32
     int waLen = sizeof wa;
+#else
+    socklen_t waLen = sizeof wa;
+#endif
     if (bind(ws, reinterpret_cast<const sockaddr*>(&wa), sizeof wa) != 0 ||
         getsockname(ws, reinterpret_cast<sockaddr*>(&wa), &waLen) != 0 || !setNonBlocking(ws))
         return failWith("wake socket bind failed: " + std::to_string(WSAGetLastError()));
@@ -255,7 +373,9 @@ void Server::stop() {
     shared_->wake = INVALID_SOCKET;
     port_ = 0;
     streams_ = 0;
+#ifdef _WIN32
     if (wsa_) WSACleanup();
+#endif
     wsa_ = false;
     ST_LOG_INFO(kTag, "stopped");
 }
@@ -317,7 +437,7 @@ void Server::write(Conn& c, std::string data) {
 void Server::flush(Conn& c) {
     while (c.pending() > 0) {
         const int chunk = static_cast<int>(std::min<size_t>(c.pending(), 256 * 1024));
-        const int n = send(c.s, c.out.data() + c.outPos, chunk, 0);
+        const int n = send(c.s, c.out.data() + c.outPos, chunk, kSendFlags);
         if (n > 0) {
             c.outPos += static_cast<size_t>(n);
             c.lastSend = steadyMs();
@@ -471,7 +591,11 @@ void Server::processOutbox(int64_t now) {
 }
 
 void Server::run() {
+#ifdef _WIN32
     SetThreadDescription(GetCurrentThread(), L"st-remote");
+#else
+    pthread_setname_np(pthread_self(), "st-remote");
+#endif
     int64_t nextTick = 0;
     std::vector<WSAPOLLFD> fds;
     while (running_) {
@@ -520,7 +644,7 @@ void Server::run() {
         if (accepting && (fds[1].revents & (POLLRDNORM | POLLERR))) {
             for (;;) {
                 sockaddr_in from{};
-                int fromLen = sizeof from;
+                SockLen fromLen = sizeof from;
                 SOCKET s = accept(sock(listen_), reinterpret_cast<sockaddr*>(&from), &fromLen);
                 if (s == INVALID_SOCKET) break;
                 if (conns_.size() >= opt_.maxConnections || !setNonBlocking(s)) {

@@ -60,12 +60,11 @@ void CoverBackdrop::refit() {
 
 void CoverBackdrop::ensureGrain(Canvas& c) {
     const uint64_t gen = gfx::Device::get().generation();
-    if (grain_ && grainGen_ == gen) return;
-    grain_.Reset();
+    if (grainTile_ && grainGen_ == gen) return;
     grainTile_.Reset();
     // 64 x 64 texels of fine noise, half lighter and half darker (premultiplied white / black at a few percent):
     // dithers the stretched gradient's 8-bit steps (the design's "noise" overlay).
-    constexpr UINT kTile = 64;
+    constexpr int kTile = 64;
     std::vector<uint32_t> px(kTile * kTile);
     std::mt19937 rng(0x5EED);
     std::uniform_real_distribution<float> u(0.f, 1.f);
@@ -76,15 +75,8 @@ void CoverBackdrop::ensureGrain(Canvas& c) {
         const uint32_t v = light ? alpha : 0;   // premultiplied: white * a
         p = alpha << 24 | v << 16 | v << 8 | v;
     }
-    const auto props = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE,
-                                               D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
-    if (FAILED(c.dc()->CreateBitmap(D2D1::SizeU(kTile, kTile), px.data(), kTile * 4, &props, &grainTile_))) return;
-    const auto bp = D2D1::BitmapBrushProperties1(D2D1_EXTEND_MODE_WRAP, D2D1_EXTEND_MODE_WRAP,
-                                                 D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR);
-    if (FAILED(c.dc()->CreateBitmapBrush(grainTile_.Get(), bp, &grain_))) {
-        grainTile_.Reset();
-        return;
-    }
+    grainTile_ = gfx::createBitmap(reinterpret_cast<const uint8_t*>(px.data()), kTile, kTile, kTile * 4);
+    if (!grainTile_) return;
     grainGen_ = gen;
 }
 
@@ -157,14 +149,12 @@ double CoverBackdrop::paint(Canvas& c, const Rect& r, const catalog::Track* t, b
             texels_.assign(static_cast<size_t>(tw) * th, 0);
         }
         cover::renderField(texels_.data(), texW_, texH_, cover::mix(from_, to_, mix_.value()), driftT_);
+        const auto* texels = reinterpret_cast<const uint8_t*>(texels_.data());
         if (resized) {
-            field_.Reset();
-            const auto props = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE,
-                                                       D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
-            c.dc()->CreateBitmap(D2D1::SizeU(texW_, texH_), texels_.data(), texW_ * 4, &props, &field_);
+            field_ = gfx::createBitmap(texels, texW_, texH_, texW_ * 4);
             fieldGen_ = devGen;
         } else {
-            field_->CopyFromMemory(nullptr, texels_.data(), texW_ * 4);
+            gfx::updateBitmap(field_.Get(), texels, texW_ * 4);
         }
         lastRender_ = now;
         dirty_ = false;
@@ -176,18 +166,14 @@ double CoverBackdrop::paint(Canvas& c, const Rect& r, const catalog::Track* t, b
     if (field_) {
         // The texel centers span the view (the outer half texels are clamped by the filter).
         const auto sz = field_->GetSize();
-        const D2D1_RECT_F src{0.5f, 0.5f, sz.width - 0.5f, sz.height - 0.5f};
-        c.dc()->DrawBitmap(field_.Get(), r.d2d(), 1.f, D2D1_INTERPOLATION_MODE_LINEAR, &src);
+        const Rect src{0.5f, 0.5f, sz.width - 1.f, sz.height - 1.f};
+        c.drawBitmap(field_.Get(), r, 1.f, gfx::Interp::Linear, &src);
     } else {
         c.fillRect(r, col.bgBase);
     }
     if (Settings::get().grain) {
         ensureGrain(c);
-        if (grain_) {
-            // One grain texel per physical pixel.
-            grain_->SetTransform(D2D1::Matrix3x2F::Scale(1.f / c.scale(), 1.f / c.scale()));
-            c.dc()->FillRectangle(r.d2d(), grain_.Get());
-        }
+        if (grainTile_) c.fillTiled(r, grainTile_.Get());   // one grain texel per physical pixel
     }
     return drifting ? std::max(1.0, kDriftStepMs - (now - lastRender_)) : 0.0;
 }
@@ -195,7 +181,6 @@ double CoverBackdrop::paint(Canvas& c, const Rect& r, const catalog::Track* t, b
 void CoverBackdrop::release() {
     life_.renew();
     field_.Reset();
-    grain_.Reset();
     grainTile_.Reset();
     texels_.clear();
     texels_.shrink_to_fit();

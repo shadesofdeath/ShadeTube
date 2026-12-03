@@ -9,6 +9,10 @@
 
 #include <cmath>
 
+#ifndef _WIN32
+#include "app/WinCompat_linux.h"
+#endif
+
 namespace st::app {
 
 using gfx::accent;
@@ -72,8 +76,8 @@ void ListRow::paint(Canvas& c) {
 
 Tile::Tile(std::wstring label, std::wstring title, Color color, std::vector<catalog::Image> images, bool hero)
     : label_(label, type::monoLabel),
-      labelShort_(label.substr(0, std::min(label.find(L" · "), label.size())), type::monoLabel),
       title_(std::move(title), hero ? type::displayS.withSize(30) : type::body.withSize(15).withWeight(800)),
+      labelShort_(label.substr(0, std::min(label.find(L" · "), label.size())), type::monoLabel),
       color_(color),
       images_(std::move(images)),
       hero_(hero) {
@@ -114,7 +118,7 @@ void Tile::paint(Canvas& c) {
     const Rect r = rect();
     const auto& col = colors();
     const float h = hover_, p = press_;
-    c.pushTransform(D2D1::Matrix3x2F::Translation(0, ui::card::lift(h, p)));
+    c.pushTransform(gfx::Matrix::Translation(0, ui::card::lift(h, p)));
     c.pushScale(ui::card::pressScale(p), {r.cx(), r.cy()});
     ui::card::paintBack(c, r, h);
     const Color fill = tileFill(color_);   // theme-aware (light: pale tint of the tone's hue)
@@ -220,7 +224,7 @@ void MessagePanel::paint(Canvas& c) {
     const bool fading = a < 0.999f;
     if (fading) {
         c.pushOpacity(a);
-        c.pushTransform(D2D1::Matrix3x2F::Translation(0, (1 - a) * 6));
+        c.pushTransform(gfx::Matrix::Translation(0, (1 - a) * 6));
     }
     const float pad = compact_ ? 24.f : 40.f;
     const float s = illoSize();
@@ -655,7 +659,7 @@ void ScrollPage::attachHeader(HeroHeader* header, ui::Widget* dock, TrackTable* 
 void ScrollPage::paint(Canvas& c) {
     if (collapse_) {
         const Rect r = rect();
-        c.pushTransform(D2D1::Matrix3x2F::Translation(r.x, r.y));
+        c.pushTransform(gfx::Matrix::Translation(r.x, r.y));
         collapse_->paintBackdrop(c);
         c.popTransform();
     }

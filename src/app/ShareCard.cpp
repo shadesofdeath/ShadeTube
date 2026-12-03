@@ -1,6 +1,7 @@
 #include "app/ShareCard.h"
 
 #include "app/AppContext.h"
+#include "app/SystemOpen.h"
 #include "core/Dispatcher.h"
 #include "core/I18n.h"
 #include "core/Log.h"
@@ -13,11 +14,22 @@
 #include "ui/Popups.h"
 #include "ui/Window.h"
 
+#ifdef _WIN32
 #include <shellapi.h>
 #include <shlobj.h>
 #include <shobjidl.h>
 #include <wincodec.h>
 #include <wrl/client.h>
+#else
+#include "ui/Clipboard.h"
+#include "ui/FileDialog.h"
+#include "ui/Platform.h"
+
+#include <glib.h>
+
+#include <filesystem>
+#include <fstream>
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -27,7 +39,7 @@
 
 namespace st::app::share {
 
-using Microsoft::WRL::ComPtr;
+using gfx::ComPtr;
 
 namespace {
 
@@ -44,7 +56,13 @@ float hueDistance(float a, float b) {
 }
 
 // 16 x 16 downscale of the bitmap, read back on the CPU. Outside any BeginDraw (posted).
-std::optional<Palette> computePalette(const std::string& url, ID2D1Bitmap1* bmp) {
+std::optional<Palette> computePalette(const std::string& url, gfx::Bitmap* bmp) {
+    struct Px {
+        Color c;
+        gfx::Hsl h;
+    };
+    std::vector<Px> px;
+#ifdef _WIN32
     auto& dev = gfx::Device::get();
     auto* dc = dev.resourceContext();
     if (!dc || !bmp) return std::nullopt;
@@ -57,7 +75,7 @@ std::optional<Palette> computePalette(const std::string& url, ID2D1Bitmap1* bmp)
         return std::nullopt;
     dc->SetTarget(target.Get());
     dc->SetDpi(96, 96);
-    dc->SetTransform(D2D1::Matrix3x2F::Identity());
+    dc->SetTransform(gfx::Matrix::Identity());
     dc->BeginDraw();
     dc->Clear(D2D1::ColorF(0, 0, 0, 1));
     dc->DrawBitmap(bmp, D2D1::RectF(0, 0, n, n), 1.f, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, nullptr);
@@ -69,11 +87,6 @@ std::optional<Palette> computePalette(const std::string& url, ID2D1Bitmap1* bmp)
     if (FAILED(cpu->CopyFromBitmap(&origin, target.Get(), &src))) return std::nullopt;
     D2D1_MAPPED_RECT m{};
     if (FAILED(cpu->Map(D2D1_MAP_OPTIONS_READ, &m))) return std::nullopt;
-    struct Px {
-        Color c;
-        gfx::Hsl h;
-    };
-    std::vector<Px> px;
     px.reserve(n * n);
     for (UINT y = 0; y < n; ++y) {
         const uint8_t* row = m.bits + static_cast<size_t>(y) * m.pitch;
@@ -83,6 +96,25 @@ std::optional<Palette> computePalette(const std::string& url, ID2D1Bitmap1* bmp)
         }
     }
     cpu->Unmap();
+#else
+    if (!bmp) return std::nullopt;
+    constexpr int n = 16;
+    gfx::Offscreen off(n, n, 1.f);
+    Canvas* c = off.begin();
+    if (!c) return std::nullopt;
+    c->clear(Color{0, 0, 0, 1});
+    c->drawBitmap(bmp, {0, 0, static_cast<float>(n), static_cast<float>(n)}, 1.f, gfx::Interp::HighQuality);
+    gfx::Pixels pixels;
+    if (!off.end() || !off.pixels(pixels)) return std::nullopt;
+    px.reserve(n * n);
+    for (int y = 0; y < n; ++y) {
+        const uint8_t* row = pixels.bgra.data() + static_cast<size_t>(y) * pixels.stride;
+        for (int x = 0; x < n; ++x) {
+            const Color k{row[x * 4 + 2] / 255.f, row[x * 4 + 1] / 255.f, row[x * 4] / 255.f, 1.f};
+            px.push_back({k, gfx::toHsl(k)});
+        }
+    }
+#endif
 
     Palette p;
     // Vivid: the cache's accent extraction when it has one, else the most colorful mid-tone pixel.
@@ -136,7 +168,7 @@ std::optional<Palette> computePalette(const std::string& url, ID2D1Bitmap1* bmp)
 // ---- baked blurred covers -------------------------------------------------------------------------------------
 
 struct Blur {
-    ComPtr<ID2D1Bitmap1> bmp;
+    gfx::BitmapPtr bmp;
     uint64_t generation = 0;
     uint64_t used = 0;
 };
@@ -150,13 +182,27 @@ void hookRelease() {
 
 // ---- timers -----------------------------------------------------------------------------------------------------
 
+#ifdef _WIN32
 std::map<UINT_PTR, std::function<void()>>& timers() {
     static std::map<UINT_PTR, std::function<void()>> t;
     return t;
 }
+#endif
 
 // ---- save dialog --------------------------------------------------------------------------------------------------
 
+#ifndef _WIN32
+// The desktop's save dialog (ui/FileDialog), in Pictures. "" = cancelled.
+std::wstring askSavePath(const std::wstring& name) {
+    ui::filedialog::Options o;
+    o.title = tr(L"Görseli kaydet");
+    o.fileName = name + L".png";
+    if (const char* pictures = g_get_user_special_dir(G_USER_DIRECTORY_PICTURES)) o.folder = pictures;
+    o.filters = {{tr(L"PNG görseli"), {L"*.png"}}};
+    o.defaultExtension = L"png";
+    return ui::filedialog::save(ctx().window, o).wstring();
+}
+#else
 std::wstring askSavePath(const std::wstring& name) {
     ComPtr<IFileSaveDialog> dlg;
     if (FAILED(CoCreateInstance(CLSID_FileSaveDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dlg)))) return {};
@@ -181,11 +227,11 @@ std::wstring askSavePath(const std::wstring& name) {
     CoTaskMemFree(path);
     return out;
 }
+#endif
 
 void showFileToast(const std::wstring& message, const std::wstring& file) {
     ui::Toasts::show(ctx().window, message, ui::ToastKind::Success, tr(L"Dosyayı göster"), [file] {
-        const std::wstring arg = L"/select,\"" + file + L"\"";
-        ShellExecuteW(nullptr, L"open", L"explorer.exe", arg.c_str(), nullptr, SW_SHOWNORMAL);
+        sysopen::reveal(file);
     });
 }
 
@@ -276,17 +322,17 @@ void CardContext::begin(float pxPerUnit, bool live) {
         std::erase_if(layouts_, [this](const auto& e) { return paint_ - e.second.used > 3; });
 }
 
-ID2D1Bitmap1* CardContext::image(const std::vector<catalog::Image>& images, float units) {
+gfx::Bitmap* CardContext::image(const std::vector<catalog::Image>& images, float units) {
     const int px = static_cast<int>(std::ceil(units * pxPerUnit_));
     const auto* img = catalog::pickImage(images, px);
     if (!img) return nullptr;
     return image(img->url, units);
 }
 
-ID2D1Bitmap1* CardContext::image(const std::string& url, float units) {
+gfx::Bitmap* CardContext::image(const std::string& url, float units) {
     if (url.empty()) return nullptr;
     const int px = static_cast<int>(std::ceil(units * pxPerUnit_));
-    ID2D1Bitmap1* bmp = gfx::ImageCache::get().request(url, px);
+    gfx::Bitmap* bmp = gfx::ImageCache::get().request(url, px);
     if (!bmp && !gfx::ImageCache::get().isFailed(url, px)) ++misses_;
     return bmp;
 }
@@ -296,7 +342,7 @@ std::optional<Palette> CardContext::palette(const std::string& url) {
     if (const auto it = g_palettes.find(url); it != g_palettes.end()) return it->second;
     // The bitmap the palette is read from: the smallest bucket any card asks for (shared with the art).
     const int px = static_cast<int>(std::ceil(96 * pxPerUnit_));
-    ID2D1Bitmap1* bmp = gfx::ImageCache::get().request(url, px);
+    gfx::Bitmap* bmp = gfx::ImageCache::get().request(url, px);
     if (!bmp) {
         if (!gfx::ImageCache::get().isFailed(url, px)) ++misses_;
         return std::nullopt;
@@ -305,7 +351,7 @@ std::optional<Palette> CardContext::palette(const std::string& url) {
     if (g_palettePending.insert(url).second) {
         Dispatcher::post([url, px] {
             g_palettePending.erase(url);
-            ID2D1Bitmap1* b = gfx::ImageCache::get().request(url, px);
+            gfx::Bitmap* b = gfx::ImageCache::get().request(url, px);
             if (!b) return;
             if (auto p = computePalette(url, b)) {
                 g_palettes[url] = *p;
@@ -317,8 +363,8 @@ std::optional<Palette> CardContext::palette(const std::string& url) {
     return std::nullopt;
 }
 
-IDWriteTextLayout4* CardContext::layout(const std::wstring& text, const gfx::TextStyle& style, float width,
-                                        const gfx::TextOptions& opts, float maxHeight) {
+gfx::TextLayout* CardContext::layout(const std::wstring& text, const gfx::TextStyle& style, float width,
+                                     const gfx::TextOptions& opts, float maxHeight) {
     wchar_t meta[160];
     swprintf(meta, 160, L"\x1f%.2f|%.0f|%.2f|%.3f|%d%d%.0f|%d%d%d%d|%.1f|%.1f", style.size, style.weight, style.lineHeight,
              style.tracking, style.mono ? 1 : 0, style.uppercase ? 1 : 0, style.opsz, static_cast<int>(opts.align), opts.wrap ? 1 : 0,
@@ -334,8 +380,7 @@ IDWriteTextLayout4* CardContext::layout(const std::wstring& text, const gfx::Tex
 gfx::Size CardContext::measure(const std::wstring& text, const gfx::TextStyle& style, float width, const gfx::TextOptions& opts) {
     auto* l = layout(text, style, width, opts);
     if (!l) return {};
-    DWRITE_TEXT_METRICS m{};
-    l->GetMetrics(&m);
+    const gfx::TextMetrics m = gfx::textMetrics(l);
     return {m.widthIncludingTrailingWhitespace, m.height};
 }
 
@@ -350,8 +395,7 @@ void CardContext::text(Canvas& c, const std::wstring& s, const gfx::TextStyle& s
     if (!l) return;
     float y = r.y;
     if (valign != gfx::VAlign::Top) {
-        DWRITE_TEXT_METRICS m{};
-        l->GetMetrics(&m);
+        const gfx::TextMetrics m = gfx::textMetrics(l);
         y = valign == gfx::VAlign::Center ? r.y + (r.h - m.height) * 0.5f : r.bottom() - m.height;
     }
     c.text(l, r.x, y, color);
@@ -379,13 +423,16 @@ float drawMark(Canvas& c, CardContext& ctx, Point at, float height, Color text, 
     const float gap = height * 0.45f, total = height + gap + tw;
     const float x = alignRight ? at.x - total : at.x;
     // The logo's own accent (#DDFF47, winshell::kLogoAccent) swapped for the card's.
-    gfx::Icons::drawRecolored(c.dc(), "logo/logo-mark", {x, at.y - height * 0.5f, height, height}, c.scale(), Color::rgb(0xDDFF47), accent);
+    c.iconRecolored("logo/logo-mark", {x, at.y - height * 0.5f, height, height}, Color::rgb(0xDDFF47), accent);
     ctx.text(c, name, word, {x + height + gap, at.y - height, tw + 2, height * 2}, text, gfx::TextAlign::Leading, gfx::VAlign::Center);
     return total;
 }
 
 void fillGradient3(Canvas& c, const Rect& r, Point from, Point to, Color a, Color b, Color d, float mid) {
     if (r.empty()) return;
+#ifndef _WIN32
+    c.fillLinearGradient(r, from, to, {{0.f, a}, {mid, b}, {1.f, d}});
+#else
     auto* dc = c.dc();
     const D2D1_GRADIENT_STOP stops[] = {{0.f, a.d2d()}, {mid, b.d2d()}, {1.f, d.d2d()}};
     ComPtr<ID2D1GradientStopCollection> coll;
@@ -394,19 +441,31 @@ void fillGradient3(Canvas& c, const Rect& r, Point from, Point to, Color a, Colo
     if (FAILED(dc->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties({from.x, from.y}, {to.x, to.y}), coll.Get(), &br)))
         return;
     dc->FillRectangle(r.d2d(), br.Get());
+#endif
 }
 
 void blurredCover(Canvas& c, CardContext& ctx, const std::string& url, const Rect& r, float blurUnits, float unit) {
-    ID2D1Bitmap1* art = ctx.image(url, 160);
+    gfx::Bitmap* art = ctx.image(url, 160);
     if (!art || r.empty()) return;
     hookRelease();
     // A quarter of the device pixels: it is blurred anyway.
-    const UINT bw = std::max(1u, static_cast<UINT>(r.w * c.scale() / 4)), bh = std::max(1u, static_cast<UINT>(r.h * c.scale() / 4));
+    const unsigned bw = std::max(1u, static_cast<unsigned>(r.w * c.scale() / 4)),
+                   bh = std::max(1u, static_cast<unsigned>(r.h * c.scale() / 4));
     const std::string key = url + "#" + std::to_string(bw) + "x" + std::to_string(bh) + "#" + std::to_string(static_cast<int>(blurUnits));
     const uint64_t gen = gfx::Device::get().generation();
     auto& entry = g_blurs[key];
     entry.used = ++g_blurClock;
     if (!entry.bmp || entry.generation != gen) {
+#ifndef _WIN32
+        gfx::Offscreen bake(static_cast<int>(bw), static_cast<int>(bh), 1.f);
+        if (Canvas* off = bake.begin()) {
+            off->clear(Color::rgb(0x0F0D0B));
+            off->blurredImage(art, {0, 0, static_cast<float>(bw), static_cast<float>(bh)}, blurUnits * unit * c.scale() / 4.f, 1.25f,
+                              1.15f);
+        }
+        if (!bake.end()) return;
+        const gfx::BitmapPtr bmp = bake.bitmap();
+#else
         auto* dc = c.dc();
         const auto props = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET,
                                                    D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
@@ -420,7 +479,7 @@ void blurredCover(Canvas& c, CardContext& ctx, const std::string& url, const Rec
         dc->GetDpi(&dx, &dy);
         dc->SetTarget(bmp.Get());
         dc->SetDpi(96, 96);
-        dc->SetTransform(D2D1::Matrix3x2F::Identity());
+        dc->SetTransform(gfx::Matrix::Identity());
         dc->Clear(D2D1::ColorF(0x0F0D0B));
         {
             Canvas off(dc, 1.f);
@@ -430,6 +489,7 @@ void blurredCover(Canvas& c, CardContext& ctx, const std::string& url, const Rec
         dc->SetTarget(old.Get());
         dc->SetDpi(dx, dy);
         dc->SetTransform(oldT);
+#endif
         entry.bmp = bmp;
         entry.generation = gen;
         while (g_blurs.size() > 6) {   // a few sizes / covers at once (preview, export, story)
@@ -438,11 +498,78 @@ void blurredCover(Canvas& c, CardContext& ctx, const std::string& url, const Rec
         }
     }
     if (const auto it = g_blurs.find(key); it != g_blurs.end() && it->second.bmp)
-        c.dc()->DrawBitmap(it->second.bmp.Get(), r.d2d(), 1.f, D2D1_INTERPOLATION_MODE_LINEAR);
+        c.drawBitmap(it->second.bmp.Get(), r, 1.f, gfx::Interp::Linear);
 }
 
 // ---- export ---------------------------------------------------------------------------------------------------------
 
+#ifndef _WIN32
+bool render(const Painter& paint, float unitsW, float unitsH, float scale, Pixels& out, int* misses) {
+    const int w = static_cast<int>(std::lround(unitsW * scale)), h = static_cast<int>(std::lround(unitsH * scale));
+    if (w <= 0 || h <= 0) return false;
+    static CardContext exportCtx;   // its own text layouts (export sizes)
+    gfx::Offscreen off(w, h, scale);
+    if (Canvas* c = off.begin()) {
+        c->clear(Color::rgb(0x0F0D0B));
+        exportCtx.begin(scale, false);
+        paint(*c, {0, 0, unitsW, unitsH}, exportCtx);
+    } else {
+        ST_LOG_ERROR(kTag, "render: surface {}x{}", w, h);
+        return false;
+    }
+    if (misses) *misses = exportCtx.misses();
+    gfx::Pixels px;
+    if (!off.end() || !off.pixels(px)) {
+        ST_LOG_ERROR(kTag, "render: drawing failed");
+        return false;
+    }
+    out.w = static_cast<unsigned>(w);
+    out.h = static_cast<unsigned>(h);
+    out.bgra.resize(static_cast<size_t>(w) * h * 4);
+    for (int y = 0; y < h; ++y) {
+        uint8_t* dst = out.bgra.data() + static_cast<size_t>(y) * w * 4;
+        std::memcpy(dst, px.bgra.data() + static_cast<size_t>(y) * px.stride, static_cast<size_t>(w) * 4);
+        for (int x = 0; x < w; ++x) dst[x * 4 + 3] = 255;   // the card is opaque
+    }
+    return true;
+}
+
+std::vector<uint8_t> encodePng(const Pixels& px) {
+    if (!px.w || !px.h || px.bgra.size() < static_cast<size_t>(px.w) * px.h * 4) return {};
+    gfx::Pixels g;
+    g.width = static_cast<int>(px.w);
+    g.height = static_cast<int>(px.h);
+    g.stride = g.width * 4;
+    g.bgra = px.bgra;
+    return gfx::encodePng(g, true);
+}
+
+bool writePng(const Pixels& px, const std::wstring& path) {
+    const std::vector<uint8_t> png = encodePng(px);
+    if (png.empty()) return false;
+    namespace fs = std::filesystem;
+    const fs::path target(path), tmp(path + L".tmp");
+    {
+        std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
+        f.write(reinterpret_cast<const char*>(png.data()), static_cast<std::streamsize>(png.size()));
+        f.flush();
+        if (!f) {
+            std::error_code ec;
+            fs::remove(tmp, ec);
+            return false;
+        }
+    }
+    std::error_code ec;
+    fs::rename(tmp, target, ec);
+    if (ec) fs::remove(tmp, ec);
+    return !ec;
+}
+
+bool copyToClipboard(const Pixels& px) {
+    if (!px.w || !px.h || px.bgra.size() < static_cast<size_t>(px.w) * px.h * 4) return false;
+    return ui::clipboard::setImage(px.bgra.data(), static_cast<int>(px.w), static_cast<int>(px.h), static_cast<int>(px.w) * 4);
+}
+#else
 bool render(const Painter& paint, float unitsW, float unitsH, float scale, Pixels& out, int* misses) {
     auto& dev = gfx::Device::get();
     dev.ensure();
@@ -463,7 +590,7 @@ bool render(const Painter& paint, float unitsW, float unitsH, float scale, Pixel
     static CardContext exportCtx;   // its own text layouts (export sizes)
     dc->SetTarget(target.Get());
     dc->SetDpi(dpi, dpi);
-    dc->SetTransform(D2D1::Matrix3x2F::Identity());
+    dc->SetTransform(gfx::Matrix::Identity());
     dc->BeginDraw();
     {
         Canvas c(dc, scale);
@@ -592,6 +719,7 @@ bool copyToClipboard(const Pixels& px) {
     CloseClipboard();
     return ok;
 }
+#endif
 
 void exportCard(Painter paint, float unitsW, float unitsH, Action action, std::wstring fileName) {
     auto job = std::make_shared<ExportJob>();
@@ -615,11 +743,20 @@ std::wstring safeFileName(const std::wstring& name) {
 
 bool motionOff() {
     if (ui::motion::reduced()) return true;
+#ifdef _WIN32
     BOOL on = TRUE;
     if (SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &on, 0) && !on) return true;
     return false;
+#else
+    return !ui::sys::clientAnimations();
+#endif
 }
 
+#ifndef _WIN32
+void runAfter(unsigned ms, std::function<void()> fn) {
+    Dispatcher::postDelayed(std::chrono::milliseconds(std::max(1u, ms)), std::move(fn));
+}
+#else
 void runAfter(unsigned ms, std::function<void()> fn) {
     const UINT_PTR id = SetTimer(nullptr, 0, std::max(1u, ms), [](HWND, UINT, UINT_PTR timer, DWORD) {
         KillTimer(nullptr, timer);
@@ -632,5 +769,6 @@ void runAfter(unsigned ms, std::function<void()> fn) {
     });
     if (id) timers()[id] = std::move(fn);
 }
+#endif
 
 } // namespace st::app::share

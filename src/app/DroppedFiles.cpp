@@ -4,8 +4,10 @@
 #include "core/Paths.h"
 #include "core/Utf.h"
 
+#ifdef _WIN32
 #include <windows.h>
 #include <objbase.h>
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -17,6 +19,7 @@ namespace st::app::dropped {
 namespace fs = std::filesystem;
 
 namespace {
+#ifdef _WIN32
 // COM for the calling thread (MTA); a thread that is already STA keeps it (and we don't uninitialize it).
 struct ComScope {
     HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
@@ -24,35 +27,53 @@ struct ComScope {
         if (SUCCEEDED(hr)) CoUninitialize();
     }
 };
+#endif
 
 std::wstring lower(std::wstring s) {
+#ifdef _WIN32
     CharLowerBuffW(s.data(), static_cast<DWORD>(s.size()));
     return s;
+#else
+    return toLowerSimple(s);
+#endif
 }
 
 // Size + last write time for local::readFile / the index (it reads the rest).
 bool statFile(local::Entry& e) {
+#ifndef _WIN32
+    if (!local::fileInfo(e.path, e.size, e.mtime)) return false;   // a folder or nothing at all: false
+    return e.size > 0 && e.size <= local::kMaxFileBytes;
+#else
     WIN32_FILE_ATTRIBUTE_DATA fa{};
     if (!GetFileAttributesExW(local::openablePath(e.path).c_str(), GetFileExInfoStandard, &fa)) return false;
     if (fa.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) return false;
     e.size = (static_cast<int64_t>(fa.nFileSizeHigh) << 32) | fa.nFileSizeLow;
     e.mtime = (static_cast<uint64_t>(fa.ftLastWriteTime.dwHighDateTime) << 32) | fa.ftLastWriteTime.dwLowDateTime;
     return e.size > 0 && e.size <= local::kMaxFileBytes;
+#endif
 }
 } // namespace
 
 bool droppable(const std::wstring& path) {
     if (local::isAudioFile(path)) return true;
+#ifdef _WIN32
     const DWORD a = GetFileAttributesW(local::openablePath(path).c_str());
     return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY);
+#else
+    return local::isDirectory(path);
+#endif
 }
 
 void sortEntries(std::vector<local::Entry>& entries) {
     auto cmp = [](const std::wstring& a, const std::wstring& b) {
         if (a.empty() != b.empty()) return a.empty() ? 1 : -1;   // untagged last
+#ifdef _WIN32
         return CompareStringEx(LOCALE_NAME_USER_DEFAULT, LINGUISTIC_IGNORECASE | SORT_DIGITSASNUMBERS, a.c_str(),
                                static_cast<int>(a.size()), b.c_str(), static_cast<int>(b.size()), nullptr, nullptr, 0) -
                CSTR_EQUAL;
+#else
+        return compareText(a, b, true);
+#endif
     };
     struct Key {
         std::wstring artist, album, title;
@@ -81,16 +102,27 @@ void sortEntries(std::vector<local::Entry>& entries) {
 }
 
 Collected collect(const std::vector<std::wstring>& paths, const fs::path& coverDir, size_t maxFiles) {
+#ifdef _WIN32
     ComScope com;
+#endif
     Collected r;
     std::vector<std::wstring> files;
     for (const auto& p : paths) {
+#ifdef _WIN32
         const DWORD a = GetFileAttributesW(local::openablePath(p).c_str());
         if (a == INVALID_FILE_ATTRIBUTES) {
             ++r.skipped;
             continue;
         }
         if (a & FILE_ATTRIBUTE_DIRECTORY) {
+#else
+        std::error_code ec;
+        if (!fs::exists(fs::path(p), ec)) {
+            ++r.skipped;
+            continue;
+        }
+        if (local::isDirectory(p)) {
+#endif
             if (std::wstring f = local::normalizeFolder(p); !f.empty()) r.folders.push_back(std::move(f));
         } else if (local::isAudioFile(p)) {
             files.push_back(p);
@@ -222,8 +254,14 @@ std::wstring Store::pathFor(const std::string& trackId) const {
     const auto it = paths_.find(trackId);
     if (it == paths_.end()) return {};
     const std::wstring open = local::openablePath(it->second);
+#ifdef _WIN32
     const DWORD a = GetFileAttributesW(open.c_str());
     return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY) ? open : std::wstring();
+#else
+    int64_t size = 0;
+    uint64_t mtime = 0;
+    return local::fileInfo(open, size, mtime) ? open : std::wstring();
+#endif
 }
 
 } // namespace st::app::dropped

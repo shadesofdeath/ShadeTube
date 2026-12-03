@@ -11,6 +11,7 @@
 #include "app/SettingsWidgets.h"
 #include "app/Social.h"
 #include "app/Source.h"
+#include "app/SystemOpen.h"
 #include "core/I18n.h"
 #include "core/Log.h"
 #include "core/Paths.h"
@@ -28,7 +29,11 @@
 
 #include <YoutubeExplode/Exceptions.hpp>
 
+#ifdef _WIN32
 #include <shellapi.h>
+#else
+#include "app/WinCompat_linux.h"
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -57,7 +62,7 @@ constexpr int kGapMs = 1500;                     // between two artists: gentle 
 constexpr size_t kPageConcerts = 5;              // concert rows on the artist page
 
 void openUrl(const std::string& url) {
-    if (url.rfind("https://", 0) == 0) ShellExecuteW(nullptr, L"open", toWide(url).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    if (url.rfind("https://", 0) == 0) sysopen::url(url);
 }
 
 std::string spotifyWebId(const std::string& uri) {

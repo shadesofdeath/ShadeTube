@@ -89,7 +89,7 @@ void Widget::paintChildren(Canvas& c) {
     // Children are positioned in this widget's content space: translate by our origin + offset.
     const float dx = rect_.x + o.x, dy = rect_.y + o.y;
     if (clipsChildren) c.pushClip(rect_);
-    c.pushTransform(D2D1::Matrix3x2F::Translation(dx, dy));
+    c.pushTransform(gfx::Matrix::Translation(dx, dy));
     const Rect visible = c.clip();   // already in our content space
     for (auto& child : children_) {
         if (!child->visible_ || !child->rect_.intersects(visible)) continue;

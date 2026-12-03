@@ -14,6 +14,10 @@
 #include <fstream>
 #include <sstream>
 
+#ifndef _WIN32
+#include "app/WinCompat_linux.h"
+#endif
+
 namespace st::app {
 
 using gfx::accent;
@@ -344,7 +348,7 @@ void FriendPanel::paint(Canvas& c) {
     c.fillRect(r, col.bgBase.withAlpha(0.35f));
     c.vline(r.x, r.y, r.bottom(), col.hairSubtle);
     c.pushClip(r);
-    c.pushTransform(D2D1::Matrix3x2F::Translation(r.x, r.y));
+    c.pushTransform(gfx::Matrix::Translation(r.x, r.y));
     const float titleRight = refresh_->rect().x - 8;
     c.text(title_, {kPadX, 20, titleRight - kPadX, 36}, col.fgPrimary, gfx::VAlign::Center);
 

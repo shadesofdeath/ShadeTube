@@ -707,7 +707,7 @@ public:
         const float pointer = hover_.value(), p = press_.value();
         const float h = std::max(pointer, keyboardFocused() ? 1.f : 0.f);
         const bool current = isPlaying(id_);
-        c.pushTransform(D2D1::Matrix3x2F::Translation(0, ui::card::lift(pointer, p)));
+        c.pushTransform(gfx::Matrix::Translation(0, ui::card::lift(pointer, p)));
         c.pushScale(ui::card::pressScale(p), {r.cx(), r.cy()});
         ui::card::paintBack(c, r, h);
         const Color fill = tileFill(tone_);

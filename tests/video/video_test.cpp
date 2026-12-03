@@ -7,6 +7,9 @@
 //   video_test live [<id>...]  + YouTube: the chosen stream of each video (and whether it is a still picture), the
 //                              songs MatchService matches for a few tracks, and one stream played on the GPU for a few
 //                              seconds against a real-time clock (frames shown / dropped, the download window)
+// Linux: the same, with the test clips made by libavcodec / libavformat (H.264 in a fragmented MP4 laid out like
+// YouTube's, VP9 in WebM when the system's FFmpeg has libvpx) and decoded by FFmpeg in software; instead of the GPU part,
+// the player against a real-time clock, its BGRA picture checked frame by frame.
 // Runs in its own profile and temp folder (<exe dir>\video-test-<pid>, removed at the end).
 #include "app/OfficialVideoCache.h"
 #include "audio/AudioEngine.h"
@@ -14,7 +17,9 @@
 #include "core/Http.h"
 #include "core/Log.h"
 #include "core/Utf.h"
+#ifdef _WIN32
 #include "gfx/Device.h"
+#endif
 #include "video/Fmp4Index.h"
 #include "video/AudioAlign.h"
 #include "video/Soundtrack.h"
@@ -27,6 +32,7 @@
 
 #include <YoutubeExplode/YoutubeClient.hpp>
 
+#ifdef _WIN32
 #include <windows.h>
 #include <shellapi.h>
 
@@ -34,6 +40,15 @@
 #include <mferror.h>
 #include <mfidl.h>
 #include <mfreadwrite.h>
+#else
+#include "../common/TestPlatform.h"
+
+extern "C" {
+#include <libavcodec/avcodec.h>
+#include <libavformat/avformat.h>
+#include <libavutil/opt.h>
+}
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -50,7 +65,9 @@
 
 namespace fs = std::filesystem;
 namespace yte = YoutubeExplode;
+#ifdef _WIN32
 using Microsoft::WRL::ComPtr;
+#endif
 using st::video::FrameTime;
 using st::video::SyncScheduler;
 using st::youtube::VideoCandidate;
@@ -485,6 +502,7 @@ uint32_t colorOf(int i, int band) {
     return static_cast<uint32_t>(v * 32 + 16);
 }
 
+#ifdef _WIN32
 bool writeTestVideo(const fs::path& path) {
     ComPtr<IMFSinkWriter> writer;
     ComPtr<IMFAttributes> attr;
@@ -534,6 +552,86 @@ bool writeTestVideo(const fs::path& path) {
     }
     return SUCCEEDED(writer->Finalize());
 }
+#else
+// The clip with libavcodec / libavformat: H.264 (libx264, B-frames and all; MPEG-4 Part 2 without it) in a fragmented
+// MP4 laid out like YouTube's (ftyp, moov, one sidx, then moof + mdat per second), or VP9 (libvpx) in WebM. The gray
+// levels go straight into the luma plane (limited range), chroma neutral. "" when it could not be made (no encoder).
+std::string writeTestVideo(const fs::path& path) {
+    const bool webm = path.extension() == ".webm";
+    const AVCodec* enc = nullptr;
+    for (const char* name : {webm ? "libvpx-vp9" : "libx264", webm ? "" : "mpeg4"})
+        if (!enc && *name) enc = avcodec_find_encoder_by_name(name);
+    if (!enc) return "";
+    AVFormatContext* oc = nullptr;
+    if (avformat_alloc_output_context2(&oc, nullptr, webm ? "webm" : "mp4", path.c_str()) < 0 || !oc) return "";
+    AVCodecContext* c = avcodec_alloc_context3(enc);
+    AVStream* st = avformat_new_stream(oc, nullptr);
+    AVFrame* fr = av_frame_alloc();
+    AVPacket* pkt = av_packet_alloc();
+    bool ok = c && st && fr && pkt;
+    if (ok) {
+        c->width = kW;
+        c->height = kH;
+        c->time_base = {1, kFps};
+        c->framerate = {kFps, 1};
+        c->pix_fmt = AV_PIX_FMT_YUV420P;
+        c->gop_size = kFps;   // a key frame (and a fragment) per second
+        c->bit_rate = 1'500'000;
+        c->color_range = AVCOL_RANGE_MPEG;
+        if (oc->oformat->flags & AVFMT_GLOBALHEADER) c->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
+        if (std::string(enc->name) == "libx264") av_opt_set(c->priv_data, "preset", "veryfast", 0);
+        if (webm) {
+            av_opt_set(c->priv_data, "deadline", "realtime", 0);
+            av_opt_set_int(c->priv_data, "cpu-used", 8, 0);
+        }
+        ok = avcodec_open2(c, enc, nullptr) >= 0 && avcodec_parameters_from_context(st->codecpar, c) >= 0;
+    }
+    if (ok) {
+        st->time_base = c->time_base;
+        ok = avio_open(&oc->pb, path.c_str(), AVIO_FLAG_WRITE) >= 0;
+    }
+    AVDictionary* opts = nullptr;
+    if (!webm) av_dict_set(&opts, "movflags", "frag_keyframe+delay_moov+default_base_moof+global_sidx", 0);   // + an edit list
+    ok = ok && avformat_write_header(oc, &opts) >= 0;
+    av_dict_free(&opts);
+    auto drain = [&] {
+        while (avcodec_receive_packet(c, pkt) == 0) {
+            av_packet_rescale_ts(pkt, c->time_base, st->time_base);
+            pkt->stream_index = st->index;
+            if (av_interleaved_write_frame(oc, pkt) < 0) ok = false;
+        }
+    };
+    if (ok) {
+        fr->format = AV_PIX_FMT_YUV420P;
+        fr->width = kW;
+        fr->height = kH;
+        ok = av_frame_get_buffer(fr, 0) >= 0;
+    }
+    for (int i = 0; ok && i < kFrames; ++i) {
+        ok = av_frame_make_writable(fr) >= 0;
+        for (int y = 0; ok && y < kH; ++y) {
+            const int v = static_cast<int>(colorOf(i, y * 3 / kH));
+            std::memset(fr->data[0] + static_cast<size_t>(y) * fr->linesize[0], 16 + (v * 219 + 127) / 255, kW);
+        }
+        for (int p = 1; ok && p < 3; ++p)
+            for (int y = 0; y < kH / 2; ++y) std::memset(fr->data[p] + static_cast<size_t>(y) * fr->linesize[p], 128, kW / 2);
+        fr->pts = i;
+        ok = ok && avcodec_send_frame(c, fr) >= 0;
+        drain();
+    }
+    if (ok) {
+        avcodec_send_frame(c, nullptr);
+        drain();
+        ok = av_write_trailer(oc) >= 0;
+    }
+    if (oc->pb) avio_closep(&oc->pb);
+    av_packet_free(&pkt);
+    av_frame_free(&fr);
+    avcodec_free_context(&c);
+    avformat_free_context(oc);
+    return ok ? enc->name : "";
+}
+#endif
 
 int decodeIndex(const uint8_t* bgra, int stride, int w, int h) {
     auto level = [&](int band) {
@@ -560,12 +658,16 @@ bool waitFrames(st::video::VideoDecoder& d, std::vector<st::video::VideoDecoder:
     return !out.empty();
 }
 
-void testSoftwareDecode(const fs::path& file) {
-    std::printf("software decoding of the generated MP4\n");
+void testSoftwareDecode(const fs::path& file, const char* mimeType = "video/mp4") {
+    std::printf("software decoding of the generated %s\n", mimeType);
     st::video::Source src;
     src.localPath = file.wstring();
-    src.mimeType = "video/mp4";
+    src.mimeType = mimeType;
+#ifdef _WIN32
     st::video::VideoDecoder d(src, nullptr, nullptr, 0);
+#else
+    st::video::VideoDecoder d(src, 0);
+#endif
     std::vector<st::video::VideoDecoder::Frame> q;
     int matched = 0, total = 0;
     int64_t lastPts = -1;
@@ -609,6 +711,7 @@ void testSoftwareDecode(const fs::path& file) {
     CHECK(waitFrames(d, q, 1) && q[0].ptsUs >= 966'000 && q[0].ptsUs <= 1'034'000);
 }
 
+#ifdef _WIN32
 // Reads back the bitmap the player draws (BGRA) and returns the frame index its colors encode.
 int bitmapIndex(ID2D1Bitmap1* bmp, const D2D1_RECT_F& src) {
     auto* dc = st::gfx::Device::get().resourceContext();
@@ -631,6 +734,7 @@ int bitmapIndex(ID2D1Bitmap1* bmp, const D2D1_RECT_F& src) {
     cpu->Unmap();
     return idx;
 }
+#endif
 
 // The player as the views use it, against a clock that runs in real time from `startUs`.
 struct PlayRun {
@@ -643,21 +747,31 @@ struct PlayRun {
 
 PlayRun play(st::video::VideoPlayer& p, int64_t startUs, double rate, double seconds, bool checkColors) {
     PlayRun r;
+#ifdef _WIN32
     auto* dc = st::gfx::Device::get().resourceContext();
+#endif
     const double t0 = nowMs();
     while (nowMs() - t0 < seconds * 1000) {
         const double t = nowMs();
         const int64_t clock = startUs + static_cast<int64_t>((t - t0) * 1000 * rate);
+#ifdef _WIN32
         dc->BeginDraw();
         ID2D1Bitmap1* bmp = p.frame(dc, clock, rate, t);
         dc->EndDraw();
+#else
+        const st::video::VideoPlayer::Picture* bmp = p.frame(clock, rate, t);
+#endif
         ++r.paints;
         r.slowestMs = std::max(r.slowestMs, nowMs() - t);
         if (bmp && p.stats().shown > 0 && !p.lost()) {
             const int64_t err = std::llabs(p.stats().lastErrorUs);
             if (t - t0 > 500) r.worstUs = std::max(r.worstUs, err);
             if (checkColors && r.paints % 7 == 0) {
+#ifdef _WIN32
                 const int idx = bitmapIndex(bmp, p.sourceRect());
+#else
+                const int idx = decodeIndex(bmp->pixels, bmp->stride, bmp->width, bmp->height);
+#endif
                 // The picture must be the frame for the clock (give or take one).
                 const int expected = static_cast<int>(std::lround((clock / 1e6) * kFps));
                 ++r.checked;
@@ -676,6 +790,7 @@ PlayRun play(st::video::VideoPlayer& p, int64_t startUs, double rate, double sec
     return r;
 }
 
+#ifdef _WIN32
 // Luma at the middle of each band of a decoded NV12 slot, read back through a staging texture.
 void slotLuma(ID3D11Texture2D* tex, int w, int h, int out[3]) {
     auto* d3d = st::gfx::Device::get().d3d();
@@ -759,6 +874,44 @@ void testGpuDecode(const fs::path& file) {
         CHECK(r.shown > 3 && r.hardware);
     }
 }
+#else
+// The player as the window side uses it (FFmpeg in software, the BGRA picture), against a real-time clock.
+void testPlayer(const fs::path& file, const char* mimeType) {
+    std::printf("the player on the generated %s (software, BGRA picture)\n", mimeType);
+    st::video::Source src;
+    src.localPath = file.wstring();
+    src.mimeType = mimeType;
+    {
+        st::video::VideoPlayer p(src, 0);
+        const auto r = play(p, 0, 1.0, 3.0, true);
+        std::printf("  1x: %d paints (slowest %.1f ms), %llu shown, %llu dropped, %llu resyncs, colors %d/%d, worst pick error %.1f ms\n",
+                    r.paints, r.slowestMs, static_cast<unsigned long long>(r.shown), static_cast<unsigned long long>(r.dropped),
+                    static_cast<unsigned long long>(r.resyncs), r.matched, r.checked, r.worstUs / 1000.0);
+        CHECK(!r.hardware && !p.lost());
+        CHECK(r.shown >= 80);
+        CHECK(r.checked > 0 && r.matched >= r.checked * 9 / 10);
+        CHECK(r.worstUs <= 34'000);
+        CHECK(p.gpuBytes() > 0);
+    }
+    {
+        st::video::VideoPlayer p(src, 1'000'000);   // 2x from 1 s
+        const auto r = play(p, 1'000'000, 2.0, 1.5, true);
+        std::printf("  2x: %llu shown, %llu dropped, %llu resyncs, colors %d/%d\n", static_cast<unsigned long long>(r.shown),
+                    static_cast<unsigned long long>(r.dropped), static_cast<unsigned long long>(r.resyncs), r.matched, r.checked);
+        CHECK(r.shown >= 15);
+        CHECK(r.checked > 0 && r.matched >= r.checked * 8 / 10);
+    }
+    {
+        // A jump of the clock (a seek in the song): the decoder is moved, the picture follows.
+        st::video::VideoPlayer p(src, 0);
+        play(p, 0, 1.0, 0.5, false);
+        const auto r = play(p, 3'500'000, 1.0, 1.0, true);
+        std::printf("  jump to 3.5 s: %llu resyncs, colors %d/%d\n", static_cast<unsigned long long>(r.resyncs), r.matched, r.checked);
+        CHECK(r.resyncs >= 1 && r.resyncs <= 2);
+        CHECK(r.checked > 0 && r.matched >= r.checked * 8 / 10);
+    }
+}
+#endif
 
 // ---- official video: alignment on synthetic songs ----------------------------------------------------------------------
 
@@ -1276,8 +1429,10 @@ int main(int argc, char** argv) {
     fs::create_directories(work);
     if (!GetEnvironmentVariableW(L"SHADETUBE_DATA_DIR", nullptr, 0)) SetEnvironmentVariableW(L"SHADETUBE_DATA_DIR", (work / L"profile").c_str());
     st::log::init();
+#ifdef _WIN32
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     MFStartup(MF_VERSION, MFSTARTUP_LITE);
+#endif
     const std::string mode = argc > 1 ? argv[1] : "";
 
     // "official": only the official video's offline checks; "alignraw": none (a dev mode on files).
@@ -1294,6 +1449,7 @@ int main(int argc, char** argv) {
         testDecisionCache(work);
     }
     const fs::path file = work / L"test.mp4";
+#ifdef _WIN32
     if (!offline) {
     } else if (writeTestVideo(file)) {
         testSoftwareDecode(file);
@@ -1308,6 +1464,34 @@ int main(int argc, char** argv) {
         std::printf("  FAIL  Media Foundation could not write the test video\n");
         ++g_failures;
     }
+#else
+    if (offline) {
+        if (const std::string enc = writeTestVideo(file); !enc.empty()) {
+            // The layout video mode meets on YouTube: a segment index, and the edit list freed when there is one.
+            std::vector<uint8_t> head(64 * 1024);
+            FILE* f = std::fopen(file.c_str(), "rb");
+            head.resize(f ? std::fread(head.data(), 1, head.size(), f) : 0);
+            if (f) std::fclose(f);
+            const auto index = st::video::parseFmp4Index(head, static_cast<int64_t>(fs::file_size(file)));
+            const auto edit = st::audio::freeFragmentedEditList(head);
+            std::printf("generated MP4 (%s): %zu segments in its sidx, edit list %.1f ms\n", enc.c_str(), index.segments.size(),
+                        edit ? edit->editUs / 1000.0 : 0.0);
+            CHECK(index.valid() && index.segments.size() >= 4);
+            testSoftwareDecode(file);
+            testPlayer(file, "video/mp4");
+        } else {
+            std::printf("  FAIL  libavcodec could not write the test video (no H.264 / MPEG-4 encoder)\n");
+            ++g_failures;
+        }
+        const fs::path webm = work / L"test.webm";
+        if (const std::string enc = writeTestVideo(webm); !enc.empty()) {
+            std::printf("generated WebM (%s)\n", enc.c_str());
+            testSoftwareDecode(webm, "video/webm");
+        } else {
+            std::printf("  (no VP9 encoder in this FFmpeg: WebM skipped)\n");
+        }
+    }
+#endif
     if (mode == "alignraw" && argc > 3) {   // dev: two 12 kHz mono f32 files (video_test soundtrack ...)
         alignAndReport(readRaw(argv[2]), readRaw(argv[3]), st::video::kSoundtrackRate);
     }
@@ -1318,14 +1502,20 @@ int main(int argc, char** argv) {
         st::youtube::MatchService service{yte::YoutubeClient(o)};
         service.setAltSource("off", "");
         std::vector<std::string> ids;   // UTF-8 (song titles), from the wide command line
+#ifdef _WIN32
         {
             int wargc = 0;
             LPWSTR* wargv = CommandLineToArgvW(GetCommandLineW(), &wargc);
             for (int i = 2; i < wargc; ++i) ids.push_back(st::toUtf8(wargv[i]));
             LocalFree(wargv);
         }
+#else
+        for (int i = 2; i < argc; ++i) ids.push_back(argv[i]);
+#endif
         if (ids.empty()) ids = {"dQw4w9WgXcQ"};
-        if (mode == "mfurl" && !ids.empty()) {   // dev: Media Foundation's own file source on a file, samples counted
+        if (false) {
+#ifdef _WIN32
+        } else if (mode == "mfurl" && !ids.empty()) {   // dev: Media Foundation's own file source on a file, samples counted
             ComPtr<IMFSourceReader> reader;
             HRESULT hr = MFCreateSourceReaderFromURL(fs::path(ids[0]).c_str(), nullptr, &reader);
             int samples = 0;
@@ -1347,19 +1537,26 @@ int main(int argc, char** argv) {
             }
             std::printf("  MF file source: hr 0x%08X, %d samples (compressed), first at %.3f s\n", static_cast<unsigned>(hr), samples,
                         first / 1e7);
+#endif
         } else if (mode == "file" && !ids.empty()) {   // dev: a local video file through the player from <start s>
             st::video::Source src;
             src.localPath = fs::path(ids[0]).wstring();
             src.mimeType = "video/mp4";
             const int64_t startUs = ids.size() > 1 ? std::atoll(ids[1].c_str()) * 1'000'000 : 0;
+#ifdef _WIN32
             auto& dev = st::gfx::Device::get();
             const auto before = dev.gpuMemory();
+#endif
             st::video::VideoPlayer p(src, startUs);
             const PlayRun r = play(p, startUs, 1.0, 5.0, false);
+#ifdef _WIN32
             const auto during = dev.gpuMemory();
             std::printf("  GPU memory: %.1f MB before, %.1f MB while playing (+%.1f MB; slots + display %.1f MB)\n",
                         before.local / 1048576.0, during.local / 1048576.0, (during.local - before.local) / 1048576.0,
                         p.gpuBytes() / 1048576.0);
+#else
+            std::printf("  slots + picture: %.1f MB\n", p.gpuBytes() / 1048576.0);
+#endif
             std::printf("  %s from %lld s: %d paints, %llu shown, %llu dropped, %llu resyncs, %s, state %d, %s\n", ids[0].c_str(),
                         static_cast<long long>(startUs / 1'000'000), r.paints, static_cast<unsigned long long>(r.shown),
                         static_cast<unsigned long long>(r.dropped), static_cast<unsigned long long>(r.resyncs),
@@ -1441,8 +1638,10 @@ int main(int argc, char** argv) {
         } else if (mode == "play") testLivePlay(service, ids.front());
         else testLive(service, ids);
     }
+#ifdef _WIN32
     st::gfx::Device::get().shutdown();
     MFShutdown();
+#endif
     std::printf("\n%s (%d failure(s))\n", g_failures ? "FAILED" : "ALL PASSED", g_failures);
     st::log::shutdown();
     if (!g_failures) {

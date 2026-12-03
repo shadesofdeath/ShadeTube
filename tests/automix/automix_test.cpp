@@ -23,7 +23,7 @@
 #include "audio/AutoMix.h"
 #include "audio/TimeStretch.h"
 
-#include <windows.h>
+#include "../common/TestPlatform.h"
 
 #include <algorithm>
 #include <atomic>
@@ -608,7 +608,7 @@ void sectionMixer() {
             automix::Crossover x;
             x.configure(R, 1);
             double sum2 = 0, lo2 = 0, hi2 = 0, in2 = 0;
-            for (int i = 0; i < R; ++i) {
+            for (uint32_t i = 0; i < R; ++i) {
                 const float v = static_cast<float>(std::sin(2 * kPi * hz * i / R));
                 float lo = 0, hi = 0;
                 x.split(&v, &lo, &hi);
