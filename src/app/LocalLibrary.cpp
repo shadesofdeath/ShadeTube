@@ -33,6 +33,7 @@ extern "C" {
 
 #include <dirent.h>
 #include <fcntl.h>
+#include <mntent.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -72,6 +73,7 @@ namespace local {
 
 namespace {
 
+// Names and extensions, compared without case on both systems.
 std::wstring lower(std::wstring_view s) {
     if (s.empty()) return {};
 #ifdef _WIN32
@@ -80,9 +82,17 @@ std::wstring lower(std::wstring_view s) {
                   static_cast<int>(out.size()), nullptr, nullptr, 0);
     return out;
 #else
-    // The same invariant (simple) mapping. Paths are compared through it on Linux too: two files whose names differ
-    // only in case count as one there (the file system would keep both).
-    return toLowerSimple(s);
+    return toLowerSimple(s);   // the same invariant (simple) mapping
+#endif
+}
+
+// A path as the file system tells paths apart: Windows ignores case (the lower-cased path), Linux doesn't (the path
+// itself: "Song.mp3" and "song.mp3" are two files there).
+std::wstring pathKey(std::wstring_view s) {
+#ifdef _WIN32
+    return lower(s);
+#else
+    return std::wstring(s);
 #endif
 }
 
@@ -446,9 +456,10 @@ bool unreachable(const std::wstring& dir, int err) {
     return p == "/media" || p == "/mnt" || p == "/run/media" || parentOf(p) == "/media" || parentOf(p) == "/run/media" ||
            p.ends_with("/gvfs");
 }
+
 #endif
 
-// Both arguments already lower-cased.
+// Both arguments already through pathKey().
 bool underLower(const std::wstring& path, const std::wstring& folder) {
     if (folder.empty() || path.size() < folder.size() || path.compare(0, folder.size(), folder) != 0) return false;
     return path.size() == folder.size() || folder.back() == kSep || path[folder.size()] == kSep;
@@ -459,7 +470,7 @@ class FolderArt {
 public:
     std::wstring find(const std::wstring& filePath) {
         const std::wstring dir = fs::path(filePath).parent_path().wstring();
-        const std::wstring key = lower(dir);
+        const std::wstring key = pathKey(dir);
         if (auto it = cache_.find(key); it != cache_.end()) return it->second;
         std::wstring found;
         for (const wchar_t* name : {L"cover", L"folder", L"front", L"album"}) {
@@ -613,7 +624,7 @@ bool isAudioFile(const std::wstring& path) {
 }
 
 std::string trackIdFor(const std::wstring& path) {
-    const std::string key = toUtf8(lower(path));
+    const std::string key = toUtf8(pathKey(path));
     return "local:" + hex64(fnv1a(key.data(), key.size()));
 }
 
@@ -662,7 +673,7 @@ std::wstring normalizeFolder(const std::wstring& path) {
     return s;
 }
 
-bool isUnder(const std::wstring& path, const std::wstring& folder) { return underLower(lower(path), lower(folder)); }
+bool isUnder(const std::wstring& path, const std::wstring& folder) { return underLower(pathKey(path), pathKey(folder)); }
 
 bool walkedFrom(const std::wstring& parent, const std::wstring& child) {
     const std::wstring p = normalizeFolder(parent), c = normalizeFolder(child);
@@ -883,7 +894,10 @@ std::vector<Entry> scan(const ScanOptions& o, const std::vector<Entry>& previous
     };
     std::vector<Found> found;
     std::vector<std::wstring> unlisted;      // folders that couldn't be listed (completely or partly)
-    std::unordered_set<std::wstring> seen;   // lower-cased paths (nested / duplicate folders)
+    std::unordered_set<std::wstring> seen;   // pathKey()s (nested / duplicate folders)
+#ifndef _WIN32
+    const FstabMounts fstab;
+#endif
     for (const auto& folder : o.folders) {
         if (stats.capped || canceled(o)) break;
         const std::wstring root = normalizeFolder(folder);
@@ -896,6 +910,12 @@ std::vector<Entry> scan(const ScanOptions& o, const std::vector<Entry>& previous
             const std::wstring dir = std::move(dirs.back());
             dirs.pop_back();
             const std::wstring prefix = dir.back() == L'/' ? dir : dir + L'/';
+            if (fstab.offline(dir)) {
+                unlisted.push_back(dir);
+                if (dir == root) stats.missingRoots.push_back(root);
+                ST_LOG_WARN("local", "{} is on a drive that isn't mounted: its indexed tracks are kept", toUtf8(dir));
+                continue;
+            }
             DIR* d = ::opendir(toUtf8(dir).c_str());
             if (!d) {
                 const int err = errno;
@@ -950,7 +970,7 @@ std::vector<Entry> scan(const ScanOptions& o, const std::vector<Entry>& previous
                 if (!S_ISREG(st.st_mode)) continue;
                 const int64_t size = static_cast<int64_t>(st.st_size);
                 if (size <= 0 || size > kMaxFileBytes) continue;
-                if (!seen.insert(lower(path)).second) continue;
+                if (!seen.insert(pathKey(path)).second) continue;
                 if (found.size() >= o.maxFiles) {
                     stats.capped = stopped = true;
                     break;
@@ -1005,7 +1025,7 @@ std::vector<Entry> scan(const ScanOptions& o, const std::vector<Entry>& previous
                 }
                 const int64_t size = (static_cast<int64_t>(fd.nFileSizeHigh) << 32) | fd.nFileSizeLow;
                 if (size <= 0 || size > kMaxFileBytes) continue;
-                if (!seen.insert(lower(path)).second) continue;
+                if (!seen.insert(pathKey(path)).second) continue;
                 if (found.size() >= o.maxFiles) {
                     stats.capped = stopped = true;
                     break;
@@ -1030,9 +1050,9 @@ std::vector<Entry> scan(const ScanOptions& o, const std::vector<Entry>& previous
     if (!unlisted.empty()) {
         stats.incomplete = true;
         std::vector<std::wstring> lowered;
-        for (const auto& u : unlisted) lowered.push_back(lower(u));
+        for (const auto& u : unlisted) lowered.push_back(pathKey(u));
         for (const auto& e : previous) {
-            const std::wstring key = lower(e.path);
+            const std::wstring key = pathKey(e.path);
             if (seen.contains(key) ||
                 std::none_of(lowered.begin(), lowered.end(), [&](const std::wstring& u) { return underLower(key, u); }))
                 continue;
@@ -1045,12 +1065,12 @@ std::vector<Entry> scan(const ScanOptions& o, const std::vector<Entry>& previous
     // 2. Unchanged files keep their index entry; the rest is read.
     std::unordered_map<std::wstring, const Entry*> prev;
     prev.reserve(previous.size());
-    for (const auto& e : previous) prev.emplace(lower(e.path), &e);
+    for (const auto& e : previous) prev.emplace(pathKey(e.path), &e);
     std::vector<Entry> entries(found.size());
     std::vector<size_t> todo;
     for (size_t i = 0; i < found.size(); ++i) {
         auto& e = entries[i];
-        const auto it = prev.find(lower(found[i].path));
+        const auto it = prev.find(pathKey(found[i].path));
         std::error_code ec;
         if (found[i].carried && it != prev.end()) {
             e = *it->second;
@@ -1071,7 +1091,7 @@ std::vector<Entry> scan(const ScanOptions& o, const std::vector<Entry>& previous
         }
     }
     stats.removed = static_cast<int>(std::count_if(previous.begin(), previous.end(), [&](const Entry& e) {
-        return !seen.contains(lower(e.path));
+        return !seen.contains(pathKey(e.path));
     }));
 
     // 3. Read tags (+ covers) of new / changed files on a few threads.
@@ -1179,6 +1199,39 @@ bool fileInfo(const std::wstring& path, int64_t& size, uint64_t& mtime) {
     return true;
 }
 
+namespace {
+std::string withoutTrailingSlash(std::string s) {
+    while (s.size() > 1 && s.back() == '/') s.pop_back();
+    return s;
+}
+} // namespace
+
+FstabMounts::FstabMounts(const char* fstab, const char* mounts) {
+    std::unordered_set<std::string> mounted;
+    if (FILE* m = ::setmntent(mounts, "r")) {
+        while (const mntent* e = ::getmntent(m)) mounted.insert(withoutTrailingSlash(e->mnt_dir));
+        ::endmntent(m);
+    }
+    if (FILE* m = ::setmntent(fstab, "r")) {
+        while (const mntent* e = ::getmntent(m)) {
+            std::string dir = withoutTrailingSlash(e->mnt_dir);
+            if (dir.size() < 2 || dir[0] != '/') continue;   // "/" (always there), "none" / "swap"
+            const bool on = mounted.contains(dir);
+            points_.push_back({std::move(dir), on});
+        }
+        ::endmntent(m);
+    }
+    std::stable_sort(points_.begin(), points_.end(), [](const Point& a, const Point& b) { return a.dir.size() > b.dir.size(); });
+}
+
+bool FstabMounts::offline(const std::wstring& dir) const {
+    if (points_.empty()) return false;
+    const std::string p = toUtf8(dir);
+    for (const auto& m : points_)
+        if (p.starts_with(m.dir) && (p.size() == m.dir.size() || p[m.dir.size()] == '/')) return !m.mounted;
+    return false;
+}
+
 bool isDirectory(const std::wstring& path) {
     struct stat st;
     return ::stat(toUtf8(path).c_str(), &st) == 0 && S_ISDIR(st.st_mode);
@@ -1234,7 +1287,7 @@ std::wstring_view fileNameOf(const std::wstring& path) {
 } // namespace
 
 int FolderTree::find(const std::wstring& path) const {
-    std::wstring key = lower(path);
+    std::wstring key = pathKey(path);
 #ifdef _WIN32
     while (key.size() > 3 && key.back() == L'\\') key.pop_back();
 #else
@@ -1265,7 +1318,7 @@ FolderTree buildFolderTree(const std::vector<Entry>& entries, const std::vector<
     };
     std::vector<Root> roots;
     for (const auto& r : rootsIn)
-        if (std::wstring n = normalizeFolder(r); !n.empty()) roots.push_back({n, lower(n)});
+        if (std::wstring n = normalizeFolder(r); !n.empty()) roots.push_back({n, pathKey(n)});
     std::vector<size_t> deepest(roots.size());   // nested roots: the innermost one takes its files
     for (size_t i = 0; i < deepest.size(); ++i) deepest[i] = i;
     std::sort(deepest.begin(), deepest.end(), [&](size_t a, size_t b) { return roots[a].low.size() > roots[b].low.size(); });
@@ -1283,7 +1336,7 @@ FolderTree buildFolderTree(const std::vector<Entry>& entries, const std::vector<
         } else {
             const std::wstring up = parentDir(dir);
             if (up.empty() || up.size() >= dir.size()) return -1;
-            n.parent = ensure(up, lower(up), root);
+            n.parent = ensure(up, pathKey(up), root);
             if (n.parent < 0) return -1;
             n.name = std::wstring(fileNameOf(dir));
         }
@@ -1299,7 +1352,7 @@ FolderTree buildFolderTree(const std::vector<Entry>& entries, const std::vector<
     for (int i = 0; i < static_cast<int>(entries.size()); ++i) {
         const std::wstring dir = parentDir(entries[static_cast<size_t>(i)].path);
         if (dir.empty()) continue;
-        std::wstring low = lower(dir);
+        std::wstring low = pathKey(dir);
         if (low != lastLow) {
             lastLow = low;
             lastNode = -1;
@@ -1435,11 +1488,11 @@ bool saveIndex(const fs::path& file, const std::vector<Entry>& entries, const In
 int pruneCovers(const fs::path& coverDir, const std::vector<Entry>& entries) {
     std::unordered_set<std::wstring> used;
     for (const auto& e : entries)
-        if (e.embeddedCover) used.insert(lower(e.cover));
+        if (e.embeddedCover) used.insert(pathKey(e.cover));
     int removed = 0;
     std::error_code ec;
     for (const auto& de : fs::directory_iterator(coverDir, ec)) {
-        if (!de.is_regular_file(ec) || used.contains(lower(de.path().wstring()))) continue;
+        if (!de.is_regular_file(ec) || used.contains(pathKey(de.path().wstring()))) continue;
         if (fs::remove(de.path(), ec)) ++removed;
     }
     return removed;
@@ -1516,9 +1569,9 @@ void LocalLibrary::apply(std::shared_ptr<Snapshot> s) {
     // Only what the folders listed NOW cover: an index or a scan from before a folder was removed must not bring its
     // tracks back.
     std::vector<std::wstring> roots;
-    for (const auto& f : listedFolders()) roots.push_back(local::lower(f));
+    for (const auto& f : listedFolders()) roots.push_back(local::pathKey(f));
     const auto listed = [&](const local::Entry& e) {
-        const std::wstring p = local::lower(e.path);
+        const std::wstring p = local::pathKey(e.path);
         return std::any_of(roots.begin(), roots.end(), [&](const std::wstring& r) { return local::underLower(p, r); });
     };
     if (!std::all_of(s->entries->begin(), s->entries->end(), listed)) {
@@ -1697,11 +1750,11 @@ std::shared_ptr<const local::FolderTree> LocalLibrary::folderTree() {
 void LocalLibrary::updateEntries(std::vector<local::Entry> fresh) {
     if (fresh.empty()) return;
     std::unordered_map<std::wstring, const local::Entry*> byPath;
-    for (const auto& e : fresh) byPath.emplace(local::lower(e.path), &e);
+    for (const auto& e : fresh) byPath.emplace(local::pathKey(e.path), &e);
     std::vector<local::Entry> next = *entries_;
     size_t changed = 0;
     for (auto& e : next) {
-        const auto it = byPath.find(local::lower(e.path));
+        const auto it = byPath.find(local::pathKey(e.path));
         if (it == byPath.end()) continue;
         const std::wstring path = e.path;   // the library's spelling (ids and the index use it)
         e = *it->second;
@@ -1738,9 +1791,9 @@ void LocalLibrary::saveIndexSoon() {
 }
 
 int LocalLibrary::countUnder(const std::wstring& folder) const {
-    const std::wstring f = local::lower(folder);
+    const std::wstring f = local::pathKey(folder);
     return static_cast<int>(std::count_if(entries_->begin(), entries_->end(),
-                                          [&](const local::Entry& e) { return local::underLower(local::lower(e.path), f); }));
+                                          [&](const local::Entry& e) { return local::underLower(local::pathKey(e.path), f); }));
 }
 
 bool LocalLibrary::scannedFolder(const std::wstring& folder) const {
@@ -1783,13 +1836,13 @@ void LocalLibrary::removeFolder(const std::wstring& path) {
     std::vector<std::wstring> inner;
     for (const auto& f : listedFolders()) {
         if (local::walkedFrom(f, n)) coveredByOther = true;
-        else if (local::isUnder(f, n)) inner.push_back(local::lower(f));
+        else if (local::isUnder(f, n)) inner.push_back(local::pathKey(f));
     }
     if (!coveredByOther) {
-        const std::wstring removed = local::lower(n);
+        const std::wstring removed = local::pathKey(n);
         std::vector<local::Entry> keep;
         for (const auto& e : *entries_) {
-            const std::wstring p = local::lower(e.path);
+            const std::wstring p = local::pathKey(e.path);
             if (!local::underLower(p, removed) ||
                 std::any_of(inner.begin(), inner.end(), [&](const std::wstring& i) { return local::underLower(p, i); }))
                 keep.push_back(e);
