@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Contributing guide
+    url: https://github.com/shadesofdeath/ShadeTube/blob/main/CONTRIBUTING.md
+    about: How to report bugs well and how to send pull requests.

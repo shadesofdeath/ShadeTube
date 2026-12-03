@@ -268,6 +268,7 @@ derleme bağımlılıklarını kur, sonra `cmake -S . -B build/release -G Ninja 
 `.deb`, AppImage ve Flatpak'i `tools/package-linux.sh` yapar. Mimari, kurallar, testler ve sürüm yayınlama
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)'de; sürüm notları [CHANGELOG.md](CHANGELOG.md)'de. Çeviriler
 [`assets/i18n`](assets/i18n) klasöründe (anahtar Türkçe metindir) — düzeltmelere açığız.
+Katkı vermek ister misin? Hata bildirimi ve PR'lar için [CONTRIBUTING.md](CONTRIBUTING.md)'ye bak.
 
 ## ⚖️ Yasal uyarı
 

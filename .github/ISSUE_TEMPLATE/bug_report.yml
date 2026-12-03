@@ -1,0 +1,65 @@
+name: Bug report
+description: Something in ShadeTube doesn't work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! The more of this you fill in, the faster it can be fixed.
+        Found a security problem? Please use **Report a vulnerability** in the Security tab instead.
+  - type: input
+    id: version
+    attributes:
+      label: ShadeTube version
+      description: Settings › About
+      placeholder: "0.14.4"
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options:
+        - Windows 11
+        - Windows 10
+        - Linux (.deb)
+        - Linux (Flatpak)
+        - Linux (AppImage)
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: distro
+    attributes:
+      label: Linux distribution and desktop (Linux only)
+      placeholder: "Ubuntu 24.04, GNOME / Arch, niri..."
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The exact error text, or what you see. Screenshots help a lot.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen
+      placeholder: |
+        1. Open ...
+        2. Click ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log (optional)
+      description: |
+        `shadetube.log` from `%LOCALAPPDATA%\ShadeTube\logs` (Windows), `~/.local/state/ShadeTube/logs` (Linux .deb / AppImage) or `~/.var/app/io.github.shadesofdeath.ShadeTube/.local/state/ShadeTube/logs` (Flatpak). Paste the lines around the problem.
+      render: text

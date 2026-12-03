@@ -1,0 +1,23 @@
+name: Feature request
+description: An idea for ShadeTube
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: What you'd like ShadeTube to do.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: What you are trying to do, and what is in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Other apps that do it, screenshots, links. If you'd like to implement it yourself, say so. See CONTRIBUTING.md.

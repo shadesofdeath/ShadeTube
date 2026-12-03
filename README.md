@@ -267,6 +267,7 @@ The single exe ends up in `build\Release\bin\ShadeTube.exe`. On Linux, install t
 `tools/package-linux.sh` makes the `.deb`, the AppImage and the Flatpak. Architecture, conventions, tests and the release
 process are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md); changes per version in [CHANGELOG.md](CHANGELOG.md).
 Translations live in [`assets/i18n`](assets/i18n) (the Turkish text is the key) — corrections are welcome.
+Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md) for bug reports and pull requests.
 
 ## ⚖️ Disclaimer
 
