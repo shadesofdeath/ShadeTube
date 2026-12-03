@@ -17,6 +17,7 @@ extern "C" {
 #include <libavutil/channel_layout.h>
 #include <libavutil/opt.h>
 }
+#include "../common/FfSampleFormats.h"
 
 #include <cmath>
 #include <cstdio>
@@ -82,7 +83,7 @@ bool encode(const fs::path& out, const char* muxer, AVCodecID id, int bitRate, c
     c->sample_rate = rate;
     av_channel_layout_default(&c->ch_layout, 2);
     c->sample_fmt = AV_SAMPLE_FMT_NONE;
-    for (const AVSampleFormat* f = codec->sample_fmts; f && *f != AV_SAMPLE_FMT_NONE && c->sample_fmt == AV_SAMPLE_FMT_NONE; ++f)
+    for (const AVSampleFormat* f = encoderSampleFormats(c, codec); f && *f != AV_SAMPLE_FMT_NONE && c->sample_fmt == AV_SAMPLE_FMT_NONE; ++f)
         if (*f == AV_SAMPLE_FMT_FLTP || *f == AV_SAMPLE_FMT_S16 || *f == AV_SAMPLE_FMT_S16P) c->sample_fmt = *f;
     if (c->sample_fmt == AV_SAMPLE_FMT_NONE) c->sample_fmt = AV_SAMPLE_FMT_S16;
     if (bitRate) c->bit_rate = bitRate;

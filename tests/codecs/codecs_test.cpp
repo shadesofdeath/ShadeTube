@@ -51,6 +51,7 @@ extern "C" {
 #include <libavformat/avformat.h>
 #include <libavutil/channel_layout.h>
 }
+#include "../common/FfSampleFormats.h"
 #endif
 
 #include <atomic>
@@ -1082,7 +1083,7 @@ bool encodeChirp(const fs::path& out, const char* muxer, AVCodecID id, int bitRa
     av_channel_layout_default(&c->ch_layout, 2);
     // The encoder's first sample format among those this test can fill.
     c->sample_fmt = AV_SAMPLE_FMT_NONE;
-    for (const AVSampleFormat* f = codec->sample_fmts; f && *f != AV_SAMPLE_FMT_NONE && c->sample_fmt == AV_SAMPLE_FMT_NONE; ++f)
+    for (const AVSampleFormat* f = encoderSampleFormats(c, codec); f && *f != AV_SAMPLE_FMT_NONE && c->sample_fmt == AV_SAMPLE_FMT_NONE; ++f)
         if (*f == AV_SAMPLE_FMT_FLTP || *f == AV_SAMPLE_FMT_FLT || *f == AV_SAMPLE_FMT_S16 || *f == AV_SAMPLE_FMT_S16P ||
             *f == AV_SAMPLE_FMT_S32 || *f == AV_SAMPLE_FMT_S32P)
             c->sample_fmt = *f;
