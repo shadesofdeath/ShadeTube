@@ -1240,11 +1240,12 @@ static void testUpnpMock() {
     }, 3000));
     r->play();
     CHECK(waitFor([&] { return r->status().state == PlayState::Playing; }, 3000));
-    // The gapless move onto the queued item.
-    CHECK(waitFor([&] { return rec.has("advanced 1>2"); }, 8000));
+    // The gapless move onto the queued item. The mock plays in real time (5 s left of one, then two's 6 s) and the
+    // renderer sees it only at its polls: generous bounds, a busy CI runner missed 8 s.
+    CHECK(waitFor([&] { return rec.has("advanced 1>2"); }, 15000));
     CHECK(r->status().tag == 2);
     // ... and its end (nothing queued after it).
-    CHECK(waitFor([&] { return rec.has("ended 2"); }, 8000));
+    CHECK(waitFor([&] { return rec.has("ended 2"); }, 15000));
     CHECK(r->status().state == PlayState::Ended);
     CHECK(!rec.has("ended 1"));
 
