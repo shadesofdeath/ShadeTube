@@ -5162,7 +5162,7 @@ per platform in `src/app/CMakeLists.txt`, the binary is `shadetube`); shared fil
   second copy, e.g. `--preview`: `.instance<pid>`), seen by GNOME's media card and lock screen, the media keys
   (gsd-media-keys), KDE, waybar and playerctl. It publishes the metadata (title, artists, album, length, track id, the
   cover as a `file://` URL: fetched through the app's own HTTP stack and proxy into `<cache>/mpris`, since desktops
-  read local files reliably), the playback state, position (`Seeked` on jumps), next / previous, volume, shuffle and
+  read local files reliably; a local song's own cover file as it is; none for a song without one), the playback state, position (`Seeked` on jumps), next / previous, volume, shuffle and
   repeat. Every method and writable property goes back to the player: Play / Pause / PlayPause / Stop / Next /
   Previous / Seek / SetPosition (ignored for another track id), Volume, Shuffle, LoopStatus, Raise, Quit and OpenUri
   (a `shadetube:` / Spotify / YouTube link). Changes go out as one `PropertiesChanged` per main-loop turn. The extra
