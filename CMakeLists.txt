@@ -114,7 +114,7 @@ set(ST_LINUX_video ON)    # FFmpeg decoding; video mode itself stays off on Linu
 
 set(ST_LINUX_ui ON)
 
-set(ST_LINUX_app OFF)
+set(ST_LINUX_app ON)
 
 function(st_add_module name)
     if(WIN32 OR ST_LINUX_${name})
