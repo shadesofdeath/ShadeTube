@@ -21,7 +21,7 @@
 #include "app/SmartMix.h"
 #include "core/Utf.h"
 
-#include <windows.h>
+#include "../TestEnv.h"
 
 #include <chrono>
 #include <cstdio>
@@ -522,15 +522,13 @@ void live() {
 } // namespace
 
 int main(int argc, char** argv) {
-    SetConsoleOutputCP(CP_UTF8);
-    wchar_t tmp[MAX_PATH];
-    GetTempPathW(MAX_PATH, tmp);
-    g_dir = fs::path(tmp) / (L"st_contentfilter_" + std::to_wstring(GetCurrentProcessId()));
+    st::testenv::utf8Console();
+    g_dir = st::testenv::tempDir() / (L"st_contentfilter_" + std::to_wstring(st::testenv::pid()));
     std::error_code ec;
     fs::remove_all(g_dir, ec);
     fs::create_directories(g_dir);
     // Never the real profile: everything this test writes goes to its temp folder.
-    SetEnvironmentVariableW(L"SHADETUBE_DATA_DIR", (g_dir / L"profile").c_str());
+    st::testenv::setEnv("SHADETUBE_DATA_DIR", g_dir / L"profile");
 
     const bool liveMode = argc > 1 && std::strcmp(argv[1], "live") == 0;
     const auto t0 = std::chrono::steady_clock::now();

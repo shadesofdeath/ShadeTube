@@ -5103,9 +5103,12 @@ pass their offline tests on Linux; Windows builds exactly as before.
   runs inside it); `post` / `postDelayed` / `cancelDelayed` are GLib idle / timeout sources there, and test programs
   without a window call `pump()`. The player's prefetch check and error advance use `postDelayed` on Linux (Windows:
   `SetTimer`, as before).
-- **HTTP**: `core/Http` and YoutubeExplode's CURL backend on libcurl. All handles share one `CURLSH` (connections, DNS,
-  TLS sessions); `http::networkChanged()` starts a new one (the old one is freed when its last transfer ends), which
-  the os layer's network monitor calls before `Session::networkChanged`. A module with its own CURL handle (alternative
+- **HTTP**: `core/Http` and YoutubeExplode's CURL backend on libcurl. All handles share one `CURLSH` (DNS, TLS
+  sessions); `http::networkChanged()` starts a new one (the old one is freed when its last transfer ends), which
+  the os layer's network monitor calls before `Session::networkChanged`. Connections are not in the share (libcurl
+  doesn't support sharing its connection cache between concurrent threads: parallel cover fetches crashed in it):
+  each thread keeps its last easy handle (`curl_easy_reset` keeps its live connections) and reuses those; a new
+  network drops them. A module with its own CURL handle (alternative
   sources, radio, podcasts) calls `http::prepareCurl(handle, url)` for the shared pool and proxy, and
   `proxy::reportCurl(handle, code)` after the transfer.
 - **Proxy**: libcurl speaks HTTP and SOCKS5 (`socks5h`, the proxy resolves names) itself, so Linux has no local bridge;
@@ -5142,7 +5145,10 @@ pass their offline tests on Linux; Windows builds exactly as before.
   11 languages' month and day names, matching Windows' output). Stores: `safefile::replace` / `move`. Dev switches
   and timers: `app/WinCompat_linux.h` (ui's). File dialogs: `ui/FileDialog` (save dialogs start in the XDG Music /
   Documents / Downloads folders as the Windows ones start in the known folders); the clipboard: `ui/Clipboard`
-  (pasting is asynchronous on Linux). Local time for the listening stats: GLib's `GTimeZone` (historic DST rules,
+  (pasting is asynchronous on Linux). The library's sort order (`LibrarySort`, in the UI's locale): ICU's collator
+  (WebKitGTK's own dependency), weighted like Windows' linguistic sort (accents count, case doesn't, numbers in
+  order). Playlists written on Windows import: relative paths with backslashes resolve, drive / network paths are
+  kept as written. Local time for the listening stats: GLib's `GTimeZone` (historic DST rules,
   as Windows' dynamic time zones; the tests' Windows zone names map to tz names). The local library walks folders
   with `readdir` / `fstatat` and reads tags with `audio/TagWriter`'s reader (MP3 / FLAC / MP4) and the Ogg reader,
   the duration and the other formats through FFmpeg's demuxer; cover crops use GdkPixbuf. Podcasts' media transport
@@ -5152,7 +5158,8 @@ pass their offline tests on Linux; Windows builds exactly as before.
 - **Tests**: `tests/TestEnv.h` (console, temp folder, environment, executable path, command line, running the UI
   queue, a millisecond clock) and `tests/TestSocket.h` (the Winsock names over BSD sockets) let a test program build
   on both; `Dispatcher::pump` replaces hand-written message loops. On Linux: `accounts altsource coreport credits links
-  lyrics matching musicbrainz proxy scrobble ytmusic` (the lyrics folder's `translate_test`, `lyrictools_test`,
+  lyrics matching musicbrainz proxy scrobble ytmusic`, the app logic's `browse collections contentfilter library
+  newreleases review rules smartlists` (the lyrics folder's `translate_test`, `lyrictools_test`,
   `romanize_test`, `wordlyrics_test`), and once `st_audio` builds also `lyrics_test`, `queues_test`, `queueundo_test`
   and `audiocache_test` (run with `SHADETUBE_AUDIO_BACKEND=null`). `smartshuffle`, `playback` and `preview` compile app
   sources and Media Foundation code and wait for those ports.
@@ -5200,9 +5207,10 @@ Direct2D / DirectWrite / D3D11 unchanged.
   GTK 4 has no "always on top": the menu entry and the `mini-on-top` action are left out.
 - **Gated on Linux** (no dead buttons): video mode (`video::kAvailable` false; `VideoMode_linux_stub.cpp` answers "not
   offered", so the player bar, Now Playing, the palette and Ayarlar › OYNATMA show no way into it, and the
-  `video-mode` / `video-window` actions are left out of the shortcut table), the dev demos that inject Win32 messages
-  (`SHADETUBE_OVERLAY_DEMO`, `SHADETUBE_MEM_DEMO`, the pointer steps of `SHADETUBE_PREVIEW_DEMO`), Windows' touch
-  press-and-hold switch.
+  `video-mode` / `video-window` actions are left out of the shortcut table), the dev demos built on Win32 messages
+  and process counters (`SHADETUBE_MEM_DEMO`, the pointer steps of `SHADETUBE_PREVIEW_DEMO`), Windows' touch
+  press-and-hold switch. `SHADETUBE_OVERLAY_DEMO` runs on both: its `key=` / `type=` steps go through
+  `Window::simulateKey` / `simulateText` on Linux.
 - **Packages**: `libgtk-4-dev librsvg2-dev libpango1.0-dev libcairo2-dev libharfbuzz-dev libfontconfig-dev
   libjpeg-turbo8-dev libpng-dev libwebp-dev` (most come with GTK). Tests on both: `uiport_test` (text layouts of the
   bundled fonts and hit testing, caret stops over clusters, an `Offscreen` render read back, and a gallery window in
@@ -5238,8 +5246,8 @@ split per platform (`Foo.cpp` shared, `Foo_win.cpp` / `Foo_linux.cpp`). Windows 
   frames, from which the encoder delay is subtracted (the library loaded at run time decides). `codecs_test` checks AAC and ALAC in M4A, MP3, FLAC and WAV made with FFmpeg's encoders: exact length,
   frame 0 first, seeks landing on the sample.
 - **Network**: `ProgressiveBuffer_linux` and `HttpStream_linux` on libcurl (multi interface, `curl_multi_poll` woken by
-  the cancel event). Their handles are set up by core's `http::prepareCurl` (the process-wide connection pool, DNS
-  cache and TLS sessions, dropped on a network change; the proxy setting) and report each finished transfer to
+  the cancel event). Their handles are set up by core's `http::prepareCurl` (the process-wide DNS cache and TLS
+  sessions, dropped on a network change; the proxy setting) and report each finished transfer to
   `proxy::reportCurl` (the proxy status in Ayarlar); a proxy change reconnects a running download or stream.
   "ICY 200 OK" answers are accepted (`CURLOPT_HTTP200ALIASES`).
 - **Live radio** (3.18): `LiveDecoder_linux` decodes MP3 / MP2 / AAC with FFmpeg (Opus / Vorbis built in), HLS AES-128
@@ -5305,7 +5313,9 @@ per platform in `src/app/CMakeLists.txt`, the binary is `shadetube`); shared fil
   waits for them. On the way out (`quit()`, and the first lines of `~App` like `kExitingProp` on Windows)
   `instance::beginExit()` gives the name up, so a later launch becomes the next instance and waits up to 20 s for the
   old process's `instance.lock`. `restart()` starts the program with `--restart-after <pid>` (an AppImage from its own
-  file, `$APPIMAGE`).
+  file, `$APPIMAGE`). SIGTERM (the session ending, systemd, `kill`), SIGINT and SIGHUP quit like "Çıkış" (GLib's
+  `g_unix_signal_add` on the UI loop → `quitApp`: settings, queue and window placements saved); a second signal, or one
+  before App exists, ends the process the default way.
 - **Media controls** (`app/Smtc`, `Smtc_linux.cpp`): an MPRIS 2.2 player, `org.mpris.MediaPlayer2.ShadeTube` (a
   second copy, e.g. `--preview`: `.instance<pid>`), seen by GNOME's media card and lock screen, the media keys
   (gsd-media-keys), KDE, waybar and playerctl. It publishes the metadata (title, artists, album, length, track id, the
@@ -5704,9 +5714,8 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   cannot place itself (Wayland: no snapping, no remembered position, a mode switch resizes from where the desktop
   keeps the window) and cannot stay on top (GTK 4 has no such request). Text is drawn unhinted with grayscale
   antialiasing (no subpixel ClearType look); the Mica window backdrop is Windows-only (the menus' and dialogs' own
-  acrylic is drawn on both). The dev demos that
-  inject Win32 messages (`SHADETUBE_OVERLAY_DEMO`, `SHADETUBE_MEM_DEMO`, the pointer steps of `SHADETUBE_PREVIEW_DEMO`)
-  only log on Linux.
+  acrylic is drawn on both). `SHADETUBE_MEM_DEMO` and the pointer steps of `SHADETUBE_PREVIEW_DEMO` only log on
+  Linux.
 - **Linux port — audio** (3.85): no exclusive mode; video mode is not offered yet (the FFmpeg decoder works, the
   window side does not draw its pictures yet); video decodes in software only (no VAAPI: a 1080p60 VP9 / AV1 stream
   needs a few cores); the system sound that song recognition hears

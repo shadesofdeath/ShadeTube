@@ -262,9 +262,11 @@ else()
     st_embed_assets(ShadeTube ALL)
     pkg_check_modules(ST_APP_DESKTOP REQUIRED IMPORTED_TARGET gtk4>=4.14 webkitgtk-6.0 libsoup-3.0 librsvg-2.0 gio-unix-2.0)
     find_package(OpenSSL 3 REQUIRED COMPONENTS SSL Crypto)
+    pkg_check_modules(ST_ICU REQUIRED IMPORTED_TARGET icu-i18n icu-uc)   # LibrarySort: collation in the UI's locale
     target_link_libraries(ShadeTube PRIVATE st_ui st_video st_recognize st_player st_lyrics st_musicbrainz st_spotify st_youtube st_ytmusic st_catalog st_audio st_install st_core
         qrcodegen PkgConfig::ST_APP_DESKTOP PkgConfig::ST_GLIB OpenSSL::SSL OpenSSL::Crypto
-        PkgConfig::ST_FFMPEG)   # LocalLibrary reads durations and the tags of WAV / WMA / AAC through libavformat
+        PkgConfig::ST_FFMPEG    # LocalLibrary reads durations and the tags of WAV / WMA / AAC through libavformat
+        PkgConfig::ST_ICU)
     set_target_properties(ShadeTube PROPERTIES OUTPUT_NAME shadetube)
 endif()
 # "ShadeTube 0.3" in Ayarlar > Hakkında.

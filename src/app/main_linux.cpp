@@ -2,6 +2,7 @@
 // the single instance (app/Instance.h): a second launch hands over what it was started for and exits; a launch while
 // the instance is exiting becomes the next instance once the old process has finished (the instance lock).
 #include "app/App.h"
+#include "app/AppContext.h"
 #include "app/Autostart.h"
 #include "app/Instance.h"
 #include "app/ProxySettings.h"
@@ -20,6 +21,7 @@
 #include "gfx/Theme.h"
 #include "ui/Anim.h"
 
+#include <glib-unix.h>
 #include <gtk/gtk.h>
 
 #include <algorithm>
@@ -221,6 +223,24 @@ int main(int argc, char** argv) {
     st::ThreadPool::setShared(pool.get());
     st::Dispatcher::init();
     st::app::proxysettings::installNotices();
+    // SIGTERM (the session ending, systemd, kill), SIGINT (Ctrl+C in a terminal) and SIGHUP take the way out of
+    // "Çıkış" (settings, the queue and the window placements saved) instead of the default instant end. A second
+    // one, or one while there is no App to quit, ends the process as before.
+    for (const int sig : {SIGTERM, SIGINT, SIGHUP})
+        g_unix_signal_add(sig, +[](gpointer p) -> gboolean {
+            const int sig = GPOINTER_TO_INT(p);
+            static bool quitting = false;
+            const auto& quit = st::app::ctx().quitApp;
+            if (quitting || !quit) {
+                std::signal(sig, SIG_DFL);
+                std::raise(sig);
+                return G_SOURCE_REMOVE;
+            }
+            quitting = true;
+            ST_LOG_INFO("app", "signal {}: quitting", sig);
+            quit();
+            return G_SOURCE_CONTINUE;
+        }, GINT_TO_POINTER(sig));
 
     int code = 0;
     try {

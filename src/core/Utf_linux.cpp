@@ -166,11 +166,19 @@ bool isAlnum(wchar_t c) { return g_unichar_isalnum(static_cast<gunichar>(c)) != 
 
 std::wstring toLowerSimple(std::wstring_view s) { return mapCase(s, false, false); }
 
+namespace {
+// Upper case as CompareStringOrdinal's table has it: the simple mapping, except that dotless ı and long ſ stay
+// themselves (Windows maps no other letter onto ASCII I / S), so "ısık" and "isik" differ there.
+gunichar ordinalUpper(wchar_t c) {
+    if (c == 0x0131 || c == 0x017F) return static_cast<gunichar>(c);
+    return g_unichar_toupper(static_cast<gunichar>(c));
+}
+} // namespace
+
 bool equalsIgnoreCase(std::wstring_view a, std::wstring_view b) {
     if (a.size() != b.size()) return false;
     for (size_t i = 0; i < a.size(); ++i)
-        if (a[i] != b[i] && g_unichar_toupper(static_cast<gunichar>(a[i])) != g_unichar_toupper(static_cast<gunichar>(b[i])))
-            return false;
+        if (a[i] != b[i] && ordinalUpper(a[i]) != ordinalUpper(b[i])) return false;
     return true;
 }
 
