@@ -1994,6 +1994,7 @@ void initTogether() {
     // A room kept by the last run (after the player restored its queue: posted).
     Dispatcher::post([] { resumeAtStartup(); });
 
+#ifdef _WIN32
     // The shadetube: URL protocol, for the real profile only (a sandbox leaves it alone unless a test key is given).
     if (!winshell::registrationAllowed() && !protocolKeyOverridden()) {
         ST_LOG_INFO(kTag, "sandbox profile: shadetube: URL protocol left alone");
@@ -2002,6 +2003,7 @@ void initTogether() {
             if (registerUrlProtocol(exe, key)) ST_LOG_INFO(kTag, "shadetube: URL protocol registered");
         });
     }
+#endif   // Linux: the desktop file's x-scheme-handler/shadetube (installed by the package)
 
     // Dev: a host and a guest in two sandbox profiles.
     g_inviteFile = toUtf8(envVar(L"SHADETUBE_JAM_INVITE_FILE"));

@@ -209,6 +209,108 @@ const LocaleData& localeData() {
         if (std::string_view(d.code) == g_lang->code) return d;
     return kLocaleData[0];
 }
+
+// Dates: Windows' data for the same locales (`coreport_test locale` on Windows, the "dates" line of each language).
+struct DateData {
+    const char* code;
+    const wchar_t* dayAbbrev[7];        // Sunday first
+    const wchar_t* monthGenitive[12];   // MMMM next to a day ("d MMMM": "сентября"); = the month name elsewhere
+    const wchar_t* monthDay;            // LOCALE_SMONTHDAY
+    const wchar_t* longDate;            // LOCALE_SLONGDATE
+};
+
+#include "I18nDates.inc"
+
+const DateData& dateData() {
+    for (const auto& d : kDateData)
+        if (std::string_view(d.code) == g_lang->code) return d;
+    return kDateData[0];
+}
+
+// Days since 1970-01-01 of a proleptic Gregorian date (H. Hinnant's days_from_civil).
+int64_t civilDays(int y, unsigned m, unsigned d) {
+    y -= m <= 2;
+    const int64_t era = (y >= 0 ? y : y - 399) / 400;
+    const unsigned yoe = static_cast<unsigned>(y - era * 400);
+    const unsigned doy = (153 * (m > 2 ? m - 3 : m + 9) + 2) / 5 + d - 1;
+    const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return era * 146097 + static_cast<int64_t>(doe) - 719468;
+}
+
+int daysInMonth(int y, int m) {
+    static constexpr int kDays[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    const bool leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+    return m == 2 && leap ? 29 : kDays[m - 1];
+}
+
+std::wstring padded(int n, int width) {
+    std::wstring s = std::to_wstring(n);
+    while (static_cast<int>(s.size()) < width) s.insert(s.begin(), L'0');
+    return s;
+}
+
+// GetDateFormatEx's picture language: d dd ddd dddd, M MM MMM MMMM, y yy yyyy, 'text' ('' = a quote); g / gg (the
+// era) is dropped; anything else is copied.
+std::wstring formatPicture(std::wstring_view pic, int y, int m, int d) {
+    const auto& L = localeData();
+    const auto& D = dateData();
+    const int weekday = static_cast<int>(((civilDays(y, static_cast<unsigned>(m), static_cast<unsigned>(d)) % 7) + 11) % 7);   // 0 = Sunday
+    bool hasDay = false;   // a day number in the picture: MMMM takes the genitive form
+    for (size_t i = 0; i < pic.size();) {
+        if (pic[i] == L'\'') {
+            for (++i; i < pic.size() && pic[i] != L'\''; ++i) {
+            }
+            ++i;
+            continue;
+        }
+        size_t n = 1;
+        while (i + n < pic.size() && pic[i + n] == pic[i]) ++n;
+        if (pic[i] == L'd' && n <= 2) hasDay = true;
+        i += n;
+    }
+    std::wstring out;
+    for (size_t i = 0; i < pic.size();) {
+        const wchar_t c = pic[i];
+        if (c == L'\'') {
+            ++i;
+            while (i < pic.size()) {
+                if (pic[i] == L'\'') {
+                    if (i + 1 < pic.size() && pic[i + 1] == L'\'') {
+                        out += L'\'';
+                        i += 2;
+                        continue;
+                    }
+                    ++i;
+                    break;
+                }
+                out += pic[i++];
+            }
+            continue;
+        }
+        size_t n = 1;
+        while (i + n < pic.size() && pic[i + n] == c) ++n;
+        switch (c) {
+        case L'd':
+            out += n == 1 ? std::to_wstring(d)
+                   : n == 2 ? padded(d, 2)
+                   : n == 3 ? std::wstring(D.dayAbbrev[weekday])
+                            : std::wstring(L.weekday[weekday]);
+            break;
+        case L'M':
+            out += n == 1 ? std::to_wstring(m)
+                   : n == 2 ? padded(m, 2)
+                   : n == 3 ? std::wstring(L.monthAbbrev[m - 1])
+                   : hasDay ? std::wstring(D.monthGenitive[m - 1])
+                            : std::wstring(L.month[m - 1]);
+            break;
+        case L'y': out += n == 1 ? std::to_wstring(y % 100) : n == 2 ? padded(y % 100, 2) : padded(y, 4); break;
+        case L'g': break;
+        default: out.append(n, c);
+        }
+        i += n;
+    }
+    return out;
+}
 #endif
 
 } // namespace
@@ -366,6 +468,59 @@ wchar_t decimalSeparator() {
     return s.empty() ? L',' : s[0];
 #else
     return localeData().decimal;
+#endif
+}
+
+std::wstring dayAbbrev(int weekday) {
+    if (weekday < 0 || weekday > 6) return {};
+#ifdef _WIN32
+    // LOCALE_SABBREVDAYNAME1 is Monday ... LOCALE_SABBREVDAYNAME7 Sunday.
+    return localeString(LOCALE_SABBREVDAYNAME1 + static_cast<LCTYPE>(weekday == 0 ? 6 : weekday - 1));
+#else
+    return dateData().dayAbbrev[weekday];
+#endif
+}
+
+std::wstring monthDayPattern() {
+#ifdef _WIN32
+    wchar_t picture[80] = L"d MMMM";
+    GetLocaleInfoEx(localeName(), LOCALE_SMONTHDAY, picture, 80);
+    return picture;
+#else
+    return dateData().monthDay;
+#endif
+}
+
+std::wstring formatDate(std::wstring_view picture, int year, int month, int day) {
+    if (year < 1601 || year > 9999 || month < 1 || month > 12 || day < 1 || day > 31) return {};
+#ifdef _WIN32
+    SYSTEMTIME t{};
+    t.wYear = static_cast<WORD>(year);
+    t.wMonth = static_cast<WORD>(month);
+    t.wDay = static_cast<WORD>(day);
+    const std::wstring pic(picture);
+    wchar_t buf[128];
+    if (GetDateFormatEx(localeName(), 0, &t, pic.c_str(), buf, 128, nullptr) <= 0) return {};
+    return buf;
+#else
+    if (day > daysInMonth(year, month)) return {};
+    return formatPicture(picture, year, month, day);
+#endif
+}
+
+std::wstring longDate(int year, int month, int day) {
+    if (year < 1601 || year > 9999 || month < 1 || month > 12 || day < 1 || day > 31) return {};
+#ifdef _WIN32
+    SYSTEMTIME t{};
+    t.wYear = static_cast<WORD>(year);
+    t.wMonth = static_cast<WORD>(month);
+    t.wDay = static_cast<WORD>(day);
+    wchar_t buf[128];
+    if (GetDateFormatEx(localeName(), DATE_LONGDATE, &t, nullptr, buf, 128, nullptr) <= 0) return {};
+    return buf;
+#else
+    if (day > daysInMonth(year, month)) return {};
+    return formatPicture(dateData().longDate, year, month, day);
 #endif
 }
 

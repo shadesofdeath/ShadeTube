@@ -26,7 +26,13 @@
 #include "player/Player.h"
 #include "youtube/MatchService.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include "app/WinCompat_linux.h"   // Sleep, GetEnvironmentVariableW
+
+#include <unistd.h>   // getpid
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -171,20 +177,19 @@ void saveNow() {
           });
 }
 
-std::string extLower(const std::wstring& path) {
-    const auto dot = path.rfind(L'.');
-    if (dot == std::wstring::npos) return {};
-    std::string e = toUtf8(path.substr(dot + 1));
-    for (auto& ch : e) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-    return e;
-}
-
 uint64_t fileStamp(const std::wstring& path) {
+#ifndef _WIN32
+    int64_t size = 0;
+    uint64_t mtime = 0;   // FILETIME ticks, as local::Entry keeps them
+    if (!local::fileInfo(path, size, mtime)) return 0;
+    return stampOf(size, mtime);
+#else
     WIN32_FILE_ATTRIBUTE_DATA fa{};
     if (!GetFileAttributesExW(local::openablePath(path).c_str(), GetFileExInfoStandard, &fa)) return 0;
     const int64_t size = static_cast<int64_t>(fa.nFileSizeHigh) << 32 | fa.nFileSizeLow;
     const uint64_t mtime = static_cast<uint64_t>(fa.ftLastWriteTime.dwHighDateTime) << 32 | fa.ftLastWriteTime.dwLowDateTime;
     return stampOf(size, mtime);
+#endif
 }
 
 // Where a file stands: nothing to do, its key still to look at (the tempo is known), or everything.
@@ -282,8 +287,12 @@ bool sourcesChanged() {
 
 // Worker: one batch. With `analyse`, a file is decoded unless its tags hold both the tempo and the key.
 std::vector<Done> runJob(std::vector<Candidate> batch, bool analyse, std::shared_ptr<std::atomic<bool>> cancel) {
+#ifdef _WIN32
     const int before = GetThreadPriority(GetCurrentThread());
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);   // never ahead of the player's work
+#endif
+    // Linux: left at normal priority. This is a shared pool thread and a raised nice value can't be taken back without
+    // privileges (RLIMIT_NICE), so lowering it here would slow every later job on the thread.
     std::vector<Done> out;
     for (auto& c : batch) {
         if (cancel->load()) break;
@@ -310,7 +319,9 @@ std::vector<Done> runJob(std::vector<Candidate> batch, bool analyse, std::shared
         d.c = std::move(c);
         out.push_back(std::move(d));
     }
+#ifdef _WIN32
     SetThreadPriority(GetCurrentThread(), before);
+#endif
     return out;
 }
 
@@ -406,7 +417,11 @@ std::wstring tempFileFor(const std::string& mime) {
     static std::atomic<int> n{0};
     const std::wstring ext = mime.find("webm") != std::string::npos ? L".webm" : L".m4a";
     return (std::filesystem::temp_directory_path() /
+#ifdef _WIN32
             (L"shadetube-analysis-" + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(n++) + ext))
+#else
+            (L"shadetube-analysis-" + std::to_wstring(static_cast<long>(::getpid())) + L"-" + std::to_wstring(n++) + ext))
+#endif
         .wstring();
 }
 

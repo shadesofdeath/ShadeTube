@@ -4,6 +4,7 @@
 #include "core/Http.h"
 #include "core/Proxy.h"
 
+#ifdef _WIN32
 #define SECURITY_WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -13,6 +14,15 @@
 #include <schannel.h>
 #include <security.h>
 #include <sspi.h>
+#else
+// Linux: POSIX sockets under the Winsock names, getifaddrs(), OpenSSL (randomness; TLS through app/NetStream_linux).
+#include "app/NetStream_linux.h"
+#include "app/SocketCompat_linux.h"
+
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <openssl/rand.h>
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -46,8 +56,13 @@ int waitReadable(SOCKET s, int timeoutMs) {
 }
 
 bool sendAll(SOCKET s, const char* data, size_t size) {
+#ifdef _WIN32
+    constexpr int kFlags = 0;
+#else
+    constexpr int kFlags = MSG_NOSIGNAL;   // a device that hung up must not raise SIGPIPE
+#endif
     while (size > 0) {
-        const int n = ::send(s, data, static_cast<int>(std::min<size_t>(size, 1 << 20)), 0);
+        const int n = static_cast<int>(::send(s, data, static_cast<int>(std::min<size_t>(size, 1 << 20)), kFlags));
         if (n <= 0) return false;
         data += n;
         size -= static_cast<size_t>(n);
@@ -57,6 +72,7 @@ bool sendAll(SOCKET s, const char* data, size_t size) {
 
 } // namespace
 
+#ifdef _WIN32
 WinsockScope::WinsockScope() {
     WSADATA wsa{};
     ok = WSAStartup(MAKEWORD(2, 2), &wsa) == 0;
@@ -65,6 +81,10 @@ WinsockScope::WinsockScope() {
 WinsockScope::~WinsockScope() {
     if (ok) WSACleanup();
 }
+#else
+WinsockScope::WinsockScope() { ok = true; }   // nothing to start on Linux
+WinsockScope::~WinsockScope() = default;
+#endif
 
 uintptr_t tcpConnect(const std::string& host, uint16_t port, int timeoutMs, std::string* error) {
     auto fail = [&](std::string why) {
@@ -75,6 +95,14 @@ uintptr_t tcpConnect(const std::string& host, uint16_t port, int timeoutMs, std:
     // targets are reached (an address from the network's answers could name any host): nothing goes past the proxy.
     if (proxy::named() && !http::isLocalHost(host, false) && !proxy::isLocalName(host))
         return fail(host + " is not on the local network (a proxy is set)");
+#ifndef _WIN32
+    std::string why;
+    const int fd = net::tcpConnect(host, port, timeoutMs, why, true);   // IPv4, as on Windows
+    if (fd < 0) return fail(why);
+    int noDelay = 1;
+    setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &noDelay, sizeof noDelay);
+    return static_cast<uintptr_t>(fd);
+#else
     addrinfo hints{};
     hints.ai_family = AF_INET;
     hints.ai_socktype = SOCK_STREAM;
@@ -109,6 +137,7 @@ uintptr_t tcpConnect(const std::string& host, uint16_t port, int timeoutMs, std:
     BOOL noDelay = TRUE;
     setsockopt(s, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&noDelay), sizeof noDelay);
     return static_cast<uintptr_t>(s);
+#endif
 }
 
 void closeSocket(uintptr_t s) {
@@ -124,7 +153,11 @@ std::string localAddressFor(const std::string& ip) {
     std::string out;
     if (inet_pton(AF_INET, ip.c_str(), &to.sin_addr) == 1 && ::connect(s, reinterpret_cast<sockaddr*>(&to), sizeof to) == 0) {
         sockaddr_in me{};
+#ifdef _WIN32
         int len = sizeof me;
+#else
+        socklen_t len = sizeof me;
+#endif
         if (getsockname(s, reinterpret_cast<sockaddr*>(&me), &len) == 0) {
             char buf[INET_ADDRSTRLEN] = {};
             if (inet_ntop(AF_INET, &me.sin_addr, buf, sizeof buf)) out = buf;
@@ -135,6 +168,7 @@ std::string localAddressFor(const std::string& ip) {
     return out;
 }
 
+#ifdef _WIN32
 std::vector<std::string> interfaceAddresses() {
     std::vector<std::string> out;
     std::vector<unsigned char> buf;
@@ -162,9 +196,32 @@ std::vector<std::string> interfaceAddresses() {
     return out;
 }
 
+#else
+std::vector<std::string> interfaceAddresses() {
+    std::vector<std::string> out;
+    ifaddrs* list = nullptr;
+    if (getifaddrs(&list) != 0) return out;
+    for (ifaddrs* a = list; a; a = a->ifa_next) {
+        if (!a->ifa_addr || a->ifa_addr->sa_family != AF_INET) continue;
+        if (!(a->ifa_flags & IFF_UP) || (a->ifa_flags & IFF_LOOPBACK) || !(a->ifa_flags & IFF_MULTICAST)) continue;
+        char ip[INET_ADDRSTRLEN] = {};
+        if (!inet_ntop(AF_INET, &reinterpret_cast<const sockaddr_in*>(a->ifa_addr)->sin_addr, ip, sizeof ip)) continue;
+        const std::string s = ip;
+        if (s.rfind("127.", 0) == 0 || s.rfind("169.254.", 0) == 0 || s == "0.0.0.0") continue;
+        if (std::find(out.begin(), out.end(), s) == out.end()) out.push_back(s);
+    }
+    freeifaddrs(list);
+    return out;
+}
+#endif
+
 std::string randomToken() {
     uint8_t b[16] = {};
+#ifdef _WIN32
     BCryptGenRandom(nullptr, b, sizeof b, BCRYPT_USE_SYSTEM_PREFERRED_RNG);
+#else
+    RAND_bytes(b, sizeof b);
+#endif
     static const char* hex = "0123456789abcdef";
     std::string out;
     for (uint8_t v : b) {
@@ -290,6 +347,7 @@ HttpResult httpRequest(const std::string& method, const std::string& url,
 }
 
 // ---- TLS (Schannel) --------------------------------------------------------------------------------------------------
+#ifdef _WIN32
 
 struct TlsClient::Impl {
     SOCKET s = INVALID_SOCKET;
@@ -516,5 +574,63 @@ void TlsClient::finish(int ms) {
     }
     close();
 }
+#else
+// ---- TLS (OpenSSL, app/NetStream_linux) -------------------------------------------------------------------------------
+// The same contract as Schannel's: TLS 1.2+, the device's certificate not checked (no name it could prove).
+
+struct TlsClient::Impl {
+    std::unique_ptr<net::Stream> stream;
+    std::atomic<bool> ready{false};
+};
+
+TlsClient::TlsClient() : impl_(std::make_unique<Impl>()) {}
+TlsClient::~TlsClient() = default;
+
+bool TlsClient::connect(const std::string& host, uint16_t port, int timeoutMs, std::string* error) {
+    std::string err;
+    const uintptr_t s = tcpConnect(host, port, timeoutMs, &err);
+    if (s == ~uintptr_t(0)) {
+        if (error) *error = err;
+        return false;
+    }
+    impl_->stream = std::make_unique<net::Stream>(static_cast<int>(s));
+    if (!impl_->stream->startTls(host, false, timeoutMs, err)) {
+        if (error) *error = err;
+        return false;
+    }
+    impl_->ready = true;
+    return true;
+}
+
+bool TlsClient::open() const { return impl_->ready && impl_->stream && !impl_->stream->closed(); }
+
+bool TlsClient::send(std::string_view data) { return open() && impl_->stream->writeAll(data.data(), data.size()); }
+
+int TlsClient::recv(std::string& out, int timeoutMs) {
+    if (!open()) return -1;
+    char buf[16384];
+    const int n = impl_->stream->read(buf, sizeof buf, std::max(0, timeoutMs));
+    if (n > 0) out.append(buf, static_cast<size_t>(n));
+    return n;
+}
+
+void TlsClient::close() {
+    if (impl_->stream) impl_->stream->shutdown();
+}
+
+void TlsClient::finish(int ms) {
+    if (open()) {
+        impl_->stream->shutdownWrite();
+        const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
+        std::string drop;
+        while (std::chrono::steady_clock::now() < until) {
+            const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(until - std::chrono::steady_clock::now()).count();
+            if (recv(drop, static_cast<int>(std::clamp<long long>(left, 1, 100))) < 0) break;
+            drop.clear();
+        }
+    }
+    close();
+}
+#endif
 
 } // namespace st::app::cast

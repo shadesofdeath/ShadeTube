@@ -418,8 +418,8 @@ public:
         if (t * x <= 0.001f) return;
         const float dy = (1 - ui::ease(ui::Ease::Decelerate, t)) * 8 + (1 - x) * 6;   // rises in, drops out
         c.pushOpacity(t * x);
-        c.pushTransform(D2D1::Matrix3x2F::Scale(0.98f + 0.02f * t, 0.98f + 0.02f * t, {panel_.cx(), panel_.y}) *
-                        D2D1::Matrix3x2F::Translation(0, dy));
+        c.pushTransform(gfx::Matrix::Scale(0.98f + 0.02f * t, 0.98f + 0.02f * t, {panel_.cx(), panel_.y}) *
+                        gfx::Matrix::Translation(0, dy));
         ui::paintOverlaySurface(c, panel_, ui::overlay::Elevation::Dialog, &material_);
         paintChildren(c);
         paintList(c);
@@ -737,7 +737,7 @@ private:
             const Item& it = shown_[row.item];
             const bool selected = i == sel_;
             const Rect art{r.x + 16, r.cy() - 16, 32, 32};
-            ID2D1Bitmap1* bmp = it.imageUrl.empty() ? nullptr
+            gfx::Bitmap* bmp = it.imageUrl.empty() ? nullptr
                                                     : gfx::ImageCache::get().request(it.imageUrl, static_cast<int>(32 * c.scale()));
             if (bmp) {
                 if (it.round) c.imageCircle(bmp, art);

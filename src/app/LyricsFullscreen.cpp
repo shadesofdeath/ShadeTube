@@ -626,8 +626,10 @@ void LyricsFullscreen::paint(Canvas& c) {
     const bool keyboard = w && w->focusVisible() && w->focusedWidget() && w->focusedWidget()->parent() == this;
     // The pointer resting on the top strip (a caption area: no mouse moves reach us there) keeps them too.
     bool overTop = false;
+#ifdef _WIN32
     if (POINT pt; w && GetCursorPos(&pt) && ScreenToClient(w->hwnd(), &pt))
         overTop = pt.y >= 0 && pt.y < kTopH * w->scale() && pt.x >= 0 && pt.x < r.w * w->scale();
+#endif
     if (ui::frame::realNow() - lastMove_ > kControlsIdleMs && !keyboard && !overTop) {
         if (controls_.target() > 0) controls_.to(0, ui::motion::slow);
     } else if (controls_.target() < 1) {

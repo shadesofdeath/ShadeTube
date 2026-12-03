@@ -3,8 +3,12 @@
 #include "core/Http.h"
 #include "core/Log.h"
 
+#ifdef _WIN32
 #include <windows.h>
 #include <bcrypt.h>
+#else
+#include <glib.h>   // SHA-256 (GChecksum)
+#endif
 
 #include <nlohmann/json.hpp>
 
@@ -297,6 +301,13 @@ std::vector<SponsorBlock::Segment> SponsorBlock::normalize(std::vector<Segment> 
 }
 
 std::string SponsorBlock::sha256Hex(std::string_view data) {
+#ifndef _WIN32
+    gchar* hexDigest = g_compute_checksum_for_data(G_CHECKSUM_SHA256, reinterpret_cast<const guchar*>(data.data()), data.size());
+    if (!hexDigest) throw std::runtime_error("SHA-256 (GLib) failed");
+    std::string out(hexDigest);   // lower-case hex, like the CNG branch
+    g_free(hexDigest);
+    return out;
+#else
     BCRYPT_ALG_HANDLE alg = nullptr;
     if (BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, 0) < 0)
         throw std::runtime_error("BCryptOpenAlgorithmProvider(SHA256) failed");
@@ -320,6 +331,7 @@ std::string SponsorBlock::sha256Hex(std::string_view data) {
         out.push_back(hex[b & 15]);
     }
     return out;
+#endif
 }
 
 std::vector<SponsorBlock::Segment> SponsorBlock::fetchSegments(const std::string& videoId,

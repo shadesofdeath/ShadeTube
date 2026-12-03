@@ -1,5 +1,14 @@
 #include "app/App.h"
 
+#ifndef _WIN32
+#include "app/WinCompat_linux.h"   // the Win32 names of the dev switches (GetEnvironmentVariableW...)
+
+#include <gio/gio.h>
+#include <gtk/gtk.h>
+#include <malloc.h>
+#include <cstring>
+#endif
+
 #include "app/Accounts.h"
 #include "app/CommandPalette.h"
 #include "app/Commands.h"
@@ -21,6 +30,7 @@
 #include "app/Router.h"
 #include "app/RuleListsPage.h"
 #include "app/Shell.h"
+#include "app/SmartShuffle.h"
 #include "app/Smtc.h"
 #include "app/Social.h"
 #include "app/Source.h"
@@ -55,6 +65,13 @@
 #include <fstream>
 #include <memory>
 #include <utility>
+
+#ifndef _WIN32
+#include "app/Installer.h"   // launch (restart)
+#include "app/Instance.h"    // a second launch's activate / link / command (GtkApplication)
+
+#include <unistd.h>
+#endif
 
 namespace st::app {
 
@@ -137,12 +154,50 @@ private:
 
 } // namespace
 
+#ifdef _WIN32
 bool systemUsesLightTheme() {
     DWORD value = 1, size = sizeof value;
     const LSTATUS st = RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
                                     L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &value, &size);
     return st != ERROR_SUCCESS || value != 0;   // no value: Windows' default app mode is light
 }
+#else
+namespace {
+// The desktop's interface settings (GNOME and the desktops that follow its schema): null when not installed.
+GSettings* interfaceSettings() {
+    static GSettings* settings = [] () -> GSettings* {
+        GSettingsSchemaSource* source = g_settings_schema_source_get_default();
+        GSettingsSchema* schema = source ? g_settings_schema_source_lookup(source, "org.gnome.desktop.interface", TRUE) : nullptr;
+        if (!schema) return nullptr;
+        const bool usable = g_settings_schema_has_key(schema, "color-scheme");
+        g_settings_schema_unref(schema);
+        return usable ? g_settings_new("org.gnome.desktop.interface") : nullptr;
+    }();
+    return settings;
+}
+} // namespace
+
+// Linux: the desktop's color scheme ("prefer-dark" / "prefer-light"); its "default", or no such setting: GTK's own
+// dark preference or a dark theme name; otherwise light (as Windows' default app mode).
+bool systemUsesLightTheme() {
+    if (GSettings* s = interfaceSettings()) {
+        gchar* scheme = g_settings_get_string(s, "color-scheme");
+        const bool dark = scheme && std::strcmp(scheme, "prefer-dark") == 0;
+        const bool light = scheme && std::strcmp(scheme, "prefer-light") == 0;
+        g_free(scheme);
+        if (dark || light) return light;
+    }
+    if (GtkSettings* gs = gtk_settings_get_default()) {
+        gboolean preferDark = FALSE;
+        gchar* name = nullptr;
+        g_object_get(gs, "gtk-application-prefer-dark-theme", &preferDark, "gtk-theme-name", &name, nullptr);
+        const bool darkName = name && std::strstr(name, "-dark") != nullptr;
+        g_free(name);
+        if (preferDark || darkName) return false;
+    }
+    return true;
+}
+#endif
 
 bool resolveLightTheme(ThemeMode mode) {
     switch (mode) {
@@ -204,6 +259,7 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
     wo.backdrop = s.micaBackdrop;   // Ayarlar › Görünüm › Mica arka plan (Windows 11)
     window_ = std::make_unique<ui::Window>(wo);
     c.window = window_.get();
+#ifdef _WIN32
     // A second launch (main.cpp) posts this to bring the running instance back from the tray / mini player.
     activateMsg_ = RegisterWindowMessageW(kActivateMessage);
     if (activateMsg_) ChangeWindowMessageFilterEx(window_->hwnd(), activateMsg_, MSGFLT_ALLOW, nullptr);
@@ -220,6 +276,10 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
         runCommand(cmd);
     };
     windowIcon_ = std::make_unique<winshell::WindowIcon>(window_->hwnd());
+#else
+    // Linux: a second launch arrives through the GtkApplication (app/Instance); the desktop file names the app and its
+    // icon; no taskbar buttons.
+#endif
     // Keyboard shortcut actions only App can carry out (its windows); the rest are app/Commands' own.
     commands::setHandler("now-playing", [this] {
         if (!shell_ || !ctx().toggleNowPlaying) return false;
@@ -267,6 +327,9 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
     commands::setHandler("mini-square", miniMode(mini::Mode::Square));
     commands::setHandler("mini-wide", miniMode(mini::Mode::Wide));
     commands::setHandler("mini-on-top", [this] {   // Ctrl+T
+#ifndef _WIN32
+        return false;   // GTK 4 cannot keep a window above the others: nothing to switch
+#else
         const bool on = !(mini_ ? mini_->onTop() : Settings::get().miniOnTop);
         if (mini_) {
             mini_->setOnTop(on);
@@ -276,12 +339,18 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
         }
         toast(on ? tr(L"Mini oynatıcı her zaman üstte") : tr(L"Mini oynatıcı artık üstte kalmıyor"));
         return true;
+#endif
     });
     commands::setHandler("show-window", [this] {
         // Global hotkey: the main window in front -> away (tray when it works, else minimized); otherwise bring the
         // app back (the mini player while it is open).
+#ifdef _WIN32
         const HWND h = window_->hwnd();
-        if (!mini_ && IsWindowVisible(h) && !IsIconic(h) && GetForegroundWindow() == h) {
+        const bool inFront = IsWindowVisible(h) && !IsIconic(h) && GetForegroundWindow() == h;
+#else
+        const bool inFront = window_->isShown() && !window_->isMinimized() && window_->isActive();
+#endif
+        if (!mini_ && inFront) {
             if (tray_ && tray_->added()) hideMainToTray();
             else window_->minimize();
         } else {
@@ -289,7 +358,11 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
         }
         return true;
     });
+#ifdef _WIN32
     commands::initGlobalHotkeys(window_->hwnd());
+#else
+    commands::initGlobalHotkeys(window_.get());
+#endif
     // Tooltips made with commands::keyTip name the action's current key (every window: the mini player's too).
     ui::Window::setTooltipHintResolver([](std::string_view id) { return commands::shortcutHint(id); });
 
@@ -321,6 +394,7 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
         }
         quit();
     };
+#ifdef _WIN32
     window_->onMessage = [this](UINT msg, WPARAM wp, LPARAM lp) {
         if (thumbBar_ && thumbBar_->handleMessage(msg, wp, lp)) return;
         if (activateMsg_ && msg == activateMsg_) {
@@ -371,6 +445,19 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
             }
         }
     };
+#else
+    // The desktop's light / dark switch while ShadeTube runs (Windows: WM_SETTINGCHANGE "ImmersiveColorSet").
+    if (GSettings* s = interfaceSettings())
+        g_signal_connect(s, "changed::color-scheme", G_CALLBACK(+[](GSettings*, gchar*, gpointer self) {
+                             if (themeMode() == ThemeMode::System) static_cast<App*>(self)->applyTheme();
+                         }),
+                         this);
+    if (GtkSettings* gs = gtk_settings_get_default())
+        g_signal_connect(gs, "notify::gtk-application-prefer-dark-theme", G_CALLBACK(+[](GObject*, GParamSpec*, gpointer self) {
+                             if (themeMode() == ThemeMode::System) static_cast<App*>(self)->applyTheme();
+                         }),
+                         this);
+#endif
     // System Media Transport Controls: the Windows media flyout, the lock screen and the hardware media keys.
     smtc_ = std::make_unique<Smtc>();
     smtc_->onButton = [this](Smtc::Button b) {
@@ -387,9 +474,27 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
     smtc_->onSeek = [this](int64_t ms) {
         if (player_) player_->seek(ms);
     };
+    // MPRIS (Linux) also lets the desktop set these and asks to show / quit / open a link; SMTC has none of them, so on
+    // Windows they never fire.
+    smtc_->onVolume = [this](double v) {
+        if (player_) player_->setVolume(static_cast<float>(v));
+    };
+    smtc_->onShuffle = [this](bool on) {
+        if (player_ && on != player_->shuffle()) smartshuffle::setMode(on ? smartshuffle::Mode::Shuffle : smartshuffle::Mode::Off);
+    };
+    smtc_->onLoop = [this](Smtc::Loop l) {
+        if (player_) player_->setRepeat(l == Smtc::Loop::Track ? RepeatMode::One : l == Smtc::Loop::Playlist ? RepeatMode::All : RepeatMode::Off);
+    };
+    smtc_->onRaise = [this] { activate(); };
+    smtc_->onQuit = [this] { quit(); };
+    smtc_->onOpenUri = [this](const std::string& uri) {
+        activate();
+        openLink(links::parse(std::wstring_view(toWide(uri))));
+    };
     // With SMTC, Windows routes the media keys to the current media session. A RegisterHotKey on the same keys
     // would swallow them before SMTC sees them (and steal them from every other player), so the global hotkeys
     // are only a fallback when SMTC is unavailable.
+#ifdef _WIN32
     if (!smtc_->init(window_->hwnd())) {
         mediaHotkeys_ = true;
         RegisterHotKey(window_->hwnd(), kHotkeyPlay, MOD_NOREPEAT, VK_MEDIA_PLAY_PAUSE);
@@ -397,6 +502,22 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
         RegisterHotKey(window_->hwnd(), kHotkeyPrev, MOD_NOREPEAT, VK_MEDIA_PREV_TRACK);
         RegisterHotKey(window_->hwnd(), kHotkeyStop, MOD_NOREPEAT, VK_MEDIA_STOP);
     }
+#else
+    smtc_->init(nullptr);   // MPRIS on the session bus: the desktop's media keys and controls
+#endif
+
+#ifndef _WIN32
+    // Linux: a second launch reaches this one through the GtkApplication (app/Instance, main_linux.cpp) instead of
+    // WM_COPYDATA / the registered messages: the window comes back, its link opens, its command runs.
+    instance::setHandlers({[this] { activate(); },
+                           [this](const std::wstring& link) {
+                               activate();
+                               openLink(links::parse(std::wstring_view(link)));
+                           },
+                           [this](const std::wstring& name) {
+                               if (const auto cmd = winshell::parseCommand(name); cmd != winshell::Command::None) postCommand(cmd);
+                           }});
+#endif
 
     gfx::ImageCache::get().onLoaded = [this] {
         window_->invalidate();
@@ -460,6 +581,7 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
     session_->onExpired = [this](const std::string& accountId) { spotifyExpired(accountId); };
     // The network coming back: a connect / token renewal waiting for its next try goes at once.
     netWatch_ = std::make_unique<NetworkWatch>([this] {
+        http::networkChanged();   // Linux: drop pooled connections and cached names; Windows: nothing to do
         if (session_) session_->networkChanged();
     });
     c.showConnect = [this](bool on) {
@@ -516,7 +638,12 @@ void App::startLogin() {
         toast(tr(L"Spotify girişi tamamlanmadı."), true);
         return;
     }
-    LoginWindow::open(window_->hwnd(), slot.webViewDir.wstring(), [this, slot](std::string spDc) {
+#ifdef _WIN32
+    void* const parent = window_->hwnd();
+#else
+    void* const parent = window_->gtkWindow();
+#endif
+    LoginWindow::open(parent, slot.webViewDir.wstring(), [this, slot](std::string spDc) {
         if (spDc.empty()) {
             session_->finishLogin(slot, {});
             toast(tr(L"Spotify girişi tamamlanmadı."));
@@ -593,10 +720,17 @@ bool g_servicesKept = false;
 bool App::servicesKept() { return g_servicesKept; }
 
 App::~App() {
+#ifdef _WIN32
     if (window_) SetPropW(window_->hwnd(), kExitingProp, reinterpret_cast<HANDLE>(1));   // a launch now waits for us
+#else
+    instance::beginExit();   // the same on Linux (quit() did it already unless another way ended the loop)
+#endif
     smtc_.reset();   // while its window still exists; drops any queued button callbacks
     commands::shutdownGlobalHotkeys();
     commands::clearHandlers();   // they capture this
+#ifndef _WIN32
+    instance::clearHandlers();   // they capture this too
+#endif
     persist();       // also stores the mini player position while it is still on screen; the persist hooks stop the
                      // features' long pool work (a sync listing, imports, scans, podcast downloads, video lookups)
     ctx().downloads.shutdown();   // the active download stops (its record was saved queued just now)
@@ -608,17 +742,26 @@ App::~App() {
     c.restartApp = nullptr;
     c.quitApp = nullptr;
     gfx::ImageCache::get().onLoaded = nullptr;
+#ifdef _WIN32
     if (mini_) winshell::clearWindowIdentity(mini_->hwnd());
+#endif
     mini_.reset();
     tray_.reset();   // NIM_DELETE: no ghost icon left in the notification area
+#ifdef _WIN32
     if (lowMemory_) CloseHandle(lowMemory_);
     if (mediaHotkeys_)
         for (int id : {kHotkeyPlay, kHotkeyNext, kHotkeyPrev, kHotkeyStop}) UnregisterHotKey(window_->hwnd(), id);
+#endif
     c.router = nullptr;
+#ifdef _WIN32
     thumbBar_.reset();
     windowIcon_.reset();   // the class icon back while the window still exists
     winshell::clearWindowIdentity(window_->hwnd());
     RemovePropW(window_->hwnd(), kExitingProp);
+#else
+    if (GSettings* s = interfaceSettings()) g_signal_handlers_disconnect_by_data(s, this);
+    if (GtkSettings* gs = gtk_settings_get_default()) g_signal_handlers_disconnect_by_data(gs, this);
+#endif
     window_.reset();
     c.window = nullptr;
     player_.reset();
@@ -911,6 +1054,11 @@ void App::syncSmtc() {
     smtc_->setNavigation(true, player_->order().size() > 1);   // previous() always restarts or steps back
     const int64_t duration = player_->durationMs() > 0 ? player_->durationMs() : t->durationMs;
     smtc_->setTimeline(player_->positionMs(), duration);
+    // MPRIS (Linux) shows these too; no-ops on Windows.
+    smtc_->setVolume(player_->volume());
+    smtc_->setShuffle(player_->shuffle());
+    const RepeatMode r = player_->repeat();
+    smtc_->setLoop(r == RepeatMode::One ? Smtc::Loop::Track : r == RepeatMode::All ? Smtc::Loop::Playlist : Smtc::Loop::None);
 }
 
 void App::syncDiscord() {
@@ -1084,9 +1232,13 @@ void App::manageMemory() {
     if (onScreen) offScreenSince_ = -1;
     else if (offScreenSince_ < 0) offScreenSince_ = now;
 
+#ifdef _WIN32
     if (!lowMemory_) lowMemory_ = CreateMemoryResourceNotification(LowMemoryResourceNotification);
     BOOL low = FALSE;
     if (lowMemory_ && !QueryMemoryResourceNotification(lowMemory_, &low)) low = FALSE;
+#else
+    const bool low = false;   // Linux: no system low-memory signal to follow (the kernel reclaims the page cache)
+#endif
     const bool respondToLow = low && !lowMemoryHandled_;
     lowMemoryHandled_ = low;
 
@@ -1094,14 +1246,22 @@ void App::manageMemory() {
     if (device.ready() && offScreenSince_ >= 0 && (now - offScreenSince_ >= kGraphicsIdleMs || respondToLow)) {
         const uint64_t before = mem::take().privateCommit;
         device.release();
+#ifdef _WIN32
         HeapCompact(GetProcessHeap(), 0);
         SetProcessWorkingSetSize(GetCurrentProcess(), static_cast<SIZE_T>(-1), static_cast<SIZE_T>(-1));
+#else
+        malloc_trim(0);   // freed heap pages back to the system
+#endif
         ST_LOG_INFO("mem", "graphics released{}: commit {} -> {} MB", respondToLow ? " (low memory)" : "", before >> 20,
                     mem::take().privateCommit >> 20);
     } else if (respondToLow) {
         gfx::ImageCache::get().trim(0.f, true);   // keeps what is on screen
         device.trim();
+#ifdef _WIN32
         HeapCompact(GetProcessHeap(), 0);
+#else
+        malloc_trim(0);
+#endif
         ST_LOG_INFO("mem", "low memory: caches trimmed");
     } else if (onScreen && device.ready()) {
         // On screen. Covers of pages left two steps back (and of a closed Now Playing) go once unpainted for a while;
@@ -1127,7 +1287,11 @@ void App::housekeeping() {
     if (!startupTrimmed_ && ui::frame::realNow() > startedAt_ + 6000) {
         startupTrimmed_ = true;
         gfx::Device::get().trim();
+#ifdef _WIN32
         SetProcessWorkingSetSize(GetCurrentProcess(), static_cast<SIZE_T>(-1), static_cast<SIZE_T>(-1));
+#else
+        malloc_trim(0);
+#endif
     }
     reportDamagedFiles();
     auto& s = Settings::get();
@@ -1182,9 +1346,14 @@ void App::openMini() {
     // through the window procedure. The main window stays as it is.
     try {
         if (!mini_) {
+#ifdef _WIN32
             mini_ = std::make_unique<MiniPlayer>(window_->hwnd());
+#else
+            mini_ = std::make_unique<MiniPlayer>(window_.get());
+#endif
             mini_->onExpand = [this] { closeMini(); };
             mini_->onClose = [this] { closeMini(); };
+#ifdef _WIN32
             mini_->onMessage = [this](UINT msg, WPARAM wp, LPARAM) {
                 if (activateMsg_ && msg == activateMsg_) postActivate();
                 if (commandMsg_ && msg == commandMsg_) postCommand(static_cast<winshell::Command>(wp));
@@ -1192,6 +1361,7 @@ void App::openMini() {
             if (activateMsg_) ChangeWindowMessageFilterEx(mini_->hwnd(), activateMsg_, MSGFLT_ALLOW, nullptr);
             if (commandMsg_) ChangeWindowMessageFilterEx(mini_->hwnd(), commandMsg_, MSGFLT_ALLOW, nullptr);
             winshell::setWindowIdentity(mini_->hwnd());   // the same app for the shell (grouping, pinning)
+#endif
         }
         mini_->sync();
         mini_->show();   // first, so activation moves straight to the mini player instead of another app
@@ -1201,8 +1371,8 @@ void App::openMini() {
         toast(tr(L"Mini oynatıcı açılamadı."), true);
         return;
     }
-    if (IsWindowVisible(window_->hwnd())) {
-        ShowWindow(window_->hwnd(), SW_HIDE);
+    if (window_->isShown()) {
+        window_->show(SW_HIDE);
         trimMemory();
     }
     ST_LOG_INFO("mini", "mini player opened");
@@ -1212,7 +1382,9 @@ void App::closeMini() {
     if (!mini_) return;
     showMain();      // first, so activation goes back to the main window rather than another app
     mini_->hide();   // stores the position
+#ifdef _WIN32
     winshell::clearWindowIdentity(mini_->hwnd());
+#endif
     // This usually runs inside the mini window's own message handler (button click / WM_CLOSE): destroy it once
     // that handler has returned. The closure owns it until the dispatcher has run.
     std::shared_ptr<MiniPlayer> dying(std::move(mini_));
@@ -1221,6 +1393,13 @@ void App::closeMini() {
 }
 
 void App::showMain() {
+#ifndef _WIN32
+    // GTK: present() shows, restores a minimized window and asks the desktop for the focus; maximized stays.
+    if (!everShown_) everShown_ = true;
+    window_->show(SW_SHOW);
+    window_->invalidate();
+    return;
+#else
     const HWND h = window_->hwnd();
     if (!everShown_) {   // hidden since an autostart into the tray: the first show applies the saved placement
         everShown_ = true;
@@ -1233,11 +1412,12 @@ void App::showMain() {
     else if (!IsWindowVisible(h)) ShowWindow(h, SW_SHOW);   // keeps the maximized state
     SetForegroundWindow(h);
     window_->invalidate();
+#endif
 }
 
 void App::hideMainToTray() {
     if (mini_) return;   // the main window is already hidden while the mini player is open
-    ShowWindow(window_->hwnd(), SW_HIDE);
+    window_->show(SW_HIDE);
     trimMemory();
     ST_LOG_INFO("tray", "main window hidden to the tray");
     // Explain it once (a marker file next to settings.json remembers that the hint was shown).
@@ -1299,9 +1479,22 @@ void App::quit() {
     if (mini_) mini_->savePosition();
     saveMainPlacement();
     running_ = false;
+#ifndef _WIN32
+    instance::beginExit();   // a launch from now on starts a new ShadeTube (after this one) instead of forwarding to it
+#endif
 }
 
 void App::restart() {
+#ifndef _WIN32
+    // Linux: the new process waits for this one to exit (main_linux.cpp: --restart-after, then the instance lock). An
+    // AppImage restarts from its own file (commands::autostartExe), not from the mount that goes away with us.
+    const std::filesystem::path exe = commands::autostartExe();
+    if (exe.empty() || !installer::launch(exe, L"--restart-after " + std::to_wstring(static_cast<long>(getpid())))) {
+        toast(tr(L"ShadeTube yeniden başlatılamadı"), true);
+        return;
+    }
+    quit();
+#else
     wchar_t exe[MAX_PATH];
     const DWORD n = GetModuleFileNameW(nullptr, exe, MAX_PATH);
     if (n == 0 || n >= MAX_PATH) return;
@@ -1316,11 +1509,23 @@ void App::restart() {
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
     quit();
+#endif
 }
 
 void App::saveMainPlacement() {
     window_->setFullscreen(false);   // the visualizer's full screen: the placement to keep is the one before it
     auto& st = Settings::get();
+#ifndef _WIN32
+    // Linux: the size only (the desktop places windows); a maximized window keeps its last restored size.
+    st.window.maximized = window_->isMaximized();
+    if (!st.window.maximized && !window_->isMinimized() && window_->isShown()) {
+        const auto c = window_->clientRect();
+        st.window.width = static_cast<int>(std::lround(c.w * window_->zoom()));   // logical pixels (GTK's DIPs)
+        st.window.height = static_cast<int>(std::lround(c.h * window_->zoom()));
+    }
+    st.markDirty();
+    return;
+#else
     WINDOWPLACEMENT wp{sizeof wp};
     if (!GetWindowPlacement(window_->hwnd(), &wp)) return;   // works while hidden too (tray / mini player)
     const float sc = window_->dpiScale();   // DIPs of the monitor: the zoom (Arayüz ölçeği) never resizes the window
@@ -1330,13 +1535,18 @@ void App::saveMainPlacement() {
     st.window.width = static_cast<int>((wp.rcNormalPosition.right - wp.rcNormalPosition.left) / sc);
     st.window.height = static_cast<int>((wp.rcNormalPosition.bottom - wp.rcNormalPosition.top) / sc);
     st.markDirty();
+#endif
 }
 
 void App::trimMemory() {
     gfx::ImageCache::get().trim(0.25f);
     gfx::Icons::clear();
     gfx::Device::get().trim();
+#ifdef _WIN32
     SetProcessWorkingSetSize(GetCurrentProcess(), static_cast<SIZE_T>(-1), static_cast<SIZE_T>(-1));
+#else
+    malloc_trim(0);   // freed heap pages back to the system
+#endif
 }
 
 void App::applyTheme() {
@@ -1368,6 +1578,10 @@ void App::applyTheme() {
 }
 
 void App::syncThumbBar() {
+#ifndef _WIN32
+    // Linux: no taskbar buttons or progress (MPRIS carries the controls).
+    (void)playErrorAt_;
+#else
     if (!thumbBar_) return;
     winshell::ThumbBar::State st;
     st.hasTrack = player_ && player_->current();
@@ -1394,6 +1608,7 @@ void App::syncThumbBar() {
         in.recentError = playErrorAt_ >= 0 && now - playErrorAt_ < 4000;
     }
     thumbBar_->setProgress(winshell::progressFor(in));
+#endif
 }
 
 double App::syncAccentIcons() {
@@ -1407,7 +1622,9 @@ double App::syncAccentIcons() {
     if (now < iconsAt_ + kMinInterval) return iconsAt_ + kMinInterval;
     iconsAt_ = now;
     iconRgb_ = rgb;
+#ifdef _WIN32
     if (windowIcon_) windowIcon_->apply(rgb);
+#endif
     if (tray_) tray_->setAccent(rgb);
     ST_LOG_DEBUG("app", "icons in accent #{:06X}", rgb);
     return 1e300;
@@ -1471,14 +1688,24 @@ int App::run() {
         float x = 0, y = 0, ms = 2000;
         if (swscanf_s(v, L"%f,%f@%f", &x, &y, &ms) >= 2) hoverAt.emplace(gfx::Point{x, y}, ms);
     }
+#ifdef _WIN32
     MSG msg;
+#endif
     while (running_) {
+#ifdef _WIN32
         // Pump everything that's queued.
         while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
             if (msg.message == WM_QUIT) running_ = false;
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
+#else
+        // GLib's main context runs everything: GTK input, ui::Window's frame pump (each window that needs a frame is
+        // drawn at its frame clock's tick), Dispatcher posts and timers. Whatever is ready (bounded: sources that are
+        // always ready must not starve the app's clock), then the app's own clock.
+        for (int i = 0; i < 64 && g_main_context_iteration(nullptr, FALSE); ++i) {
+        }
+#endif
         if (!running_) break;
         const double now = ui::frame::realNow();
         if (now >= nextHousekeeping) {
@@ -1505,8 +1732,8 @@ int App::run() {
             const bool hidden = text[0] == L'~';
             if (hidden) {
                 text.erase(0, 1);
-                if (mini_) ShowWindow(mini_->hwnd(), SW_HIDE);
-                ShowWindow(window_->hwnd(), SW_HIDE);
+                if (mini_) mini_->window()->show(SW_HIDE);
+                window_->show(SW_HIDE);
             }
             const bool error = !text.empty() && text[0] == L'!';
             if (error) text.erase(0, 1);
@@ -1525,6 +1752,7 @@ int App::run() {
             captureScreenshot();
             continue;
         }
+#ifdef _WIN32
         // Render every shown window that needs a frame: the main window and, while open, the mini player. Hidden
         // windows (tray, main window behind the mini player) never need one and never schedule a wake-up.
         bool drew = false;
@@ -1562,6 +1790,25 @@ int App::run() {
         if (!toasted) wake = std::min(wake, start + options_.toastAtMs);
         const DWORD timeout = static_cast<DWORD>(std::clamp(wake - ui::frame::realNow(), 0.0, 60000.0));
         MsgWaitForMultipleObjectsEx(0, nullptr, timeout, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+#else
+        // Idle: sleep in the main context until input, a post, a window's frame (the frame pump wakes it) or the
+        // app's next scheduled work.
+        double wake = nextHousekeeping;
+        if (player_ && player_->isPlaying()) wake = std::min(wake, nextSmtc);   // paused: idle stays 0% CPU
+        if (sponsorActive()) wake = std::min(wake, nextSponsor);
+        wake = std::min(wake, iconsWake);
+        if (hoverAt) wake = std::min(wake, start + hoverAt->second);
+        if (options_.screenshotAfterMs > 0 && !shot) wake = std::min(wake, start + options_.screenshotAfterMs);
+        if (!themeSwitched) wake = std::min(wake, start + options_.themeSwitchAtMs);
+        if (!toasted) wake = std::min(wake, start + options_.toastAtMs);
+        const auto timeout = static_cast<guint>(std::clamp(std::ceil(wake - ui::frame::realNow()), 0.0, 60000.0));
+        GSource* timer = g_timeout_source_new(timeout);
+        g_source_set_callback(timer, [](gpointer) -> gboolean { return G_SOURCE_REMOVE; }, nullptr, nullptr);
+        g_source_attach(timer, nullptr);
+        g_main_context_iteration(nullptr, TRUE);
+        g_source_destroy(timer);
+        g_source_unref(timer);
+#endif
     }
     housekeeping();
     return 0;

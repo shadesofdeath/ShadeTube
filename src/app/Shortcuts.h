@@ -10,7 +10,9 @@
 //
 // Standalone (core only): tests/shortcuts compiles it directly. The handlers, the key dispatch, the global hotkey
 // registration (app/Commands) and the Ayarlar › KLAVYE rows (app/SystemSettings.cpp) are app-side.
-#include <windows.h>
+// Windows: <windows.h>. Linux: ui/Platform.h's virtual-key names; the layout's characters come from ui::sys::keyChar
+// (Window_gtk.cpp), so a program compiling this needs st_ui there.
+#include "ui/Platform.h"
 
 #include <map>
 #include <optional>
@@ -91,7 +93,11 @@ std::string actionFor(const Overrides& o, const Combo& c, bool global);
 // a key that types "+" or "=", "-" or "0" on `layout` (nullptr = the calling thread's) as Plus, Minus or 0 without
 // Shift: Ctrl+Shift+4 on Turkish Q (no Plus key there), Ctrl+Shift+= on US. Same modifiers otherwise; nullopt for
 // every other key.
+#ifdef _WIN32
 std::optional<Combo> fallback(const Combo& c, HKL layout = nullptr);
+#else
+std::optional<Combo> fallback(const Combo& c);   // the keyboard layout of the latest key press
+#endif
 // Binds `c` (empty = unbind) to `id`. Any other action of the same scope that had `c` loses it (an explicit ""
 // entry). Returns those actions' ids. A binding equal to the default is stored as "no entry".
 std::vector<std::string> assign(Overrides& o, std::string_view id, const Combo& c, bool global);

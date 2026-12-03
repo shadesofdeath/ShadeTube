@@ -4,10 +4,14 @@
 // as LCMapStringEx(tr-TR, LCMAP_LINGUISTIC_CASING) does on Windows).
 #include "core/Utf.h"
 
+#include "core/I18n.h"
+
 #include <glib.h>
 
+#include <cerrno>
 #include <cstring>
 #include <cwchar>
+#include <string>
 
 static_assert(sizeof(wchar_t) == 4, "Utf_linux.cpp expects a 32-bit wchar_t");
 
@@ -85,6 +89,23 @@ std::string toUtf8(std::wstring_view w) {
     return out;
 }
 
+std::wstring fromUtf16(std::u16string_view u) {
+    std::wstring out;
+    out.reserve(u.size());
+    for (size_t i = 0; i < u.size(); ++i) {
+        const char16_t c = u[i];
+        if (c >= 0xD800 && c <= 0xDBFF && i + 1 < u.size() && u[i + 1] >= 0xDC00 && u[i + 1] <= 0xDFFF) {
+            out.push_back(static_cast<wchar_t>(0x10000 + ((c - 0xD800) << 10) + (u[i + 1] - 0xDC00)));
+            ++i;
+        } else if (c >= 0xD800 && c <= 0xDFFF) {
+            out.push_back(L'\uFFFD');
+        } else {
+            out.push_back(static_cast<wchar_t>(c));
+        }
+    }
+    return out;
+}
+
 // Casing follows the UI language (i18n::init): tr-TR maps i -> İ, en-US i -> I. Set once at startup.
 static const wchar_t* g_caseLocale = L"tr-TR";
 void setCaseLocale(const wchar_t* localeName) { g_caseLocale = localeName; }
@@ -139,6 +160,92 @@ std::wstring foldForSearch(std::wstring_view s) {
         out.push_back(c == L'ı' ? L'i' : c);
     }
     return out;
+}
+
+bool isAlnum(wchar_t c) { return g_unichar_isalnum(static_cast<gunichar>(c)) != FALSE; }
+
+std::wstring toLowerSimple(std::wstring_view s) { return mapCase(s, false, false); }
+
+bool equalsIgnoreCase(std::wstring_view a, std::wstring_view b) {
+    if (a.size() != b.size()) return false;
+    for (size_t i = 0; i < a.size(); ++i)
+        if (a[i] != b[i] && g_unichar_toupper(static_cast<gunichar>(a[i])) != g_unichar_toupper(static_cast<gunichar>(b[i])))
+            return false;
+    return true;
+}
+
+namespace {
+
+// GLib's collation key of the case-folded text: by numbers ("2" < "10") or plain.
+std::string collationKey(std::wstring_view s, bool digitsAsNumbers) {
+    if (s.empty()) return {};
+    const std::string utf8 = toUtf8(s);
+    gchar* folded = g_utf8_casefold(utf8.data(), static_cast<gssize>(utf8.size()));
+    if (!folded) return utf8;
+    gchar* key = digitsAsNumbers ? g_utf8_collate_key_for_filename(folded, -1) : g_utf8_collate_key(folded, -1);
+    g_free(folded);
+    if (!key) return utf8;
+    std::string out(key);
+    g_free(key);
+    return out;
+}
+
+} // namespace
+
+int compareText(std::wstring_view a, std::wstring_view b, bool digitsAsNumbers) {
+    const int c = collationKey(a, digitsAsNumbers).compare(collationKey(b, digitsAsNumbers));
+    return c < 0 ? -1 : c > 0 ? 1 : 0;
+}
+
+std::string sortKey(std::wstring_view s) { return collationKey(s, true); }
+
+std::string fromCodePage(std::string_view bytes, unsigned codePage) {
+    if (bytes.empty()) return {};
+    if (codePage == 0) {   // the ANSI code page Windows has for the UI language
+        const std::string_view lang = i18n::current().code;
+        codePage = lang == "tr" ? 1254 : lang == "ru" || lang == "uk" ? 1251 : lang == "ja" ? 932 : lang == "ko" ? 949 : 1252;
+    }
+    if (codePage == 65001) return toUtf8(toWide(bytes));
+    std::wstring out;
+    out.reserve(bytes.size());
+    if (codePage == 28591) {   // ISO-8859-1: the bytes are the code points
+        for (const char c : bytes) out.push_back(static_cast<wchar_t>(static_cast<unsigned char>(c)));
+        return toUtf8(out);
+    }
+    if (codePage == 1252) {   // Windows-1252: 0x80..0x9F per its table, the five holes kept as C1 controls like Windows
+        static constexpr char16_t kHigh[32] = {0x20AC, 0x81,   0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,
+                                               0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x8D,   0x017D, 0x8F,
+                                               0x90,   0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
+                                               0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x9D,   0x017E, 0x0178};
+        for (const char ch : bytes) {
+            const auto c = static_cast<unsigned char>(ch);
+            out.push_back(c >= 0x80 && c <= 0x9F ? static_cast<wchar_t>(kHigh[c - 0x80]) : static_cast<wchar_t>(c));
+        }
+        return toUtf8(out);
+    }
+    // Others through iconv ("CP1254", "CP932"...): a byte it refuses becomes U+FFFD and the conversion goes on.
+    const std::string name = "CP" + std::to_string(codePage);
+    GIConv cd = g_iconv_open("UTF-8", name.c_str());
+    if (cd == reinterpret_cast<GIConv>(-1)) return toUtf8(toWide(bytes));   // unknown here: read as UTF-8
+    std::string result;
+    result.reserve(bytes.size() * 2);
+    gchar* in = const_cast<gchar*>(bytes.data());
+    gsize inLeft = bytes.size();
+    char buf[1024];
+    while (inLeft > 0) {
+        gchar* outp = buf;
+        gsize outLeft = sizeof buf;
+        const gsize r = g_iconv(cd, &in, &inLeft, &outp, &outLeft);
+        result.append(buf, static_cast<size_t>(outp - buf));
+        if (r != static_cast<gsize>(-1)) break;
+        if (errno == E2BIG) continue;
+        result += "\xEF\xBF\xBD";   // EILSEQ / EINVAL: U+FFFD for the byte, then on
+        ++in;
+        --inLeft;
+        g_iconv(cd, nullptr, nullptr, nullptr, nullptr);
+    }
+    g_iconv_close(cd);
+    return result;
 }
 
 } // namespace st

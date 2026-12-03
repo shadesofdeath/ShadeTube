@@ -14,6 +14,7 @@
 #include "ui/Widget.h"
 
 #include <functional>
+#include <memory>
 #include <string>
 
 namespace st::ui {
@@ -87,6 +88,9 @@ private:
     bool wasActive_ = true;      // the window was active at the last paint (activation restarts the blink)
     bool lastTypedSpace_ = false;
     wchar_t pendingHigh_ = 0;    // a typed surrogate pair's first half, until the second arrives
+#ifndef _WIN32
+    std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);   // a paste's callback checks the field still exists
+#endif
     textedit::History history_;
     Rect caretWin_{};            // the caret at the last paint, window DIPs (caretRect)
     Anim hover_, focusA_;

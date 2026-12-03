@@ -19,6 +19,10 @@
 #include <optional>
 #include <unordered_map>
 
+#ifndef _WIN32
+#include "app/WinCompat_linux.h"
+#endif
+
 namespace st::app {
 
 namespace {
@@ -810,8 +814,7 @@ public:
                 layout = gfx::makeFamilyLayout(family, family, 15, 500, r.w * 0.62f);
             }
             if (layout) {
-                DWRITE_TEXT_METRICS m{};
-                layout->GetMetrics(&m);
+                const gfx::TextMetrics m = gfx::textMetrics(layout.Get());
                 c.text(layout.Get(), r.x + 12, r.cy() - m.height * 0.5f, selected ? accent().base : col.fgPrimary);
             }
             if (!e.note.empty())
@@ -835,7 +838,7 @@ private:
     }
     std::vector<Entry> all_;
     std::vector<size_t> shown_;
-    std::unordered_map<size_t, Microsoft::WRL::ComPtr<IDWriteTextLayout4>> layouts_;
+    std::unordered_map<size_t, gfx::ComPtr<gfx::TextLayout>> layouts_;
     int cursor_ = 0, hot_ = -1;
 };
 

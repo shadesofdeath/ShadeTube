@@ -10,6 +10,8 @@
 //
 // URL protocol: HKCU\Software\Classes\shadetube (URL:ShadeTube Protocol), shell\open\command =
 // "<exe>" --open-link "%1": a clicked link starts ShadeTube, or main.cpp hands it to the running instance.
+// Linux: the desktop file says MimeType=x-scheme-handler/shadetube (the package installs it) and the link reaches the
+// running instance through the GtkApplication (app/Instance.h); the forwarding / protocol functions below are Windows'.
 //
 // Standalone (tests/jam compiles it): app/JamCrypto, app/JamMqtt (broker URLs) and the Windows SDK.
 #include "app/JamCrypto.h"
@@ -63,6 +65,7 @@ std::string blendTopicBase(const Bytes& blendId);
 // The room's short fingerprint for logs (first 8 hex digits of the topic hash; reveals nothing about the key).
 std::string roomTag(const Bytes& roomId);
 
+#ifdef _WIN32
 // ---- A link for the running instance --------------------------------------------------------------------------------
 // A second launch (`ShadeTube.exe --open-link <link>`, e.g. a clicked shadetube: link) hands the link to the running
 // ShadeTube as WM_COPYDATA (dwData = kOpenLinkCopyData, UTF-16 text without the terminator) and exits.
@@ -83,5 +86,6 @@ bool registerUrlProtocol(const std::filesystem::path& exe, const std::wstring& k
 // The command the key holds now ("" = not registered).
 std::wstring registeredCommand(const std::wstring& keyPath);
 bool unregisterUrlProtocol(const std::wstring& keyPath);
+#endif
 
 } // namespace st::app::jam

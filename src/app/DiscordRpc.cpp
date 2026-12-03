@@ -4,7 +4,20 @@
 
 #include <nlohmann/json.hpp>
 
+#ifdef _WIN32
 #include <windows.h>
+#else
+// Linux: Discord's IPC is a unix socket, $XDG_RUNTIME_DIR/discord-ipc-<n> (also inside Flatpak / Snap runtime dirs).
+#include <cerrno>
+#include <cstdlib>
+#include <fcntl.h>
+#include <poll.h>
+#include <pthread.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <unistd.h>
+#include <vector>
+#endif
 
 #include <algorithm>
 #include <cctype>
@@ -110,6 +123,8 @@ struct Frame {
 // ============================================================================================================
 
 struct DiscordRpc::Impl {
+#ifdef _WIN32
+    using IoSize = DWORD;
     explicit Impl(std::wstring pipeBase) : base(std::move(pipeBase)) {
         stopEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
         ioEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
@@ -127,6 +142,51 @@ struct DiscordRpc::Impl {
         if (ioEvent) CloseHandle(ioEvent);
         if (stopEvent) CloseHandle(stopEvent);
     }
+    bool ioReady() const { return stopEvent && ioEvent; }
+#else
+    using IoSize = uint32_t;
+    explicit Impl(std::wstring pipeBase) : base(std::move(pipeBase)) {
+        if (pipe2(stopFds, O_CLOEXEC | O_NONBLOCK) != 0) stopFds[0] = stopFds[1] = -1;
+    }
+
+    ~Impl() {
+        {
+            std::lock_guard lk(m);
+            stop = true;
+        }
+        if (stopFds[1] >= 0) (void)!::write(stopFds[1], "x", 1);
+        cv.notify_all();
+        if (thread.joinable()) thread.join();
+        closePipe();
+        for (int& fd : stopFds)
+            if (fd >= 0) ::close(fd);
+    }
+    bool ioReady() const { return stopFds[0] >= 0; }
+
+    // The sockets to try: a test's base + 0..9, else discord-ipc-0..9 in each place a Discord client puts it.
+    std::vector<std::string> socketPaths() const {
+        std::vector<std::string> out;
+        std::string b;
+        for (wchar_t c : base) b += static_cast<char>(c);   // test seam: an ASCII path prefix
+        if (!b.empty()) {
+            for (int i = 0; i < 10; ++i) out.push_back(b + std::to_string(i));
+            return out;
+        }
+        std::vector<std::string> dirs;
+        const char* run = std::getenv("XDG_RUNTIME_DIR");
+        if (run && *run) {
+            dirs.push_back(run);
+            dirs.push_back(std::string(run) + "/app/com.discordapp.Discord");   // Flatpak Discord
+            dirs.push_back(std::string(run) + "/app/dev.vencord.Vesktop");      // Flatpak Vesktop
+            dirs.push_back(std::string(run) + "/snap.discord");                 // Snap Discord
+        }
+        if (const char* tmp = std::getenv("TMPDIR"); tmp && *tmp) dirs.push_back(tmp);
+        dirs.push_back("/tmp");
+        for (int i = 0; i < 10; ++i)
+            for (const auto& d : dirs) out.push_back(d + "/discord-ipc-" + std::to_string(i));
+        return out;
+    }
+#endif
 
     // ---- shared state (guarded by m) -------------------------------------------------------------------
     mutable std::mutex m;
@@ -142,9 +202,14 @@ struct DiscordRpc::Impl {
 
     // ---- worker-only state -------------------------------------------------------------------------------
     std::wstring base;
+#ifdef _WIN32
     HANDLE pipe = INVALID_HANDLE_VALUE;
     HANDLE stopEvent = nullptr;
     HANDLE ioEvent = nullptr;
+#else
+    int fd = -1;               // the connected unix socket
+    int stopFds[2] = {-1, -1}; // written by ~Impl: wakes every poll
+#endif
     std::string connectedAppId;
     std::string lastAttemptAppId;
     bool remoteHasActivity = false;
@@ -158,7 +223,7 @@ struct DiscordRpc::Impl {
 
     // Caller holds m.
     void ensureThreadLocked() {
-        if (started || stop || appId.empty() || !stopEvent || !ioEvent) return;
+        if (started || stop || appId.empty() || !ioReady()) return;
         started = true;
         thread = std::thread([this] { run(); });
     }
@@ -185,12 +250,21 @@ struct DiscordRpc::Impl {
         cv.wait_for(lk, std::chrono::milliseconds(std::max<int64_t>(ms, 1)), [&] { return stop || version != ver; });
     }
 
+#ifdef _WIN32
     bool connected() const { return pipe != INVALID_HANDLE_VALUE; }
 
     void closePipe() {
         if (pipe != INVALID_HANDLE_VALUE) CloseHandle(pipe);
         pipe = INVALID_HANDLE_VALUE;
     }
+#else
+    bool connected() const { return fd >= 0; }
+
+    void closePipe() {
+        if (fd >= 0) ::close(fd);
+        fd = -1;
+    }
+#endif
 
     void disconnect() {
         const bool was = connected();
@@ -203,6 +277,7 @@ struct DiscordRpc::Impl {
         }
     }
 
+#ifdef _WIN32
     // ---- overlapped pipe I/O (every wait also watches stopEvent) -----------------------------------------
     bool io(bool write, char* buf, DWORD n, int64_t deadline) {
         DWORD done = 0;
@@ -234,6 +309,29 @@ struct DiscordRpc::Impl {
         }
         return true;
     }
+#else
+    // ---- socket I/O (every wait also watches the stop pipe) -------------------------------------------------
+    bool io(bool write, char* buf, uint32_t n, int64_t deadline) {
+        uint32_t done = 0;
+        while (done < n) {
+            const ssize_t r = write ? ::send(fd, buf + done, n - done, MSG_NOSIGNAL | MSG_DONTWAIT)
+                                    : ::recv(fd, buf + done, n - done, MSG_DONTWAIT);
+            if (r > 0) {
+                done += static_cast<uint32_t>(r);
+                continue;
+            }
+            if (r == 0 || (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) return false;   // Discord went away
+            const int64_t left = deadline - steadyMs();
+            if (left <= 0) return false;
+            pollfd fds[2] = {{fd, static_cast<short>(write ? POLLOUT : POLLIN), 0}, {stopFds[0], POLLIN, 0}};
+            const int p = ::poll(fds, 2, static_cast<int>(std::min<int64_t>(left, 60'000)));
+            if (p < 0 && errno != EINTR) return false;
+            if (fds[1].revents) return false;   // stopping
+            if (fds[0].revents & (POLLERR | POLLNVAL)) return false;
+        }
+        return true;
+    }
+#endif
 
     bool writeFrame(int32_t op, const std::string& payload) {
         if (!connected() || payload.size() > kMaxFrameBytes) return false;
@@ -242,7 +340,7 @@ struct DiscordRpc::Impl {
         std::memcpy(buf.data(), &op, 4);   // x64 is little endian, as the protocol wants
         std::memcpy(buf.data() + 4, &len, 4);
         std::memcpy(buf.data() + 8, payload.data(), payload.size());
-        return io(true, buf.data(), static_cast<DWORD>(buf.size()), steadyMs() + kReplyTimeoutMs);
+        return io(true, buf.data(), static_cast<IoSize>(buf.size()), steadyMs() + kReplyTimeoutMs);
     }
 
     bool readFrame(Frame& f, int64_t deadline) {
@@ -254,7 +352,7 @@ struct DiscordRpc::Impl {
         std::memcpy(&len, header + 4, 4);
         if (len < 0 || static_cast<uint32_t>(len) > kMaxFrameBytes) return false;
         f.payload.assign(static_cast<size_t>(len), '\0');
-        return len == 0 || io(false, f.payload.data(), static_cast<DWORD>(len), deadline);
+        return len == 0 || io(false, f.payload.data(), static_cast<IoSize>(len), deadline);
     }
 
     static std::string closeText(const Frame& f) {
@@ -283,11 +381,27 @@ struct DiscordRpc::Impl {
             std::lock_guard lk(m);
             ++stats.connectAttempts;
         }
+#ifdef _WIN32
         for (int i = 0; i < 10 && !connected(); ++i) {
             const std::wstring name = base + std::to_wstring(i);
             pipe = CreateFileW(name.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
                                FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr);
         }
+#else
+        for (const auto& path : socketPaths()) {
+            sockaddr_un addr{};
+            if (path.size() >= sizeof addr.sun_path) continue;
+            addr.sun_family = AF_UNIX;
+            std::memcpy(addr.sun_path, path.c_str(), path.size() + 1);
+            const int s = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+            if (s < 0) break;
+            if (::connect(s, reinterpret_cast<const sockaddr*>(&addr), sizeof addr) == 0) {
+                fd = s;
+                break;
+            }
+            ::close(s);
+        }
+#endif
         if (!connected()) {
             if (!loggedUnavailable) ST_LOG_DEBUG(kTag, "Discord is not running (no IPC pipe); will retry quietly");
             loggedUnavailable = true;
@@ -344,7 +458,11 @@ struct DiscordRpc::Impl {
 
     bool send(const std::optional<Activity>& act) {
         const std::string n = "st-" + std::to_string(++nonce);
+#ifdef _WIN32
         json args = {{"pid", static_cast<int64_t>(GetCurrentProcessId())}};
+#else
+        json args = {{"pid", static_cast<int64_t>(getpid())}};
+#endif
         args["activity"] = act ? buildActivity(*act) : json(nullptr);
         const json cmd = {{"cmd", "SET_ACTIVITY"}, {"args", std::move(args)}, {"nonce", n}};
         if (!writeFrame(kOpFrame, dumpJson(cmd))) return false;
@@ -377,6 +495,7 @@ struct DiscordRpc::Impl {
     void service() {
         if (!connected()) return;
         for (;;) {
+#ifdef _WIN32
             DWORD avail = 0;
             if (!PeekNamedPipe(pipe, nullptr, 0, nullptr, &avail, nullptr)) {
                 ST_LOG_INFO(kTag, "Discord connection lost");
@@ -384,6 +503,16 @@ struct DiscordRpc::Impl {
                 return;
             }
             if (avail < 8) return;
+#else
+            char head[8];
+            const ssize_t avail = ::recv(fd, head, sizeof head, MSG_PEEK | MSG_DONTWAIT);
+            if (avail == 0 || (avail < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) {
+                ST_LOG_INFO(kTag, "Discord connection lost");
+                lostConnection();
+                return;
+            }
+            if (avail < 8) return;
+#endif
             Frame f;
             if (!readFrame(f, steadyMs() + 1'000)) {
                 lostConnection();
@@ -455,7 +584,11 @@ struct DiscordRpc::Impl {
     }
 
     void run() {
+#ifdef _WIN32
         SetThreadDescription(GetCurrentThread(), L"st-discord");
+#else
+        pthread_setname_np(pthread_self(), "st-discord");
+#endif
         for (;;) {
             std::string id;
             std::optional<Activity> act;
@@ -494,7 +627,11 @@ struct DiscordRpc::Impl {
 
 // ============================================================================================================
 
+#ifdef _WIN32
 DiscordRpc::DiscordRpc() : DiscordRpc(L"\\\\.\\pipe\\discord-ipc-") {}
+#else
+DiscordRpc::DiscordRpc() : DiscordRpc(std::wstring()) {}   // the usual places (Impl::socketPaths)
+#endif
 
 DiscordRpc::DiscordRpc(std::wstring pipeBaseName) : impl_(std::make_unique<Impl>(std::move(pipeBaseName))) {}
 

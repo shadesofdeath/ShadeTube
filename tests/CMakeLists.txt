@@ -21,13 +21,17 @@ set(_linux_tests
     audiodsp
     autoeq
     automix
+    cast
     codecs
     coreport
     credits
+    desktop
     downloads
+    jam
     key
     links
     liveaudio
+    login
     lyrics
     matching
     musicbrainz
@@ -37,8 +41,12 @@ set(_linux_tests
     queues
     queueundo
     recognize
+    remote
+    scrobble
+    smtc
     tags
     tempo
+    uiport
     video
     visualizer
     ytmusic

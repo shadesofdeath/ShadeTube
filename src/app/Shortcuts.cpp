@@ -81,10 +81,14 @@ constexpr Action kActions[] = {
     {"mini-strip", [] { return tr(L"Mini oynatıcı: şerit"); }, Category::View, "Ctrl+1", kGlobal | kMini, "mini-strip"},
     {"mini-square", [] { return tr(L"Mini oynatıcı: kare"); }, Category::View, "Ctrl+2", kGlobal | kMini, "mini-square"},
     {"mini-wide", [] { return tr(L"Mini oynatıcı: geniş"); }, Category::View, "Ctrl+3", kGlobal | kMini, "mini-wide"},
+#ifdef _WIN32
+    // Linux: GTK 4 has no "always on top", and video mode has no decoder there yet (video::kAvailable): no such actions
+    // (the palette, Ayarlar › KLAVYE and the keys leave them out).
     {"mini-on-top", [] { return tr(L"Mini oynatıcı: her zaman üstte"); }, Category::View, "Ctrl+T", kMini, "pin"},
     // Video modu (app/VideoMode): the song's music video, and its own window.
     {"video-mode", [] { return tr(L"Video modunu aç / kapat"); }, Category::View, "Ctrl+Shift+V", kMini, "video"},
     {"video-window", [] { return tr(L"Video penceresi"); }, Category::View, "", kMini, "pop-out"},
+#endif
     // The full-screen visualizer (app/Visualizer).
     {"visualizer", [] { return tr(L"Görselleştirici"); }, Category::View, "V", 0, "visualizer"},
 };
@@ -256,7 +260,11 @@ std::wstring display(const Combo& c) {
                                c.vk == VK_OEM_102;
         if (layoutKey) {
             // The character the current keyboard layout prints on that key (Ö, Ç, é...), dead keys included.
+#ifdef _WIN32
             const UINT ch = MapVirtualKeyW(c.vk, MAPVK_VK_TO_CHAR) & 0x7FFFFFFF;
+#else
+            const UINT ch = static_cast<UINT>(ui::sys::keyChar(c.vk, false));
+#endif
             if (ch > L' ') key = toUpperTr(std::wstring(1, static_cast<wchar_t>(ch)));
         }
         if (key.empty()) {
@@ -354,7 +362,11 @@ std::string actionFor(const Overrides& o, const Combo& c, bool global) {
     return {};
 }
 
+#ifdef _WIN32
 std::optional<Combo> fallback(const Combo& c, HKL layout) {
+#else
+std::optional<Combo> fallback(const Combo& c) {
+#endif
     Combo f = c;
     switch (c.vk) {
     case VK_ADD: f.vk = VK_OEM_PLUS; return f;
@@ -365,12 +377,17 @@ std::optional<Combo> fallback(const Combo& c, HKL layout) {
     if (c.vk == 0 || isModifierKey(c.vk)) return std::nullopt;
     // The character the key types on the layout with Shift as held (Ctrl / Alt left out). Flag 4: the keyboard state
     // (a pending dead key) stays as it is.
+#ifdef _WIN32
     if (!layout) layout = GetKeyboardLayout(0);
     BYTE keys[256]{};
     if (c.shift) keys[VK_SHIFT] = 0x80;
     wchar_t ch[4]{};
     const UINT scan = MapVirtualKeyExW(c.vk, MAPVK_VK_TO_VSC, layout);
     if (ToUnicodeEx(c.vk, scan, keys, ch, 4, 4, layout) != 1) return std::nullopt;
+#else
+    const wchar_t ch[1] = {ui::sys::keyChar(c.vk, c.shift)};
+    if (!ch[0]) return std::nullopt;
+#endif
     switch (ch[0]) {
     case L'+': case L'=': f.vk = VK_OEM_PLUS; break;   // "=" shares the key with "+" on US-style layouts
     case L'-': f.vk = VK_OEM_MINUS; break;

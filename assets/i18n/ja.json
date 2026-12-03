@@ -2836,5 +2836,16 @@
   "Proxy sunucusu kullanıcı adı ve şifre istiyor.": "プロキシサーバーがユーザー名とパスワードを求めています。",
   "Proxy sunucusu kullanıcı adını ya da şifreyi kabul etmedi.": "プロキシサーバーがユーザー名またはパスワードを受け付けませんでした。",
   "Bu sunucu seçilen türde bir proxy gibi yanıt vermiyor: HTTP mi, SOCKS5 mi?": "このサーバーは選んだ種類のプロキシとして応答していません。HTTP と SOCKS5 のどちらですか？",
-  "Proxy sunucusu bu bağlantıyı reddetti.": "プロキシサーバーがこの接続を拒否しました。"
+  "Proxy sunucusu bu bağlantıyı reddetti.": "プロキシサーバーがこの接続を拒否しました。",
+  "Sürüm sayfası": "リリースページ",
+  "Linux'ta güncellemeyi paket yöneticin, Flathub ya da sürüm sayfasındaki yeni AppImage yapar.": "Linux では、パッケージマネージャー、Flathub、またはリリースページの新しい AppImage で更新します。",
+  "Yeni sürümler GitHub'da yayımlanır; bulunduğunda haber verilir. {}": "新しいバージョンはGitHubで公開されます。見つかるとお知らせします。{}",
+  "C++ ile yazılmış yerel Linux uygulaması. Katalog: MusicBrainz, Cover Art Archive, ListenBrainz ve Wikimedia Commons (açık veri). Ses: YouTube (YoutubeExplode C++). Sözler: LRCLIB.": "C++で作られたネイティブLinuxアプリ。カタログ：MusicBrainz、Cover Art Archive、ListenBrainz、Wikimedia Commons（オープンデータ）。音声：YouTube（YoutubeExplode C++）。歌詞：LRCLIB。",
+  "Oturum açınca ShadeTube kendiliğinden açılır.": "ログインすると ShadeTube が自動で起動します。",
+  "Şu an masaüstünün başlangıç uygulamaları ayarında kapalı; kapatıp açarsan yeniden etkinleşir.": "現在デスクトップの自動起動アプリの設定でオフになっています。オフにしてからもう一度オンにすると有効に戻ります。",
+  "Oturum açınca başlat": "ログイン時に起動",
+  "Oturum açılırken pencere gösterilmez: ShadeTube sistem tepsisinde bekler, kaldığın sıra yüklü ama duraklatılmış olur.": "ログイン時に起動したときはウィンドウを開かず、システムトレイで待機します。キューは読み込まれ、一時停止した状態です。",
+  "Sistem tepsisi, mini oynatıcı, oturum açınca başlat": "システムトレイ、ミニプレーヤー、ログイン時に起動",
+  "Pencereyi kapattığında ShadeTube sistem tepsisinde çalmaya devam eder. Tamamen çıkmak için tepsi simgesinin menüsünden Çıkış'ı seç.": "ウィンドウを閉じても、ShadeTubeはシステムトレイで再生を続けます。完全に終了するには、トレイアイコンのメニューから「終了」を選んでください。",
+  "ShadeTube penceresi görünmüyorken yeni bir şarkı başlayınca kapağı, adı ve sanatçısıyla bir masaüstü bildirimi çıkar; Sonraki ve Beğen düğmeleriyle. Mini oynatıcı ekrandayken ve medya tuşlarıyla geçişlerde çıkmaz.": "ShadeTube のウィンドウが見えていないときに新しい曲が始まると、ジャケット、曲名、アーティストをデスクトップ通知で表示します（「次へ」「お気に入りに追加」ボタン付き）。ミニプレーヤーが画面にあるときや、メディアキーで曲を切り替えたときは表示されません。"
 }

@@ -1,5 +1,7 @@
 // Self-update from GitHub releases: version compare, release JSON, ranged download, a minimal ZIP reader (stored +
 // deflate, CRC-32), exe verification and the rename swap. See Updater.h.
+// Linux: the release check and the version only (a package manager, Flathub or a new AppImage updates the app);
+// verifyExe / swapExe / downloadAndInstall throw and cleanupAfterUpdate has nothing to do.
 #include "app/Updater.h"
 
 #include "core/Http.h"
@@ -11,8 +13,14 @@
 
 #include <nlohmann/json.hpp>
 
+#ifdef _WIN32
 #include <windows.h>
 #include <bcrypt.h>
+#else
+#include <glib.h>
+#include <cstdlib>
+#include <cwctype>
+#endif
 
 #include <algorithm>
 #include <array>
@@ -23,8 +31,15 @@
 #include <mutex>
 #include <utility>
 
+#ifdef _WIN32
 #pragma comment(lib, "version.lib")   // GetFileVersionInfoW / VerQueryValueW
 #pragma comment(lib, "bcrypt.lib")    // SHA-256
+#endif
+
+// Linux: the project version (st_install's compile definition), what the exe's VERSIONINFO says on Windows.
+#if !defined(_WIN32) && !defined(ST_APP_VERSION)
+#define ST_APP_VERSION "0.0.0"
+#endif
 
 namespace st::app::updater {
 
@@ -47,12 +62,20 @@ bool endsWith(std::string_view s, std::string_view suffix) {
 
 bool isHex(char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'); }
 
+#ifdef _WIN32
 std::string env(const wchar_t* name) {
     wchar_t buf[2048];
     const DWORD n = GetEnvironmentVariableW(name, buf, 2048);
     return n > 0 && n < 2048 ? toUtf8(std::wstring_view(buf, n)) : std::string{};
 }
+#else
+std::string env(const wchar_t* name) {
+    const char* v = std::getenv(toUtf8(name).c_str());
+    return v ? std::string(v) : std::string{};
+}
+#endif
 
+#ifdef _WIN32
 // "Erişim engellendi" (the system message in the user's Windows language) for a Win32 error code.
 std::wstring winError(DWORD code) {
     wchar_t* msg = nullptr;
@@ -63,11 +86,13 @@ std::wstring winError(DWORD code) {
     while (!text.empty() && (text.back() == L'\r' || text.back() == L'\n' || text.back() == L' ' || text.back() == L'.')) text.pop_back();
     return text;
 }
+#endif
 
 [[noreturn]] void fail(const std::string& message) { throw std::runtime_error(message); }
 // User-facing failures: the text in the UI language, thrown as UTF-8 (toasted as is).
 [[noreturn]] void fail(std::wstring_view message) { throw std::runtime_error(toUtf8(message)); }
 
+#ifdef _WIN32
 // ---- VERSIONINFO -----------------------------------------------------------------------------------------
 std::string versionString(const fs::path& exe, const wchar_t* key) {
     DWORD ignored = 0;
@@ -95,6 +120,7 @@ std::string versionString(const fs::path& exe, const wchar_t* key) {
     }
     return {};
 }
+#endif
 
 uint32_t rd16(const std::string& s, size_t o) {
     return static_cast<uint32_t>(static_cast<uint8_t>(s[o])) | static_cast<uint32_t>(static_cast<uint8_t>(s[o + 1])) << 8;
@@ -119,6 +145,7 @@ void writeFile(const fs::path& file, std::string_view data) {
     if (f.fail()) fail(i18n::format(tr(L"{} yazılamadı."), {file.filename().wstring()}));
 }
 
+#ifdef _WIN32
 // MoveFileEx with a few retries while an antivirus scanner or the exiting process briefly holds the file.
 bool moveRetry(const fs::path& from, const fs::path& to) {
     for (int attempt = 0;; ++attempt) {
@@ -135,6 +162,14 @@ bool moveRetry(const fs::path& from, const fs::path& to) {
 bool iequalsW(std::wstring_view a, std::wstring_view b) {
     return CompareStringOrdinal(a.data(), static_cast<int>(a.size()), b.data(), static_cast<int>(b.size()), TRUE) == CSTR_EQUAL;
 }
+#else
+bool iequalsW(std::wstring_view a, std::wstring_view b) {
+    if (a.size() != b.size()) return false;
+    for (size_t i = 0; i < a.size(); ++i)
+        if (std::towupper(static_cast<wint_t>(a[i])) != std::towupper(static_cast<wint_t>(b[i]))) return false;
+    return true;
+}
+#endif
 
 } // namespace
 
@@ -210,9 +245,22 @@ std::string normalizeVersion(std::string_view tag) {
     return t;
 }
 
+#ifdef _WIN32
 std::string fileProductVersion(const fs::path& exe) { return versionString(exe, L"ProductVersion"); }
 std::string fileProductName(const fs::path& exe) { return versionString(exe, L"ProductName"); }
+#else
+// An ELF has no version resource: the running exe's is the build's, any other is unknown.
+std::string fileProductVersion(const fs::path& exe) {
+    std::error_code ec;
+    return fs::equivalent(exe, currentExe(), ec) ? std::string(ST_APP_VERSION) : std::string{};
+}
+std::string fileProductName(const fs::path& exe) {
+    std::error_code ec;
+    return fs::equivalent(exe, currentExe(), ec) ? std::string("ShadeTube") : std::string{};
+}
+#endif
 
+#ifdef _WIN32
 fs::path currentExe() {
     std::wstring buf(MAX_PATH, L'\0');
     for (;;) {
@@ -225,11 +273,22 @@ fs::path currentExe() {
         buf.resize(buf.size() * 2);
     }
 }
+#else
+fs::path currentExe() {
+    std::error_code ec;
+    fs::path p = fs::read_symlink("/proc/self/exe", ec);
+    return ec ? fs::path{} : p;
+}
+#endif
 
 const std::string& currentVersion() {
     static const std::string version = [] {
         if (std::string o = env(L"SHADETUBE_VERSION_OVERRIDE"); !o.empty()) return normalizeVersion(o);
+#ifdef _WIN32
         const std::string v = fileProductVersion(currentExe());
+#else
+        const std::string v = ST_APP_VERSION;
+#endif
         return v.empty() ? std::string("0.0.0") : normalizeVersion(v);
     }();
     return version;
@@ -408,6 +467,21 @@ void download(const std::string& url, const fs::path& out, const ProgressFn& pro
     if (file.fail()) fail(tr(L"İndirilen dosya diske yazılamadı."));
 }
 
+#ifndef _WIN32
+std::string sha256File(const fs::path& file) {
+    std::ifstream f(file, std::ios::binary);
+    if (!f) fail(i18n::format(tr(L"{} okunamadı."), {file.filename().wstring()}));
+    GChecksum* sum = g_checksum_new(G_CHECKSUM_SHA256);
+    std::vector<char> buf(1 << 16);
+    while (f) {
+        f.read(buf.data(), static_cast<std::streamsize>(buf.size()));
+        if (const auto n = f.gcount(); n > 0) g_checksum_update(sum, reinterpret_cast<const guchar*>(buf.data()), static_cast<gssize>(n));
+    }
+    std::string hex = g_checksum_get_string(sum);   // lowercase
+    g_checksum_free(sum);
+    return hex;
+}
+#else
 std::string sha256File(const fs::path& file) {
     BCRYPT_ALG_HANDLE alg = nullptr;
     BCRYPT_HASH_HANDLE hash = nullptr;
@@ -434,6 +508,8 @@ std::string sha256File(const fs::path& file) {
     for (UCHAR b : digest) hex += std::format("{:02x}", b);
     return hex;
 }
+
+#endif
 
 uint32_t crc32(const void* data, size_t size, uint32_t crc) {
     static const auto table = [] {
@@ -528,6 +604,7 @@ void extractZipEntry(const fs::path& zip, std::string_view fileName, const fs::p
     writeFile(out, content);
 }
 
+#ifdef _WIN32
 void verifyExe(const fs::path& exe, std::string_view expectedVersion) {
     std::ifstream f(exe, std::ios::binary);
     std::string head(4096, '\0');
@@ -557,6 +634,7 @@ void verifyExe(const fs::path& exe, std::string_view expectedVersion) {
                              : i18n::format(tr(L"İndirilen dosyanın sürümü {}, beklenen {}."), {toWide(version), expected}));
     }
 }
+#endif
 
 // ---- Leftover record ----------------------------------------------------------------------------------------
 
@@ -566,10 +644,12 @@ std::mutex g_recordMutex;   // the record is read / rewritten from worker thread
 
 fs::path recordPath() { return paths::appData() / L"update-leftovers.txt"; }
 
+#ifdef _WIN32
 bool samePath(const fs::path& a, const fs::path& b) {
     std::error_code ec;
     return iequalsW(a.lexically_normal().wstring(), b.lexically_normal().wstring()) || fs::equivalent(a, b, ec);
 }
+#endif
 
 std::vector<fs::path> readRecordLocked() {
     std::vector<fs::path> entries;
@@ -582,6 +662,7 @@ std::vector<fs::path> readRecordLocked() {
     return entries;
 }
 
+#ifdef _WIN32
 void writeRecordLocked(const std::vector<fs::path>& entries) {
     std::error_code ec;
     if (entries.empty()) {
@@ -620,6 +701,7 @@ void forgetLeftover(const fs::path& p) {
         ST_LOG_WARN("update", "leftover record: {}", e.what());   // a stale entry is harmless: it is re-checked later
     }
 }
+#endif
 
 // `name` = prefix + digits (or digit groups joined by '-', when `groups`) + suffix, case-insensitive.
 bool numbered(std::wstring_view name, std::wstring_view prefix, std::wstring_view suffix, bool groups) {
@@ -644,6 +726,7 @@ bool isUpdaterFileName(const fs::path& name) {
            numbered(n, L"ShadeTube.new-", L".exe", true) || numbered(n, L"ShadeTube.update-", L".zip", true);
 }
 
+#ifdef _WIN32
 fs::path swapExe(const fs::path& target, const fs::path& replacement) {
     // The previous exe is parked under the first free name; existing files (a user's own ShadeTube.old.exe, a leftover
     // still in use) are never deleted or overwritten here.
@@ -776,5 +859,14 @@ bool cleanupAfterUpdate(const fs::path& exe, int timeoutMs) {
         Sleep(500);
     }
 }
+#else
+// Linux: no in-app install (see the top); the About page never offers it.
+void verifyExe(const fs::path&, std::string_view) { fail(std::string("in-app update is not available on Linux")); }
+fs::path swapExe(const fs::path&, const fs::path&) { fail(std::string("in-app update is not available on Linux")); }
+void downloadAndInstall(const Release&, const fs::path&, const ProgressFn&, const CancelToken&) {
+    fail(std::string("in-app update is not available on Linux"));
+}
+bool cleanupAfterUpdate(const fs::path&, int) { return false; }
+#endif
 
 } // namespace st::app::updater

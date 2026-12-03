@@ -246,7 +246,7 @@ private:
 
     CoverBackdrop backdrop_;
     // Hero art shadow, computed once on the CPU (see paintArtShadow).
-    Microsoft::WRL::ComPtr<ID2D1Bitmap1> shadow_;
+    gfx::BitmapPtr shadow_;
     float shadowArt_ = 0;
     uint64_t shadowGen_ = 0, shadowTheme_ = 0;
     double openedAt_ = 0;                // ui::frame::realNow() at activate()

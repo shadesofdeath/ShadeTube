@@ -1,6 +1,6 @@
 #include "ui/Micro.h"
 
-#include <windows.h>
+#include "ui/Platform.h"
 
 #include <algorithm>
 #include <cmath>
@@ -16,12 +16,17 @@ namespace {
 int g_system = -1;   // -1 = not read yet
 
 bool readSystem() {
+#ifdef _WIN32
     char buf[8] = {};
     size_t len = 0;
     if (getenv_s(&len, buf, sizeof buf, "SHADETUBE_CLIENT_ANIM") == 0 && len > 1) return buf[0] != '0';
     BOOL on = TRUE;
     if (!SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &on, 0)) return true;
     return on != FALSE;
+#else
+    if (const char* v = std::getenv("SHADETUBE_CLIENT_ANIM"); v && *v) return v[0] != '0';
+    return sys::clientAnimations();
+#endif
 }
 } // namespace
 

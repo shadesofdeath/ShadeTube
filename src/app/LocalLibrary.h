@@ -5,7 +5,9 @@
 // changed files through the Windows property system (System.Title, Music.Artist, Music.AlbumArtist,
 // Music.AlbumTitle, Music.TrackNumber, Music.DiscNumber, Media.Duration, Media.Year, Music.Genre; the file name "Artist - Title"
 // is the fallback) and copies embedded cover art (System.ThumbnailStream: ID3 APIC / MP4 covr / FLAC PICTURE /
-// WM/Picture) once into a cover folder; files without one use the folder's cover.jpg / folder.jpg. The index
+// WM/Picture) once into a cover folder; files without one use the folder's cover.jpg / folder.jpg. Linux reads the
+// tags with audio/TagWriter's reader (MP3 / FLAC / MP4) and the Ogg reader, the duration and the other formats through
+// FFmpeg's demuxer. The index
 // (%LOCALAPPDATA%\ShadeTube\local-library.json: path, size, mtime + tags) lets a rescan skip unchanged files.
 // The user's files are only read here; the tag editor (app/TagEditor, audio/TagWriter) writes them when the user
 // edits their tags, and hands the re-read entries back through LocalLibrary::updateEntries().
@@ -176,6 +178,13 @@ bool isUnder(const std::wstring& path, const std::wstring& folder);
 // A scan of `parent` reaches the folder `child`: it lies inside `parent` and no folder on the way is one the walk
 // skips (junction / symlink, hidden, system, "." prefixed). Touches the disk (attributes of each level).
 bool walkedFrom(const std::wstring& parent, const std::wstring& child);
+
+#ifndef _WIN32
+// Linux (stat(2), links followed): a regular file's size and last write time as Entry keeps them (FILETIME ticks);
+// false when it is missing or not a regular file. isDirectory: the path is a folder.
+bool fileInfo(const std::wstring& path, int64_t& size, uint64_t& mtime);
+bool isDirectory(const std::wstring& path);
+#endif
 
 } // namespace local
 

@@ -3406,5 +3406,16 @@
   "Proxy sunucusu kullanıcı adı ve şifre istiyor.": "Проксі-сервер вимагає ім’я користувача і пароль.",
   "Proxy sunucusu kullanıcı adını ya da şifreyi kabul etmedi.": "Проксі-сервер не прийняв ім’я користувача або пароль.",
   "Bu sunucu seçilen türde bir proxy gibi yanıt vermiyor: HTTP mi, SOCKS5 mi?": "Цей сервер відповідає не як проксі вибраного типу: HTTP чи SOCKS5?",
-  "Proxy sunucusu bu bağlantıyı reddetti.": "Проксі-сервер відхилив це підключення."
+  "Proxy sunucusu bu bağlantıyı reddetti.": "Проксі-сервер відхилив це підключення.",
+  "Sürüm sayfası": "Сторінка версії",
+  "Linux'ta güncellemeyi paket yöneticin, Flathub ya da sürüm sayfasındaki yeni AppImage yapar.": "У Linux оновленням займається менеджер пакетів, Flathub або новий AppImage зі сторінки версії.",
+  "Yeni sürümler GitHub'da yayımlanır; bulunduğunda haber verilir. {}": "Нові версії публікуються на GitHub; коли знайдеться нова, з'явиться сповіщення. {}",
+  "C++ ile yazılmış yerel Linux uygulaması. Katalog: MusicBrainz, Cover Art Archive, ListenBrainz ve Wikimedia Commons (açık veri). Ses: YouTube (YoutubeExplode C++). Sözler: LRCLIB.": "Нативна програма для Linux на C++. Каталог: MusicBrainz, Cover Art Archive, ListenBrainz і Wikimedia Commons (відкриті дані). Звук: YouTube (YoutubeExplode C++). Тексти: LRCLIB.",
+  "Oturum açınca ShadeTube kendiliğinden açılır.": "ShadeTube запускається сам під час входу в систему.",
+  "Şu an masaüstünün başlangıç uygulamaları ayarında kapalı; kapatıp açarsan yeniden etkinleşir.": "Зараз це вимкнено в налаштуваннях автозапуску вашого робочого столу; вимкніть і знову увімкніть, щоб повернути.",
+  "Oturum açınca başlat": "Запускати під час входу в систему",
+  "Oturum açılırken pencere gösterilmez: ShadeTube sistem tepsisinde bekler, kaldığın sıra yüklü ama duraklatılmış olur.": "Під час запуску після входу в систему вікно не відкривається: ShadeTube чекає в системному треї, черга завантажена, але на паузі.",
+  "Sistem tepsisi, mini oynatıcı, oturum açınca başlat": "Системний трей, мініплеєр, запуск під час входу в систему",
+  "Pencereyi kapattığında ShadeTube sistem tepsisinde çalmaya devam eder. Tamamen çıkmak için tepsi simgesinin menüsünden Çıkış'ı seç.": "Коли закриваєш вікно, ShadeTube грає далі в системному треї. Щоб повністю вийти, вибери «Вийти» в меню значка в треї.",
+  "ShadeTube penceresi görünmüyorken yeni bir şarkı başlayınca kapağı, adı ve sanatçısıyla bir masaüstü bildirimi çıkar; Sonraki ve Beğen düğmeleriyle. Mini oynatıcı ekrandayken ve medya tuşlarıyla geçişlerde çıkmaz.": "Коли починається новий трек, а вікна ShadeTube не видно, з'являється сповіщення з обкладинкою, назвою й виконавцем і кнопками «Наступний» і «Вподобати». Не з'являється, поки на екрані мініплеєр, і під час перемикання медіаклавішами."
 }

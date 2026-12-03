@@ -8,15 +8,29 @@
 //             API key -> a graceful error. (Both also pass offline: the failure path is what is verified.)
 //   optional: set SHADETUBE_DISCORD_APPID=<application id> to show a 5 s presence on the real Discord client.
 //
+// Linux: MD5 from GLib, the store sealed by core/Secret (the derived key: a test never touches the keyring), the fake
+// Discord is a unix socket in the temp folder.
+//
 // No credential is ever printed.
 #include "app/DiscordRpc.h"
 #include "app/Scrobbler.h"
 #include "core/Dispatcher.h"
 #include "core/ThreadPool.h"
+#include "../TestEnv.h"
 
 #include <nlohmann/json.hpp>
 
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include "core/Secret.h"
+
+#include <cerrno>
+#include <poll.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <unistd.h>
+#endif
 
 #include <atomic>
 #include <chrono>
@@ -52,6 +66,16 @@ static int64_t msSince(std::chrono::steady_clock::time_point t) {
 // Runs the UI-thread dispatcher (st::async continuations) until pred() or the timeout.
 template <class Pred>
 static bool pumpUntil(Pred pred, int timeoutMs) {
+#ifndef _WIN32
+    const auto end = testenv::tickMs() + static_cast<unsigned long long>(timeoutMs);
+    while (!pred()) {
+        if (testenv::tickMs() >= end) return false;
+        testenv::pumpUi();
+        if (pred()) break;
+        testenv::sleepMs(20);
+    }
+    return true;
+#else
     const ULONGLONG end = GetTickCount64() + static_cast<ULONGLONG>(timeoutMs);
     MSG msg;
     while (!pred()) {
@@ -64,17 +88,36 @@ static bool pumpUntil(Pred pred, int timeoutMs) {
         MsgWaitForMultipleObjects(0, nullptr, FALSE, 20, QS_ALLINPUT);
     }
     return true;
+#endif
 }
 
 static std::filesystem::path tempFile(const wchar_t* name) {
+#ifdef _WIN32
     wchar_t dir[MAX_PATH];
     GetTempPathW(MAX_PATH, dir);
     return std::filesystem::path(dir) / name;
+#else
+    return testenv::tempDir() / name;
+#endif
+}
+
+// The name DiscordRpc tries for the fake server: a named pipe on Windows, a unix socket path on Linux (the ctor's base
+// plus 0..9 in both).
+static std::wstring ipcBase(const std::wstring& name) {
+#ifdef _WIN32
+    return L"\\\\.\\pipe\\" + name;
+#else
+    return std::filesystem::path(testenv::tempDir() / ("st-" + std::to_string(testenv::pid()) + "-")).wstring() + name;
+#endif
 }
 
 // ---------------------------------------------------------------------------------------------------------
 static void testMd5() {
+#ifdef _WIN32
     std::printf("md5 (CNG):\n");
+#else
+    std::printf("md5 (GLib):\n");
+#endif
     CHECK(scrobble::md5Hex("") == "d41d8cd98f00b204e9800998ecf8427e");
     CHECK(scrobble::md5Hex("The quick brown fox jumps over the lazy dog") == "9e107d9d372bb6826bd81d3542a419d6");
 }
@@ -299,7 +342,11 @@ static void testScrobblerRule() {
 }
 
 static void testStore() {
+#ifdef _WIN32
     std::printf("credential store (DPAPI):\n");
+#else
+    std::printf("credential store (core/Secret):\n");
+#endif
     const auto file = tempFile(L"shadetube_scrobble_store_test.dat");
     std::error_code ec;
     std::filesystem::remove(file, ec);
@@ -407,6 +454,7 @@ static void testLive() {
 
 // ---------------------------------------------------------------------------------------------------------
 // Minimal fake Discord: one pipe instance, answers the handshake with READY and every command with a reply.
+#ifdef _WIN32
 class FakeDiscord {
 public:
     // reject = answer the handshake like Discord does for an unknown application id (op 2 CLOSE, code 4000).
@@ -483,6 +531,115 @@ private:
     std::vector<std::pair<int32_t, json>> frames_;
     std::atomic<bool> finished_{false};
 };
+#else
+// Linux: Discord listens on a unix socket ($XDG_RUNTIME_DIR/discord-ipc-<n>); the same protocol over it. `name` is the
+// socket's path (ipcBase(...) + "0").
+class FakeDiscord {
+public:
+    explicit FakeDiscord(const std::wstring& name, bool reject = false) : reject_(reject) {
+        path_ = std::filesystem::path(name).string();
+        ::unlink(path_.c_str());
+        listen_ = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+        sockaddr_un addr{};
+        addr.sun_family = AF_UNIX;
+        if (listen_ < 0 || path_.size() >= sizeof addr.sun_path) {
+            close(listen_);
+            return;
+        }
+        std::memcpy(addr.sun_path, path_.c_str(), path_.size() + 1);
+        if (::bind(listen_, reinterpret_cast<sockaddr*>(&addr), sizeof addr) != 0 || ::listen(listen_, 1) != 0) {
+            close(listen_);
+            return;
+        }
+        if (::pipe(stop_) != 0) stop_[0] = stop_[1] = -1;
+        thread_ = std::thread([this] { serve(); });
+    }
+    ~FakeDiscord() {
+        if (stop_[1] >= 0) (void)!::write(stop_[1], "x", 1);
+        if (thread_.joinable()) thread_.join();
+        close(listen_);
+        close(stop_[0]);
+        close(stop_[1]);
+        ::unlink(path_.c_str());
+    }
+    bool ok() const { return listen_ >= 0; }
+    std::vector<std::pair<int32_t, json>> frames() {
+        std::lock_guard lk(m_);
+        return frames_;
+    }
+    bool clientGone() const { return finished_; }
+
+private:
+    static void close(int& fd) {
+        if (fd >= 0) ::close(fd);
+        fd = -1;
+    }
+    // Waits for `fd` readable or the stop pipe; false on stop.
+    bool wait(int fd) {
+        pollfd p[2] = {{fd, POLLIN, 0}, {stop_[0], POLLIN, 0}};
+        for (;;) {
+            const int r = ::poll(p, 2, -1);
+            if (r < 0 && errno == EINTR) continue;
+            return r > 0 && !(p[1].revents & POLLIN) && p[0].revents;
+        }
+    }
+    bool readAll(void* buf, size_t n) {
+        size_t done = 0;
+        while (done < n) {
+            if (!wait(conn_)) return false;
+            const ssize_t got = ::recv(conn_, static_cast<char*>(buf) + done, n - done, 0);
+            if (got <= 0) return false;
+            done += static_cast<size_t>(got);
+        }
+        return true;
+    }
+    void writeFrame(int32_t op, const std::string& s) {
+        std::string buf(8 + s.size(), '\0');
+        const auto len = static_cast<int32_t>(s.size());
+        memcpy(buf.data(), &op, 4);
+        memcpy(buf.data() + 4, &len, 4);
+        memcpy(buf.data() + 8, s.data(), s.size());
+        (void)!::send(conn_, buf.data(), buf.size(), MSG_NOSIGNAL);
+    }
+    void serve() {
+        if (wait(listen_) && (conn_ = ::accept4(listen_, nullptr, nullptr, SOCK_CLOEXEC)) >= 0) {
+            for (;;) {
+                int32_t hdr[2] = {};
+                if (!readAll(hdr, 8)) break;
+                std::string payload(static_cast<size_t>(hdr[1]), '\0');
+                if (hdr[1] > 0 && !readAll(payload.data(), static_cast<size_t>(hdr[1]))) break;
+                const json j = json::parse(payload, nullptr, false);
+                {
+                    std::lock_guard lk(m_);
+                    frames_.emplace_back(hdr[0], j);
+                }
+                if (hdr[0] == 0 && reject_) {
+                    writeFrame(2, R"({"code":4000,"message":"Invalid Client ID"})");
+                    break;
+                }
+                if (hdr[0] == 0) {
+                    writeFrame(1, R"({"cmd":"DISPATCH","evt":"READY","nonce":null,"data":{"v":1,"user":{"id":"1","username":"fake"}}})");
+                } else if (hdr[0] == 1) {
+                    json reply = {{"cmd", j.value("cmd", "")}, {"evt", nullptr}, {"data", json::object()}, {"nonce", j.value("nonce", "")}};
+                    writeFrame(1, reply.dump());
+                }
+            }
+            close(conn_);
+        }
+        finished_ = true;
+    }
+
+    bool reject_ = false;
+    std::string path_;
+    int listen_ = -1;
+    int conn_ = -1;
+    int stop_[2] = {-1, -1};
+    std::thread thread_;
+    std::mutex m_;
+    std::vector<std::pair<int32_t, json>> frames_;
+    std::atomic<bool> finished_{false};
+};
+#endif
 
 static void testDiscordNoPipe() {
     std::printf("discord: no pipe -> fast, silent no-op:\n");
@@ -493,7 +650,7 @@ static void testDiscordNoPipe() {
         CHECK(idle.stats().connectAttempts == 0);
     }
     auto t0 = std::chrono::steady_clock::now();
-    auto rpc = std::make_unique<DiscordRpc>(L"\\\\.\\pipe\\shadetube-test-nopipe-");
+    auto rpc = std::make_unique<DiscordRpc>(ipcBase(L"shadetube-test-nopipe-"));
     rpc->setAppId("123456789012345678");
     rpc->setActivity("D\xC3\xB6nence", "Bar\xC4\xB1\xC5\x9F Man\xC3\xA7o", "Album", "https://example.com/a.jpg", 1'700'000'000'000,
                      1'700'000'180'000);
@@ -522,11 +679,11 @@ static void testDiscordNoPipe() {
 
 static void testDiscordFakeServer() {
     std::printf("discord: IPC framing against a fake server:\n");
-    FakeDiscord server(L"\\\\.\\pipe\\shadetube-test-ipc-0");
+    FakeDiscord server(ipcBase(L"shadetube-test-ipc-0"));
     CHECK(server.ok());
     if (!server.ok()) return;
     {
-        DiscordRpc rpc(L"\\\\.\\pipe\\shadetube-test-ipc-");
+        DiscordRpc rpc(ipcBase(L"shadetube-test-ipc-"));
         rpc.setAppId(" 123456789012345678 ");
         const int64_t start = 1'700'000'000'000, end = 1'700'000'180'000;
         const std::string longAlbum(300, 'x');
@@ -558,7 +715,7 @@ static void testDiscordFakeServer() {
             CHECK(set.second.value("cmd", "") == "SET_ACTIVITY");
             CHECK(!set.second.value("nonce", "").empty());
             const json& args = set.second["args"];
-            CHECK(args.value("pid", 0LL) == static_cast<long long>(GetCurrentProcessId()));
+            CHECK(args.value("pid", 0LL) == static_cast<long long>(testenv::pid()));
             const json& act = args["activity"];
             CHECK(act.value("type", 0) == 2);
             CHECK(act.value("details", "") == "D\xC3\xB6nence");
@@ -577,9 +734,9 @@ static void testDiscordFakeServer() {
     CHECK(pumpUntil([&] { return server.clientGone(); }, 2'000));   // Discord sees the connection close
 
     std::printf("discord: handshake rejected (unknown application id):\n");
-    FakeDiscord rejecting(L"\\\\.\\pipe\\shadetube-test-reject-0", true);
+    FakeDiscord rejecting(ipcBase(L"shadetube-test-reject-0"), true);
     CHECK(rejecting.ok());
-    DiscordRpc rpc(L"\\\\.\\pipe\\shadetube-test-reject-");
+    DiscordRpc rpc(ipcBase(L"shadetube-test-reject-"));
     rpc.setAppId("1");
     rpc.setActivity("Title", "Artist", "", "", 0, 0);
     const auto t0 = std::chrono::steady_clock::now();
@@ -594,11 +751,9 @@ static void testDiscordFakeServer() {
 }
 
 static void testDiscordReal() {
-    char* id = nullptr;
-    size_t len = 0;
-    if (_dupenv_s(&id, &len, "SHADETUBE_DISCORD_APPID") != 0 || !id) return;
+    const char* id = std::getenv("SHADETUBE_DISCORD_APPID");
+    if (!id || !*id) return;
     const std::string appId = id;
-    free(id);
     std::printf("discord: live presence on the real client (5 s):\n");
     DiscordRpc rpc;
     rpc.setAppId(appId);
@@ -608,11 +763,15 @@ static void testDiscordReal() {
     CHECK(rpc.waitIdle(8'000));
     const auto st = rpc.stats();
     std::printf("  connected=%d framesSent=%d attempts=%d\n", st.connected ? 1 : 0, st.framesSent, st.connectAttempts);
-    Sleep(5'000);
+    testenv::sleepMs(5'000);
 }
 
 int main() {
-    SetConsoleOutputCP(CP_UTF8);
+    testenv::utf8Console();
+#ifndef _WIN32
+    setvbuf(stdout, nullptr, _IOLBF, 0);
+    secret::useDerivedKeyOnly(true);   // never the user's keyring
+#endif
     ThreadPool pool(4);
     ThreadPool::setShared(&pool);
     Dispatcher::init();

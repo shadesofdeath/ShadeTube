@@ -3141,5 +3141,16 @@
   "Proxy sunucusu kullanıcı adı ve şifre istiyor.": "The proxy server asks for a user name and password.",
   "Proxy sunucusu kullanıcı adını ya da şifreyi kabul etmedi.": "The proxy server didn't accept the user name or password.",
   "Bu sunucu seçilen türde bir proxy gibi yanıt vermiyor: HTTP mi, SOCKS5 mi?": "This server doesn't answer like a proxy of the chosen kind: is it HTTP or SOCKS5?",
-  "Proxy sunucusu bu bağlantıyı reddetti.": "The proxy server refused this connection."
+  "Proxy sunucusu bu bağlantıyı reddetti.": "The proxy server refused this connection.",
+  "Sürüm sayfası": "Release page",
+  "Linux'ta güncellemeyi paket yöneticin, Flathub ya da sürüm sayfasındaki yeni AppImage yapar.": "On Linux, your package manager, Flathub or a new AppImage from the release page does the update.",
+  "Yeni sürümler GitHub'da yayımlanır; bulunduğunda haber verilir. {}": "New versions are published on GitHub; you're told when one is found. {}",
+  "C++ ile yazılmış yerel Linux uygulaması. Katalog: MusicBrainz, Cover Art Archive, ListenBrainz ve Wikimedia Commons (açık veri). Ses: YouTube (YoutubeExplode C++). Sözler: LRCLIB.": "A native Linux app written in C++. Catalog: MusicBrainz, Cover Art Archive, ListenBrainz and Wikimedia Commons (open data). Audio: YouTube (YoutubeExplode C++). Lyrics: LRCLIB.",
+  "Oturum açınca ShadeTube kendiliğinden açılır.": "ShadeTube opens by itself when you log in.",
+  "Şu an masaüstünün başlangıç uygulamaları ayarında kapalı; kapatıp açarsan yeniden etkinleşir.": "It's currently turned off in your desktop's startup apps settings; turn this off and on again to re-enable it.",
+  "Oturum açınca başlat": "Start on login",
+  "Oturum açılırken pencere gösterilmez: ShadeTube sistem tepsisinde bekler, kaldığın sıra yüklü ama duraklatılmış olur.": "When it starts on login, no window opens: ShadeTube waits in the system tray with your queue loaded but paused.",
+  "Sistem tepsisi, mini oynatıcı, oturum açınca başlat": "System tray, mini player, start on login",
+  "Pencereyi kapattığında ShadeTube sistem tepsisinde çalmaya devam eder. Tamamen çıkmak için tepsi simgesinin menüsünden Çıkış'ı seç.": "When you close the window, ShadeTube keeps playing in the system tray. To quit completely, choose Exit from the tray icon's menu.",
+  "ShadeTube penceresi görünmüyorken yeni bir şarkı başlayınca kapağı, adı ve sanatçısıyla bir masaüstü bildirimi çıkar; Sonraki ve Beğen düğmeleriyle. Mini oynatıcı ekrandayken ve medya tuşlarıyla geçişlerde çıkmaz.": "When a new song starts while no ShadeTube window is in sight, a desktop notification shows its cover, title and artist, with Next and Like buttons. Not while the mini player is on screen or for skips with the media keys."
 }

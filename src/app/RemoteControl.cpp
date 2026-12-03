@@ -49,6 +49,10 @@
 #include <memory>
 #include <unordered_map>
 
+#ifndef _WIN32
+#include "app/WinCompat_linux.h"
+#endif
+
 namespace st::app {
 
 namespace {
@@ -787,7 +791,7 @@ private:
             const auto size = std::filesystem::file_size(path, ec);
             std::string data;
             if (!ec && size > 0 && size <= kMaxCoverBytes) {
-                std::ifstream f(path, std::ios::binary);
+                std::ifstream f(std::filesystem::path(path), std::ios::binary);
                 data.resize(static_cast<size_t>(size));
                 if (!f.read(data.data(), static_cast<std::streamsize>(data.size()))) data.clear();
             }
@@ -920,8 +924,7 @@ private:
         const float m = static_cast<float>(px) / s;   // one module in DIPs: a whole number of device pixels
         const float side = m * static_cast<float>(modules);
         // Snap the origin to a device pixel (the scroll offset and parents may leave fractions).
-        D2D1_MATRIX_3X2_F t{};
-        c.dc()->GetTransform(&t);
+        const gfx::Matrix t = c.transform();
         const float cx = area.x + (area.w - side) * 0.5f, cy = area.y + (area.h - side) * 0.5f;
         const float x0 = std::round((cx + t._31) * s) / s - t._31;
         const float y0 = std::round((cy + t._32) * s) / s - t._32;

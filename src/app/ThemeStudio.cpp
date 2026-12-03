@@ -1,5 +1,6 @@
 // Theme studio: which theme each mode uses, live switching, the accent source, corners, the UI font, custom theme files.
 // See ThemeStudio.h; the widgets are in ThemeStudioUi.cpp.
+#include "app/SystemOpen.h"
 #include "app/ThemeStudio.h"
 
 #include "app/App.h"
@@ -17,11 +18,18 @@
 #include "ui/Popups.h"
 #include "ui/Window.h"
 
+#ifdef _WIN32
 #include <knownfolders.h>
 #include <shellapi.h>
 #include <shlobj.h>
 #include <shobjidl.h>
 #include <wrl/client.h>
+#else
+#include "app/WinCompat_linux.h"
+#include "ui/FileDialog.h"
+
+#include <glib.h>   // g_get_user_special_dir
+#endif
 
 #include <cctype>
 #include <memory>
@@ -31,7 +39,9 @@ namespace st::app::themes {
 
 namespace {
 
+#ifdef _WIN32
 using Microsoft::WRL::ComPtr;
+#endif
 
 std::unique_ptr<ThemeStore> g_store;
 std::optional<gfx::ThemeSpec> g_preview;   // the editor's live theme
@@ -104,8 +114,7 @@ std::wstring errorText(const ThemeStore::ImportResult& r) {
 
 void showFileToast(const std::wstring& message, const std::filesystem::path& file) {
     ui::Toasts::show(ctx().window, message, ui::ToastKind::Success, tr(L"Dosyayı göster"), [file] {
-        const std::wstring arg = L"/select,\"" + file.wstring() + L"\"";
-        ShellExecuteW(nullptr, L"open", L"explorer.exe", arg.c_str(), nullptr, SW_SHOWNORMAL);
+        sysopen::reveal(file.wstring());
     });
 }
 
@@ -427,6 +436,14 @@ void importFile(const std::wstring& path) {
 
 void importTheme() {
     Dispatcher::post([] {
+#ifndef _WIN32
+        ui::filedialog::Options o;
+        o.title = tr(L"Tema dosyası seç");
+        o.filters = {{tr(L"ShadeTube teması (JSON)"), {L"*.json"}}, {tr(L"Tüm dosyalar"), {L"*"}}};
+        const auto files = ui::filedialog::open(ctx().window, o);
+        if (files.empty()) return;
+        const std::wstring file = files[0].wstring();
+#else
         ComPtr<IFileOpenDialog> dlg;
         if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dlg)))) return;
         FILEOPENDIALOGOPTIONS opts = 0;
@@ -442,6 +459,7 @@ void importTheme() {
         if (FAILED(dlg->GetResult(&item)) || FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) || !path) return;
         const std::wstring file = path;
         CoTaskMemFree(path);
+#endif
         importFile(file);
     });
 }
@@ -452,6 +470,17 @@ void exportTheme(const std::string& id) {
         if (!t) return;
         gfx::ThemeSpec copy = *t;
         copy.name = toUtf8(displayName(*t));   // built-ins carry their translated name out
+#ifndef _WIN32
+        ui::filedialog::Options o;
+        o.title = tr(L"Temayı dışa aktar");
+        o.acceptLabel = tr(L"Dışa aktar");
+        o.fileName = safeFileName(toWide(copy.name));
+        o.filters = {{tr(L"ShadeTube teması (JSON)"), {L"*.json"}}};
+        o.defaultExtension = L"json";
+        if (const char* docs = g_get_user_special_dir(G_USER_DIRECTORY_DOCUMENTS)) o.folder = docs;
+        const std::filesystem::path file = ui::filedialog::save(ctx().window, o);
+        if (file.empty()) return;
+#else
         ComPtr<IFileSaveDialog> dlg;
         if (FAILED(CoCreateInstance(CLSID_FileSaveDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dlg)))) return;
         const std::wstring themes = tr(L"ShadeTube teması (JSON)");
@@ -473,6 +502,7 @@ void exportTheme(const std::string& id) {
         if (FAILED(dlg->GetResult(&item)) || FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) || !path) return;
         const std::filesystem::path file = path;
         CoTaskMemFree(path);
+#endif
         if (!writeFileAtomic(file, gfx::serializeTheme(copy))) {
             toast(tr(L"Tema dışa aktarılamadı"), true);
             return;

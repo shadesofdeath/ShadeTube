@@ -7,8 +7,12 @@
 #include "app/Scrobbler.h"
 #include "app/SettingsCards.h"
 #include "app/SettingsWidgets.h"
+#ifndef _WIN32
+#include "app/Tray.h"   // Tray::shownInDesktop (Windows: the notification area is always there)
+#endif
 #include "app/Social.h"
 #include "app/Source.h"
+#include "app/SystemOpen.h"
 #include "core/CrashHandler.h"
 #include "core/I18n.h"
 #include "core/Paths.h"
@@ -23,7 +27,11 @@
 #include "ui/Window.h"
 #include "ytmusic/YtMusic.h"
 
+#ifdef _WIN32
 #include <shellapi.h>
+#else
+#include "app/WinCompat_linux.h"
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -424,13 +432,27 @@ private:
             }
         }
 
+#ifdef _WIN32
         c = card("window", "mini-player", tr(L"Pencere ve sistem"),
                  tr(L"Sistem tepsisi, mini oynatıcı, Windows ile başlat"));
+#else
+        c = card("window", "mini-player", tr(L"Pencere ve sistem"),
+                 tr(L"Sistem tepsisi, mini oynatıcı, oturum açınca başlat"));
+#endif
         {
+#ifdef _WIN32
             toggle(c, tr(L"Kapatınca sistem tepsisine küçült"),
                    tr(L"Pencereyi kapattığında ShadeTube bildirim alanında çalmaya devam eder. Tamamen çıkmak için "
                       L"tepsi simgesine sağ tıklayıp Çıkış'ı seç."),
                    s.closeToTray, [](bool v) { Settings::get().closeToTray = v; });
+#else
+            // Only where the desktop shows tray icons (a StatusNotifierWatcher; stock GNOME has none).
+            if (Tray::shownInDesktop())
+                toggle(c, tr(L"Kapatınca sistem tepsisine küçült"),
+                       tr(L"Pencereyi kapattığında ShadeTube sistem tepsisinde çalmaya devam eder. Tamamen çıkmak için "
+                          L"tepsi simgesinin menüsünden Çıkış'ı seç."),
+                       s.closeToTray, [](bool v) { Settings::get().closeToTray = v; });
+#endif
             auto* row = c->add<SettingRow>(
                 tr(L"Mini oynatıcı"), tr(L"Her zaman üstte duran küçük pencere; ana pencere gizlenir. Büyüt ile tam "
                                          L"pencereye dönersin, konumu hatırlanır."));
@@ -738,7 +760,7 @@ private:
                     sc2->lastfmBeginAuth([](std::string url, std::string err) {
                         // `err` is a message for the user: Scrobbler translates it where it is produced.
                         if (!err.empty()) return toast(toWide(err), true);
-                        ShellExecuteW(nullptr, L"open", toWide(url).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+                        sysopen::url(url);
                         toast(tr(L"Tarayıcıda erişime izin ver, sonra \"Onayladım\"a bas."));
                     });
                 };

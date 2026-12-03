@@ -9,11 +9,19 @@
 //
 // Owns a hidden top-level window for the callbacks (a message-only window would miss the "TaskbarCreated"
 // broadcast that tells us to re-add the icon after Explorer restarts). UI thread only.
+//
+// Linux (Tray_linux.cpp): a StatusNotifierItem (org.kde.StatusNotifierItem + a com.canonical.dbusmenu menu) when the
+// desktop has a StatusNotifierWatcher (KDE, Ubuntu's GNOME with its AppIndicator extension, ...); added() is false on a
+// desktop without one (stock GNOME), so "close to tray" stays off there. balloon() is a desktop notification
+// (GNotification) either way.
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <string>
 
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 namespace st::app {
 
@@ -32,6 +40,13 @@ public:
     Tray& operator=(const Tray&) = delete;
 
     bool added() const { return added_; }
+    // The desktop shows tray icons at all (Ayarlar hides the tray options when not). Windows: the notification area is
+    // always there. Linux: a StatusNotifierWatcher with a host took a ShadeTube tray icon (stock GNOME has none).
+#ifdef _WIN32
+    static bool shownInDesktop() { return true; }
+#else
+    static bool shownInDesktop();
+#endif
     // Tooltip text (the shell caps it at 127 characters; longer text is cut with an ellipsis).
     void setTooltip(const std::wstring& tip);
     // Notification balloon (Windows 10/11 shows it as a toast from the app). `error` = error icon.
@@ -47,6 +62,7 @@ public:
     std::function<void(Command)> onCommand;
 
 private:
+#ifdef _WIN32
     static LRESULT CALLBACK wndProc(HWND, UINT, WPARAM, LPARAM);
     LRESULT handle(UINT msg, WPARAM wp, LPARAM lp);
     bool add();                                    // NIM_ADD + NIM_SETVERSION (logs the result)
@@ -56,8 +72,15 @@ private:
 
     HWND hwnd_ = nullptr;
     HICON icon_ = nullptr;
-    uint32_t accent_;                              // the icon's color (setAccent)
     UINT taskbarCreated_ = 0;
+#else
+public:
+    struct Impl;
+private:
+    std::unique_ptr<Impl> impl_;
+    void run(const std::function<void()>& fn) const;
+#endif
+    uint32_t accent_;                              // the icon's color (setAccent)
     std::wstring tip_;
     bool added_ = false;
 };

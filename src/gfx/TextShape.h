@@ -15,6 +15,7 @@
 // builds it again or draws text meanwhile). Layouts with color glyphs (emoji) can't be drawn this way (usable() false).
 // UI thread only.
 #include "gfx/Device.h"
+#include "gfx/Text.h"
 #include "gfx/Types.h"
 
 #include <memory>
@@ -24,10 +25,13 @@ namespace st::gfx {
 
 class Canvas;
 
+// Linux: there is no geometry realization; cairo draws glyph outlines with continuous antialiasing and subpixel
+// positions anyway, so a shape is never usable() there and the lyrics views draw their lines as text (LyricsRender).
 class TextShape {
 public:
     TextShape() = default;
 
+#ifdef _WIN32
     // Builds the rows of `layout` (its current max width) for drawing at `pxPerDip` device pixels per DIP; `maxZoom`:
     // the largest scale it will be drawn at (finer tessellation). Returns usable().
     bool build(ID2D1DeviceContext5* dc, IDWriteTextLayout* layout, float pxPerDip, float maxZoom = 1.f);
@@ -37,6 +41,17 @@ public:
     bool built() const;
     bool usable() const { return state_ && state_->usable; }
     void reset() { state_.reset(); }
+#else
+    bool builtFor(TextLayout*, float) const { return false; }
+    bool built() const { return false; }
+    bool usable() const { return false; }
+    void reset() {}
+    size_t rowCount() const { return 0; }
+    static size_t liveShapes() { return 0; }
+    static uint64_t rowsBuilt() { return 0; }
+#endif
+
+#ifdef _WIN32
 
     struct Row {
         float top = 0, height = 0;   // the row's box in layout coordinates (DIPs)
@@ -65,6 +80,7 @@ private:
     // Shared so the device release hook can reach every live shape through a weak list without fixups on move.
     std::shared_ptr<State> state_;
     friend struct TextShapeRegistry;
+#endif
 };
 
 } // namespace st::gfx

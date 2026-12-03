@@ -1,9 +1,12 @@
 // Genres (see Genres.h).
 #include "app/Genres.h"
 
+#include "core/SafeFile.h"
 #include "core/Utf.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 #include <nlohmann/json.hpp>
 
@@ -267,7 +270,7 @@ bool ArtistGenres::save(const std::filesystem::path& file) const {
             return false;
         }
     }
-    if (!MoveFileExW(tmp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+    if (!safefile::replace(tmp, file)) {
         std::filesystem::remove(tmp, ec);
         return false;
     }

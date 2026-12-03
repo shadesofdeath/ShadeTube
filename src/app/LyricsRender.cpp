@@ -5,6 +5,9 @@
 
 #include <algorithm>
 #include <cmath>
+#ifndef _WIN32
+#include <cstdlib>
+#endif
 
 namespace st::app::lyricsview {
 
@@ -18,6 +21,7 @@ constexpr int kBuildsPerFrame = 3;
 double g_budgetFrame = -1;
 int g_builds = 0;
 
+#ifdef _WIN32   // Linux lays the lines out as text each frame: no shapes to budget
 bool takeBuild() {
     if (ui::frame::now() != g_budgetFrame) {
         g_budgetFrame = ui::frame::now();
@@ -27,7 +31,9 @@ bool takeBuild() {
     ++g_builds;
     return true;
 }
+#endif
 
+#ifdef _WIN32
 // The karaoke fill's gradient (sung -> rest), kept while its colors stay; a device object, so the idle release drops it.
 struct FillBrush {
     ComPtr<ID2D1LinearGradientBrush> brush;
@@ -54,17 +60,19 @@ ID2D1LinearGradientBrush* fillBrush(ID2D1DeviceContext5* dc, const Color& sung, 
     }
     return g_fill.brush.Get();
 }
+#endif
 
-D2D1::Matrix3x2F localTransform(const Place& at) {
-    return D2D1::Matrix3x2F::Scale(at.scale, at.scale, {at.anchor.x, at.anchor.y}) *
-           D2D1::Matrix3x2F::Translation(at.origin.x, at.origin.y);
+gfx::Matrix localTransform(const Place& at) {
+    return gfx::Matrix::Scale(at.scale, at.scale, {at.anchor.x, at.anchor.y}) *
+           gfx::Matrix::Translation(at.origin.x, at.origin.y);
 }
 
 // The shape of `text` at `width`, built now if this frame's budget allows; nullptr = draw the layout instead.
 const gfx::TextShape* readyShape(Canvas& c, gfx::Text& text, gfx::TextShape& shape, float width, float maxZoom,
-                                 IDWriteTextLayout*& layout) {
+                                 gfx::TextLayout*& layout) {
     layout = text.layout(width);
     if (!layout) return nullptr;
+#ifdef _WIN32
     // Dev: SHADETUBE_LYRICS_SHAPES=0 draws the lines as text (A/B of quality and cost).
     static const bool shapes = [] {
         wchar_t v[8] = {};
@@ -80,9 +88,15 @@ const gfx::TextShape* readyShape(Canvas& c, gfx::Text& text, gfx::TextShape& sha
         shape.build(c.dc(), layout, px, maxZoom);
     }
     return shape.usable() ? &shape : nullptr;
+#else
+    // No shapes on Linux (gfx/TextShape.h): cairo draws the outlines with continuous antialiasing anyway.
+    (void)c, (void)shape, (void)maxZoom;
+    return nullptr;
+#endif
 }
 
 // The text fallback: unscaled as Canvas::text draws (on whole pixels), scaled under the same transform as the shape.
+#ifdef _WIN32
 void drawLayout(Canvas& c, IDWriteTextLayout* layout, const Place& at, ID2D1Brush* brush) {
     auto* dc = c.dc();
     if (std::abs(at.scale - 1.f) < 1e-4f) {
@@ -93,10 +107,34 @@ void drawLayout(Canvas& c, IDWriteTextLayout* layout, const Place& at, ID2D1Brus
     }
     D2D1_MATRIX_3X2_F cur;
     dc->GetTransform(&cur);
-    dc->SetTransform(localTransform(at) * *D2D1::Matrix3x2F::ReinterpretBaseType(&cur));
+    dc->SetTransform(localTransform(at) * *gfx::Matrix::ReinterpretBaseType(&cur));
     dc->DrawTextLayout({0, 0}, layout, brush, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT | D2D1_DRAW_TEXT_OPTIONS_NO_SNAP);
     dc->SetTransform(cur);
 }
+#else
+// What a run of lyric text is painted with: a color, or the karaoke fill (sung -> rest from x0 to x1, layout x).
+struct Ink {
+    Color color{};
+    bool gradient = false;
+    float x0 = 0, x1 = 0;
+    Color sung{}, rest{};
+};
+
+void drawLayout(Canvas& c, gfx::TextLayout* layout, const Place& at, const Ink& ink) {
+    auto paint = [&](gfx::Point o) {
+        if (ink.gradient) c.textGradient(layout, o, ink.x0, ink.x1, ink.sung, ink.rest);
+        else c.textUnsnapped(layout, o, ink.color);
+    };
+    if (std::abs(at.scale - 1.f) < 1e-4f) {
+        const float s = c.scale();
+        paint({std::round(at.origin.x * s) / s, std::round(at.origin.y * s) / s});
+        return;
+    }
+    c.pushTransform(localTransform(at));
+    paint({0, 0});
+    c.popTransform();
+}
+#endif
 
 } // namespace
 
@@ -150,21 +188,27 @@ bool LineMotion::moving() const {
 
 void draw(Canvas& c, gfx::Text& text, gfx::TextShape& shape, float width, const Place& at, const Color& color, float maxZoom) {
     if (text.empty() || color.a <= 0.001f || width <= 0) return;
-    IDWriteTextLayout* layout = nullptr;
+    gfx::TextLayout* layout = nullptr;
+#ifdef _WIN32
     if (const auto* s = readyShape(c, text, shape, width, maxZoom, layout)) {
         s->draw(c, at.origin, c.solid(color), at.scale, at.anchor);
         return;
     }
     if (layout) drawLayout(c, layout, at, c.solid(color));
+#else
+    readyShape(c, text, shape, width, maxZoom, layout);
+    if (layout) drawLayout(c, layout, at, Ink{color});
+#endif
 }
 
 void drawFill(Canvas& c, gfx::Text& text, gfx::TextShape& shape, float width, const Place& at, std::span<const float> fill,
               const Color& sung, const Color& rest, float feather) {
     if (text.empty() || width <= 0) return;
-    IDWriteTextLayout* layout = nullptr;
+    gfx::TextLayout* layout = nullptr;
     const auto* s = readyShape(c, text, shape, width, 1.f, layout);
     if (!layout) return;
     feather = std::max(1.f, feather);
+#ifdef _WIN32
     auto brushFor = [&](size_t row) -> ID2D1Brush* {
         const float f = row < fill.size() ? fill[row] : -1e9f;
         if (f > 1e8f) return c.solid(sung);
@@ -179,14 +223,24 @@ void drawFill(Canvas& c, gfx::Text& text, gfx::TextShape& shape, float width, co
         for (size_t r = 0; r < s->rowCount(); ++r) s->drawRow(c, r, at.origin, brushFor(r), at.scale, at.anchor);
         return;
     }
-    // Text fallback (color emoji in the line): each row on its own, clipped to its band (horizontal edges only).
-    UINT32 count = 0;
-    layout->GetLineMetrics(nullptr, 0, &count);
-    std::vector<DWRITE_LINE_METRICS> lines(count);
-    if (count == 0 || FAILED(layout->GetLineMetrics(lines.data(), count, &count))) return;
+#else
+    (void)s;
+    auto brushFor = [&](size_t row) {
+        const float f = row < fill.size() ? fill[row] : -1e9f;
+        Ink ink{f > 0 ? sung : rest};
+        if (f <= 1e8f && f >= -1e8f) ink = {sung, true, f - feather * 0.5f, f + feather * 0.5f, sung, rest};
+        else ink.color = f > 1e8f ? sung : rest;
+        return ink;
+    };
+#endif
+    // Text fallback (color emoji in the line; every line on Linux): each row on its own, clipped to its band
+    // (horizontal edges only).
+    const auto lines = gfx::lineMetrics(layout);
+    const size_t count = lines.size();
+    if (count == 0) return;
     float top = 0;
     const float wide = 1e5f;
-    for (UINT32 r = 0; r < count; ++r) {
+    for (size_t r = 0; r < count; ++r) {
         const float y0 = at.origin.y + at.anchor.y + (top - at.anchor.y) * at.scale;
         const float y1 = at.origin.y + at.anchor.y + (top + lines[r].height - at.anchor.y) * at.scale;
         c.pushClip({-wide, r == 0 ? y0 - wide : y0, wide * 2, (r == 0 ? wide : 0) + (r + 1 == count ? wide : 0) + y1 - y0});
@@ -200,32 +254,24 @@ void drawFill(Canvas& c, gfx::Text& text, gfx::TextShape& shape, float width, co
 
 namespace {
 
-std::vector<DWRITE_HIT_TEST_METRICS> rangeBoxes(IDWriteTextLayout* layout, UINT32 pos, UINT32 len) {
-    std::vector<DWRITE_HIT_TEST_METRICS> m;
-    if (!layout || len == 0) return m;
-    UINT32 n = 0;
-    layout->HitTestTextRange(pos, len, 0, 0, nullptr, 0, &n);
-    if (n == 0) return m;
-    m.resize(n);
-    if (FAILED(layout->HitTestTextRange(pos, len, 0, 0, m.data(), n, &n))) n = 0;
-    m.resize(n);
-    return m;
+std::vector<gfx::HitTestMetrics> rangeBoxes(gfx::TextLayout* layout, uint32_t pos, uint32_t len) {
+    if (!layout || len == 0) return {};
+    return gfx::hitTestRange(layout, pos, len);
 }
 
-float widthOf(const std::vector<DWRITE_HIT_TEST_METRICS>& boxes) {
+float widthOf(const std::vector<gfx::HitTestMetrics>& boxes) {
     float w = 0;
     for (const auto& b : boxes) w += b.width;
     return w;
 }
 
 // `sweep` DIPs of the text's boxes (one per visual row, in reading order) -> each row's fill x.
-bool rowsFromSweep(IDWriteTextLayout* layout, const std::vector<DWRITE_HIT_TEST_METRICS>& boxes, float sweep,
+bool rowsFromSweep(gfx::TextLayout* layout, const std::vector<gfx::HitTestMetrics>& boxes, float sweep,
                    std::vector<float>& fill) {
     fill.clear();
-    UINT32 rows = 0;
-    layout->GetLineMetrics(static_cast<DWRITE_LINE_METRICS*>(nullptr), 0, &rows);
-    std::vector<DWRITE_LINE_METRICS> metrics(rows);
-    if (rows == 0 || FAILED(layout->GetLineMetrics(metrics.data(), rows, &rows))) return false;
+    const auto metrics = gfx::lineMetrics(layout);
+    const size_t rows = metrics.size();
+    if (rows == 0) return false;
     fill.assign(rows, -1e9f);
     float acc = 0;
     for (const auto& b : boxes) {
@@ -267,7 +313,7 @@ int lineEnd(const lyrics::Line& line, int next) {
     return line.timeMs + 8000;
 }
 
-bool fillRows(IDWriteTextLayout* layout, uint32_t len, std::span<const TimedRange> words, int posMs, bool steps,
+bool fillRows(gfx::TextLayout* layout, uint32_t len, std::span<const TimedRange> words, int posMs, bool steps,
               std::vector<float>& fill) {
     fill.clear();
     if (!layout || len == 0) return false;
@@ -276,7 +322,7 @@ bool fillRows(IDWriteTextLayout* layout, uint32_t len, std::span<const TimedRang
     float sweep = 0;
     for (const auto& w : words) {
         if (posMs < w.t0 || w.start >= len) break;
-        const UINT32 wl = std::min(w.len, len - w.start);
+        const uint32_t wl = std::min(w.len, len - w.start);
         const float before = widthOf(rangeBoxes(layout, 0, w.start));
         const float own = widthOf(rangeBoxes(layout, w.start, wl));
         float frac = 1.f;
@@ -286,7 +332,7 @@ bool fillRows(IDWriteTextLayout* layout, uint32_t len, std::span<const TimedRang
     return rowsFromSweep(layout, boxes, sweep, fill);
 }
 
-bool sweepRows(IDWriteTextLayout* layout, uint32_t len, float frac, std::vector<float>& fill) {
+bool sweepRows(gfx::TextLayout* layout, uint32_t len, float frac, std::vector<float>& fill) {
     fill.clear();
     if (!layout || len == 0) return false;
     const auto boxes = rangeBoxes(layout, 0, len);
@@ -375,7 +421,7 @@ void SubLines::drawFill(Canvas& c, size_t i, float width, const Place& at, std::
     if (has(i)) lyricsview::drawFill(c, text_[i], shape_[i], width, at, fill, sung, rest, feather);
 }
 
-IDWriteTextLayout* SubLines::layout(size_t i, float width) { return has(i) ? text_[i].layout(width) : nullptr; }
+gfx::TextLayout* SubLines::layout(size_t i, float width) { return has(i) ? text_[i].layout(width) : nullptr; }
 
 uint32_t SubLines::length(size_t i) const { return has(i) ? static_cast<uint32_t>(text_[i].text().size()) : 0; }
 

@@ -16,6 +16,10 @@
 
 #include "core/Log.h"
 
+#ifndef _WIN32
+#include "app/WinCompat_linux.h"   // SetTimer / KillTimer, the dev switch
+#endif
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>

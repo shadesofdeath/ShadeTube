@@ -53,6 +53,14 @@ std::wstring monthName(int month);       // 1..12: "Eylül" / "September"
 std::wstring weekdayName(int weekday);   // 0 = Sunday .. 6: "Pazartesi" / "Monday"
 std::wstring number(int64_t n);          // digit grouping: "1.234.567" / "1,234,567"
 wchar_t decimalSeparator();              // ',' / '.'
+std::wstring dayAbbrev(int weekday);     // 0 = Sunday .. 6: "Paz" / "Sun" (LOCALE_SABBREVDAYNAME*)
+
+// Dates with Windows' date pictures ("d MMMM yyyy", "dddd, MMMM d, yyyy", 'quoted' text). Windows formats them itself
+// (GetDateFormatEx for localeName()); Linux from the same data, carried in the app (a full month name next to a day
+// takes its genitive form, as Windows does: "3 сентября"). "" for an invalid date.
+std::wstring monthDayPattern();          // LOCALE_SMONTHDAY: "d MMMM" / "MMMM d" / "d. MMMM" / "M月d日"
+std::wstring formatDate(std::wstring_view picture, int year, int month, int day);
+std::wstring longDate(int year, int month, int day);   // DATE_LONGDATE: "3 Eylül 2026 Perşembe" / "Thursday, September 3, 2026"
 
 } // namespace st::i18n
 

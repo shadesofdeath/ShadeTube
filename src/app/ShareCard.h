@@ -61,15 +61,15 @@ public:
     void begin(float pxPerUnit, bool live);
     bool live() const { return live_; }
     // A cover / picture at `units` card units square; nullptr while loading (counted as a miss).
-    ID2D1Bitmap1* image(const std::vector<catalog::Image>& images, float units);
-    ID2D1Bitmap1* image(const std::string& url, float units);
+    gfx::Bitmap* image(const std::vector<catalog::Image>& images, float units);
+    gfx::Bitmap* image(const std::string& url, float units);
     // The palette of an image url (its bitmap must be in the cache); computed after the paint when new (a miss).
     std::optional<Palette> palette(const std::string& url);
     int misses() const { return misses_; }
 
     // Text layouts kept across paints (dropped when unused for a few paints).
-    IDWriteTextLayout4* layout(const std::wstring& text, const gfx::TextStyle& style, float width, const gfx::TextOptions& opts = {},
-                               float maxHeight = 0);
+    gfx::TextLayout* layout(const std::wstring& text, const gfx::TextStyle& style, float width, const gfx::TextOptions& opts = {},
+                            float maxHeight = 0);
     gfx::Size measure(const std::wstring& text, const gfx::TextStyle& style, float width, const gfx::TextOptions& opts = {});
     // Draws text in `r` (vertical alignment by the layout's height).
     void text(Canvas& c, const std::wstring& text, const gfx::TextStyle& style, const Rect& r, Color color,
@@ -81,7 +81,7 @@ public:
 
 private:
     struct Layout {
-        Microsoft::WRL::ComPtr<IDWriteTextLayout4> layout;
+        gfx::ComPtr<gfx::TextLayout> layout;
         uint64_t used = 0;
     };
     float pxPerUnit_ = kExportScale;

@@ -2836,5 +2836,16 @@
   "Proxy sunucusu kullanıcı adı ve şifre istiyor.": "Server proxy meminta nama pengguna dan kata sandi.",
   "Proxy sunucusu kullanıcı adını ya da şifreyi kabul etmedi.": "Server proxy tidak menerima nama pengguna atau kata sandi.",
   "Bu sunucu seçilen türde bir proxy gibi yanıt vermiyor: HTTP mi, SOCKS5 mi?": "Server ini tidak menjawab seperti proxy jenis yang dipilih: HTTP atau SOCKS5?",
-  "Proxy sunucusu bu bağlantıyı reddetti.": "Server proxy menolak koneksi ini."
+  "Proxy sunucusu bu bağlantıyı reddetti.": "Server proxy menolak koneksi ini.",
+  "Sürüm sayfası": "Halaman rilis",
+  "Linux'ta güncellemeyi paket yöneticin, Flathub ya da sürüm sayfasındaki yeni AppImage yapar.": "Di Linux, pembaruan dilakukan oleh manajer paket Anda, Flathub, atau AppImage baru dari halaman rilis.",
+  "Yeni sürümler GitHub'da yayımlanır; bulunduğunda haber verilir. {}": "Versi baru dirilis di GitHub; Anda akan diberi tahu begitu tersedia. {}",
+  "C++ ile yazılmış yerel Linux uygulaması. Katalog: MusicBrainz, Cover Art Archive, ListenBrainz ve Wikimedia Commons (açık veri). Ses: YouTube (YoutubeExplode C++). Sözler: LRCLIB.": "Aplikasi Linux native yang ditulis dengan C++. Katalog: MusicBrainz, Cover Art Archive, ListenBrainz, dan Wikimedia Commons (data terbuka). Audio: YouTube (YoutubeExplode C++). Lirik: LRCLIB.",
+  "Oturum açınca ShadeTube kendiliğinden açılır.": "ShadeTube terbuka sendiri saat Anda masuk.",
+  "Şu an masaüstünün başlangıç uygulamaları ayarında kapalı; kapatıp açarsan yeniden etkinleşir.": "Saat ini dimatikan di pengaturan aplikasi startup desktop Anda; matikan lalu nyalakan lagi untuk mengaktifkannya kembali.",
+  "Oturum açınca başlat": "Mulai saat masuk",
+  "Oturum açılırken pencere gösterilmez: ShadeTube sistem tepsisinde bekler, kaldığın sıra yüklü ama duraklatılmış olur.": "Saat dimulai ketika Anda masuk, tidak ada jendela yang terbuka: ShadeTube menunggu di baki sistem dengan antrean dimuat tetapi dijeda.",
+  "Sistem tepsisi, mini oynatıcı, oturum açınca başlat": "Baki sistem, pemutar mini, mulai saat masuk",
+  "Pencereyi kapattığında ShadeTube sistem tepsisinde çalmaya devam eder. Tamamen çıkmak için tepsi simgesinin menüsünden Çıkış'ı seç.": "Saat jendela ditutup, ShadeTube tetap memutar musik dari baki sistem. Untuk keluar sepenuhnya, pilih Keluar dari menu ikon baki.",
+  "ShadeTube penceresi görünmüyorken yeni bir şarkı başlayınca kapağı, adı ve sanatçısıyla bir masaüstü bildirimi çıkar; Sonraki ve Beğen düğmeleriyle. Mini oynatıcı ekrandayken ve medya tuşlarıyla geçişlerde çıkmaz.": "Saat lagu baru dimulai dan tidak ada jendela ShadeTube yang terlihat, notifikasi desktop menampilkan sampul, judul, dan artisnya dengan tombol Berikutnya dan Suka. Tidak muncul saat pemutar mini ada di layar atau saat berganti lagu dengan tombol media."
 }

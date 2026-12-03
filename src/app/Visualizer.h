@@ -19,6 +19,7 @@
 // Everything it holds (the analysis, the curtain bitmap, lyrics, text layouts) goes with it when it closes.
 #include "app/Components.h"
 #include "app/CoverBackdrop.h"
+#include "gfx/Bitmap.h"
 #include "audio/VisualAnalysis.h"
 #include "lyrics/Lyrics.h"
 #include "ui/Anim.h"
@@ -109,7 +110,7 @@ private:
     std::vector<uint32_t> curtainTexels_;
     int curtainW_ = 0, curtainH_ = 0;
     double curtainAt_ = -1e9;
-    Microsoft::WRL::ComPtr<ID2D1Bitmap1> curtains_;
+    gfx::BitmapPtr curtains_;
     uint64_t curtainGen_ = 0;
     struct Mote {
         float x, y, speed, size, phase;

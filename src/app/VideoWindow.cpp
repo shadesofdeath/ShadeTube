@@ -17,6 +17,10 @@
 #include <algorithm>
 #include <cmath>
 
+#ifndef _WIN32
+#include "app/WinCompat_linux.h"
+#endif
+
 namespace st::app {
 
 using gfx::Color;

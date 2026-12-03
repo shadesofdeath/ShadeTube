@@ -6,7 +6,12 @@
 #include "gfx/Theme.h"
 #include "ui/Window.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include "app/WinCompat_linux.h"
+#include "core/Log.h"
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -93,6 +98,7 @@ void scheduleNavDemo() {
             if (st.action == L"back") ctx().router->back();
             else if (st.action == L"forward") ctx().router->forward();
             else if (st.action == L"click") {
+#ifdef _WIN32
                 const size_t comma = st.arg.find(L',');
                 if (comma == std::wstring::npos) return;
                 const float s = w->scale();
@@ -101,6 +107,9 @@ void scheduleNavDemo() {
                 PostMessageW(w->hwnd(), WM_MOUSEMOVE, 0, lp);
                 PostMessageW(w->hwnd(), WM_LBUTTONDOWN, MK_LBUTTON, lp);
                 PostMessageW(w->hwnd(), WM_LBUTTONUP, 0, lp);
+#else
+                ST_LOG_WARN("pagetx", "nav demo: click is Windows-only (posted window messages)");
+#endif
             }
         });
         if (id) steps.emplace_back(id, std::move(step));
@@ -151,8 +160,12 @@ namespace pagetx {
 
 bool enabled() {
     if (ui::motion::reduced() || !Settings::get().pageTransitions) return false;
+#ifdef _WIN32
     BOOL on = TRUE;   // Windows › Accessibility › Visual effects › Animation effects
     if (SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &on, 0) && !on) return false;
+#else
+    if (!ui::sys::clientAnimations()) return false;   // GNOME › Accessibility › Reduce animation
+#endif
     return true;
 }
 
@@ -340,7 +353,7 @@ void PageTransition::paint(gfx::Canvas& c, ui::Widget& host, Page* incoming) {
         auto paintPage = [&](ui::Widget& page, const ui::PageLayer& l, float alpha) {
             if (alpha <= 0.004f) return;
             c.pushSurfaceGroup(alpha);
-            c.pushTransform(D2D1::Matrix3x2F::Translation(hr.x + std::round(l.dx * s) / s, hr.y + std::round(l.dy * s) / s));
+            c.pushTransform(gfx::Matrix::Translation(hr.x + std::round(l.dx * s) / s, hr.y + std::round(l.dy * s) / s));
             page.paint(c);
             c.popTransform();
             c.popLayer();
@@ -393,14 +406,14 @@ void PageTransition::drawFlight(gfx::Canvas& c, ui::Widget& host) {
     } else {
         // The sharpest loaded bitmap of the two covers: the smallest one at least as large as drawn, else the largest.
         const int need = pixelsFor(r, c.scale());
-        ID2D1Bitmap1* best = nullptr;
+        gfx::Bitmap* best = nullptr;
         UINT bestW = 0;
         auto consider = [&](const std::vector<catalog::Image>& images, const Rect& at) {
             if (images.empty() || at.empty()) return;
             const int px = pixelsFor(at, c.scale());
             const auto* img = catalog::pickImage(images, px);
             if (!img || img->url.empty()) return;
-            ID2D1Bitmap1* bmp = gfx::ImageCache::get().request(img->url, px);
+            gfx::Bitmap* bmp = gfx::ImageCache::get().request(img->url, px);
             if (!bmp) return;
             const UINT w = bmp->GetPixelSize().width;
             const bool better = !best || (w >= static_cast<UINT>(need) ? (bestW < static_cast<UINT>(need) || w < bestW) : w > bestW);

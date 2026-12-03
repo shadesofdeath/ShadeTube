@@ -1,6 +1,9 @@
 #include "app/NewReleases.h"
 
 #include "core/SafeFile.h"
+#ifndef _WIN32
+#include "app/WinCompat_linux.h"   // localtime_s
+#endif
 
 #include <algorithm>
 #include <cctype>
