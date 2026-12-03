@@ -41,6 +41,9 @@ void initGlobalHotkeys(void* window);
 // globalHotkeyFailed() tells which.
 void applyGlobalHotkeys();
 bool globalHotkeyFailed(std::string_view id);
+// The system takes global shortcuts from the app (Windows: always): Ayarlar › KLAVYE offers the "Genel kısayollar"
+// group only then.
+bool globalHotkeysAvailable();
 #ifdef _WIN32
 bool handleHotkey(WPARAM id);        // WM_HOTKEY; true when it was one of ours
 #endif

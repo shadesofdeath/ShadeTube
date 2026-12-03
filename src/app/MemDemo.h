@@ -7,7 +7,8 @@
 //                   downloads)
 //   back, forward   history
 //   wheel=<n>       n wheel notches down (negative: up) over the page, 60 ms apart
-//   np, npclose     Now Playing open / closed;  next  the next song
+//   np, npclose     Now Playing open / closed;  next  the next song;  viz  the visualizer opened / closed
+//   fullscreen, windowed  the main window full screen / back (Window::setFullscreen)
 //   tray, show      the main window hidden to the tray / shown again;  minimize, restore
 //   mini, miniclose the mini player opened (the main window hides) / closed (the main window comes back)
 //   trim            what App does when the window goes away (App::trimMemory)
@@ -31,8 +32,10 @@ struct Hooks {
 };
 
 void schedule(Hooks hooks);
-// The main window drew a frame that took `cpuMs` (render start to present). Reports show the frames since the previous
-// one (count, mean, 95th percentile, slowest) and the first frame after each gputrim / gpuclear / trim step.
+// The main window drew a frame that took `cpuMs` (Windows: render start to present; Linux: the UI thread's CPU time of
+// the frame, Window::onFramePainted). Reports show the frames since the previous one (count, mean, 95th percentile,
+// slowest) and the first frame after each gputrim / gpuclear / trim step. Linux runs every step but gpuclear and
+// d2dcache (Direct2D's); its wheel turns are Window::simulateWheel at the same point.
 void noteFrame(double cpuMs);
 
 } // namespace st::app::memdemo

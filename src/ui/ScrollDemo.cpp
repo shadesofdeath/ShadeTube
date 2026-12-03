@@ -1,10 +1,12 @@
 // Dev check of smooth scrolling on the real window (docs/DEVELOPMENT.md 5.4): SHADETUBE_SCROLL_DEMO=<steps>[@x,y]
-// posts wheel / key messages to the window from a timer thread, at the rhythm real devices send them, while every
-// frame of each moving ScrollView is recorded (in memory: no file I/O in the frame loop) and logged after the script
-// ("scroll" lines: frame gap, offset, step, velocity, target, feel, CPU time of the frame up to the view's paint). A
-// summary per view follows: frames, frame gaps over 1.5x the median (dropped frames), the longest gap, direction
-// changes of the motion (should match the reversals in the script) and the largest change of speed between two frames
-// (DIP/ms: smoothness). Gaps between two motions (the view at rest) are not counted.
+// delivers wheel / key input to the window at the rhythm real devices send it, while every frame of each moving
+// ScrollView is recorded (in memory: no file I/O in the frame loop) and logged after the script ("scroll" lines: frame
+// gap, offset, step, velocity, target, feel, CPU time of the frame up to the view's paint). A summary per view follows:
+// frames, frame gaps over 1.5x the median (dropped frames), the longest gap, direction changes of the motion (should
+// match the reversals in the script) and the largest change of speed between two frames (DIP/ms: smoothness). Gaps
+// between two motions (the view at rest) are not counted.
+// Windows posts the input as window messages from a timer thread (a high-resolution waitable timer); Linux delivers it
+// on the UI thread from GLib timeouts (as GTK dispatches a device's events between frames).
 //
 // Steps (comma separated, run in order with 700 ms between them; default notch,spin,touch,keys):
 //   notch   6 notches down, 140 ms apart (one glide each)
@@ -17,8 +19,14 @@
 #include "ui/Layout.h"
 #include "ui/Window.h"
 
+#ifndef _WIN32
+#include <glib.h>
+#endif
+
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <cwchar>
 #include <map>
 #include <string>
 #include <thread>
@@ -48,11 +56,14 @@ struct Record {
 };
 std::vector<Record> g_records;
 
+constexpr int kNotch = 120;   // WHEEL_DELTA
+
 struct Event {
-    double at;   // ms after the start
-    UINT msg;
-    WPARAM wp;
-    LPARAM lp;
+    enum Kind { Wheel, KeyDown, KeyUp };
+    double at;      // ms after the start
+    Kind kind;
+    int value;      // Wheel: the delta in 1/120 notches (+ = away from the user); keys: the virtual key
+    bool repeat;    // KeyDown: an auto-repeat
 };
 
 const char* feelName(ScrollFeel f) {
@@ -87,8 +98,59 @@ void logSummary() {
     ST_LOG_INFO("scroll", "demo: done");
 }
 
+// The script of the steps, in neutral events.
+std::vector<Event> script(const std::wstring& steps, double* total) {
+    std::vector<Event> ev;
+    double t = 0;
+    auto wheel = [&](int delta, double gap) {
+        t += gap;
+        ev.push_back({t, Event::Wheel, delta, false});
+    };
+    auto key = [&](UINT vk, double gap, bool repeat = false) {
+        t += gap;
+        ev.push_back({t, Event::KeyDown, static_cast<int>(vk), repeat});
+        ev.push_back({t + 1, Event::KeyUp, static_cast<int>(vk), false});
+    };
+    size_t start = 0;
+    while (start <= steps.size()) {
+        const size_t comma = std::min(steps.find(L',', start), steps.size());
+        const std::wstring step = steps.substr(start, comma - start);
+        start = comma + 1;
+        t += 700;
+        if (step == L"notch") {
+            for (int i = 0; i < 6; ++i) wheel(-kNotch, i ? 140 : 0);
+        } else if (step == L"spin") {
+            for (int i = 0; i < 24; ++i) wheel(-kNotch, i ? 20 : 0);
+            t += 600;
+            for (int i = 0; i < 3; ++i) wheel(kNotch, i ? 40 : 0);
+        } else if (step == L"touch") {
+            // Finger down: deltas of ~18 every 8 ms, uneven like a real pad; then Windows' inertia decays.
+            for (int i = 0; i < 30; ++i) wheel(-(14 + (i * 7) % 9), i ? 8 : 0);
+            double d = 18;
+            for (int i = 0; i < 45 && d >= 1; ++i, d *= 0.92) wheel(-static_cast<int>(std::lround(d)), 10);
+            t += 500;
+            for (int i = 0; i < 20; ++i) wheel(16 + (i * 5) % 7, 8);
+        } else if (step == L"keys") {
+            key(VK_NEXT, 0);
+            key(VK_NEXT, 500);
+            key(VK_END, 600);
+            key(VK_HOME, 800);
+            for (int i = 0; i < 8; ++i) key(VK_DOWN, i ? 33 : 900, i > 0);
+        } else if (step == L"end") {
+            for (int i = 0; i < 80; ++i) wheel(-kNotch, i ? 15 : 0);
+            t += 1200;
+            for (int i = 0; i < 80; ++i) wheel(kNotch, i ? 15 : 0);
+        } else if (!step.empty()) {
+            ST_LOG_WARN("scroll", "demo: unknown step \"{}\"", toUtf8(step));
+        }
+    }
+    *total = t;
+    return ev;
+}
+
+#ifdef _WIN32
 // Posts the events at their times (a high-resolution waitable timer: 1 ms accuracy, as a device would deliver).
-void play(HWND hwnd, std::vector<Event> events) {
+void play(HWND hwnd, LPARAM screenLp, std::vector<Event> events) {
     HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
     LARGE_INTEGER freq, start;
     QueryPerformanceFrequency(&freq);
@@ -110,10 +172,60 @@ void play(HWND hwnd, std::vector<Event> events) {
                 Sleep(static_cast<DWORD>(std::max(1.0, wait)));
             }
         }
-        PostMessageW(hwnd, e.msg, e.wp, e.lp);
+        switch (e.kind) {
+        case Event::Wheel:
+            PostMessageW(hwnd, WM_MOUSEWHEEL, MAKEWPARAM(0, static_cast<WORD>(static_cast<SHORT>(e.value))), screenLp);
+            break;
+        case Event::KeyDown:
+            PostMessageW(hwnd, WM_KEYDOWN, static_cast<WPARAM>(e.value),
+                         static_cast<LPARAM>(1 | (e.repeat ? (1u << 30) : 0u)));
+            break;
+        case Event::KeyUp:
+            PostMessageW(hwnd, WM_KEYUP, static_cast<WPARAM>(e.value), static_cast<LPARAM>(1u | (1u << 30) | (1u << 31)));
+            break;
+        }
     }
     if (timer) CloseHandle(timer);
 }
+#else
+// Delivers the events at their times on the UI thread: a GLib timeout to the next one (ms accuracy; an event due while
+// a frame is being drawn waits for it, as a device's would in GTK's queue).
+struct Player {
+    Window* window;
+    Point at;
+    std::vector<Event> events;
+    size_t next = 0;
+    double start = 0;
+};
+
+gboolean playDue(gpointer data) {
+    auto* p = static_cast<Player*>(data);
+    const auto& all = Window::all();
+    if (std::find(all.begin(), all.end(), p->window) == all.end()) {   // the window went away
+        delete p;
+        return G_SOURCE_REMOVE;
+    }
+    const double elapsed = frame::realNow() - p->start;
+    while (p->next < p->events.size() && p->events[p->next].at <= elapsed + 0.5) {
+        const Event& e = p->events[p->next++];
+        if (e.kind == Event::Wheel) {
+            p->window->simulateWheel(p->at, static_cast<float>(e.value) / kNotch);
+        } else if (e.kind == Event::KeyDown) {
+            KeyEvent k;
+            k.vk = static_cast<UINT>(e.value);
+            k.repeat = e.repeat;
+            p->window->simulateKey(k);
+        }
+    }
+    if (p->next >= p->events.size()) {
+        delete p;
+        return G_SOURCE_REMOVE;
+    }
+    const double wait = p->events[p->next].at - (frame::realNow() - p->start);
+    g_timeout_add(static_cast<guint>(std::max(0.0, std::floor(wait))), playDue, p);
+    return G_SOURCE_REMOVE;
+}
+#endif
 
 } // namespace
 
@@ -144,85 +256,73 @@ void traceScrollFrame(const ScrollView* view, float y, float target, float veloc
     g_records.push_back({view, gap, y, step, velocity, target, cpu, feel});
 }
 
+namespace {
+
+std::wstring g_spec;
+Window* g_window = nullptr;
+
+// 2.5 s after startup: the script starts at the given point (window DIPs; default 60 % across, middle).
+void startScript() {
+    Window& win = *g_window;
+    std::wstring steps = g_spec;
+    const Rect client = win.clientRect();
+    Point at{client.w * 0.6f, client.h * 0.5f};
+    if (const size_t pos = steps.find(L'@'); pos != std::wstring::npos) {
+        at.x = static_cast<float>(std::wcstod(steps.c_str() + pos + 1, nullptr));
+        if (const size_t comma = steps.find(L',', pos); comma != std::wstring::npos)
+            at.y = static_cast<float>(std::wcstod(steps.c_str() + comma + 1, nullptr));
+        steps.resize(pos);
+    }
+    if (steps.empty() || steps == L"1" || steps == L"all") steps = L"notch,spin,touch,keys";
+    double t = 0;
+    std::vector<Event> ev = script(steps, &t);
+    ST_LOG_INFO("scroll", "demo: {} events over {:.0f} ms at {},{}", ev.size(), t, at.x, at.y);
+#ifdef _WIN32
+    const float scale = win.scale();
+    POINT screen{static_cast<LONG>(at.x * scale), static_cast<LONG>(at.y * scale)};
+    ClientToScreen(win.hwnd(), &screen);
+    std::thread(play, win.hwnd(), MAKELPARAM(screen.x, screen.y), std::move(ev)).detach();
+    SetTimer(nullptr, 0, static_cast<UINT>(t + 1500), [](HWND, UINT, UINT_PTR id2, DWORD) {
+        KillTimer(nullptr, id2);
+        logSummary();
+    });
+#else
+    auto* p = new Player{&win, at, std::move(ev)};
+    p->start = frame::realNow();
+    g_timeout_add(0, playDue, p);
+    g_timeout_add(static_cast<guint>(t + 1500), [](gpointer) -> gboolean {
+        logSummary();
+        return G_SOURCE_REMOVE;
+    }, nullptr);
+#endif
+}
+
+} // namespace
+
 void startScrollDemo(Window& w) {
+#ifdef _WIN32
     wchar_t spec[256] = {};
     if (!GetEnvironmentVariableW(L"SHADETUBE_SCROLL_DEMO", spec, 256)) return;
-    static std::wstring s_spec;
-    static Window* s_window = nullptr;
-    s_spec = spec;
-    s_window = &w;
+    g_spec = spec;
+#else
+    const char* spec = std::getenv("SHADETUBE_SCROLL_DEMO");
+    if (!spec) return;
+    g_spec = toWide(spec);
+#endif
+    g_window = &w;
     g_trace = true;
     g_records.reserve(20000);
+#ifdef _WIN32
     SetTimer(nullptr, 0, 2500, [](HWND, UINT, UINT_PTR id, DWORD) {
         KillTimer(nullptr, id);
-        Window& win = *s_window;
-        std::wstring steps = s_spec;
-        const Rect client = win.clientRect();
-        Point at{client.w * 0.6f, client.h * 0.5f};
-        if (const size_t pos = steps.find(L'@'); pos != std::wstring::npos) {
-            at.x = static_cast<float>(_wtof(steps.c_str() + pos + 1));
-            if (const size_t comma = steps.find(L',', pos); comma != std::wstring::npos)
-                at.y = static_cast<float>(_wtof(steps.c_str() + comma + 1));
-            steps.resize(pos);
-        }
-        if (steps.empty() || steps == L"1" || steps == L"all") steps = L"notch,spin,touch,keys";
-        const float scale = win.scale();
-        POINT client_pt{static_cast<LONG>(at.x * scale), static_cast<LONG>(at.y * scale)};
-        POINT screen = client_pt;
-        ClientToScreen(win.hwnd(), &screen);
-        const LPARAM screenLp = MAKELPARAM(screen.x, screen.y);
-
-        std::vector<Event> ev;
-        double t = 0;
-        auto wheel = [&](int delta, double gap) {
-            t += gap;
-            ev.push_back({t, WM_MOUSEWHEEL, MAKEWPARAM(0, static_cast<WORD>(static_cast<SHORT>(delta))), screenLp});
-        };
-        auto key = [&](UINT vk, double gap, bool repeat = false) {
-            t += gap;
-            ev.push_back({t, WM_KEYDOWN, vk, static_cast<LPARAM>(1 | (repeat ? (1u << 30) : 0u))});
-            ev.push_back({t + 1, WM_KEYUP, vk, static_cast<LPARAM>(1u | (1u << 30) | (1u << 31))});
-        };
-        size_t start = 0;
-        while (start <= steps.size()) {
-            const size_t comma = std::min(steps.find(L',', start), steps.size());
-            const std::wstring step = steps.substr(start, comma - start);
-            start = comma + 1;
-            t += 700;
-            if (step == L"notch") {
-                for (int i = 0; i < 6; ++i) wheel(-WHEEL_DELTA, i ? 140 : 0);
-            } else if (step == L"spin") {
-                for (int i = 0; i < 24; ++i) wheel(-WHEEL_DELTA, i ? 20 : 0);
-                t += 600;
-                for (int i = 0; i < 3; ++i) wheel(WHEEL_DELTA, i ? 40 : 0);
-            } else if (step == L"touch") {
-                // Finger down: deltas of ~18 every 8 ms, uneven like a real pad; then Windows' inertia decays.
-                for (int i = 0; i < 30; ++i) wheel(-(14 + (i * 7) % 9), i ? 8 : 0);
-                double d = 18;
-                for (int i = 0; i < 45 && d >= 1; ++i, d *= 0.92) wheel(-static_cast<int>(std::lround(d)), 10);
-                t += 500;
-                for (int i = 0; i < 20; ++i) wheel(16 + (i * 5) % 7, 8);
-            } else if (step == L"keys") {
-                key(VK_NEXT, 0);
-                key(VK_NEXT, 500);
-                key(VK_END, 600);
-                key(VK_HOME, 800);
-                for (int i = 0; i < 8; ++i) key(VK_DOWN, i ? 33 : 900, i > 0);
-            } else if (step == L"end") {
-                for (int i = 0; i < 80; ++i) wheel(-WHEEL_DELTA, i ? 15 : 0);
-                t += 1200;
-                for (int i = 0; i < 80; ++i) wheel(WHEEL_DELTA, i ? 15 : 0);
-            } else if (!step.empty()) {
-                ST_LOG_WARN("scroll", "demo: unknown step \"{}\"", toUtf8(step));
-            }
-        }
-        ST_LOG_INFO("scroll", "demo: {} events over {:.0f} ms at {},{}", ev.size(), t, at.x, at.y);
-        std::thread(play, win.hwnd(), std::move(ev)).detach();
-        SetTimer(nullptr, 0, static_cast<UINT>(t + 1500), [](HWND, UINT, UINT_PTR id2, DWORD) {
-            KillTimer(nullptr, id2);
-            logSummary();
-        });
+        startScript();
     });
+#else
+    g_timeout_add(2500, [](gpointer) -> gboolean {
+        startScript();
+        return G_SOURCE_REMOVE;
+    }, nullptr);
+#endif
 }
 
 } // namespace st::ui

@@ -5231,9 +5231,57 @@ Direct2D / DirectWrite / D3D11 unchanged.
   F / Esc / Ctrl+W as on Windows. Only its size is remembered (the desktop places it); no "always on top" button.
   `SHADETUBE_VIDEO_DEMO` runs (`minimize` / `restore` through `Window::show`, `captiondblclick` through the drag
   region's double click; `nchit` is Windows-only).
+- **Frame cost on Linux** (every pixel is drawn on the CPU; GTK only shows the picture):
+  - *GTK's renderer is cairo* (`GSK_RENDERER=cairo` set before the first window unless the user set one,
+    `Window_gtk.cpp`): with a GL renderer the frame image is uploaded as a texture each frame, which on a software GL
+    (llvmpipe: virtual machines, WSL) cost a core and ~130 MB of driver heap. Measured (Release, WSLg, 1440 × 900 at
+    scale 1, 5 000 liked songs, 40 wheel notches): process CPU 128.6 → 13.8 %, frame CPU mean 10.6 → 6.7 ms (p95 14.2
+    → 9.2), late frames 20 / 184 → 4 / 165, first frames 94-136 → 26-30 ms, idle 3.5 → 0.3 %, private memory 175-193 →
+    48-61 MB (RSS 334-351 → 136-150 MB).
+  - *Two frame images*: GTK's render node of the frame on screen keeps a copy-on-write snapshot of the image until the
+    next frame replaces it, so painting into the same image copied it first; frames alternate between two (`Gtk::spare`),
+    dropped while the window is hidden. Scrolling the list: frame CPU 6.7 → 5.5 ms (our paint 4.3 → 3.4), p95 9.2 → 6.7.
+  - *Partial frames*: `Window::invalidateAfterShown(ms, area)` asks for a repaint of one area (the player bar's flowing
+    wave and times, `PlayerBar::paint`). When nothing else asks for a frame, Linux paints only that area: the cairo clip
+    and `Canvas::pushClip` (widgets outside are skipped), into the image of the frame before last after bringing it up to
+    date (the last frame's own area again, or a copy after a whole frame). Overlays, layout, `requestNext` or any plain
+    invalidation make the frame whole. Windows presents whole frames (flip model) and treats it as
+    `invalidateAfterShown(ms)`. A song playing on Home: 34 whole frames a second at 7.1 ms (our paint 3.8), 26 % of a
+    core → 37 partial ones at 3.1-3.5 ms (our paint 1.3), 13-16 %. A capture of the X11 window matched the app's own
+    whole render except the times (`renderToPng`).
+  - *Now Playing's backdrop*: the field stretched over the page (bilinear) plus the grain cost ~6 ms a frame at 2560 ×
+    1440 but change only when the field renders (~12 / s); `CoverBackdrop::paintPlate` bakes both into one picture at
+    the view's device size then (an `Offscreen` drawn again in place: `begin()` reuses the surface when nobody else
+    holds its bitmap), which every frame copies. Now Playing playing at 1440 × 900: frame CPU 6.4 → 5.6 ms, process
+    37.6 → 29.4 %; full screen 2560 × 1440: 24.4 → 15.4 ms (our paint 17.1 → 10.0), 26 → 39 frames a second, 76 →
+    66 %; the visualizer full screen 41.6 → 24.2 ms. The plate costs its size in memory while shown (14.7 MB full screen).
+  - Left: GTK's cairo renderer replays the drawing area's cairo node through a temporary image and blends it into the
+    window buffer every frame (~1.5-2 ms at 1440 × 900, ~5 ms at 2560 × 1440, the whole window even for a partial
+    frame: GTK 4.14 diffs a cairo node as changed everywhere). Idle is 0 % (no frame clock ticks: frames on demand).
+  - `SHADETUBE_FRAME_STATS=1` logs every window's frames (count, partial ones, the UI thread's CPU per frame: mean,
+    p95, max, our paint; frames that came later than 1.5 refresh periods after an animating one; size) per burst or
+    every 5 s, and the renderer GTK picked. `SHADETUBE_MEM_DEMO` (`wheel` = `Window::simulateWheel`; `gpuclear` /
+    `d2dcache` are Direct2D's) and `SHADETUBE_SCROLL_DEMO` run on Linux too; the memory demo's frame numbers are the UI
+    thread's CPU per frame (`Window::onFramePainted`).
+- **HiDPI**: the frame image is the drawing area's size times `gdk_surface_get_scale` (fractional on Wayland with
+  `wp_fractional_scale_v1`, an integer on X11 / `GDK_SCALE`), every widget draws at that scale (text, icon masks per
+  pixel size, bitmaps), and the image is handed to GTK unscaled with the nearest filter: one image pixel per device
+  pixel, also when a fractional scale puts the area's origin between device pixels (GTK 4.14's cairo renderer sizes the
+  Wayland buffer at the exact fractional scale, `gdk_wayland_display_create_shm_surface`). Pointer positions are logical
+  pixels and hit-test in DIPs, so input needs no scale. Checked with `GDK_BACKEND=x11 GDK_SCALE=2` (WSLg offers no
+  fractional scaling: no `wp_fractional_scale_manager_v1`): a 2354 × 1324 image for a 1177 × 662 window, the X11
+  capture of it identical to the app's own render (`--screenshot`) but for the top rows of GTK's window edge.
+- **Texts that name Windows** say what Linux does (`#ifdef _WIN32`, a Linux key after each Windows one in every
+  language): "masaüstü bildirimi", the desktop's animation switch, its light / dark preference and font, "Sistem dili"
+  (the session's language), the desktop's scale, the proxy (environment variables, else GNOME's setting), the shortcut
+  problems (the Super key, the media keys through MPRIS), the real XDG Music folder of the downloads (`/home/…/Müzik/
+  ShadeTube`), crash reports as `.log`. Rows that do nothing there are left out: the taskbar progress, the tray rows
+  where the desktop shows no tray icons (the page is built again when the StatusNotifierWatcher's answer comes),
+  "genel kısayollar" (`commands::globalHotkeysAvailable()`; no GlobalShortcuts portal client yet). The connect screen
+  says "GTK 4 · CAIRO".
 - **Gated on Linux** (no dead buttons): the Mica row of Ayarlar › Görünüm (and "Mica" in that card's subtitle), the
-  mini player's and the video window's "always on top", the dev demos built on Win32 messages and process counters
-  (`SHADETUBE_MEM_DEMO`, the pointer steps of `SHADETUBE_PREVIEW_DEMO`), Windows' touch press-and-hold switch. `SHADETUBE_OVERLAY_DEMO` runs on both: its `key=` / `type=` steps go through
+  mini player's and the video window's "always on top", the pointer steps of `SHADETUBE_PREVIEW_DEMO`, Windows' touch
+  press-and-hold switch. `SHADETUBE_OVERLAY_DEMO` runs on both: its `key=` / `type=` steps go through
   `Window::simulateKey` / `simulateText` on Linux.
 - **Packages**: `libgtk-4-dev librsvg2-dev libpango1.0-dev libcairo2-dev libharfbuzz-dev libfontconfig-dev
   libjpeg-turbo8-dev libpng-dev libwebp-dev` (most come with GTK). Tests on both: `uiport_test` (text layouts of the
@@ -5622,7 +5670,7 @@ change), `--installed` / `--updated` (notice after an install or update; the set
 | `SHADETUBE_TEMPO_DEBUG` | `1`: the tempo estimator prints its candidates to stderr (`tempo_test file <path>`: the comb peaks, the autocorrelation at P, P/2, 2P, 3P/2, 2P/3) |
 | `SHADETUBE_KEY_DEBUG` | `1`: the key estimator prints the best two keys, the chroma's contrast and tuning, the chroma and the bass chroma to stderr (`key_test file <path>`) |
 | `SHADETUBE_MEMLOG=1` | logs where the memory is every 2 s (`mem` lines; see 3.2) |
-| `SHADETUBE_MEM_DEMO` | `<action>@<ms>[=<arg>];…` or the path of a file of such steps (`;` or new lines, `#` comments), each run `<ms>` after startup (app/MemDemo.h): `route=<r>` (the `--route` forms), `back`, `forward`, `wheel=<n>` (n notches down, negative up), `np`, `npclose`, `next`, `tray`, `show`, `minimize`, `restore`, `mini`, `miniclose`, `trim` (App::trimMemory), `gputrim` (`Device::trimPool`), `gpuclear` (Direct2D's `ClearResources`), `d2dcache=<MB>`, `report[=<label>]` (a categorized report appended to `logs\memreport.txt`, 3.2), `frames=<label>` (only the frame times since the last report), `quit`. E.g. `route@4000=local:songs;wheel@5000=40;report@20000=songs;quit@21000` |
+| `SHADETUBE_MEM_DEMO` | `<action>@<ms>[=<arg>];…` or the path of a file of such steps (`;` or new lines, `#` comments), each run `<ms>` after startup (app/MemDemo.h): `route=<r>` (the `--route` forms), `back`, `forward`, `wheel=<n>` (n notches down, negative up), `np`, `npclose`, `next`, `viz` (the visualizer opened / closed), `fullscreen`, `windowed`, `tray`, `show`, `minimize`, `restore`, `mini`, `miniclose`, `trim` (App::trimMemory), `gputrim` (`Device::trimPool`), `gpuclear` (Direct2D's `ClearResources`), `d2dcache=<MB>`, `report[=<label>]` (a categorized report appended to `logs\memreport.txt`, 3.2), `frames=<label>` (only the frame times since the last report), `quit`. E.g. `route@4000=local:songs;wheel@5000=40;report@20000=songs;quit@21000` |
 | `SHADETUBE_MEMPROFILE=1` | in a `-DST_MEMPROFILE=ON` build only: tallies the live `operator new` bytes by call stack; `report` steps then list them by allocating function and stack (3.2). Absolute numbers of such a run are inflated (headers, the table, DbgHelp's symbols after the first report) |
 | `SHADETUBE_BACKDROP=force` | Mica (3.3) also with transparency effects off or high contrast on (Windows 11 22H2+, the setting still on): DWM then draws Mica's solid fallback color, which still shows the translucent rendering. With Mica on, `--screenshot` PNGs carry the translucent alpha |
 | `SHADETUBE_CAST_DEVICES` | `dlna:<description URL>;cast:<ip>[:port][=Name];…`: these devices instead of discovery (mock renderers: nothing on the network is searched or touched; 3.74). A DLNA entry is described at the search, a Cast entry is taken as given |
@@ -5652,6 +5700,7 @@ change), `--installed` / `--updated` (notice after an install or update; the set
 | `SHADETUBE_PLAY_EPISODE` | `<feed URL>[\|<index>]`: fetches the feed at startup and plays its episode at that index (0 = newest; chapters / transcript screenshots, 3.67) |
 | `SHADETUBE_NP_LOG=1` | while Now Playing is open, logs every 5 s its frames/s and the backdrop field's size, renders/s and cost, and the live text shapes / rows built (3.62) (`nowplaying` lines) |
 | `SHADETUBE_LYRICS_SHAPES=0` | the lyrics views draw their lines as DirectWrite text instead of geometry (3.62): A/B of look and cost |
+| `SHADETUBE_FRAME_STATS=1` | Linux: every window's frames logged per burst or every 5 s (`frames "<title>"`: count, partial ones, the UI thread's CPU per frame mean / p95 / max and our own paint's share, frames later than 1.5 refresh periods after an animating one, the longest such gap, the image size) and the renderer GTK picked (3.84) |
 | `SHADETUBE_FRAME_CYCLES=1` | `SHADETUBE_MEM_DEMO`'s frame numbers are the UI thread's CPU cycles of each main-window frame (millions) instead of its wall time: comparable between runs while other work shares the machine (3.62) |
 | `SHADETUBE_PREVIEW_DEMO` | `<action>@<ms>[=<x>,<y>];…` after startup, at window DIPs: `hold` (left press, kept down), `up`, `move` (with the button down), `click`, `rclick` (the context menu), `key` (the `preview` action), `esc`. E.g. with `--route local:songs`, `SHADETUBE_PLAY_FILES` and `--screenshot`: `hold@3500=900,450;up@7000` (3.30) |
 | `SHADETUBE_NAV_DEMO` | `<step>;<step>…`, each `<action>@<ms>[=<arg>]` run `<ms>` after the shell opened: `click=<x>,<y>` (a real left click posted at window DIPs), `back`, `forward`. With `--screenshot`, e.g. `click@2500=559,378` and a capture at 3300 ms for a cover in flight (3.31) |
@@ -5739,8 +5788,11 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   has no such request), and the video window remembers only its size. Video pictures are copied once per frame into
   a cairo bitmap and scaled on the CPU (no GPU path: a 1080p video in a large window costs CPU time). Text is drawn unhinted with grayscale
   antialiasing (no subpixel ClearType look); the Mica window backdrop is Windows-only (the menus' and dialogs' own
-  acrylic is drawn on both). `SHADETUBE_MEM_DEMO` and the pointer steps of `SHADETUBE_PREVIEW_DEMO` only log on
-  Linux.
+  acrylic is drawn on both). The pointer steps of `SHADETUBE_PREVIEW_DEMO` only log on Linux. Every frame costs
+  GTK a whole-window copy and blend (its cairo node; GTK 4.16's `GdkMemoryTextureBuilder` update regions could let it
+  redraw only what changed); only the player bar's wave asks for partial frames so far (the playing rows' equalizer and
+  Now Playing still repaint the whole window). Fractional scales were reasoned through, not seen (WSLg has none). No
+  global shortcuts: an `org.freedesktop.portal.GlobalShortcuts` client (GNOME 48+, KDE) is not written yet.
 - **Linux port — audio** (3.85): no exclusive mode; video decodes in software only (no VAAPI: a 1080p60 VP9 / AV1
   stream needs a few cores); the system sound that song recognition hears
   includes ShadeTube's own playback (no per-process exclusion on PulseAudio), and a default device changed during a

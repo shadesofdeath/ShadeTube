@@ -268,8 +268,13 @@ void select(const std::string& id) {
     const ThemeMode mode = themeMode();
     if (mode == ThemeMode::System) {
         if (resolveLightTheme(mode) != light)
+#ifdef _WIN32
             toast(light ? tr(L"Windows açık moda geçince bu tema kullanılır.")
                         : tr(L"Windows koyu moda geçince bu tema kullanılır."));
+#else
+            toast(light ? tr(L"Masaüstü açık moda geçince bu tema kullanılır.")
+                        : tr(L"Masaüstü koyu moda geçince bu tema kullanılır."));
+#endif
         refresh();
     } else if ((mode == ThemeMode::Light) != light) {
         setThemeMode(light ? ThemeMode::Light : ThemeMode::Dark);   // applies

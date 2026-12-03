@@ -158,11 +158,18 @@ double CoverBackdrop::paint(Canvas& c, const Rect& r, const catalog::Track* t, b
         }
         lastRender_ = now;
         dirty_ = false;
+        ++fieldRenders_;
         ++stats_.renders;
         stats_.renderMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
         stats_.texelsW = texW_;
         stats_.texelsH = texH_;
     }
+    const double next = drifting ? std::max(1.0, kDriftStepMs - (now - lastRender_)) : 0.0;
+    const bool grain = Settings::get().grain;
+    if (grain) ensureGrain(c);
+#ifndef _WIN32
+    if (field_ && paintPlate(c, r, grain)) return next;
+#endif
     if (field_) {
         // The texel centers span the view (the outer half texels are clamped by the filter).
         const auto sz = field_->GetSize();
@@ -171,17 +178,54 @@ double CoverBackdrop::paint(Canvas& c, const Rect& r, const catalog::Track* t, b
     } else {
         c.fillRect(r, col.bgBase);
     }
-    if (Settings::get().grain) {
-        ensureGrain(c);
-        if (grainTile_) c.fillTiled(r, grainTile_.Get());   // one grain texel per physical pixel
-    }
-    return drifting ? std::max(1.0, kDriftStepMs - (now - lastRender_)) : 0.0;
+    if (grain && grainTile_) c.fillTiled(r, grainTile_.Get());   // one grain texel per physical pixel
+    return next;
 }
+
+#ifndef _WIN32
+bool CoverBackdrop::paintPlate(Canvas& c, const Rect& r, bool grain) {
+    const float s = c.scale();
+    const int pw = static_cast<int>(std::lround(r.w * s)), ph = static_cast<int>(std::lround(r.h * s));
+    if (pw <= 0 || ph <= 0 || s <= 0) return false;
+    if (!plate_ || plate_->width() != pw || plate_->height() != ph || plateScale_ != s) {
+        plate_ = std::make_unique<gfx::Offscreen>(pw, ph, s);
+        plateScale_ = s;
+        plateRenders_ = ~0ull;
+    }
+    const bool withGrain = grain && grainTile_;
+    if (plateRenders_ != fieldRenders_ || plateGrain_ != withGrain || (withGrain && plateGrainGen_ != grainGen_)) {
+        Canvas* pc = plate_->begin();   // drawn again in place (nothing holds its last bitmap)
+        if (!pc) {
+            plate_.reset();
+            return false;
+        }
+        const Rect local{0, 0, pw / s, ph / s};
+        const auto sz = field_->GetSize();
+        const Rect src{0.5f, 0.5f, sz.width - 1.f, sz.height - 1.f};
+        pc->drawBitmap(field_.Get(), local, 1.f, gfx::Interp::Linear, &src);
+        if (withGrain) pc->fillTiled(local, grainTile_.Get());
+        if (!plate_->end()) {
+            plate_.reset();
+            return false;
+        }
+        plateRenders_ = fieldRenders_;
+        plateGrain_ = withGrain;
+        plateGrainGen_ = grainGen_;
+    }
+    const gfx::BitmapPtr bmp = plate_->bitmap();
+    if (!bmp) return false;
+    c.drawBitmap(bmp.Get(), {r.x, r.y, pw / s, ph / s}, 1.f, gfx::Interp::Nearest);   // device pixel for pixel
+    return true;
+}
+#endif
 
 void CoverBackdrop::release() {
     life_.renew();
     field_.Reset();
     grainTile_.Reset();
+#ifndef _WIN32
+    plate_.reset();
+#endif
     texels_.clear();
     texels_.shrink_to_fit();
     texW_ = texH_ = 0;
