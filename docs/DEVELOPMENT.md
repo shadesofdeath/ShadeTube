@@ -5558,12 +5558,15 @@ desktop file, the metainfo, the icons, the Flatpak, the GTK application id; the 
   misses the screenshots, which a local offline build cannot fetch); the offline tests pass with the AppImage's FFmpeg
   7.1 build (`codecs`, `downloads`, `audiodsp`) as with the system's. With the whole app (every module on), each of
   the three in the VM, on a sandbox profile, the null audio backend and no sign-in: Home, Search, an album, Settings
-  (About says Linux; no WASAPI, global hotkey or Mica rows), Now Playing with a song, video mode (YouTube's 720p
-  H.264, decoded in software with 4 threads), the mini player, the launcher entry and icon, the tray icon, GNOME's
-  media card (MPRIS) and a log without errors. The first frame comes ~1 s after the start with a warm cache (~2 s
-  through `flatpak run`); resident memory ~250-285 MB on Home, ~280-305 MB playing, ~350-385 MB with the video.
-  `codecs`, `tags` and `video` also pass in the 26.04 chroot (FFmpeg 8, as root and as a user) and inside
-  `org.gnome.Platform//51` (built with its SDK, GCC 16).
+  (About says Linux; no WASAPI, global hotkey or Mica rows), Now Playing with a song and its synced lyrics, video mode
+  (YouTube's 720p H.264, decoded in software with 4 threads), the mini player, the launcher entry and icon, the tray
+  icon, GNOME's media card (MPRIS, with the cover) and a log without errors (MusicBrainz's 503 rate limit aside, retried).
+  0.14.0's release files, two tours each on an idle host (4 vCPUs): a start to the first drawn frame and out again
+  takes ~0.4-0.5 s with a warm cache (`flatpak run` included); resident memory ~140-155 MB on Home, ~150-170 MB
+  playing, ~230-250 MB with the video, which drops 0-7 of ~1,200 frames in 48 s.
+  The whole test list passes in a 26.04 chroot run the way the CI's `build-resolute` job runs it (Debug, a normal
+  user, `xvfb-run` + `dbus-run-session`: 58 programs, `audio` skipped offline); `codecs`, `tags` and `video` also pass
+  inside `org.gnome.Platform//51` (built with its SDK, GCC 16).
 
 ## 4. Coding conventions
 
