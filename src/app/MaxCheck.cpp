@@ -14,6 +14,7 @@
 #include "core/SafeFile.h"
 #include "core/Settings.h"
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <memory>
@@ -87,10 +88,11 @@ void step() {
     auto* matcher = ctx().matcher;
     if (!matcher) return finish(tr(L"Maksimum kontrolü durduruldu"));
     const bool webm = audio::AudioEngine::supportsWebm();
+    const uint64_t sentBefore = matcher->premium() ? matcher->premium()->requests() : 0;
     async(
         Priority::Low, g_life.ref(),
         [matcher, track, webm, ct = g_job->cts->token()] { return matcher->premiumAvailable(track, webm, ct); },
-        [track](Result<std::optional<youtube::MatchService::PremiumAnswer>> r) {
+        [track, sentBefore](Result<std::optional<youtube::MatchService::PremiumAnswer>> r) {
             if (!g_job) return;
             ++g_job->next;
             if (!r) {
@@ -113,7 +115,11 @@ void step() {
                 toast(i18n::format(tr(L"Maksimum kontrolü: {} / {} · MAX: {}"),
                                    {std::to_wstring(g_job->next), std::to_wstring(g_job->songs.size()),
                                     std::to_wstring(g_job->found)}));
-            g_job->timer = Dispatcher::postDelayed(std::chrono::milliseconds(kPaceMs), [] { step(); });
+            // The next song after kRequestPaceMs per signed-in request this one took (any played meanwhile count too).
+            const auto* premium = ctx().matcher ? ctx().matcher->premium() : nullptr;
+            const uint64_t sent = premium ? premium->requests() - sentBefore : 0;
+            const auto pause = std::chrono::milliseconds(kRequestPaceMs * std::max<uint64_t>(1, std::min<uint64_t>(sent, 5)));
+            g_job->timer = Dispatcher::postDelayed(pause, [] { step(); });
         });
 }
 
@@ -155,7 +161,7 @@ void startImpl(std::vector<catalog::Track> tracks, bool resumed) {
         else toast(tr(L"Bu şarkılar zaten kontrol edildi"));
         return;
     }
-    const size_t minutes = (job->songs.size() * kPaceMs / 1000 + 59) / 60;
+    const size_t minutes = (job->songs.size() * kRequestPaceMs / 1000 + 59) / 60;   // at least: one request a song
     ST_LOG_INFO("maxcheck", "checking {} songs for Max", job->songs.size());
     toast(i18n::format(resumed ? tr(L"Maksimum kontrolü sürüyor · kalan şarkı: {} · yaklaşık {} dk")
                                : tr(L"Maksimum kontrolü başladı · şarkı: {} · yaklaşık {} dk"),

@@ -401,6 +401,12 @@ StreamInfo MatchService::stream(const std::string& videoId, bool allowWebm, bool
     // Maksimum: an anonymous answer standing in for a signed-in one that failed is not kept under Max's key (the next
     // request asks signed in again).
     if (!(premiumActive() && PremiumSession::threadFellBack())) streams_[key] = info;
+    // A signed-in answer: whether the account gets Premium audio at all (PremiumSession::lacksPremium).
+    if (premiumActive() && !lowQuality && !PremiumSession::threadFellBack() && info.source == "youtube" &&
+        premium_->noteStream(isPremiumItag(info.itag)))
+        ST_LOG_INFO("youtube", "Max: {} signed-in manifests in a row without Premium audio: this account doesn't seem to "
+                               "have YouTube Premium, other candidates aren't asked in this session",
+                    PremiumSession::kNoPremiumAfter);
     return info;
 }
 
@@ -763,7 +769,7 @@ bool MatchService::premiumSearchDue(const Match& m) const {
 
 Resolved MatchService::preferPremium(const catalog::Track& track, Resolved r, bool allowWebm, const CT& ct) {
     if (track.id.empty() || r.stream.source != "youtube" || isPremiumItag(r.stream.itag) || PremiumSession::threadFellBack() ||
-        !premiumSearchDue(r.match))
+        (premium_ && premium_->lacksPremium()) || !premiumSearchDue(r.match))
         return r;
     try {
         const yte::Music::TrackMatcherOptions options;

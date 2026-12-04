@@ -46,6 +46,7 @@ std::wstring shortfall(const Stream& s, AudioQuality chosen, Session session) {
     if (session == Session::None) return tr(L"Maksimum için YouTube Music'e giriş yap (Ayarlar › Bağlantılar)");
     if (session == Session::Refused) return tr(L"YouTube Music oturumu kabul edilmedi: yeniden giriş yap");
     if (s.source != "youtube" && s.source != "cache") return tr(L"Yedek kaynaktan çalıyor: Maksimum kalite yok");
+    if (session == Session::NoPremium) return tr(L"Bu hesapta YouTube Premium görünmüyor");
     return tr(L"Bu şarkının Maksimum sürümü yok");
 }
 

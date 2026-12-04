@@ -1360,6 +1360,7 @@ void App::syncPremium() {
         return youtube::PremiumSession::Headers{{"Cookie", ytmh::joinCookies(jar)},
                                                 {"Authorization", ytmh::sapisidHash(ytmh::sapisidOf(jar), origin, now)}};
     });
+    if (maxtracks::count() > 0) premium_->setKnownPremium();   // songs with a MAX mark: this account has Premium
     ST_LOG_INFO("youtube", "Max: manifests are asked with the YouTube Music sign-in{}", was ? " (session refreshed)" : "");
 }
 

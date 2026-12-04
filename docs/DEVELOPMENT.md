@@ -5939,6 +5939,11 @@ Yüksek plays.
   player's context and run only a manifest's challenges while the player stays the same: about 0.8 s for the first
   manifest (player download included), then ~0.3 s. The context is dropped after 10 idle minutes or for a new player;
   each evaluation runs on a thread with an 8 MB stack (QuickJS recurses deeply on the player), 512 MB memory limit.
+  Every evaluation has a deadline (10 s for a player or a one-off script, 2 s for an expression in a kept player) and
+  stops when the request's `CancellationToken` fires (a skipped song: `IJsEngine::evaluate(…, ct)`, new, the defaults
+  ignore the token), both through QuickJS's interrupt handler, which the player's own `try` can't catch; a kept
+  context that was interrupted is dropped. `trim()` (housekeeping, UI thread) only tries the lock: it never waits for
+  a running evaluation. jsengine_test covers it.
   `gate` refuses every evaluation while Maksimum's session is not in use. The whole-player solver now wraps kept
   top-level statements (other than let / const / class / function) in `try`: this player constructs objects at the top
   level that call browser-only methods, and one throw had stopped the whole script.
@@ -5951,6 +5956,11 @@ Yüksek plays.
   song's match (logged as `Max: "<song>" -> <video> … has Premium audio`). Otherwise the match is marked
   (`Match::premiumChecked`, "pc" in matches.json) and not searched again for 30 days. A cached stream without Premium
   audio is not served while that search is due (`Player::resolveSong`). Manual picks are left alone.
+  **An account without Premium** is learnt per session (`PremiumSession::lacksPremium`): after 5 signed-in manifests
+  in a row without a Premium itag (and none with one), the other candidates aren't asked any more until the session
+  changes, and the badge's warning says "Bu hesapta YouTube Premium görünmüyor". Songs with a MAX mark
+  (`maxtracks::count()`) tell `App::syncPremium()` that the account has Premium, so a run of songs without it never
+  trips it there.
 - **"Yanlış eşleşme?"** (`app/MatchPicker`): with Maksimum's session in use, the first 6 listed candidates (suggestions
   or a search) get their manifest asked with it (`MatchService::premiumOfVideo`, in parallel; the streams stay cached
   for a play soon after); a candidate with Premium audio shows the MAX pill after its title. Picking one sets the
@@ -5960,7 +5970,7 @@ Yüksek plays.
   stay without it.
 - **Badge** (3.29): while a Premium stream plays, its tag reads "MAX" in the accent (the track lists' MAX badge) before
   "OPUS · 309 kbps", or alone where the label doesn't fit; with Maksimum and no Premium stream the warning icon and why: not signed in, session refused, a backup
-  source, or "Bu şarkının Maksimum sürümü yok". The quality menu and Ayarlar › Oynatma list Maksimum / Yüksek / Veri
+  source, no Premium on this account (above), or "Bu şarkının Maksimum sürümü yok". The quality menu and Ayarlar › Oynatma list Maksimum / Yüksek / Veri
   tasarrufu with what each gives; while a check runs (below) also its progress and its stop.
 - **MAX in track lists** (`app/MaxTracks`, standalone): the songs known to have a Maksimum version get an accent "MAX"
   badge after the explicit mark (`TrackTable`). Each entry keeps the video that has it, and the badge shows only while the song is matched
@@ -5969,12 +5979,16 @@ Yüksek plays.
   `max-tracks.json` (the newest 20 000), with the songs a check found without one for 30 days.
 - **Maksimum'u kontrol et** (`app/MaxCheck`): on request only, while Maksimum's session is in use. A list header's menu
   checks the whole list (fetched like an export: `transfer::listTracks`), the track menu the selected songs. One song
-  every 1.5 s on a worker: `MatchService::premiumAvailable()` matches it like a play (the anonymous YouTube Music
+  at a time on a worker, paced by signed-in request rather than by song: after each song it waits 2 s for every
+  signed-in player request it took (`PremiumSession::requests()`; its match plus up to 2 candidates, so 2-6 s), so a
+  long check doesn't burst requests on the account. `MatchService::premiumAvailable()` matches it like a play (the anonymous YouTube Music
   search; the match is kept) and asks its manifest with the session (no audio; a player request adds nothing to the
   account's history). Songs already known are skipped. Toasts at the start, every 25 songs and at the end; the same
   menu entry (then "Maksimum kontrolünü durdur (n / m)") stops it; a rate limit (429) stops it at once.
   It survives a restart: the songs still to check are kept in `max-check.json` (at the start, every 10 songs, at
   exit; removed when it ends or is stopped) and `maxcheck::resume()` continues them 5 s after startup.
+- **Going back to an older version**: `settings.json` keeps Maksimum as `quality: 2`; a version without it clamps that
+  to 1, which is Veri tasarrufu, not Yüksek. Rare (a downgrade) and harmless: Ayarlar shows it, one click back.
 - **Requests** (for review): Maksimum adds one POST to `music.youtube.com/youtubei/v1/player` per resolved song (the
   user's session) and the player JS download per player version from `www.youtube.com` (as the anonymous fallback
   already did). Only after the user chose Maksimum and signed in to YouTube Music; nothing else is sent.

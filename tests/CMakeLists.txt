@@ -35,6 +35,7 @@ set(_linux_tests
     history
     homecontrols
     jam
+    jsengine
     key
     library
     links

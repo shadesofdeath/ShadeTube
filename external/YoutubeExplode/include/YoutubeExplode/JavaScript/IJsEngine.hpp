@@ -1,5 +1,7 @@
 #pragma once
 
+#include <YoutubeExplode/Common/Cancellation.hpp>
+
 #include <string>
 
 namespace YoutubeExplode::JavaScript {
@@ -32,6 +34,18 @@ public:
     /// MB; the expression asks it for this manifest's signatures and n values). An engine may keep that state and run
     /// only the expression when the same setup comes again. The default evaluates setup + expression in one go.
     virtual std::string evaluate(const std::string& setup, const std::string& expression) { return evaluate(setup + expression); }
+
+    /// The same, with the request's cancellation token: an engine that can interrupt a running script should stop
+    /// when it is cancelled (the song was skipped). The defaults ignore the token.
+    virtual std::string evaluate(const std::string& script, const CancellationToken& cancellationToken) {
+        (void)cancellationToken;
+        return evaluate(script);
+    }
+    virtual std::string evaluate(const std::string& setup, const std::string& expression,
+                                 const CancellationToken& cancellationToken) {
+        (void)cancellationToken;
+        return evaluate(setup, expression);
+    }
 };
 
 } // namespace YoutubeExplode::JavaScript

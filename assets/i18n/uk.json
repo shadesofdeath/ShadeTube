@@ -3516,5 +3516,6 @@
   "Bu şarkılar zaten kontrol edildi": "Ці треки вже перевірено",
   "Maksimum kontrolü sürüyor · kalan şarkı: {} · yaklaşık {} dk": "Перевірка «Макс.» триває · залишилось треків: {} · близько {} хв",
   "Maksimum ses kalitesi": "Якість «Макс.»",
-  "Ses kalitesi Maksimum iken ShadeTube, çaldığı her şarkının oynatma isteğini (YouTube Music'in player isteği) bu Google oturumuyla gönderir: YouTube Premium'un 256 kbps sesi yalnızca böyle gelir. Yüksek ve Veri tasarrufu oturumsuz kalır.": "Поки вибрано якість «Макс.», ShadeTube надсилає запит відтворення кожного треку (запит player YouTube Music) з цим сеансом Google: лише так надходить звук 256 кбіт/с з YouTube Premium. «Висока» та «Економія трафіку» працюють без сеансу."
+  "Ses kalitesi Maksimum iken ShadeTube, çaldığı her şarkının oynatma isteğini (YouTube Music'in player isteği) bu Google oturumuyla gönderir: YouTube Premium'un 256 kbps sesi yalnızca böyle gelir. Yüksek ve Veri tasarrufu oturumsuz kalır.": "Поки вибрано якість «Макс.», ShadeTube надсилає запит відтворення кожного треку (запит player YouTube Music) з цим сеансом Google: лише так надходить звук 256 кбіт/с з YouTube Premium. «Висока» та «Економія трафіку» працюють без сеансу.",
+  "Bu hesapta YouTube Premium görünmüyor": "Схоже, цей обліковий запис не має YouTube Premium"
 }

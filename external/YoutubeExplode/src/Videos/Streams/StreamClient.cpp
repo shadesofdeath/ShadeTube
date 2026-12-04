@@ -43,7 +43,7 @@ public:
                                            ".map(function(x){try{return _yte_solve(x).sig}catch(e){return null}}),n:" +
                                            toJsArray(ns) +
                                            ".map(function(x){try{return _yte_solve(undefined,x).n}catch(e){return null}})})";
-            collect(evaluate(*engine, *player.solverScript(), expression), signatures, ns);
+            collect(evaluate(*engine, *player.solverScript(), expression, ct_), signatures, ns);
         }
 
         std::vector<std::string> pendingSignatures, pendingNs;
@@ -71,7 +71,7 @@ public:
             }
             if (!script.empty()) {
                 script += ";JSON.stringify({s:" + sPart + ",n:" + nPart + "})";
-                collect(evaluate(*engine, script), sPart == "[]" ? std::vector<std::string>{} : pendingSignatures,
+                collect(evaluate(*engine, script, ct_), sPart == "[]" ? std::vector<std::string>{} : pendingSignatures,
                         nPart == "[]" ? std::vector<std::string>{} : pendingNs);
             }
         }
@@ -113,17 +113,18 @@ private:
         return out + "]";
     }
 
-    static std::string evaluate(JavaScript::IJsEngine& engine, const std::string& script) {
+    static std::string evaluate(JavaScript::IJsEngine& engine, const std::string& script, const CancellationToken& ct) {
         try {
-            return engine.evaluate(script);
+            return engine.evaluate(script, ct);
         } catch (const std::exception&) {
             return {};  // Treated as "unsolved"; fallbacks apply.
         }
     }
 
-    static std::string evaluate(JavaScript::IJsEngine& engine, const std::string& setup, const std::string& expression) {
+    static std::string evaluate(JavaScript::IJsEngine& engine, const std::string& setup, const std::string& expression,
+                                const CancellationToken& ct) {
         try {
-            return engine.evaluate(setup, expression);
+            return engine.evaluate(setup, expression, ct);
         } catch (const std::exception&) {
             return {};  // Treated as "unsolved"; fallbacks apply.
         }

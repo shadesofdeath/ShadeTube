@@ -3251,5 +3251,6 @@
   "Bu şarkılar zaten kontrol edildi": "Estas músicas já foram verificadas",
   "Maksimum kontrolü sürüyor · kalan şarkı: {} · yaklaşık {} dk": "A verificação Máx. continua · músicas restantes: {} · cerca de {} min",
   "Maksimum ses kalitesi": "Qualidade de áudio Máx.",
-  "Ses kalitesi Maksimum iken ShadeTube, çaldığı her şarkının oynatma isteğini (YouTube Music'in player isteği) bu Google oturumuyla gönderir: YouTube Premium'un 256 kbps sesi yalnızca böyle gelir. Yüksek ve Veri tasarrufu oturumsuz kalır.": "Enquanto a qualidade de áudio está em Máx., o ShadeTube envia o pedido de reprodução de cada música tocada (o pedido player do YouTube Music) com esta sessão do Google: só assim chega o áudio de 256 kbps do YouTube Premium. Alta e Economia de dados ficam sem a sessão."
+  "Ses kalitesi Maksimum iken ShadeTube, çaldığı her şarkının oynatma isteğini (YouTube Music'in player isteği) bu Google oturumuyla gönderir: YouTube Premium'un 256 kbps sesi yalnızca böyle gelir. Yüksek ve Veri tasarrufu oturumsuz kalır.": "Enquanto a qualidade de áudio está em Máx., o ShadeTube envia o pedido de reprodução de cada música tocada (o pedido player do YouTube Music) com esta sessão do Google: só assim chega o áudio de 256 kbps do YouTube Premium. Alta e Economia de dados ficam sem a sessão.",
+  "Bu hesapta YouTube Premium görünmüyor": "Esta conta parece não ter YouTube Premium"
 }

@@ -27,6 +27,7 @@
 using namespace std::chrono;
 namespace yte = YoutubeExplode;
 using st::youtube::MatchService;
+using st::youtube::PremiumSession;
 
 namespace {
 
@@ -86,6 +87,23 @@ TEST(MatchService_tries_only_alternatives_that_still_match) {
     yte::Music::TrackMatch lone{candidate("bbbbbbbbbb1", 45), {candidate("bbbbbbbbbb2", 20), candidate("bbbbbbbbbb3", -10)}};
     CHECK(MatchService::playOrder(lone, "bbbbbbbbbb1", minimum).empty());
     CHECK_EQ(MatchService::playOrder(found, "", minimum, 4).size(), std::size_t(3));
+}
+
+TEST(PremiumSession_learns_an_account_without_Premium) {
+    PremiumSession s;
+    s.set([](const std::string&) { return PremiumSession::Headers{}; });
+    for (int i = 1; i < PremiumSession::kNoPremiumAfter; ++i) CHECK(!s.noteStream(false));
+    CHECK(!s.lacksPremium());
+    CHECK(s.noteStream(false));   // the 5th in a row: said once
+    CHECK(s.lacksPremium());
+    CHECK(!s.noteStream(false) && s.lacksPremium());
+    CHECK(!s.noteStream(true) && !s.lacksPremium());   // a Premium stream after all
+    for (int i = 0; i < 2 * PremiumSession::kNoPremiumAfter; ++i) s.noteStream(false);
+    CHECK(!s.lacksPremium());   // once seen, never judged by a run without it
+    s.set([](const std::string&) { return PremiumSession::Headers{}; });   // a new session starts over
+    s.setKnownPremium();   // ... but songs with a MAX mark say it has Premium
+    for (int i = 0; i < 2 * PremiumSession::kNoPremiumAfter; ++i) s.noteStream(false);
+    CHECK(!s.lacksPremium());
 }
 
 TEST(MatchService_saves_a_fallback_only_when_it_is_a_confident_match) {

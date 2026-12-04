@@ -4,7 +4,8 @@
 // chosen and its YouTube Music session is in use (youtube/PremiumSession): a list header's menu (the whole list,
 // fetched like an export) and the track menu (the selected songs).
 //
-// One song at a time on a worker, one every kPaceMs: MatchService::premiumAvailable() matches it like a play (the
+// One song at a time on a worker, paced by the signed-in requests it took (kRequestPaceMs each: a song is its match's
+// manifest plus up to 2 candidates' in MatchService::preferPremium): MatchService::premiumAvailable() matches it like a play (the
 // anonymous YouTube Music search; the match is kept) and asks its manifest with the session (no audio is fetched, and
 // it adds nothing to the account's history). Songs already known are skipped (a "none" for MaxTracks::kNoneDays).
 // Toasts at the start, every kToastEvery songs and at the end; the same menu entry stops it. A rate limit (HTTP 429)
@@ -23,7 +24,7 @@
 
 namespace st::app::maxcheck {
 
-inline constexpr int kPaceMs = 1500;
+inline constexpr int kRequestPaceMs = 2000;   // per signed-in player request, at least one per song
 inline constexpr size_t kToastEvery = 25;
 inline constexpr size_t kSaveEvery = 10;
 

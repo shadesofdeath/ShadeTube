@@ -1071,7 +1071,8 @@ static streamquality::Session premiumSession() {
     if (ctx().ytmHistory && ctx().ytmHistory->needsSignIn()) return streamquality::Session::Refused;
     const auto* premium = ctx().matcher ? ctx().matcher->premium() : nullptr;
     if (!premium || !premium->active()) return streamquality::Session::None;
-    return premium->refused() ? streamquality::Session::Refused : streamquality::Session::Active;
+    if (premium->refused()) return streamquality::Session::Refused;
+    return premium->lacksPremium() ? streamquality::Session::NoPremium : streamquality::Session::Active;
 }
 
 PlayerBar::PlayerBar()

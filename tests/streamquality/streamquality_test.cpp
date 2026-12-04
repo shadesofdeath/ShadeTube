@@ -94,6 +94,8 @@ void testMax() {
     CHECK(streamquality::shortfall(opus, max, S::Active) == L"Bu şarkının Maksimum sürümü yok");
     CHECK(streamquality::shortfall(opus, max, S::None) == L"Maksimum için YouTube Music'e giriş yap (Ayarlar › Bağlantılar)");
     CHECK(streamquality::shortfall(opus, max, S::Refused) == L"YouTube Music oturumu kabul edilmedi: yeniden giriş yap");
+    CHECK(streamquality::shortfall(opus, max, S::NoPremium) == L"Bu hesapta YouTube Premium görünmüyor");
+    CHECK(streamquality::shortfall(premiumOpus, max, S::NoPremium).empty());
     CHECK(streamquality::shortfall(stream("opus", 143, "piped a.example", 251), max, S::Active) ==
           L"Yedek kaynaktan çalıyor: Maksimum kalite yok");
     CHECK(!streamquality::shortfall(stream("mp3", 128, "soundcloud"), max, S::Active).empty());
@@ -107,6 +109,7 @@ void testMax() {
     i18n::init("de");
     CHECK(streamquality::levelName(max) == L"Max");
     CHECK(streamquality::tooltip(opus, max, S::Active) == L"Opus 143 kbps · YouTube · Für diesen Titel gibt es keine Max-Version");
+    CHECK(streamquality::shortfall(opus, max, S::NoPremium) == L"Auf diesem Konto ist kein YouTube Premium zu sehen");
     i18n::init("tr");
 }
 

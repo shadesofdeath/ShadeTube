@@ -23,7 +23,7 @@ struct Stream {
 
 // Maksimum's signed-in session (youtube::PremiumSession): none (not signed in to YouTube Music), in use, or refused
 // by YouTube on the last try.
-enum class Session { None, Active, Refused };
+enum class Session { None, Active, Refused, NoPremium };
 
 // Below this a YouTube stream is a low-bitrate one (itag 139 AAC 48, Opus 50 / 70): the song has nothing better.
 inline constexpr int kFullBitrateKbps = 120;
