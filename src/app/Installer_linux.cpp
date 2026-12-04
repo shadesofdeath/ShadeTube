@@ -6,6 +6,7 @@
 #include "app/Installer.h"
 
 #include "core/Log.h"
+#include "core/Paths.h"
 #include "core/Utf.h"
 
 #include <spawn.h>
@@ -29,11 +30,7 @@ namespace {
 
 constexpr const char* kTag = "install";
 
-fs::path selfExe() {
-    std::error_code ec;
-    fs::path p = fs::read_symlink("/proc/self/exe", ec);
-    return ec ? fs::path{} : p;
-}
+fs::path selfExe() { return paths::executable(); }
 
 std::vector<std::string> splitArgs(const std::wstring& args) {
     std::vector<std::string> out;

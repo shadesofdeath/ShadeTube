@@ -3175,6 +3175,7 @@
   "C++ ile yazılmış yerel Linux uygulaması. Katalog: MusicBrainz, Cover Art Archive, ListenBrainz ve Wikimedia Commons (açık veri). Ses: YouTube (YoutubeExplode C++). Sözler: LRCLIB.": "Aplicación nativa de Linux escrita en C++. Catálogo: MusicBrainz, Cover Art Archive, ListenBrainz y Wikimedia Commons (datos abiertos). Audio: YouTube (YoutubeExplode C++). Letras: LRCLIB.",
   "Oturum açınca ShadeTube kendiliğinden açılır.": "ShadeTube se abre solo al iniciar sesión.",
   "Şu an masaüstünün başlangıç uygulamaları ayarında kapalı; kapatıp açarsan yeniden etkinleşir.": "Ahora está desactivado en la configuración de aplicaciones de inicio de tu escritorio; desactívalo y vuelve a activarlo para habilitarlo.",
+  "Şu an Sistem Ayarları › Genel › Giriş Öğeleri'nde kapalı; ShadeTube'a orada izin ver.": "Ahora está desactivado en Ajustes del Sistema › General › Ítems de inicio; permite ShadeTube allí.",
   "Oturum açınca başlat": "Abrir al iniciar sesión",
   "Oturum açılırken pencere gösterilmez: ShadeTube sistem tepsisinde bekler, kaldığın sıra yüklü ama duraklatılmış olur.": "Al iniciarse con la sesión no aparece ninguna ventana: ShadeTube espera en la bandeja del sistema con tu cola cargada pero en pausa.",
   "Sistem tepsisi, mini oynatıcı, oturum açınca başlat": "Bandeja del sistema, minirreproductor, abrir al iniciar sesión",
