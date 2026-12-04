@@ -4,14 +4,19 @@
 
 #include "app/Accounts.h"
 #include "app/Blacklist.h"
+#include "app/Bpm.h"
 #include "app/ContentFilter.h"
 #include "app/Blends.h"
 #include "app/CollapsingHeader.h"
+#include "app/Daylist.h"
+#include "app/GenreLookup.h"
 #include "app/PageWidgets.h"
 #include "app/Pages.h"
 #include "app/RuleListsPage.h"
+#include "app/Snooze.h"
 #include "app/Source.h"
 #include "core/Dispatcher.h"
+#include "core/Env.h"
 #include "core/I18n.h"
 #include "core/Log.h"
 #include "core/SafeFile.h"
@@ -59,6 +64,8 @@ namespace {
 constexpr int64_t kRebuildAfterMs = 20 * 60 * 1000;   // the history changed: rebuild at most this often
 constexpr int kLikedPages = 5;                        // Spotify's liked songs: the newest 5 x 100
 constexpr size_t kCoverLookups = 16;                  // artwork lookups per build for the covers
+constexpr size_t kDaylistGenreLookups = 12;           // the daylist's artists queued for a genre lookup per build
+constexpr int64_t kPeriodRecheckMs = 60 * 1000;       // a build for a new part of the day that didn't land: tried again
 constexpr int kCacheVersion = 1;
 
 // The active Spotify account's (app/Accounts). Read on the UI thread: workers get the path.
@@ -72,6 +79,9 @@ struct State {
     std::vector<List> raw;             // as built (no blocklist)
     std::vector<List> shown;           // blocklist applied
     int64_t builtDay = -1;
+    int64_t builtPeriod = -1;          // the part of the day of the build (daylist::Period::key())
+    int64_t periodCheckAfterMs = 0;    // housekeeping: the next look for a new part of the day (steadyMs())
+    bool daylistWhole = false;         // the daylist was built knowing the genres and the BPM store (else again once known)
     std::string builtUser;             // Spotify user id of the build ("" = logged out)
     size_t builtPlays = 0;             // history size at the build (change detection)
     int64_t builtAtMs = 0;             // steadyMs()
@@ -101,6 +111,28 @@ int64_t today() {
     return listen::dayNumber(s.clock(nowUnix()));
 }
 
+// Dev (SHADETUBE_DAYLIST_SHIFT=<hours>, docs 5.4): the daylist's clock runs that many hours ahead (negative: behind),
+// so another part of the day can be looked at.
+int64_t daylistShift() {
+    static const int64_t shift = [] {
+        const std::string v = envVar("SHADETUBE_DAYLIST_SHIFT");
+        const long h = v.empty() ? 0 : std::strtol(v.c_str(), nullptr, 10);
+        return static_cast<int64_t>(std::clamp<long>(h, -24 * 14, 24 * 14)) * 3600;
+    }();
+    return shift;
+}
+
+// The part of the day now (Günün listesi follows it).
+int64_t currentPeriod() {
+    auto& s = state();
+    if (!s.clock) s.clock = systemLocalClock();
+    return daylist::periodAt(s.clock(nowUnix() + daylistShift())).key();
+}
+
+// The genres (app/GenreLookup's first snapshot follows reading artist-genres.json) and the BPM store (bpm.json) have
+// loaded: a daylist built before that (at startup) is built again once, so it gets its genres, mood and title.
+bool musicKnown() { return genrelookup::revision() > 0 && bpm::loaded(); }
+
 std::string currentUser() {
     if (!source::loggedIn() || !ctx().session) return {};
     return ctx().session->profile().id;
@@ -125,22 +157,16 @@ void notify() {
     });
 }
 
-// The shown lists: the built ones minus blocked songs, and without the lists that fell below their minimum.
+// The shown lists: the built ones minus blocked songs, and without the lists that fell below their minimum. The
+// daylist also leaves out snoozed songs ("30 gün ertele"), as the player's own picks do.
 void applyBlocklist() {
     auto& s = state();
     s.shown.clear();
     for (const auto& l : s.raw) {
         List copy = l;
-        std::vector<Track> tracks;
-        std::vector<bool> fresh;
-        for (size_t i = 0; i < copy.tracks.size(); ++i) {
-            if (filters::keepOutOfPicks(copy.tracks[i])) continue;   // kara liste + content filters
-            tracks.push_back(std::move(copy.tracks[i]));
-            fresh.push_back(i < copy.fresh.size() && copy.fresh[i]);
-        }
-        copy.tracks = std::move(tracks);
-        copy.fresh = std::move(fresh);
-        if (trim(copy)) s.shown.push_back(std::move(copy));
+        const bool keep = copy.kind == Kind::Daylist ? daylist::shown(copy)
+                                                     : dropOut(copy, [](const Track& t) { return filters::keepOutOfPicks(t); });   // kara liste + content filters
+        if (keep) s.shown.push_back(std::move(copy));
     }
 }
 
@@ -195,6 +221,11 @@ json listJson(const List& l) {
     if (!l.artists.empty()) j["a"] = l.artists;
     if (!l.seedTrackId.empty()) j["st"] = l.seedTrackId;
     if (!l.seedArtistId.empty()) j["sa"] = l.seedArtistId;
+    if (l.kind == Kind::Daylist) {
+        j["p"] = l.period;
+        j["m"] = l.mood;
+        if (!l.tags.empty()) j["g"] = l.tags;
+    }
     return j;
 }
 
@@ -203,7 +234,7 @@ std::optional<List> listFrom(const json& j, int64_t day) {
     List l;
     l.id = j["id"].get<std::string>();
     const int k = j.value("k", -1);
-    if (k < 0 || k > static_cast<int>(Kind::Year)) return std::nullopt;
+    if (k < 0 || k > static_cast<int>(Kind::Daylist)) return std::nullopt;
     l.kind = static_cast<Kind>(k);
     l.number = j.value("n", 0);
     l.streams = j.value("s", 0);
@@ -218,12 +249,18 @@ std::optional<List> listFrom(const json& j, int64_t day) {
             if (n.is_string()) l.artists.push_back(n.get<std::string>());
     l.seedTrackId = j.value("st", std::string{});
     l.seedArtistId = j.value("sa", std::string{});
+    l.period = j.value("p", int64_t{-1});
+    l.mood = j.value("m", -1);
+    if (const auto g = j.find("g"); g != j.end() && g->is_array())
+        for (const auto& t : *g)
+            if (t.is_string()) l.tags.push_back(t.get<std::string>());
     return l;
 }
 
 void saveCache() {
     auto& s = state();
-    json j = {{"v", kCacheVersion}, {"day", s.builtDay}, {"user", s.builtUser}, {"plays", s.builtPlays}};
+    json j = {{"v", kCacheVersion}, {"day", s.builtDay}, {"period", s.builtPeriod}, {"whole", s.daylistWhole},
+              {"user", s.builtUser}, {"plays", s.builtPlays}};
     json lists = json::array();
     for (const auto& l : s.raw) lists.push_back(listJson(l));
     j["lists"] = std::move(lists);
@@ -268,6 +305,8 @@ void loadCache() {
                 for (const auto& e : j.value("lists", json::array()))
                     if (auto l = listFrom(e, day)) s.raw.push_back(std::move(*l));
                 s.builtDay = day;
+                s.builtPeriod = j.value("period", int64_t{-1});
+                s.daylistWhole = j.value("whole", false);
                 s.builtUser = j.value("user", std::string{});
                 s.builtPlays = j.value("plays", size_t{0});
                 s.builtAtMs = steadyMs();
@@ -309,7 +348,14 @@ struct Job {
     int64_t day = 0;
     std::vector<Track> liked;          // what is known already (the local library's, or Spotify's of today)
     bool fetchLiked = false;
-    std::unordered_map<std::string, std::vector<Track>> fresh;   // today's, per mix lead
+    std::unordered_map<std::string, std::vector<Track>> fresh;   // today's, per mix / daylist lead
+    // Günün listesi: the part of the day, the one built for it already (kept for the whole part), and what is known
+    // of the songs' genres and sound (immutable snapshots, safe on the worker).
+    int64_t period = -1;
+    std::optional<List> daylist;
+    std::shared_ptr<const genrelookup::Snapshot> genres;
+    std::shared_ptr<const bpm::Store> sounds;
+    bool whole = false;                // musicKnown() when it was asked for
 };
 
 struct Built {
@@ -318,6 +364,8 @@ struct Built {
     bool likedFetched = false;
     std::unordered_map<std::string, std::vector<Track>> fresh;
     int64_t day = 0;
+    int64_t period = -1;
+    bool whole = false;
     std::string user;
     size_t plays = 0;
 };
@@ -398,6 +446,37 @@ Built runJob(Job job) {
         }
         if (const auto it = b.fresh.find(lead); it != b.fresh.end()) mixFresh(l, it->second, known);
     }
+    // Günün listesi, first among the lists: the one of this part of the day as it was built (new plays don't reshuffle
+    // it), else a new one with its fresh songs (a radio of its leading song, kept for the day like the mixes').
+    b.period = job.period;
+    b.whole = job.whole;
+    std::optional<List> day = std::move(job.daylist);
+    if (!day) {
+        daylist::Known knownMusic;
+        if (job.sounds)
+            knownMusic.sound = [store = job.sounds](const ListenStats::Track& t) {
+                const bpm::Music m = store->music(t.id, {}, ListenStats::keysFor(t).track);
+                return daylist::Sound{m.bpm, m.energy, m.key};
+            };
+        if (job.genres)
+            knownMusic.genres = [snap = job.genres](const ListenStats::Track& t) { return snap->ofTrack(ListenStats::toCatalog(t)); };
+        job.input.now += daylistShift();
+        day = daylist::build(job.input, knownMusic);
+        if (day) {
+            b.period = day->period;
+            const std::string lead = leadKey(*day);
+            if (!lead.empty() && !b.fresh.contains(lead)) {
+                try {
+                    if (!first) Sleep(300);
+                    b.fresh[lead] = freshFor(job.api, *day);
+                } catch (const std::exception& e) {
+                    ST_LOG_WARN("smart", "fresh songs for the daylist: {}", e.what());   // none this time
+                }
+            }
+            if (const auto it = b.fresh.find(lead); !lead.empty() && it != b.fresh.end()) daylist::blendFresh(*day, it->second, known);
+        }
+    }
+    if (day) b.lists.insert(b.lists.begin(), std::move(*day));
     return b;
 }
 
@@ -421,6 +500,15 @@ void startBuild() {
         if (s.likedUser == job.user) job.liked = s.liked;   // yesterday's, if today's fetch fails
     }
     if (s.freshDay == job.day && s.freshUser == job.user) job.fresh = s.fresh;
+    job.period = currentPeriod();
+    if (s.builtUser == job.user && s.daylistWhole)
+        for (const auto& l : s.raw)
+            if (l.kind == Kind::Daylist && l.period == job.period) job.daylist = l;
+    job.whole = job.daylist.has_value() || musicKnown();
+    if (!job.daylist) {
+        job.genres = genrelookup::snapshot();
+        job.sounds = bpm::snapshot();
+    }
     async(Priority::Low, s.work.ref(), [job = std::move(job)]() mutable { return runJob(std::move(job)); },
           [](Result<Built> r) {
               auto& s = state();
@@ -431,6 +519,8 @@ void startBuild() {
               }
               s.raw = std::move(r->lists);
               s.builtDay = r->day;
+              s.builtPeriod = r->period;
+              s.daylistWhole = r->whole;
               s.builtUser = r->user;
               s.builtPlays = r->plays;
               s.builtAtMs = steadyMs();
@@ -448,6 +538,15 @@ void startBuild() {
               enrichCovers(kCoverLookups);
               saveCache();
               notify();
+              // The daylist's artists whose genres aren't known yet: learnt in the background (app/GenreLookup, while
+              // its lookups are on), so the next part's daylist knows them.
+              for (const auto& l : s.raw) {
+                  if (l.kind != Kind::Daylist) continue;
+                  std::vector<catalog::ArtistRef> artists;
+                  for (size_t i = 0; i < l.tracks.size() && artists.size() < kDaylistGenreLookups; ++i)
+                      if (!l.fresh[i] && !l.tracks[i].artists.empty()) artists.push_back(l.tracks[i].artists[0]);
+                  genrelookup::want(artists);
+              }
           });
 }
 
@@ -463,6 +562,16 @@ void wire() {
     };
     blacklist::onChanged(reapply);
     filters::onChanged(reapply);
+    snooze::onChanged(reapply);   // the daylist leaves snoozed songs out
+    // Günün listesi follows the part of the day, also while the app just stays open: a new part starts a build (the
+    // other lists come out the same: their order is seeded by the day).
+    ctx().housekeepingHooks.push_back([] {
+        auto& s = state();
+        if (!s.builtOnce || s.building || s.cacheLoading || steadyMs() < s.periodCheckAfterMs) return;
+        if (currentPeriod() == s.builtPeriod && (s.daylistWhole || !musicKnown())) return;
+        s.periodCheckAfterMs = steadyMs() + kPeriodRecheckMs;   // a build that fails isn't started again every tick
+        ensure();
+    });
     // Another Spotify account: its own lists (built from its history), from its cache file, rebuilt when due.
     ctx().accountLeaveHooks.push_back([] {
         auto& s = state();
@@ -475,6 +584,8 @@ void wire() {
         s.shown.clear();
         s.builtOnce = false;
         s.builtDay = -1;
+        s.builtPeriod = -1;
+        s.daylistWhole = false;
         s.builtUser.clear();
         s.builtPlays = 0;
         s.liked.clear();
@@ -512,7 +623,8 @@ void ensure() {
     if (ctx().session && ctx().session->state() == spotify::SessionState::Connecting && !ctx().session->offline()) return;
     const std::string user = currentUser();
     const size_t plays = listenStats().playCount();
-    const bool due = !s.builtOnce || s.builtDay != today() || s.builtUser != user ||
+    const bool due = !s.builtOnce || s.builtDay != today() || s.builtPeriod != currentPeriod() || s.builtUser != user ||
+                     (!s.daylistWhole && musicKnown()) ||
                      (plays != s.builtPlays && steadyMs() - s.builtAtMs >= kRebuildAfterMs);
     if (due) startBuild();
 }
@@ -528,11 +640,13 @@ std::wstring title(const List& l) {
     case Kind::Forgotten: return tr(L"Unutulan beğeniler");
     case Kind::Best: return tr(L"Tüm zamanların en iyileri");
     case Kind::Year: return i18n::format(tr(L"{} en iyileri"), {std::to_wstring(l.number)});
+    case Kind::Daylist: return daylist::title(l);
     }
     return {};
 }
 
 std::wstring subtitle(const List& l) {
+    if (l.kind == Kind::Daylist) return tr(L"Günün listesi");
     if (l.kind == Kind::Mix && !l.artists.empty()) {
         std::wstring names = toWide(l.artists[0]);
         if (l.artists.size() > 1) names += L", " + toWide(l.artists[1]);
@@ -564,8 +678,16 @@ std::wstring why(const List& l) {
     case Kind::Year:
         return i18n::format(tr(L"{} yılında en çok dinlediğin şarkılar ({})."),
                             {std::to_wstring(l.number), i18n::plural(L"{} dinleme", l.streams)});
+    case Kind::Daylist: return daylist::why(l);
     }
     return {};
+}
+
+Color tone(const List& l) {
+    if (l.kind != Kind::Daylist) return tileColor(l.id);
+    // Günün listesi: the deep shade of the part of the day's sky (geç gece violet, sabah amber ... gece indigo).
+    static constexpr uint32_t kTones[daylist::kParts] = {0x221A35, 0x3A2A1C, 0x1D2A38, 0x3A2616, 0x33203A, 0x1A1E3A};
+    return Color::rgb(kTones[static_cast<int>(daylist::periodOfKey(l.period).part)]);
 }
 
 namespace {
@@ -580,11 +702,13 @@ std::wstring bandTitle(const List& l) {
     case Kind::Forgotten: return tr(L"Beğeniler");
     case Kind::Best: return tr(L"En iyiler");
     case Kind::Year: return std::to_wstring(l.number);
+    case Kind::Daylist: return daylist::partName(daylist::periodOfKey(l.period));
     }
     return {};
 }
 
 std::wstring bandLabel(const List& l) {
+    if (l.kind == Kind::Daylist) return toUpperTr(tr(L"Günün listesi"));
     return toUpperTr(l.kind == Kind::Year ? std::wstring(tr(L"Yıl özeti")) : std::wstring(tr(L"Senin için")));
 }
 
@@ -597,8 +721,78 @@ const char* kindIcon(Kind k) {
     case Kind::Forgotten: return "heart";
     case Kind::Best: return "stats";
     case Kind::Year: return "calendar";
+    case Kind::Daylist: return "clock";
     }
     return "playlist";
+}
+
+// ---- Günün listesi's cover ------------------------------------------------------------------------------------------
+// The same layout as the other lists' (covers above a band with the name), drawn in the colors of the part of the
+// day: its sky's two colors on the band's rule and behind a list without covers, and the sun or the moon where it
+// stands at that time (rising in the morning, high at noon, low in the afternoon, setting in the evening, the moon at
+// night, the moon and a few stars before dawn).
+
+struct Sky {
+    Color low, high;   // the horizon's color, the upper sky's
+};
+
+Sky skyOf(daylist::Part p) {
+    switch (p) {
+    case daylist::Part::Morning: return {Color::rgb(0xFF9F6B), Color::rgb(0xFFD58A)};
+    case daylist::Part::Noon: return {Color::rgb(0xFFD966), Color::rgb(0x8CCBFF)};
+    case daylist::Part::Afternoon: return {Color::rgb(0xFF8A4C), Color::rgb(0xFFC46B)};
+    case daylist::Part::Evening: return {Color::rgb(0xFF6F7A), Color::rgb(0xA27BFF)};
+    case daylist::Part::Night: return {Color::rgb(0x5E6BFF), Color::rgb(0xB8C2FF)};
+    case daylist::Part::LateNight: return {Color::rgb(0x7A5CFF), Color::rgb(0x5FC8FF)};
+    }
+    return {accent().base, accent().hover};
+}
+
+// The sun / the moon of a part in `r` (a square-ish area), `bg` the color behind it (the moon's shadow is cut with it).
+void drawSkyGlyph(gfx::Canvas& c, daylist::Part part, const Rect& r, Color bg) {
+    const Sky sky = skyOf(part);
+    const float rad = std::min(r.w, r.h) * 0.3f;
+    const float cx = r.cx();
+    switch (part) {
+    case daylist::Part::Morning:
+    case daylist::Part::Evening: {
+        // Half a sun on the horizon, a soft glow around it.
+        const float horizon = r.y + r.h * 0.68f;
+        c.pushClip({r.x, r.y, r.w, horizon - r.y});
+        c.fillRadialGradient({cx - rad * 2.2f, horizon - rad * 2.2f, rad * 4.4f, rad * 4.4f}, {cx, horizon}, rad * 2.2f,
+                             sky.low.withAlpha(0.35f), sky.low.withAlpha(0.f));
+        c.fillCircle({cx, horizon}, rad, part == daylist::Part::Morning ? sky.high : sky.low);
+        c.popClip();
+        c.line({r.x + r.w * 0.1f, horizon}, {r.right() - r.w * 0.1f, horizon}, sky.low.withAlpha(0.9f), std::max(1.5f, rad * 0.12f));
+        break;
+    }
+    case daylist::Part::Noon:
+    case daylist::Part::Afternoon: {
+        const float cy = part == daylist::Part::Noon ? r.y + r.h * 0.4f : r.y + r.h * 0.55f;
+        c.fillRadialGradient({cx - rad * 2.2f, cy - rad * 2.2f, rad * 4.4f, rad * 4.4f}, {cx, cy}, rad * 2.2f,
+                             sky.low.withAlpha(0.35f), sky.low.withAlpha(0.f));
+        c.fillCircle({cx, cy}, rad * 0.9f, sky.low);
+        break;
+    }
+    case daylist::Part::Night:
+    case daylist::Part::LateNight: {
+        // A crescent: the moon, its shadow cut out with the background. Moonlight is pale: on a light theme's pale
+        // band the deeper sky color stands out instead.
+        const Color moon = gfx::isLightTheme() ? sky.low : sky.high;
+        const float cy = r.y + r.h * 0.45f;
+        c.fillRadialGradient({cx - rad * 2.2f, cy - rad * 2.2f, rad * 4.4f, rad * 4.4f}, {cx, cy}, rad * 2.2f,
+                             moon.withAlpha(0.22f), moon.withAlpha(0.f));
+        c.fillCircle({cx, cy}, rad * 0.85f, moon);
+        c.fillCircle({cx + rad * 0.42f, cy - rad * 0.28f}, rad * 0.72f, bg);
+        if (part == daylist::Part::LateNight) {
+            const float s = std::max(1.2f, rad * 0.09f);
+            c.fillCircle({cx - rad * 1.25f, cy - rad * 0.7f}, s, moon);
+            c.fillCircle({cx + rad * 1.3f, cy + rad * 0.55f}, s * 0.8f, moon);
+            c.fillCircle({cx - rad * 0.55f, cy + rad * 1.15f}, s * 0.7f, moon);
+        }
+        break;
+    }
+    }
 }
 
 // Up to four distinct covers from the list's songs, in list order.
@@ -618,11 +812,14 @@ std::vector<std::vector<Image>> coversOf(const List& l) {
 
 void drawCover(gfx::Canvas& c, const List& l, const Rect& r, float radius) {
     const auto& col = colors();
-    const Color tone = tileFill(tileColor(l.id));
+    const Color fill = tileFill(tone(l));
+    const bool day = l.kind == Kind::Daylist;
+    const daylist::Part part = day ? daylist::periodOfKey(l.period).part : daylist::Part::Morning;
+    const Sky sky = skyOf(part);
     const float band = std::round(r.h * 0.3f);
     const Rect art{r.x, r.y, r.w, r.h - band};
     c.pushRoundedClip(r, radius);
-    c.fillRect(r, tone);
+    c.fillRect(r, fill);
     const auto covers = coversOf(l);
     if (covers.size() >= 4) {
         const float w = art.w / 2, h = art.h / 2;
@@ -630,20 +827,51 @@ void drawCover(gfx::Canvas& c, const List& l, const Rect& r, float radius) {
             drawArtwork(c, covers[i], {art.x + (i % 2) * w, art.y + (i / 2) * h, w, h}, 0, Placeholder::Album, false, Priority::Low);
     } else if (!covers.empty()) {
         drawArtwork(c, covers[0], art, 0, Placeholder::Album, false, Priority::Low);
+    } else if (day) {
+        // No covers (an imported history): the part's sky, its glow rising from the horizon, and the sun / the moon.
+        c.fillLinearGradient(art, {art.x, art.y}, {art.x, art.bottom()}, fill, Color::lerp(fill, sky.low, 0.28f));
+        drawSkyGlyph(c, part, art.center(art.h * 0.8f, art.h * 0.8f), Color::lerp(fill, sky.low, 0.14f));
     } else {
         const float s = std::round(art.h * 0.34f);
         c.icon(kindIcon(l.kind), art.center(s, s), col.fgSecondary);
     }
-    // The band: an accent rule, the kind in mono and the short name, sized to the cover.
+    // The band: an accent rule (the daylist: its sky's colors), the kind in mono and the short name, sized to the cover.
     const Rect b{r.x, r.bottom() - band, r.w, band};
-    c.fillRect(b, tone);
-    c.fillRect({b.x, b.y, b.w, std::max(2.f, std::round(r.w / 80))}, accent().base);
+    c.fillRect(b, fill);
+    const Rect rule{b.x, b.y, b.w, std::max(2.f, std::round(r.w / 80))};
+    if (day) c.fillLinearGradient(rule, {rule.x, rule.y}, {rule.right(), rule.y}, sky.low, sky.high);
+    else c.fillRect(rule, accent().base);
     const float pad = std::round(r.w * 0.07f);
     const float labelSize = std::clamp(r.w * 0.05f, 8.f, 11.f);
-    const float titleSize = std::clamp(r.w * 0.11f, 13.f, 26.f);
-    c.text(bandLabel(l), type::monoLabel.withSize(labelSize), {b.x + pad, b.y + band * 0.18f, b.w - pad * 2, labelSize * 1.5f},
+    const float baseTitle = std::clamp(r.w * 0.11f, 13.f, 26.f);
+    float titleSize = baseTitle;
+    float textW = b.w - pad * 2;
+    const std::wstring name = bandTitle(l);
+    // "Cumartesi sabaha karşı" is longer than the other lists' short names: smaller until it fits (measured again at
+    // each size: the font's optical size makes small text wider than a plain scale-down).
+    auto fit = [&](float width) {
+        float size = baseTitle;
+        for (int i = 0; width > 0 && i < 6 && size > 9.f; ++i) {
+            gfx::Text probe(name, type::title.withSize(size));
+            const float w = probe.measure().w;
+            if (w <= width) break;
+            size = std::max(9.f, size * width / w * 0.98f);
+        }
+        return size;
+    };
+    if (day) {
+        // The sun / the moon at the band's end (without covers it fills the art already), unless the name would have
+        // to shrink a lot beside it: then the name takes the room.
+        const float g = std::round(band * 0.7f);
+        if (!covers.empty() && fit(textW - g * 0.8f) >= baseTitle * 0.75f) {
+            drawSkyGlyph(c, part, {b.right() - pad * 0.6f - g, b.y + (band - g) * 0.5f, g, g}, fill);
+            textW -= g * 0.8f;
+        }
+        titleSize = fit(textW);
+    }
+    c.text(bandLabel(l), type::monoLabel.withSize(labelSize), {b.x + pad, b.y + band * 0.18f, textW, labelSize * 1.5f},
            col.fgSecondary);
-    c.text(bandTitle(l), type::title.withSize(titleSize), {b.x + pad, b.y + band * 0.18f + labelSize * 1.5f, b.w - pad * 2, titleSize * 1.3f},
+    c.text(name, type::title.withSize(titleSize), {b.x + pad, b.y + band * 0.18f + labelSize * 1.5f, textW, titleSize * 1.3f},
            col.fgPrimary);
     c.popLayer();
 }
@@ -853,7 +1081,7 @@ public:
         for (const auto& t : l.tracks) ms += t.durationMs;
         totalMs_ = ms;
         // The tint: the list's tile tone, lifted from its deep cover shade to a color that reads as a wash.
-        const gfx::Hsl h = gfx::toHsl(tileColor(l.id));
+        const gfx::Hsl h = gfx::toHsl(tone(l));
         setTintColor(gfx::fromHsl({h.h, std::max(h.s, 0.35f), 0.5f}));
         requestLayout();
         invalidate();
@@ -894,6 +1122,8 @@ protected:
         const float tx = r.x + kCoverSize + 32, tw = std::max(0.f, r.right() - tx);
         const std::wstring label = list_.kind == Kind::Year
                                        ? toUpperTr(tr(L"Yıl özeti")) + L" · " + std::to_wstring(list_.number)
+                                   : list_.kind == Kind::Daylist
+                                       ? toUpperTr(tr(L"Günün listesi")) + L" · " + toUpperTr(tr(L"Otomatik liste"))
                                        : toUpperTr(tr(L"Senin için")) + L" · " + toUpperTr(tr(L"Otomatik liste"));
         c.text(label, type::monoLabel, {tx, r.y + labelY_, tw, 14}, col.fgSecondary);
         if (!why_.empty()) c.text(why_, {tx, r.y + whyY_, whyW_, whyH_}, col.fgSecondary);

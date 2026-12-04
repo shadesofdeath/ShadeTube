@@ -88,6 +88,7 @@ size_t minSongs(const List& l) {
     case Kind::Discoveries: return kMinDiscoveries;
     case Kind::Mix: return kMixMinFamiliar;
     case Kind::Year: return kMinYearSongs;
+    case Kind::Daylist: return kDaylistMinFamiliar;
     default: return kMinSongs;
     }
 }
@@ -96,6 +97,7 @@ size_t maxSongs(const List& l) {
     switch (l.kind) {
     case Kind::Best: return kMaxBest;
     case Kind::Mix: return kMixFamiliar + kMixFresh;
+    case Kind::Daylist: return kDaylistSongs;
     default: return kMaxSongs;
     }
 }
@@ -406,7 +408,21 @@ bool trim(List& list) {
     size_t familiar = 0;
     for (size_t i = 0; i < list.tracks.size(); ++i)
         if (!list.fresh[i]) ++familiar;
-    return (list.kind == Kind::Mix ? familiar : list.tracks.size()) >= minSongs(list);
+    const bool blended = list.kind == Kind::Mix || list.kind == Kind::Daylist;   // their minimum counts familiar songs
+    return (blended ? familiar : list.tracks.size()) >= minSongs(list);
+}
+
+bool dropOut(List& list, const std::function<bool(const catalog::Track&)>& out) {
+    std::vector<catalog::Track> tracks;
+    std::vector<bool> fresh;
+    for (size_t i = 0; i < list.tracks.size(); ++i) {
+        if (out && out(list.tracks[i])) continue;
+        fresh.push_back(i < list.fresh.size() && list.fresh[i]);
+        tracks.push_back(std::move(list.tracks[i]));
+    }
+    list.tracks = std::move(tracks);
+    list.fresh = std::move(fresh);
+    return trim(list);
 }
 
 } // namespace st::app::smart

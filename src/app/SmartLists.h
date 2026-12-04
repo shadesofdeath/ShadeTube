@@ -15,6 +15,8 @@
 //                                         same listening sessions), their familiar songs in a daily order; fresh
 //                                         songs are added by the app (mixFresh)
 //   year:<Y>     <Y> en iyileri           the most streamed songs of a local calendar year
+//   daylist      Günün listesi            what the user plays in this part of the day (app/Daylist builds it; it
+//                                         changes with the part, not with the day)
 // Only streams count (ListenStats' rule: >= 30 s, or half of a short track). Podcast episodes, radio stations and
 // unnamed rows never appear. Songs are the history's distinct tracks (merged by name + first artist across sources),
 // so a song shows up once. Orders that are not a ranking are shuffled with a seed of the local day: a list is stable
@@ -25,24 +27,33 @@
 #include "catalog/Models.h"
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
 namespace st::app::smart {
 
-enum class Kind { Month, Best, Rediscover, Discoveries, Forgotten, Mix, Year };
+enum class Kind { Month, Best, Rediscover, Discoveries, Forgotten, Mix, Year, Daylist };   // stored as numbers: append
 
 struct List {
-    std::string id;                        // "month", "best", "rediscover", "discoveries", "forgotten", "mix:2", "year:2025"
+    std::string id;                        // "month", "best", "rediscover", "discoveries", "forgotten", "mix:2", "year:2025",
+                                           // "daylist"
     Kind kind = Kind::Month;
-    int number = 0;                        // mix: 1..3; year: the year
+    int number = 0;                        // mix: 1..3; year: the year; daylist: 1 when its songs come mostly from the
+                                           // same weekday's part (the "why" line names the day), else 0
     std::vector<catalog::Track> tracks;
-    std::vector<bool> fresh;               // parallel to tracks (mixes): a recommendation, not heard before
+    std::vector<bool> fresh;               // parallel to tracks (mixes, daylist): a recommendation, not heard before
     std::vector<std::string> artists;      // mix: its artists (the lead one first), for the title line
-    std::string seedTrackId;               // mix: the lead artist's most streamed song (a Spotify radio seed when it is one)
-    std::string seedArtistId;              // mix: the lead artist's id (a ListenBrainz seed when it is an MBID)
+    std::string seedTrackId;               // mix: the lead artist's most streamed song (a Spotify radio seed when it is one);
+                                           // daylist: its most characteristic song
+    std::string seedArtistId;              // mix: the lead artist's id (a ListenBrainz seed when it is an MBID); daylist:
+                                           // the same for its leading songs
     int streams = 0;                       // the streams behind the list (the "why" line)
     int64_t day = 0;                       // local day it was built for (listen::dayNumber)
+    // daylist (app/Daylist): the part of the day it was built for and what its title says.
+    int64_t period = -1;                   // daylist::Period::key()
+    std::vector<std::string> tags;         // its leading genres (at most 2), lower case
+    int mood = -1;                         // daylist::Mood, -1 = none
 };
 
 // Minimum songs for a list to be shown, and the most it holds.
@@ -56,6 +67,8 @@ inline constexpr size_t kMixMinFamiliar = 10;  // a mix needs at least this many
 inline constexpr size_t kMixFresh = 15;        // recommendations mixFresh() blends in at most
 inline constexpr size_t kMaxYears = 6;         // newest years that get a list
 inline constexpr size_t kMinYearSongs = 10;
+inline constexpr size_t kDaylistSongs = 50;         // the daylist shows at most this many (fresh songs included)...
+inline constexpr size_t kDaylistMinFamiliar = 15;   // ...and is hidden with fewer familiar songs than this
 
 struct Input {
     std::vector<ListenStats::Track> tracks;   // the history's distinct tracks (ListenStats::tracks())
@@ -79,6 +92,8 @@ void mixFresh(List& mix, const std::vector<catalog::Track>& candidates, const st
 
 // Caps a list after the caller dropped songs (blocklist): false when it fell below its minimum (hide it).
 bool trim(List& list);
+// Drops the songs `out` names (the blocklist; `fresh` flags kept aligned), then trim().
+bool dropOut(List& list, const std::function<bool(const catalog::Track&)>& out);
 
 // Folded name + first artist key of a catalog track (ListenStats' song identity).
 std::wstring songKey(const catalog::Track& t);

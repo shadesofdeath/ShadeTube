@@ -200,6 +200,7 @@ add_executable(ShadeTube WIN32
     StationsUi.cpp                     # radio builder: the builder dialog, the Radyo page's section, palette
     SmartShuffle.cpp SmartShuffle.h
     SmartLists.cpp SmartLists.h
+    Daylist.cpp Daylist.h              # Günün listesi: the parts of the day, the list, its title (standalone)
     RuleLists.cpp RuleLists.h
     RuleListsPage.cpp RuleListsPage.h
     RuleSources.cpp RuleSources.h

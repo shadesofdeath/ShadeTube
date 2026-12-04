@@ -183,7 +183,7 @@ std::optional<Item> smartItem(const std::string& id) {
         if (const auto* list = smart::find(id)) smart::drawCover(c, *list, r, gfx::metrics::radiusSurface);
         else drawArtwork(c, {}, r, gfx::metrics::radiusSurface, Placeholder::Playlist);
     };
-    it.tint = tileColor(id);
+    it.tint = smart::tone(*l);
     it.context = "smart:" + id;
     it.open = go({RouteKind::SmartList, id});
     it.play = go({RouteKind::SmartList, id + "#play"});

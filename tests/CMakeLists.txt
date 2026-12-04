@@ -31,6 +31,7 @@ set(_linux_tests
     coreport
     credits
     crossfeed
+    daylist
     desktop
     downloads
     history
