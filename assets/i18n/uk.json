@@ -3491,5 +3491,12 @@
   "Dinlediklerin bu kanalın geçmişine eklenir (Google hesabında birden çok kanal varsa, girişte seçilen kanalın).": "Прослухане потрапляє в історію цього каналу (якщо в обліковому записі Google кілька каналів — того, що вибрано під час входу).",
   "Dalgalı ilerleme çubuğu": "Хвиляста смуга прогресу",
   "Çalma ilerlemesi akan bir dalga olarak görünür; kapalıyken düz bir çizgi olur. Hareketi azalt açıkken ya da Windows'ta animasyon efektleri kapalıyken dalga durur.": "Поступ відтворення показано хвилею, що біжить; якщо вимкнути — прямою лінією. Якщо ввімкнено «Зменшити анімацію» або у Windows вимкнено ефекти анімації, хвиля завмирає.",
-  "Çalma ilerlemesi akan bir dalga olarak görünür; kapalıyken düz bir çizgi olur. Hareketi azalt açıkken ya da masaüstünün animasyonları kapalıyken dalga durur.": "Поступ відтворення показано хвилею, що біжить; якщо вимкнути — прямою лінією. Якщо ввімкнено «Зменшити анімацію» або на робочому столі вимкнено анімацію, хвиля завмирає."
+  "Çalma ilerlemesi akan bir dalga olarak görünür; kapalıyken düz bir çizgi olur. Hareketi azalt açıkken ya da masaüstünün animasyonları kapalıyken dalga durur.": "Поступ відтворення показано хвилею, що біжить; якщо вимкнути — прямою лінією. Якщо ввімкнено «Зменшити анімацію» або на робочому столі вимкнено анімацію, хвиля завмирає.",
+  "Yedek kaynak · {}": "Резервне джерело · {}",
+  "Ses kalitesi: {}": "Якість звуку: {}",
+  "Sonraki şarkıdan itibaren geçerli": "Діє з наступного треку",
+  "Bu şarkının daha yüksek kalitesi yok": "Цей трек не має вищої якості",
+  "YouTube'da çalınamadı: SoundCloud'dan daha düşük kalitede çalıyor": "Не вдалося відтворити на YouTube: грає з SoundCloud у нижчій якості",
+  "YÜKSEK": "HIGH",
+  "TASARRUF": "SAVER"
 }

@@ -2921,5 +2921,12 @@
   "Dinlediklerin bu kanalın geçmişine eklenir (Google hesabında birden çok kanal varsa, girişte seçilen kanalın).": "Lagu yang kamu dengarkan masuk ke riwayat kanal ini (jika akun Google punya beberapa kanal, kanal yang dipilih saat masuk).",
   "Dalgalı ilerleme çubuğu": "Bilah progres bergelombang",
   "Çalma ilerlemesi akan bir dalga olarak görünür; kapalıyken düz bir çizgi olur. Hareketi azalt açıkken ya da Windows'ta animasyon efektleri kapalıyken dalga durur.": "Progres pemutaran mengalir sebagai gelombang; saat dimatikan, menjadi garis lurus. Saat Kurangi gerakan aktif, atau efek animasi Windows dimatikan, gelombang diam.",
-  "Çalma ilerlemesi akan bir dalga olarak görünür; kapalıyken düz bir çizgi olur. Hareketi azalt açıkken ya da masaüstünün animasyonları kapalıyken dalga durur.": "Progres pemutaran mengalir sebagai gelombang; saat dimatikan, menjadi garis lurus. Saat Kurangi gerakan aktif, atau animasi desktop dimatikan, gelombang diam."
+  "Çalma ilerlemesi akan bir dalga olarak görünür; kapalıyken düz bir çizgi olur. Hareketi azalt açıkken ya da masaüstünün animasyonları kapalıyken dalga durur.": "Progres pemutaran mengalir sebagai gelombang; saat dimatikan, menjadi garis lurus. Saat Kurangi gerakan aktif, atau animasi desktop dimatikan, gelombang diam.",
+  "Yedek kaynak · {}": "Sumber cadangan · {}",
+  "Ses kalitesi: {}": "Kualitas audio: {}",
+  "Sonraki şarkıdan itibaren geçerli": "Berlaku mulai lagu berikutnya",
+  "Bu şarkının daha yüksek kalitesi yok": "Lagu ini tidak punya kualitas lebih tinggi",
+  "YouTube'da çalınamadı: SoundCloud'dan daha düşük kalitede çalıyor": "Tidak bisa diputar di YouTube: diputar dari SoundCloud dengan kualitas lebih rendah",
+  "YÜKSEK": "HIGH",
+  "TASARRUF": "SAVER"
 }

@@ -3491,5 +3491,12 @@
   "Dinlediklerin bu kanalın geçmişine eklenir (Google hesabında birden çok kanal varsa, girişte seçilen kanalın).": "Прослушанное попадает в историю этого канала (если в аккаунте Google несколько каналов — того, что выбран при входе).",
   "Dalgalı ilerleme çubuğu": "Волнистая полоса прогресса",
   "Çalma ilerlemesi akan bir dalga olarak görünür; kapalıyken düz bir çizgi olur. Hareketi azalt açıkken ya da Windows'ta animasyon efektleri kapalıyken dalga durur.": "Ход воспроизведения показан бегущей волной; если выключить — прямой линией. Если включено «Меньше анимации» или в Windows отключены эффекты анимации, волна замирает.",
-  "Çalma ilerlemesi akan bir dalga olarak görünür; kapalıyken düz bir çizgi olur. Hareketi azalt açıkken ya da masaüstünün animasyonları kapalıyken dalga durur.": "Ход воспроизведения показан бегущей волной; если выключить — прямой линией. Если включено «Меньше анимации» или на рабочем столе отключена анимация, волна замирает."
+  "Çalma ilerlemesi akan bir dalga olarak görünür; kapalıyken düz bir çizgi olur. Hareketi azalt açıkken ya da masaüstünün animasyonları kapalıyken dalga durur.": "Ход воспроизведения показан бегущей волной; если выключить — прямой линией. Если включено «Меньше анимации» или на рабочем столе отключена анимация, волна замирает.",
+  "Yedek kaynak · {}": "Резервный источник · {}",
+  "Ses kalitesi: {}": "Качество звука: {}",
+  "Sonraki şarkıdan itibaren geçerli": "Применяется со следующего трека",
+  "Bu şarkının daha yüksek kalitesi yok": "У этого трека нет качества выше",
+  "YouTube'da çalınamadı: SoundCloud'dan daha düşük kalitede çalıyor": "Не удалось воспроизвести на YouTube: играет с SoundCloud в более низком качестве",
+  "YÜKSEK": "HIGH",
+  "TASARRUF": "SAVER"
 }

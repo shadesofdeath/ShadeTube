@@ -3226,5 +3226,12 @@
   "Dinlediklerin bu kanalın geçmişine eklenir (Google hesabında birden çok kanal varsa, girişte seçilen kanalın).": "Tes écoutes vont dans l'historique de cette chaîne (avec plusieurs chaînes sur le compte Google, celle choisie à la connexion).",
   "Dalgalı ilerleme çubuğu": "Barre de progression ondulée",
   "Çalma ilerlemesi akan bir dalga olarak görünür; kapalıyken düz bir çizgi olur. Hareketi azalt açıkken ya da Windows'ta animasyon efektleri kapalıyken dalga durur.": "La progression de la lecture ondule comme une vague ; désactivée, c'est une ligne droite. Avec Réduire les animations, ou si les effets d'animation de Windows sont désactivés, la vague reste immobile.",
-  "Çalma ilerlemesi akan bir dalga olarak görünür; kapalıyken düz bir çizgi olur. Hareketi azalt açıkken ya da masaüstünün animasyonları kapalıyken dalga durur.": "La progression de la lecture ondule comme une vague ; désactivée, c'est une ligne droite. Avec Réduire les animations, ou si les animations du bureau sont désactivées, la vague reste immobile."
+  "Çalma ilerlemesi akan bir dalga olarak görünür; kapalıyken düz bir çizgi olur. Hareketi azalt açıkken ya da masaüstünün animasyonları kapalıyken dalga durur.": "La progression de la lecture ondule comme une vague ; désactivée, c'est une ligne droite. Avec Réduire les animations, ou si les animations du bureau sont désactivées, la vague reste immobile.",
+  "Yedek kaynak · {}": "Source de secours · {}",
+  "Ses kalitesi: {}": "Qualité audio : {}",
+  "Sonraki şarkıdan itibaren geçerli": "S'applique à partir du titre suivant",
+  "Bu şarkının daha yüksek kalitesi yok": "Ce titre n'existe pas en meilleure qualité",
+  "YouTube'da çalınamadı: SoundCloud'dan daha düşük kalitede çalıyor": "Lecture impossible sur YouTube : lu depuis SoundCloud en qualité inférieure",
+  "YÜKSEK": "HIGH",
+  "TASARRUF": "SAVER"
 }

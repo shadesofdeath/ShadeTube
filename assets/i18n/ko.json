@@ -2921,5 +2921,12 @@
   "Dinlediklerin bu kanalın geçmişine eklenir (Google hesabında birden çok kanal varsa, girişte seçilen kanalın).": "들은 곡은 이 채널의 기록에 추가됩니다(Google 계정에 채널이 여러 개라면 로그인할 때 선택한 채널).",
   "Dalgalı ilerleme çubuğu": "물결 모양 진행 표시줄",
   "Çalma ilerlemesi akan bir dalga olarak görünür; kapalıyken düz bir çizgi olur. Hareketi azalt açıkken ya da Windows'ta animasyon efektleri kapalıyken dalga durur.": "재생 진행이 흐르는 물결로 표시돼요. 끄면 직선이 돼요. 동작 줄이기가 켜져 있거나 Windows 애니메이션 효과가 꺼져 있으면 물결이 멈춰요.",
-  "Çalma ilerlemesi akan bir dalga olarak görünür; kapalıyken düz bir çizgi olur. Hareketi azalt açıkken ya da masaüstünün animasyonları kapalıyken dalga durur.": "재생 진행이 흐르는 물결로 표시돼요. 끄면 직선이 돼요. 동작 줄이기가 켜져 있거나 데스크톱 애니메이션이 꺼져 있으면 물결이 멈춰요."
+  "Çalma ilerlemesi akan bir dalga olarak görünür; kapalıyken düz bir çizgi olur. Hareketi azalt açıkken ya da masaüstünün animasyonları kapalıyken dalga durur.": "재생 진행이 흐르는 물결로 표시돼요. 끄면 직선이 돼요. 동작 줄이기가 켜져 있거나 데스크톱 애니메이션이 꺼져 있으면 물결이 멈춰요.",
+  "Yedek kaynak · {}": "예비 소스 · {}",
+  "Ses kalitesi: {}": "음질: {}",
+  "Sonraki şarkıdan itibaren geçerli": "다음 곡부터 적용됩니다",
+  "Bu şarkının daha yüksek kalitesi yok": "이 곡은 더 높은 음질이 없습니다",
+  "YouTube'da çalınamadı: SoundCloud'dan daha düşük kalitede çalıyor": "YouTube에서 재생할 수 없음: SoundCloud에서 더 낮은 음질로 재생 중",
+  "YÜKSEK": "HIGH",
+  "TASARRUF": "SAVER"
 }

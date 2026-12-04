@@ -2921,5 +2921,12 @@
   "Dinlediklerin bu kanalın geçmişine eklenir (Google hesabında birden çok kanal varsa, girişte seçilen kanalın).": "再生した曲はこのチャンネルの履歴に追加されます（Google アカウントに複数のチャンネルがある場合は、ログイン時に選んだチャンネル）。",
   "Dalgalı ilerleme çubuğu": "波形の再生バー",
   "Çalma ilerlemesi akan bir dalga olarak görünür; kapalıyken düz bir çizgi olur. Hareketi azalt açıkken ya da Windows'ta animasyon efektleri kapalıyken dalga durur.": "再生の進行は流れる波で表示されます。オフにすると直線になります。「アニメーションを減らす」がオンのとき、または Windows のアニメーション効果がオフのときは、波が止まります。",
-  "Çalma ilerlemesi akan bir dalga olarak görünür; kapalıyken düz bir çizgi olur. Hareketi azalt açıkken ya da masaüstünün animasyonları kapalıyken dalga durur.": "再生の進行は流れる波で表示されます。オフにすると直線になります。「アニメーションを減らす」がオンのとき、または デスクトップのアニメーションがオフのときは、波が止まります。"
+  "Çalma ilerlemesi akan bir dalga olarak görünür; kapalıyken düz bir çizgi olur. Hareketi azalt açıkken ya da masaüstünün animasyonları kapalıyken dalga durur.": "再生の進行は流れる波で表示されます。オフにすると直線になります。「アニメーションを減らす」がオンのとき、または デスクトップのアニメーションがオフのときは、波が止まります。",
+  "Yedek kaynak · {}": "予備ソース · {}",
+  "Ses kalitesi: {}": "音質: {}",
+  "Sonraki şarkıdan itibaren geçerli": "次の曲から適用されます",
+  "Bu şarkının daha yüksek kalitesi yok": "この曲にはこれ以上の音質がありません",
+  "YouTube'da çalınamadı: SoundCloud'dan daha düşük kalitede çalıyor": "YouTube で再生できませんでした: SoundCloud から低い音質で再生中",
+  "YÜKSEK": "HIGH",
+  "TASARRUF": "SAVER"
 }

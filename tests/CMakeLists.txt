@@ -64,6 +64,7 @@ set(_linux_tests
     smtc
     sponsorblock
     stats
+    streamquality
     tags
     tempo
     uiport

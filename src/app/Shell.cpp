@@ -20,6 +20,7 @@
 #include "app/SmartReorder.h"
 #include "app/QueueSwitcher.h"
 #include "app/SmartShuffle.h"
+#include "app/StreamQuality.h"
 #include "app/Social.h"
 #include "app/Source.h"
 #include "app/Together.h"
@@ -1032,6 +1033,34 @@ namespace {
 constexpr float kBarMidY = 44, kTransportY = 33, kSeekY = 69, kTimeW = 46, kTimeGap = 12;
 }
 
+// The quality badge's compact form (PlayerBar): a short tag in the track lists' badge style ("HIGH", "SAVER"), with the
+// warning glyph when the stream is less than the chosen level gives; a click opens the quality menu like the badge.
+class QualityTag : public ui::Widget {
+public:
+    QualityTag() : text_({}, type::monoBadge) {}
+    std::function<void()> onClick;
+    void set(const std::wstring& label, bool warn) {
+        if (label != text_.text()) text_.setText(label);
+        warn_ = warn;
+        invalidate();
+    }
+    float tagWidth() { return badge::width(text_, warn_); }
+    void paint(Canvas& c) override {
+        const Rect r = rect();
+        badge::draw(c, r.x, r.cy(), text_, badge::Tone::Neutral, warn_ ? "warning" : "");
+    }
+    bool onMouseDown(const ui::MouseEvent& e) override {
+        if (e.button != ui::MouseButton::Left) return false;
+        if (auto fn = onClick) fn();
+        return true;
+    }
+    LPCWSTR cursor() const override { return IDC_HAND; }
+
+private:
+    gfx::Text text_;
+    bool warn_ = false;
+};
+
 PlayerBar::PlayerBar()
     : title_({}, type::body), artist_({}, type::caption), elapsed_({}, type::monoMeta), total_({}, type::monoMeta),
       oldTitle_({}, type::body), oldArtist_({}, type::caption) {
@@ -1067,6 +1096,43 @@ PlayerBar::PlayerBar()
             items.push_back(std::move(it));
         }
         const Rect br = speed_->toWindow(speed_->rect());
+        ui::Menu::open(ctx().window, {br.x, br.y - 6}, std::move(items));
+    };
+    // The quality badge (app/StreamQuality): what the song really plays in; a click picks the quality (the setting of
+    // Ayarlar › Oynatma, applied from the next song on).
+    quality_ = add<Button>(ButtonKind::Ghost, L"");
+    quality_->setVisible(false);
+    qualityTag_ = add<QualityTag>();
+    qualityTag_->setVisible(false);
+    static_cast<QualityTag*>(qualityTag_)->onClick = [this] {
+        if (auto open = quality_->onClick) open();
+    };
+    quality_->onClick = [this] {
+        auto* p = ctx().player;
+        if (!p || !p->current()) return;
+        const auto& st = p->currentStream();
+        const streamquality::Stream s{st.codec, st.bitrateKbps, st.source};
+        const AudioQuality chosen = Settings::get().quality;
+        std::vector<ui::MenuItem> items;
+        ui::MenuItem now{streamquality::describe(s), qualityShort_ ? "warning" : "music-note", {}, {}};
+        now.enabled = false;
+        if (const std::wstring why = streamquality::shortfall(s, chosen); !why.empty()) now.tooltip = why;
+        items.push_back(std::move(now));
+        items.push_back(ui::MenuItem::sep());
+        for (const AudioQuality q : {AudioQuality::High, AudioQuality::Normal}) {
+            ui::MenuItem it{streamquality::levelName(q), "",
+                            q == AudioQuality::High ? std::wstring(L"Opus 160 / AAC 128") : std::wstring(L"AAC ≤ 128"), [this, q] {
+                                if (Settings::get().quality == q) return;
+                                Settings::get().quality = q;
+                                Settings::get().markDirty();
+                                sync();
+                            }};
+            it.checked = chosen == q;
+            it.tooltip = tr(L"Sonraki şarkıdan itibaren geçerli");
+            items.push_back(std::move(it));
+        }
+        ui::Widget* anchor = quality_->visible() ? static_cast<ui::Widget*>(quality_) : qualityTag_;
+        const Rect br = anchor->toWindow(anchor->rect());
         ui::Menu::open(ctx().window, {br.x, br.y - 6}, std::move(items));
     };
     // "Birlikte dinle" (app/Together): the panel's button; during a session a pill that names it.
@@ -1201,6 +1267,25 @@ void PlayerBar::sync() {
         speed_->setLabel(speedLabel(sp));
         speed_->setActive(std::fabs(sp - 1.f) > 0.01f);
     }
+    // The quality badge: the stream the song plays (none for a local file, a station or nothing playing).
+    {
+        const bool song = t && !live_ && p->status() != player::Status::Resolving;
+        const auto& st = p ? p->currentStream() : youtube::StreamInfo{};
+        const streamquality::Stream s{st.codec, st.bitrateKbps, st.source};
+        const std::wstring label = song ? streamquality::badgeLabel(s) : std::wstring();
+        const AudioQuality chosen = Settings::get().quality;
+        qualityShort_ = !label.empty() && !streamquality::shortfall(s, chosen).empty();
+        quality_->setLabel(label);
+        quality_->setIcon(qualityShort_ ? "warning" : "");
+        quality_->setTooltip(label.empty() ? std::wstring()
+                                           : streamquality::tooltip(s, chosen) + L" · " +
+                                                 i18n::format(tr(L"Ses kalitesi: {}"), {streamquality::levelName(chosen)}));
+        static_cast<QualityTag*>(qualityTag_)->set(streamquality::tierTag(chosen), qualityShort_);
+        qualityTag_->setTooltip(quality_->tooltip());
+        qualityWanted_ = !label.empty();
+        if (qualityWanted_) qualityW_ = std::max(40.f, std::ceil(quality_->naturalWidth()));
+        qualityReserve_ = t && !live_ && (qualityWanted_ || (p && p->status() == player::Status::Resolving));
+    }
     sleep_->setActive(sleepTimerActive());
     sleep_->setTooltip(sleepTimerActive() ? i18n::format(tr(L"Uyku zamanlayıcı · {}"), {sleepTimerLabel()})
                                           : std::wstring(tr(L"Uyku zamanlayıcı")));
@@ -1265,9 +1350,34 @@ void PlayerBar::layout() {
     // The visualizer's button only where it costs the center column nothing it needs: shown while the column keeps its
     // 380 DIP with it (wide windows), hidden otherwise (the key, the palette and Now Playing's button still open it).
     const float cx = std::round(r.w * 0.5f);
+    // The quality badge, by the visualizer's rule: counted in the center column's room while the column keeps its
+    // 380 DIP with it, so the column gives way rather than the badge (which goes before the visualizer's button: that
+    // one has its key and Now Playing's button). Reserved while a song resolves too (its last width; ~110 DIP before
+    // the first one), so the column doesn't jump between songs.
+    const float videoSleep = (video_->visible() ? 38.f : 0.f) + 42.f;   // video, sleep (with their gaps)
+    // Where the full badge doesn't fit, its compact tag ("HIGH" / "SAVER") does by the same rule; only then is it hidden.
+    float badgeRoom = 0;
+    qualityCompact_ = false;
+    if (qualityReserve_) {
+        auto fits = [&](float w) { return std::min(cx - 230.f, rx - videoSleep - 38 - 16 - w - cx) >= 190.f; };
+        // Full: the tag before the label ("HIGH" + "OPUS · 163 kbps"); compact: the tag alone.
+        const float compact = std::ceil(static_cast<QualityTag*>(qualityTag_)->tagWidth()) + 12;
+        const float full = (qualityW_ > 0 ? qualityW_ : 110.f) + 6 + compact;
+        // Widening the window only ever adds: tag, then tag + the visualizer's button, then the full badge with both. So
+        // the full badge waits until the visualizer's button fits beside it, and that button waits for the tag.
+        const float viz = nowPlaying_ ? 0.f : 38.f;
+        if (fits(full + viz)) {
+            badgeRoom = full;
+        } else if (fits(compact)) {
+            badgeRoom = compact;
+            qualityCompact_ = true;
+        }
+    }
     {
-        const float rest = 38.f + (video_->visible() ? 38.f : 0.f) + 42.f;   // viz, video, sleep (with their gaps)
-        const bool fits = !nowPlaying_ && std::min(cx - 230.f, rx - rest - 38 - 16 - cx) >= 190.f;
+        const float rest = 38.f + videoSleep + badgeRoom;   // viz, video, sleep, the badge (with their gaps)
+        // With a song, the button only joins the badge (never in its place: it would go again as the badge appears).
+        const bool fits = !nowPlaying_ && (!qualityReserve_ || badgeRoom > 0) &&
+                          std::min(cx - 230.f, rx - rest - 38 - 16 - cx) >= 190.f;
         viz_->setVisible(fits);
         if (fits) place(viz_, 32, 6);
     }
@@ -1275,8 +1385,8 @@ void PlayerBar::layout() {
     place(sleep_, 32, 10);
     // Center column: the transport row over the seek row (elapsed · wave · total), centered on the bar; 40 % of the
     // width (380..640 DIP) as far as the left info (at least ~140 DIP of text) and the right group (with the jam icon
-    // that always follows) leave room.
-    const float room = std::min(cx - 230.f, rx - 38 - 16 - cx);
+    // that always follows, and the quality badge above) leave room.
+    const float room = std::min(cx - 230.f, rx - 38 - 16 - badgeRoom - cx);
     const float colW = std::round(std::max(240.f, std::min({std::max(380.f, r.w * 0.4f), 640.f, 2 * room})));
     const float colX = cx - std::round(colW * 0.5f);
     {
@@ -1312,6 +1422,28 @@ void PlayerBar::layout() {
         rx -= w;
         speed_->setRect({rx, cy - 16, w, 32});
         rx -= 6;
+    }
+    // The quality badge in the room reserved above (Ayarlar › Oynatma has the setting either way); the speed button,
+    // when it shows, can still take it.
+    {
+        const float w = std::max(40.f, std::ceil(quality_->naturalWidth()));
+        auto* tag = static_cast<QualityTag*>(qualityTag_);
+        const float tw = std::ceil(tag->tagWidth());
+        const bool fits = qualityWanted_ && badgeRoom > 0 && !qualityCompact_ && rx - w - 12 - tw >= colX + colW + 16;
+        quality_->setVisible(fits);
+        if (fits) {
+            rx -= w;
+            quality_->setRect({rx, cy - 16, w, 32});
+            rx -= 6;
+        }
+        // The tag: before the label (full), or alone (compact).
+        const bool tagFits = qualityWanted_ && badgeRoom > 0 && rx - 6 - tw >= colX + colW + 16;
+        tag->setVisible(tagFits);
+        if (tagFits) {
+            rx -= (fits ? 0.f : 6.f) + tw;   // next to the label: its own padding is the gap; alone: as far as a label
+            tag->setRect({rx, cy - badge::kH * 0.5f + 1, tw, badge::kH});
+            rx -= 6;
+        }
     }
     // Left: art + title/artist + heart.
     artRect_ = {20, cy - 28, 56, 56};
