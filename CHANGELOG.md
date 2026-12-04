@@ -2,6 +2,34 @@
 
 All notable changes to ShadeTube, newest first.
 
+## 0.15.0 — 2026-12-04
+
+- **New: your plays in your YouTube Music history** (optional, off by default). Sign in with Google in
+  **Settings → Connections → YouTube Music**; songs you really listen to (half of a song longer than 30 seconds, or
+  4 minutes) are added to your YouTube Music history, so they count for its recommendations and appear on your other
+  devices. Nothing is sent during a private session, or for local files, radio and podcasts. If Google refuses the
+  sign-in window, the session can be pasted from your browser. With several channels on one Google account, the
+  plays go to the one chosen at sign-in, and Settings names it. Checked on a real account by
+  [@deDannyHH](https://github.com/deDannyHH). Requested by [@seizasdf](https://github.com/seizasdf) in
+  [#3](https://github.com/shadesofdeath/ShadeTube/issues/3).
+- **New: "Wrong match?" searches YouTube or takes a link.** Besides the suggestions, type any search or paste a
+  YouTube video link and pick the result; the choice is remembered as before
+  (requested by [@justiriser](https://github.com/justiriser) in [#25](https://github.com/shadesofdeath/ShadeTube/issues/25)).
+- **New: sign in to Spotify with a cookie from your browser**, for countries and networks where the sign-in window
+  can't reach Spotify: paste the `sp_dc` cookie in **Settings → Spotify account → Or sign in with a cookie**. It is
+  checked with Spotify and stored encrypted, like the window's. The connect screen links to it
+  (requested by [@PepsiFrog](https://github.com/PepsiFrog) in [#31](https://github.com/shadesofdeath/ShadeTube/issues/31)).
+- **Better matches for film songs:** when the album or title names a language (Hindi, Tamil, Telugu, Malayalam,
+  Kannada, Bengali, Marathi, Punjabi, Gujarati, Bhojpuri, Odia), the YouTube video in that language wins over the
+  dubbed versions (reported by [@MoulendraBalaji](https://github.com/MoulendraBalaji) in [#22](https://github.com/shadesofdeath/ShadeTube/issues/22)).
+- **macOS (build it yourself), by [@bastiman85](https://github.com/bastiman85):** the app itself (sign-in, Core Audio,
+  Now Playing, the menu bar, the window buttons) ([#16](https://github.com/shadesofdeath/ShadeTube/pull/16)); song-change notifications
+  ([#18](https://github.com/shadesofdeath/ShadeTube/pull/18)); ⌘ works as Ctrl and shortcuts show as ⌥⇧⌘ ([#19](https://github.com/shadesofdeath/ShadeTube/pull/19)); song recognition from the
+  microphone ([#24](https://github.com/shadesofdeath/ShadeTube/pull/24)) and, on macOS 14.2+, from the system sound ([#32](https://github.com/shadesofdeath/ShadeTube/pull/32)); pausing when
+  headphones or a Bluetooth device go away ([#26](https://github.com/shadesofdeath/ShadeTube/pull/26), [#33](https://github.com/shadesofdeath/ShadeTube/pull/33)); start at login
+  ([#28](https://github.com/shadesofdeath/ShadeTube/pull/28)); a self-contained `ShadeTube.app` from `packaging/macos/bundle-app.sh`
+  ([#27](https://github.com/shadesofdeath/ShadeTube/pull/27)); builds before macOS 27 ([#29](https://github.com/shadesofdeath/ShadeTube/pull/29)). There is no macOS download yet.
+
 ## 0.14.5 — 2026-12-03
 
 - **New: smart shuffle plays Spotify's own picks on Spotify playlists and Liked Songs** (signed in). Turning smart

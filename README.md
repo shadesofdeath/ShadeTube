@@ -66,7 +66,7 @@ starts instantly and stays light.
   XSPF or JSON; import M3U, XSPF, CSV from Exportify / TuneMyMusic / Soundiiz, or a YouTube / YouTube Music
   playlist link, as a playlist of your own.
 - 🚫 **No ads, no Premium** — audio comes from YouTube, matched automatically; pick another video with
-  "Wrong match?" if one is off.
+  "Wrong match?" if one is off (its suggestions, any search or a pasted YouTube link).
 - ✨ **Smart shuffle & Enhance** — Spotify Premium's recommendations for free: smart shuffle mixes songs that fit into
   the queue (on Spotify playlists and Liked Songs, Spotify's own smart shuffle picks), Enhance mixes them into a
   playlist; add one for real with a click.
@@ -127,7 +127,8 @@ starts instantly and stays light.
 - 🏠 **Customize Home** — reorder and hide Home's shelves and pin albums, playlists or artists to the top.
 - ⌨️ **Keyboard first** — a command palette (Ctrl+K) for everything, full keyboard navigation, shortcuts you can
   change and optional global hotkeys that work in the background.
-- 🔗 **Scrobbling & presence** — Last.fm, ListenBrainz and Discord "Listening to" (optional).
+- 🔗 **Scrobbling & presence** — Last.fm, ListenBrainz, your YouTube Music history and Discord "Listening to"
+  (optional).
 - 📋 **Paste a link** — a Spotify, YouTube or MusicBrainz link in Search (or Ctrl+V anywhere) opens the album,
   playlist or artist, or plays the song or video.
 - 🛟 **Backup audio source** — Piped / Invidious servers, then SoundCloud, when YouTube itself fails (off by default).
@@ -220,9 +221,11 @@ lyrics romanization (kana is romanized).
 ShadeTube builds and runs on macOS (Apple Silicon) from source, on the same GTK 4 code as Linux, with Homebrew's
 libraries: the Homebrew packages and the build steps are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#macos), what
 works and what is stubbed in [3.88](docs/DEVELOPMENT.md#388-macos-port). There is no download yet: the app links the Homebrew
-libraries it was built with, and it isn't signed. It has the macOS window buttons, a menu bar (⌘Q, ⌘,), a menu bar
-icon, Now Playing in Control Center and the media keys. Not on macOS yet: song recognition, the headphone / call
-rules, notifications and installing updates from inside the app.
+libraries it was built with, and it isn't signed (`packaging/macos/bundle-app.sh` makes a self-contained
+`ShadeTube.app` for your own Mac). It has the macOS window buttons, a menu bar (⌘Q, ⌘,), a menu bar icon, Now
+Playing in Control Center, the media keys, notifications, ⌘ shortcuts, start at login, song recognition (the
+microphone, and the system sound on macOS 14.2+) and pausing when headphones go away. Not on macOS yet: a signed
+download and installing updates from inside the app.
 
 ## ❓ FAQ
 
@@ -231,6 +234,11 @@ rules, notifications and installing updates from inside the app.
 **Is my password safe?** You sign in on Spotify's own page inside a WebView2 window; ShadeTube never sees your
 password. It keeps only the session cookie Spotify sets, encrypted with Windows DPAPI in
 `%LOCALAPPDATA%\ShadeTube`. **Settings → Spotify → Log out** removes it.
+
+**Spotify's sign-in page doesn't open in my country.** Sign in to open.spotify.com in a browser that reaches it,
+copy the `sp_dc` cookie (developer tools, F12 → Application or Storage → Cookies) and paste it in
+**Settings → Spotify account → Or sign in with a cookie**. If ShadeTube can't reach Spotify either, set a proxy in
+**Settings → Connections**.
 
 **A song plays the wrong version.** Right-click it → **Change YouTube source**, or use **Wrong match?** on the
 Now Playing screen. Your choice is remembered.
@@ -259,7 +267,8 @@ ShadeTube has no servers and collects nothing. It talks directly to Spotify (you
 lacks), YouTube (audio), LRCLIB (lyrics), SponsorBlock (segments, queried by hash prefix so the video is not
 revealed), MusicBrainz / Cover Art Archive / ListenBrainz (open catalog) and GitHub (update checks). Podcasts use
 Apple's podcast directory (search and charts) and each show's own feed and audio host, only when you open them;
-internet radio uses radio-browser.info and the stations themselves. YouTube Music (as a catalog) and Wikipedia
+internet radio uses radio-browser.info and the stations themselves. YouTube Music (as a catalog, and your listening
+history if you sign in for it) and Wikipedia
 (artist biographies without Spotify) are contacted only in those modes; listen together and Blend use public MQTT
 servers with end-to-end encryption. Last.fm, ListenBrainz scrobbling, Discord and
 Piped / Invidious / SoundCloud are used only if you turn them on.
@@ -310,7 +319,8 @@ See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Thanks to everyone who contributed code: [@andrsrjld](https://github.com/andrsrjld) (the Linux sign-in fix),
 [@BlackSoul1337](https://github.com/BlackSoul1337) (the shuffle button fix, Spotify's own smart shuffle picks) and
-[@bastiman85](https://github.com/bastiman85) (the macOS port, the IPv4 / IPv6 retry on YouTube's bot check). Thanks also to everyone who reports bugs and ideas in the
+[@bastiman85](https://github.com/bastiman85) (the macOS port, the IPv4 / IPv6 retry on YouTube's bot check). Thanks to
+[@deDannyHH](https://github.com/deDannyHH) for checking the YouTube Music history on a real account. Thanks also to everyone who reports bugs and ideas in the
 [issues](https://github.com/shadesofdeath/ShadeTube/issues). See all
 [contributors](https://github.com/shadesofdeath/ShadeTube/graphs/contributors).
 

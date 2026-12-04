@@ -66,7 +66,7 @@ kalır.
   XSPF veya JSON olarak kaydet; M3U, XSPF, Exportify / TuneMyMusic / Soundiiz CSV'si ya da bir YouTube / YouTube
   Music listesi bağlantısı kendi listen olarak içe aktarılır.
 - 🚫 **Reklam ve Premium yok** — ses YouTube'dan, otomatik eşleşmeyle gelir; yanlışsa "Yanlış eşleşme?" ile başka
-  bir video seçersin.
+  bir video seçersin (önerilerden, istediğin bir aramadan ya da yapıştırdığın bir YouTube bağlantısından).
 - ✨ **Akıllı karıştırma ve Geliştir** — Spotify Premium'un önerileri ücretsiz: akıllı karıştırma sıraya uyan şarkıları
   karıştırır (Spotify listelerinde ve Beğenilen Şarkılar'da Spotify'ın kendi akıllı karıştırma önerileri), Geliştir onları çalma listesinin arasına ekler; beğendiğini tek tıkla listeye kat.
 - 📻 **Radyo ve sonsuz çalma** — şarkıdan, sanatçıdan, albümden ya da listeden radyo başlat; sıra bitince benzer
@@ -128,7 +128,8 @@ kalır.
 - 🏠 **Ana sayfayı düzenle** — Ana sayfanın raflarını sırala ve gizle; albüm, liste ya da sanatçıları en üste sabitle.
 - ⌨️ **Klavyeyle her şey** — her şeye ulaşan komut paleti (Ctrl+K), tam klavye desteği, değiştirilebilir kısayollar
   ve uygulama arka plandayken de çalışan isteğe bağlı genel kısayollar.
-- 🔗 **Scrobble ve durum** — Last.fm, ListenBrainz ve Discord'da "dinliyor" (isteğe bağlı).
+- 🔗 **Scrobble ve durum** — Last.fm, ListenBrainz, YouTube Music geçmişin ve Discord'da "dinliyor" (isteğe
+  bağlı).
 - 📋 **Bağlantı yapıştır** — Ara'ya (ya da her yerde Ctrl+V ile) yapıştırdığın Spotify, YouTube veya MusicBrainz
   bağlantısı albümü, listeyi ya da sanatçıyı açar; şarkıyı veya videoyu çalar.
 - 🛟 **Yedek ses kaynağı** — YouTube çalışmazsa Piped / Invidious sunucuları, sonra SoundCloud (varsayılan olarak kapalı).
@@ -220,9 +221,11 @@ romanizasyonunda kanji okunuşları (kana romanize edilir).
 ShadeTube macOS'ta (Apple Silicon) kaynaktan derlenip çalışıyor: Linux'la aynı GTK 4 kodu, Homebrew kütüphaneleriyle.
 Gereken Homebrew paketleri ve derleme adımları [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#macos)'de, neyin çalışıp
 neyin henüz boş olduğu [3.88](docs/DEVELOPMENT.md#388-macos-port)'de. Henüz indirilebilir sürüm yok: uygulama
-derlendiği Homebrew kütüphanelerine bağlı ve imzasız. macOS pencere düğmeleri, menü çubuğu (⌘Q, ⌘,), menü çubuğu
-simgesi, Denetim Merkezi'nde Şimdi Çalıyor ve medya tuşları var. macOS'ta henüz olmayanlar: şarkı tanıma, kulaklık /
-arama kuralları, bildirimler ve güncellemeleri uygulamanın içinden kurmak. macOS desteği
+derlendiği Homebrew kütüphanelerine bağlı ve imzasız (`packaging/macos/bundle-app.sh` kendi Mac'in için bağımsız bir
+`ShadeTube.app` yapar). macOS pencere düğmeleri, menü çubuğu (⌘Q, ⌘,), menü çubuğu simgesi, Denetim Merkezi'nde
+Şimdi Çalıyor, medya tuşları, bildirimler, ⌘ kısayolları, oturum açılınca başlatma, şarkı tanıma (mikrofon; macOS
+14.2+'da sistem sesi de) ve kulaklık çıkınca duraklatma var. macOS'ta henüz olmayanlar: imzalı bir indirme ve
+güncellemeleri uygulamanın içinden kurmak. macOS desteği
 [@bastiman85](https://github.com/bastiman85)'in katkısıdır.
 
 ## ❓ SSS
@@ -232,6 +235,11 @@ arama kuralları, bildirimler ve güncellemeleri uygulamanın içinden kurmak. m
 **Şifrem güvende mi?** Giriş, bir WebView2 penceresinde Spotify'ın kendi sayfasında yapılır; ShadeTube şifreni hiç
 görmez. Yalnızca Spotify'ın koyduğu oturum çerezini, Windows DPAPI ile şifreleyip `%LOCALAPPDATA%\ShadeTube`
 içinde saklar. **Ayarlar → Spotify → Çıkış yap** onu siler.
+
+**Spotify'ın giriş sayfası ülkemde açılmıyor.** open.spotify.com'a onu açabilen bir tarayıcıda giriş yap, `sp_dc`
+çerezini kopyala (geliştirici araçları, F12 → Uygulama ya da Depolama → Çerezler) ve **Ayarlar → Spotify hesabı →
+Ya da çerezle giriş yap**'a yapıştır. ShadeTube de Spotify'a ulaşamıyorsa **Ayarlar → Bağlantılar**'dan bir proxy
+ayarla.
 
 **Bir şarkı yanlış sürümden çalıyor.** Sağ tıkla → **YouTube kaynağını değiştir** ya da Şimdi Çalıyor ekranında
 **Yanlış eşleşme?**. Seçimin hatırlanır.
@@ -260,7 +268,8 @@ ShadeTube'un sunucusu yoktur ve hiçbir veri toplamaz. Doğrudan şunlarla konu�
 olmayan sözler), YouTube (ses), LRCLIB (sözler), SponsorBlock (bölümler; video açık edilmeden, hash önekiyle
 sorulur), MusicBrainz / Cover Art Archive / ListenBrainz (açık katalog) ve GitHub (güncelleme denetimi). Podcastler,
 Apple'ın podcast dizinini (arama ve listeler) ve her programın kendi besleme ve ses sunucusunu yalnızca sen açınca
-kullanır; internet radyosu radio-browser.info'yu ve istasyonların kendisini kullanır. YouTube Music (katalog olarak) ve
+kullanır; internet radyosu radio-browser.info'yu ve istasyonların kendisini kullanır. YouTube Music (katalog olarak,
+bir de giriş yaparsan dinleme geçmişin için) ve
 Wikipedia (Spotify'sız sanatçı biyografileri) yalnızca o modlarda kullanılır; birlikte dinleme ve Blend uçtan uca
 şifreli olarak açık MQTT sunucularını kullanır. Last.fm, ListenBrainz scrobble,
 Discord ve Piped / Invidious / SoundCloud yalnızca sen açarsan kullanılır.
@@ -311,7 +320,8 @@ Ayrıntılar: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 Koda katkı veren herkese teşekkürler: [@andrsrjld](https://github.com/andrsrjld) (Linux giriş düzeltmesi),
 [@BlackSoul1337](https://github.com/BlackSoul1337) (karıştırma düğmesi düzeltmesi, Spotify'ın kendi akıllı karıştırma
 önerileri) ve [@bastiman85](https://github.com/bastiman85) (macOS sürümü, YouTube bot kontrolünde IPv4 / IPv6 yeniden
-deneme). Hataları ve fikirleri
+deneme). YouTube Music geçmişini gerçek bir hesapla denediği için [@deDannyHH](https://github.com/deDannyHH)'e
+teşekkürler. Hataları ve fikirleri
 [issue'larda](https://github.com/shadesofdeath/ShadeTube/issues) bildiren herkese de teşekkürler. Tüm katkıda
 bulunanlar: [contributors](https://github.com/shadesofdeath/ShadeTube/graphs/contributors).
 

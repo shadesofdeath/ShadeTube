@@ -96,6 +96,13 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.15.0" date="2026-12-04">
+      <url>https://github.com/shadesofdeath/ShadeTube/releases/tag/v0.15.0</url>
+      <description>
+        <p>Plays can go to your YouTube Music listening history; "Wrong match?" searches YouTube or takes a link;
+          film songs prefer the language version the album names; Spotify sign-in with a cookie from the browser.</p>
+      </description>
+    </release>
     <release version="0.14.5" date="2026-12-03">
       <url>https://github.com/shadesofdeath/ShadeTube/releases/tag/v0.14.5</url>
       <description>
