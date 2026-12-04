@@ -5720,8 +5720,11 @@ FFmpeg, libcurl, OpenSSL, libsecret, ICU) build it. Windows and Linux build exac
     UID (what the miniaudio output calls it); personal: Bluetooth / Bluetooth LE transport, the headphone jack as the
     output data source ('hdpn'), or a headphone / headset name. Property listeners on the device list, the default
     output and each device's data source report devices coming and going, the default moving and the jack switching
-    (the built-in device stays: reported as the personal device going away and coming back, as on Linux). macOS tells
-    apps of no calls: no call events, and Ayarlar › Ses leaves the "Aramalarda" row out.
+    (the built-in device stays: reported as the personal device going away and coming back, as on Linux). The listeners
+    are blocks on a private serial queue. At exit they are turned off, then removed without holding the state's mutex
+    (Core Audio may wait for a listener in progress, which takes it), and the queue is emptied before the state is
+    freed, so no listener runs on freed memory. macOS tells apps of no calls: no call events, and Ayarlar › Ses leaves
+    the "Aramalarda" row out.
   - `recognize/Capture_mac.mm`: song recognition from the microphone: the default input through miniaudio's Core Audio
     backend at 16 kHz mono float (Core Audio converts), delivered from the device's callback; a device that stops is
     reopened on the current default (4 s, as on Linux). The permission through AVFoundation: `start()` waits for the
