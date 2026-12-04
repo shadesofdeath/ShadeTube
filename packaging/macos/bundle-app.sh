@@ -14,6 +14,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 BREW=$(brew --prefix)
 
 APP=$("$HERE/make-app.sh" "$BUILD" | tail -n 1)   # the plain .app: binary, Info.plist, icon
+[ -d "$APP/Contents/MacOS" ] || { echo "bundle-app.sh: make-app.sh made no app from $BUILD" >&2; exit 1; }
 C="$APP/Contents"
 FW="$C/Frameworks"
 PLUG="$C/PlugIns/gdk-pixbuf"
@@ -119,6 +120,8 @@ rm -rf "$RES/share/gtk-4.0/valgrind" "$RES/share/gtk-4.0/gtk4builder.rng"
 cp "$BREW/share/icons/hicolor/index.theme" "$RES/share/icons/hicolor/"
 grep -v "<cachedir>$BREW" "$BREW/etc/fonts/fonts.conf" > "$RES/etc/fonts/fonts.conf"
 for f in "$BREW"/etc/fonts/conf.d/*.conf; do cp -L "$f" "$RES/etc/fonts/conf.d/"; done
+# GIO's module folder (GIO_MODULE_DIR), empty: GIO loads no modules, never Homebrew's.
+mkdir -p "$RES/lib/gio/modules"
 
 # Ad-hoc signature: every library and loader first, then the bundle (which seals Resources and the executable).
 find "$FW" "$C/PlugIns" -type f | while read -r f; do quiet codesign --force --sign - "$f"; done

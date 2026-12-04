@@ -5757,7 +5757,8 @@ FFmpeg, libcurl, OpenSSL, libsecret, ICU) build it. Windows and Linux build exac
     `start()` reports NoDevice for it.
 - **Packaging**: `packaging/macos/make-app.sh` wraps a build into `ShadeTube.app` (Info.plist with the bundle id
   `io.github.shadesofdeath.ShadeTube`, the icon from the Linux 512 px PNG, an ad-hoc signature), linking Homebrew's
-  libraries. `packaging/macos/bundle-app.sh` (issue #17) makes that app self-contained:
+  libraries. `packaging/macos/bundle-app.sh` (issue #17; it stops with a message when `make-app.sh` made no app) makes
+  that app self-contained:
   - **Libraries**: every non-system library the binary needs, transitively (74 on Homebrew of December 2026: GTK,
     FFmpeg and their dependencies, ~112 MB), is copied into `Contents/Frameworks` under its install name's file name;
     each reference becomes `@rpath/<name>` (`otool` / `install_name_tool`, no extra tool), Homebrew's rpaths go, and the
@@ -5768,12 +5769,16 @@ FFmpeg, libcurl, OpenSSL, libsecret, ICU) build it. Windows and Linux build exac
     `gdk-pixbuf-query-loaders` wrote and whose paths are relative to `Contents`; GTK's GSettings schemas, compiled;
     `share/gtk-4.0` and the hicolor theme's index (GTK's own icons are built in); fontconfig's `fonts.conf` and `conf.d`
     without Homebrew's cache folder (the cache goes to `~/.cache/fontconfig`).
-  - **At startup** (`main_linux.cpp`, macOS only, before anything reads them): when `Contents/Resources` has the
-    `loaders.cache`, the app writes a copy with absolute paths to its temp folder (`$TMPDIR/ShadeTube-loaders-<hash of
-    the bundle path>.cache`, replaced atomically; gdk-pixbuf takes no relative ones) and sets `GDK_PIXBUF_MODULE_FILE`,
-    `XDG_DATA_DIRS`, `GSETTINGS_SCHEMA_DIR`, `GTK_DATA_PREFIX` / `GTK_EXE_PREFIX`, `GIO_MODULE_DIR` (an empty folder)
-    and `FONTCONFIG_PATH` / `FONTCONFIG_FILE` to the bundle's, so a Mac that has Homebrew doesn't mix its files in
-    either. A build-folder binary or `make-app.sh`'s app finds no such file and keeps GLib's / GTK's defaults.
+  - **At startup** (`main_linux.cpp`, macOS only, before anything reads them; the bundle found through
+    `paths::executable()`): when `Contents/Resources` has the `loaders.cache`, the app writes a copy with absolute paths
+    to its temp folder (`$TMPDIR/ShadeTube-loaders-<pid>.cache`; gdk-pixbuf takes no relative ones), points
+    `GDK_PIXBUF_MODULE_FILE` at it, has gdk-pixbuf read it at once (`gdk_pixbuf_get_formats()`) and removes it:
+    gdk-pixbuf reads the cache only once and loads the loaders later from the paths it read, so no copy is left behind,
+    not even when a downloaded app runs from a new App Translocation path at every launch. It also sets `XDG_DATA_DIRS`,
+    `GSETTINGS_SCHEMA_DIR`, `GTK_DATA_PREFIX` / `GTK_EXE_PREFIX`, `GIO_MODULE_DIR` (`lib/gio/modules`, an empty folder
+    that `bundle-app.sh` makes: no GIO modules, never Homebrew's) and `FONTCONFIG_PATH` / `FONTCONFIG_FILE` to the
+    bundle's, so a Mac that has Homebrew doesn't mix its files in either. A build-folder binary or `make-app.sh`'s app
+    finds no such file and keeps GLib's / GTK's defaults.
   - **TLS** needs no bundled certificates: Homebrew's libcurl verifies with the system's trust store (Apple SecTrust)
     when no CA file is configured.
   - **Signing**: ad-hoc, every library and loader first, then the bundle (`install_name_tool` invalidates the old
