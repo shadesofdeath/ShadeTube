@@ -5716,8 +5716,14 @@ FFmpeg, libcurl, OpenSSL, libsecret, ICU) build it. Windows and Linux build exac
     until the answer only the latest notification waits. A change from the media keys / Control Center notifies too
     (`noteMediaControl()` is a no-op: macOS shows no media overlay of its own). macOS refuses permission outright to a bundle under
     `/private/tmp`; one under `build/` gets the prompt. The tray's balloon() is still only logged.
-  - Stubs: `recognize/Capture_mac.cpp` (`start()` reports NoDevice: song recognition says there is no device) and
-    `app/AudioFocus_mac.cpp` (Init with the device unknown, then quiet: no headphone / call rules), as on a Linux
+  - `recognize/Capture_mac.mm`: song recognition from the microphone: the default input through miniaudio's Core Audio
+    backend at 16 kHz mono float (Core Audio converts), delivered from the device's callback; a device that stops is
+    reopened on the current default (4 s, as on Linux). The permission through AVFoundation: `start()` waits for the
+    answer to macOS's prompt (the bundle's `NSMicrophoneUsageDescription`), and a denied microphone is AccessDenied
+    (Core Audio would deliver silence), whose message points to System Settings › Privacy & Security › Microphone. A
+    binary outside a bundle has no usage description to ask with: the terminal's permission holds then. The system
+    sound isn't captured yet (a Core Audio process tap, macOS 14.4+): `start()` reports NoDevice for it.
+  - Stub: `app/AudioFocus_mac.cpp` (Init with the device unknown, then quiet: no headphone / call rules), as on a Linux
     without PulseAudio.
 - **Packaging**: `packaging/macos/make-app.sh` wraps a build into `ShadeTube.app` (Info.plist with the bundle id
   `io.github.shadesofdeath.ShadeTube`, the icon from the Linux 512 px PNG, an ad-hoc signature). Not yet: bundling the
@@ -5726,7 +5732,8 @@ FFmpeg, libcurl, OpenSSL, libsecret, ICU) build it. Windows and Linux build exac
   library, YouTube and internet radio playback through Core Audio, Now Playing read back from the system, F8 pause /
   play, the traffic lights and the title bar / visualizer layout next to them, ⌘Q and the menu items, the menu bar
   icon and its menu; from ShadeTube.app with a sandbox profile, the song notifications (permission prompt, cover,
-  Next skips, Like saves to Spotify, after a song's end and after F9).
+  Next skips, Like saves to Spotify, after a song's end and after F9), song recognition from the microphone (a 1 kHz
+  tone recorded at 1 kHz / 16 kHz through `Capture`; a song from a phone at a webcam's microphone matched in 4.4 s).
 
 ### 3.89 YouTube Music listening history
 

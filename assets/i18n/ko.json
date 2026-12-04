@@ -2278,6 +2278,7 @@
   "Bir uygulama aygıtı özel modda kullanıyor. O bırakınca tekrar dene ya da mikrofonu seç.": "어떤 앱이 장치를 단독 모드로 사용 중입니다. 해제되면 다시 시도하거나 마이크를 선택하세요.",
   "Mikrofon izni kapalı": "마이크 접근이 꺼져 있습니다",
   "Windows Ayarları › Gizlilik ve güvenlik › Mikrofon'da masaüstü uygulamalarının mikrofona erişimini aç.": "Windows 설정 › 개인 정보 및 보안 › 마이크에서 데스크톱 앱의 마이크 접근을 켜세요.",
+  "Sistem Ayarları › Gizlilik ve Güvenlik › Mikrofon'da ShadeTube'a izin ver.": "시스템 설정 › 개인정보 보호 및 보안 › 마이크에서 ShadeTube를 허용하세요.",
   "Ses sunucusu mikrofona erişimi reddetti. Sistem ayarlarında ShadeTube'un mikrofonu kullanmasına izin ver.": "사운드 서버가 마이크 접근을 거부했어요. 시스템 설정에서 ShadeTube가 마이크를 쓸 수 있게 허용하세요.",
   "Ayarları aç": "설정 열기",
   "Tanıma hizmetine ulaşılamadı": "인식 서비스에 연결할 수 없습니다",

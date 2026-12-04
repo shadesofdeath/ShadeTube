@@ -2700,6 +2700,7 @@
   "Bir uygulama aygıtı özel modda kullanıyor. O bırakınca tekrar dene ya da mikrofonu seç.": "Застосунок використовує пристрій у монопольному режимі. Спробуй знову, коли він його звільнить, або вибери мікрофон.",
   "Mikrofon izni kapalı": "Доступ до мікрофона вимкнено",
   "Windows Ayarları › Gizlilik ve güvenlik › Mikrofon'da masaüstü uygulamalarının mikrofona erişimini aç.": "Увімкни доступ до мікрофона для класичних застосунків: Параметри Windows › Конфіденційність і захист › Мікрофон.",
+  "Sistem Ayarları › Gizlilik ve Güvenlik › Mikrofon'da ShadeTube'a izin ver.": "Дозволь ShadeTube у Системних параметрах › Приватність і безпека › Мікрофон.",
   "Ses sunucusu mikrofona erişimi reddetti. Sistem ayarlarında ShadeTube'un mikrofonu kullanmasına izin ver.": "Звуковий сервер не надав доступу до мікрофона. Дозволь ShadeTube використовувати мікрофон у налаштуваннях системи.",
   "Ayarları aç": "Відкрити параметри",
   "Tanıma hizmetine ulaşılamadı": "Не вдалося з'єднатися зі службою розпізнавання",
