@@ -2500,6 +2500,7 @@
   "Bir uygulama aygıtı özel modda kullanıyor. O bırakınca tekrar dene ya da mikrofonu seç.": "Una aplicación usa el dispositivo en modo exclusivo. Vuelve a intentarlo cuando lo libere o elige el micrófono.",
   "Mikrofon izni kapalı": "El acceso al micrófono está desactivado",
   "Windows Ayarları › Gizlilik ve güvenlik › Mikrofon'da masaüstü uygulamalarının mikrofona erişimini aç.": "Activa el acceso al micrófono para aplicaciones de escritorio en Configuración de Windows › Privacidad y seguridad › Micrófono.",
+  "Sistem Ayarları › Gizlilik ve Güvenlik › Mikrofon'da ShadeTube'a izin ver.": "Permite ShadeTube en Ajustes del Sistema › Privacidad y seguridad › Micrófono.",
   "Ses sunucusu mikrofona erişimi reddetti. Sistem ayarlarında ShadeTube'un mikrofonu kullanmasına izin ver.": "El servidor de sonido denegó el acceso al micrófono. Permite que ShadeTube use el micrófono en la configuración del sistema.",
   "Ayarları aç": "Abrir Configuración",
   "Tanıma hizmetine ulaşılamadı": "No se pudo conectar con el servicio de reconocimiento",

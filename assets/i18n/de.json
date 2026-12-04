@@ -2500,6 +2500,7 @@
   "Bir uygulama aygıtı özel modda kullanıyor. O bırakınca tekrar dene ya da mikrofonu seç.": "Eine App nutzt das Gerät im exklusiven Modus. Versuche es erneut, sobald sie es freigibt, oder wähle das Mikrofon.",
   "Mikrofon izni kapalı": "Mikrofonzugriff ist aus",
   "Windows Ayarları › Gizlilik ve güvenlik › Mikrofon'da masaüstü uygulamalarının mikrofona erişimini aç.": "Erlaube Desktop-Apps den Mikrofonzugriff unter Windows-Einstellungen › Datenschutz und Sicherheit › Mikrofon.",
+  "Sistem Ayarları › Gizlilik ve Güvenlik › Mikrofon'da ShadeTube'a izin ver.": "Erlaube ShadeTube unter Systemeinstellungen › Datenschutz & Sicherheit › Mikrofon.",
   "Ses sunucusu mikrofona erişimi reddetti. Sistem ayarlarında ShadeTube'un mikrofonu kullanmasına izin ver.": "Der Soundserver hat den Mikrofonzugriff verweigert. Erlaube ShadeTube in den Systemeinstellungen, das Mikrofon zu verwenden.",
   "Ayarları aç": "Einstellungen öffnen",
   "Tanıma hizmetine ulaşılamadı": "Erkennungsdienst nicht erreichbar",

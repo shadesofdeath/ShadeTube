@@ -2278,6 +2278,7 @@
   "Bir uygulama aygıtı özel modda kullanıyor. O bırakınca tekrar dene ya da mikrofonu seç.": "アプリがデバイスを排他モードで使っています。解放されたらもう一度試すか、マイクを選んでください。",
   "Mikrofon izni kapalı": "マイクへのアクセスがオフです",
   "Windows Ayarları › Gizlilik ve güvenlik › Mikrofon'da masaüstü uygulamalarının mikrofona erişimini aç.": "Windows の設定 › プライバシーとセキュリティ › マイク で、デスクトップ アプリのマイクへのアクセスをオンにしてください。",
+  "Sistem Ayarları › Gizlilik ve Güvenlik › Mikrofon'da ShadeTube'a izin ver.": "システム設定 › プライバシーとセキュリティ › マイクで ShadeTube を許可してください。",
   "Ses sunucusu mikrofona erişimi reddetti. Sistem ayarlarında ShadeTube'un mikrofonu kullanmasına izin ver.": "サウンド サーバーがマイクへのアクセスを拒否しました。システムの設定で ShadeTube にマイクの使用を許可してください。",
   "Ayarları aç": "設定を開く",
   "Tanıma hizmetine ulaşılamadı": "認識サービスに接続できませんでした",
