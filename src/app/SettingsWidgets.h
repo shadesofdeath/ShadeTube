@@ -257,6 +257,7 @@ void buildSongNotificationRow(ui::Column* c, const std::function<void()>& rebuil
 void buildProxyRows(ui::Column* c, const std::function<void()>& rebuild);             // Bağlantılar (app/ProxySettings.cpp)
 void buildPrivateSessionRows(ui::Column* c, const std::function<void()>& rebuild);    // BAĞLANTILAR (app/PrivateSessionUi.cpp)
 void buildYtmHistoryRows(ui::Column* c, const std::function<void()>& rebuild);       // BAĞLANTILAR (app/YtmHistoryUi.cpp)
+void buildYtmSyncRows(ui::Column* c, const std::function<void()>& rebuild);          // BAĞLANTILAR (app/YtmSyncUi.cpp)
 void buildAudioFocusRows(ui::Column* c, const std::function<void()>& rebuild);        // OYNATMA   (app/AudioFocusUi.cpp)
 void buildSnoozeSection(ui::Column* c, const std::function<void()>& rebuild);         // KARA LİSTE (app/PlaybackSettings.cpp)
 void buildArtistEventsRows(ui::Column* c, const std::function<void()>& rebuild);      // BAĞLANTILAR (app/ArtistEventsUi.cpp)

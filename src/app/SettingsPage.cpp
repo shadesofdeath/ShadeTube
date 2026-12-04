@@ -941,6 +941,7 @@ private:
         }
 
         buildYtmHistoryRows(c, rebuilder());   // the YouTube Music history (app/YtmHistoryUi.cpp)
+        buildYtmSyncRows(c, rebuilder());      // its sync of likes and playlists (app/YtmSyncUi.cpp)
 
         settingsSubheading(c, L"Discord");
         toggle(c, tr(L"Discord'da göster"),

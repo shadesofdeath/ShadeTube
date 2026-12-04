@@ -212,6 +212,7 @@ void initArtistEvents();       // app/ArtistEventsUi.cpp (concerts and upcoming 
 void initStations();           // app/Stations.cpp       (Radyo oluştur: saved stations of several seeds)
 void initContentFilters();     // app/ContentFilterUi.cpp (İçerik filtreleri: AI music, explicit songs; genres)
 void initHeadphoneEq();        // app/HeadphoneEqSettings.cpp (Kulaklık düzeltmesi: per-device AutoEq profiles)
+void initYtmSync();            // app/YtmSyncUi.cpp      (YouTube Music senkronu: likes and playlists to the account)
 inline void initFeatures() {
     initListenStats();
     initPlaybackFeatures();
@@ -245,7 +246,12 @@ inline void initFeatures() {
     initStations();
     initContentFilters();
     initHeadphoneEq();
+    initYtmSync();
 }
+
+// YouTube Music senkronu (app/YtmSyncUi.cpp): the user corrected a song's match ("Yanlış eşleşme?"); a synced like or
+// playlist row of the song follows it to the new video.
+void ytmSyncMatchChanged(const catalog::Track& track);
 
 // Gizli oturum (app/PrivateSessionUi.cpp): on / off (Settings::privateSessionEnds says when it ends by itself), and the
 // checked "Gizli oturum" item of the account menu.

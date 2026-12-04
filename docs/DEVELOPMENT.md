@@ -960,6 +960,7 @@ root itself while there is no account), `bpm.json` (the songs' tempo, per PC, 3.
 holds picked .lrc / .txt copies, 3.46), `jam.json` (listen together: the device id, a guest's saved playback
 settings), `jam-own-session.json` (a guest's own queue), `jam-host.dat` / `jam-guest.dat` (a session to resume,
 DPAPI, 3.51), `blends.dat` (DPAPI, 3.50), `recognized.json` (recognized songs and the listening source, 3.59),
+`ytmsync.json` (the YouTube Music sync's ledger and queue, 3.93),
 `spotify-hashes.json`, `update-leftovers.txt`, `playlist-covers\` (local
 playlists' own pictures), `themes\` (custom color themes, 3.35 Theme studio), `shell\` (the notification icon, the
 song notification's cover `now-playing-{0,1}.png`, 3.49), `cache\` (images, `matches.json`, lyrics, credits, `mb`,
@@ -3065,7 +3066,7 @@ Several Spotify accounts on one PC, switched without logging in again (`spotify/
   settings, themes, downloads (`downloads.json`, the files), `sync.json`, local files, `library.json` (local likes and
   playlists, the local play history), podcasts, radio, lyrics offsets, caches, `palette-recent.json`,
   `recent-searches.json`, Last.fm / ListenBrainz (`scrobble.dat`), the YouTube Music history's session
-  (`ytmusic.dat`, 3.89), the phone remote. **Decision for stats, smart lists
+  (`ytmusic.dat`, 3.89) and its sync's ledger (`ytmsync.json`, 3.93), the phone remote. **Decision for stats, smart lists
   and the blocklist: per account** - they describe a person's listening (two people on one PC each get their own Wrapped,
   mixes and blocks); the cost is that one person with two accounts sees two histories. Sync rules stay in one
   `sync.json` (the downloaded files are shared) but a Spotify Liked Songs / playlist rule carries the Spotify user it
@@ -4533,7 +4534,8 @@ While it is on, plays leave no trace. `app/PrivateSession` (the rules and the st
 - **What stops** (each recorder asks `privsession::records()`): the play history (Kitaplık › Geçmiş, Home's recent
   shelf), the listening stats (and through them Senin için, kurallı listeler, Blend profiles and the year in review),
   the Library's recently played collections, the Radyo page's recent stations, Last.fm / ListenBrainz scrobbling and
-  the YouTube Music history (3.89; a play in progress is dropped when it starts) and the Discord presence (cleared).
+  the YouTube Music history (3.89; a play in progress is dropped when it starts), the YouTube Music sync's writes (3.93;
+  they wait and go out when it ends) and the Discord presence (cleared).
   ShadeTube never reports plays to Spotify, so Spotify's recently played is untouched either way. Listen together, the queue, the song cache and
   podcast progress go on as usual.
 - **On / off**: the account menu (title bar), the tray menu and the command palette (*Gizli oturumu başlat / kapat*);
@@ -5912,6 +5914,73 @@ in `app/YtmHistoryUi.cpp`.
   local page. `ytmhistory_test` (5.2) runs the service against a fake music.youtube.com; `login_test` checks the
   whole-jar capture on both platforms.
 
+### 3.93 YouTube Music: beğeni ve liste senkronu
+
+Ayarlar › Bağlantılar › YouTube Music, under the history's rows (issue #21): ShadeTube's Beğenilen Şarkılar and the
+playlists the user picks are copied to the YouTube Music account signed in for the history (3.89). One way, off by
+default, additive: ShadeTube never undoes what the user did on YouTube Music. `app/YtmSync` (the plan, the ledger, the
+requests and the engine; standalone like `app/YtmHistory`, whose session it borrows), `app/YtmSyncUi.cpp` (the wiring,
+the rows, the preview, the toasts), `MatchService::findMatch` (a song's video without a stream).
+
+- **What syncs**: *Beğenilen Şarkılar'ı senkronize et* likes each liked song on YouTube Music (Spotify's Liked Songs
+  while logged in, read page by page through the Spotify API; else the local likes), oldest first so YouTube Music's
+  order matches. *Listeleri seç* (a checkable, filterable menu of the local playlists and, logged in, the Spotify ones)
+  picks playlists; each becomes a private YouTube Music playlist named like it (`playlist/create`, description "synced
+  with the playlist in ShadeTube") and is kept in step. Every song goes as its current YouTube match: the kept match
+  (`matches.json`, a "Yanlış eşleşme?" pin included; never a listen-together guest's session pin), a YouTube Music
+  song's own video, else a YouTube Music search (one at a time, 250 ms apart, kept as the song's match like a played
+  one). Local files, podcast episodes, radio stations and songs without a match are skipped and counted; a song the
+  search found nothing for is not searched again for a day (this run). An empty list is not created until it has a song.
+- **The ledger** (`ytmsync.json`, per PC in the data root, `core/SafeFile`): what ShadeTube itself did on the account —
+  every like it made (`videoId`, the liked sources that want it: `local` or `spotify:user:<name>`, when) and every
+  playlist it created (`playlistId`, name) with each row it added (`videoId` + YouTube Music's `setVideoId`, read from
+  the add answer or, after a create, from the new list read back). Only ledger entries are ever unliked or removed: a
+  like the user made on YouTube Music (the account's Liked music list, `browse VLLM`, read before liking, again after a
+  day) is counted as "zaten beğenilmiş" and never claimed; a row the user added to a synced list is not in the ledger;
+  a row whose `setVideoId` never came back leaves the ledger when its song leaves, without a request. The file also
+  holds the picked collections, the YouTube Music account the ledger belongs to (`YtmHistory::accountKey`, the
+  handle), whether the user confirmed a first write, the account's liked ids, the queue and the last stop. Another
+  YouTube Music account starts a new ledger (the old one's entries could never be checked there) and asks again.
+- **A pass** (`YtmSync::runPass`): the collections are listed and matched on a worker (progress "Şarkılar
+  eşleştiriliyor: 37 / 142"), compared with the ledger (`ytms::plan`), and turned into requests: new lists (a create
+  with the first 50 songs, then `ACTION_ADD_VIDEO` batches of 50 with `DEDUPE_OPTION_SKIP`), likes, then the
+  removals (`ACTION_REMOVE_VIDEO` with `setVideoId`, unlikes). A song unliked or taken out in ShadeTube is unliked /
+  removed only if it is in the ledger, and only from a listing that is complete and not empty (a Spotify listing cut
+  short, a song not looked up because the search failed, or an empty answer removes nothing). A like two liked sources
+  share (local and a Spotify account) is undone only when the last one lets go. A corrected match ("Yanlış eşleşme?",
+  `ytmSyncMatchChanged`) is the same diff: the new video is liked / added, the old one unliked / removed if it is
+  ShadeTube's. Turning a collection off drops its queued requests and removes nothing; an unpicked list stays on
+  YouTube Music with its ledger entry. Order is not kept (a swapped song goes to the end).
+- **When**: a library change starts a pass 30 s later (a fingerprint of the synced collections; the library notifies on
+  every song start too), a Spotify playlist edit, an account switch and a corrected match (3 s) too; a pass at least
+  every 3 hours for changes made elsewhere; the first one a minute after the start. *Şimdi senkronize et* runs one now.
+- **Confirmation**: the first write to an account and any plan of more than 20 song changes wait for the user. A pass
+  the user started opens the preview at once; a background one shows a toast with *Gözden geçir* (once per plan). The
+  preview lists "142 şarkı beğenilecek · 3 liste oluşturulacak · … · 7 şarkının eşleşmesi yok", already liked songs and
+  songs not looked up, names the account and says that only ShadeTube's own additions are ever undone. *Vazgeç* keeps
+  the plan waiting; a plan that changed while the preview was open is shown again instead of being sent.
+- **Sending**: one request at a time on a worker, about one per second (`paceMs`), "Senkron: 37 / 142" in Ayarlar;
+  *Durdur* lets the request on its way finish and keeps the rest queued. The queue is saved after every request and goes
+  on after a restart. Answers: 2xx JSON → done (the ledger updated); 401 or a logged-out answer → stopped, the session
+  marked refused through `YtmHistory::sessionAnswered` (Ayarlar shows the sign-in again) and resumed by itself after the
+  next sign-in; 403 → stopped until *Sürdür*; 429 → stopped until *Sürdür* or the next start; 5xx / no answer → tried
+  again twice (5 and 10 paces later), then stopped; anything else (another status, not JSON, a create without a
+  `playlistId`, an edit without `STATUS_SUCCEEDED`) → stopped, never retried in a loop. A stop shows a toast and the
+  reason in Ayarlar. Nothing is sent during a private session (3.72): the queue waits and goes on when it ends.
+- **Requests** (what ytmusicapi does; all POST `https://music.youtube.com/youtubei/v1/<endpoint>?prettyPrint=false`
+  with the WEB_REMIX context and the history's headers: Cookie, `Authorization: SAPISIDHASH …`, Origin, X-Goog-AuthUser;
+  `ytmh::post`): `like/like` and `like/removelike` with `{"target":{"videoId"}}`; `playlist/create` with `title`,
+  `description`, `privacyStatus: PRIVATE`, `videoIds`; `browse/edit_playlist` with `playlistId` and `actions`
+  (`ACTION_ADD_VIDEO` `addedVideoId`, `ACTION_REMOVE_VIDEO` `removedVideoId` + `setVideoId`); `browse` with `browseId:
+  VLLM` (the account's liked videos) or `VL<playlistId>` (a created list's rows) and their continuations (a token in
+  the body, or the older `ctoken` / `continuation` / `type=next` query), at most 100 pages of likes and 20 of a list.
+  Cookies and headers are never logged; the log names counts, phases and HTTP statuses.
+- **Unverified** (no real account was used to build this): the shapes of the create / edit / like answers and of the
+  Liked music pages are ytmusicapi's, and which statuses Google gives for a refused write (403 vs 400, 409) is
+  assumed; any unexpected answer stops the queue with its status in Ayarlar.
+- **Dev / tests**: `SHADETUBE_YTM_BASE` points it at a local server, as for the history; `SHADETUBE_YTMSYNC_DEMO=1`
+  starts the first pass 2 s after the start and opens its preview (screenshots). `ytmsync_test` (5.2).
+
 ## 4. Coding conventions
 
 - C++20, MSVC `/W4 /permissive- /utf-8`. Namespace `st::<module>`. Files `PascalCase.h/.cpp`.
@@ -5981,6 +6050,7 @@ Console programs under `build\<Config>\tests\<module>\`; they print each check a
 | `autoeq_test` | the AutoEq index parser (`app/AutoEq`, 3.66), search (folding, order, sources together), profile / page URLs, the per-device store (`autoeq.json`: set, replace, enable, remove, the engine's map, persistence, a damaged file) | offline; `live` (the real index from GitHub and the HD 600 profile) |
 | `scrobble_test` | MD5 / Last.fm signatures, listened-time rule (and `onListened` with scrobbling off), DPAPI store, Discord IPC framing | offline + bogus-credential live checks; `SHADETUBE_DISCORD_APPID` shows a real presence |
 | `ytmhistory_test` | the YouTube Music history (3.89): pasted sessions (Cookie header, header block, cURL in bash / cmd quoting), the signed-in check, Set-Cookie refreshes, SHA-1 / SAPISIDHASH known answers, the cpn, player / account answers, the sign-in spec; the service against a local fake music.youtube.com (refused and accepted sessions, the encrypted store, the requests' headers and ping parameters, repeats, an unplayable video, an outage retried with the next play, a play dropped after 5 failures, a refused session holding plays until the next sign-in, disconnecting) | offline |
+| `ytmsync_test` | the YouTube Music sync (3.93): the plan (likes, the user's own likes left alone, new lists in batches of 50, removals only of ledger entries and only from complete listings, liked sources sharing a like, a wrong-match swap), the ledger and queue JSON, the create / edit / playlist-page answers (both continuation styles, the suggestions shelf skipped); the engine against a local fake music.youtube.com (nothing sent while off, signed out or in a private session; the account's likes read before the first write; the preview's counts and the confirmation; request shapes and session headers; ~1 s pacing; the ledger saved and read back; small changes sent without asking; a wrong-match swap; the user's own likes and rows untouched; a 429 stopping and a restart resuming; a 401 waiting for a new sign-in; an unexpected answer stopping once; 5xx retried, then stopped; turning a collection off; another account starting a new ledger; no session value in the file or the log) | offline |
 | `login_test` | the sign-in window against a local fake page (Windows: WebView2; Linux: WebKitGTK, 3.86): Spotify's `sp_dc` (the value only), a whole-jar spec over two pages (every cookie once `SAPISID` and `SID` are set, HttpOnly ones too), closing the window first | offline; needs a desktop session (Linux: a display; `--shot <png>`) |
 | `smtc_test` | SMTC against the real Windows media session service | default; `--no-verify`; `--hotkey-probe` |
 | `sponsorblock_test` | hash prefix, parsing, skip state machine, live lookups | default (network); `--offline` |
@@ -6118,7 +6188,8 @@ change), `--installed` / `--updated` (notice after an install or update; the set
 | `SHADETUBE_AUTOSTART_DIR` | Linux: the folder of the autostart entry instead of `~/.config/autostart` (3.86); without it a sandbox profile never touches the real entry |
 | `SHADETUBE_LOGIN_URL`, `SHADETUBE_LOGIN_COOKIE_URL` | the Spotify sign-in window's start page and the URL whose cookies are read, instead of Spotify's (a local test page; 3.86) |
 | `SHADETUBE_YTM_LOGIN_URL`, `SHADETUBE_YTM_LOGIN_COOKIE_URL` | the same for the YouTube Music history's Google sign-in window (3.89) |
-| `SHADETUBE_YTM_BASE` | replaces `https://music.youtube.com` as the address the YouTube Music history asks (a mock server; 3.89) |
+| `SHADETUBE_YTM_BASE` | replaces `https://music.youtube.com` as the address the YouTube Music history and its sync ask (a mock server; 3.89, 3.93) |
+| `SHADETUBE_YTMSYNC_DEMO` | `1`: the YouTube Music sync's first pass 2 s after the start, and its preview opened at once instead of the toast (screenshots; 3.93) |
 | `SHADETUBE_RUN_KEY` | HKCU key used instead of `…\CurrentVersion\Run` for *Start with Windows* (its `StartupApproved` stand-in is a subkey); without it a sandbox profile never touches the real value |
 | `SHADETUBE_DRAG_DEMO` | `x,y[,queue][,drop]`: 2.5 s after startup drags the first Liked Songs to window DIPs x,y and holds (for `--screenshot`) or drops them a second later; `queue` opens the queue panel first |
 | `SHADETUBE_DRAG_DEMO_FILES` | `path\|path`: with `SHADETUBE_DRAG_DEMO`, drags these files / folders as if from Explorer (a playlist file opens the import preview) |

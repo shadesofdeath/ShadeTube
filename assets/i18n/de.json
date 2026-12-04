@@ -3233,5 +3233,93 @@
   "Bu şarkının daha yüksek kalitesi yok": "Für diesen Titel gibt es keine höhere Qualität",
   "YouTube'da çalınamadı: SoundCloud'dan daha düşük kalitede çalıyor": "Auf YouTube nicht abspielbar: läuft in geringerer Qualität über SoundCloud",
   "YÜKSEK": "HIGH",
-  "TASARRUF": "SAVER"
+  "TASARRUF": "SAVER",
+  "ShadeTube'daki listeyle senkronize edilir.": "Wird mit der Playlist in ShadeTube synchronisiert.",
+  "Sen durdurdun.": "Du hast sie angehalten.",
+  "Google oturumu artık kabul etmiyor. Yeniden giriş yapınca kaldığı yerden sürer.": "Google akzeptiert die Sitzung nicht mehr. Nach einer neuen Anmeldung geht es dort weiter, wo es aufgehört hat.",
+  "YouTube Music bu değişikliğe izin vermedi.": "YouTube Music hat diese Änderung nicht erlaubt.",
+  "YouTube Music şimdilik daha fazla değişiklik kabul etmiyor. ShadeTube'un bir sonraki açılışında ya da Sürdür ile kaldığı yerden sürer.": "YouTube Music nimmt vorerst keine weiteren Änderungen an. Beim nächsten Start von ShadeTube oder mit „Fortsetzen“ geht es dort weiter, wo es aufgehört hat.",
+  "YouTube Music'e ulaşılamadı.": "YouTube Music war nicht erreichbar.",
+  "YouTube Music beklenmeyen bir yanıt verdi.": "YouTube Music hat unerwartet geantwortet.",
+  "YouTube Music hesabında ({}):": "Im YouTube-Music-Konto ({}):",
+  "{} şarkı beğenilecek": {
+    "one": "{} Song wird geliked",
+    "other": "{} Songs werden geliked"
+  },
+  "{} liste oluşturulacak": {
+    "one": "{} Playlist wird erstellt",
+    "other": "{} Playlists werden erstellt"
+  },
+  "{} şarkı listelere eklenecek": {
+    "one": "{} Song wird zu Playlists hinzugefügt",
+    "other": "{} Songs werden zu Playlists hinzugefügt"
+  },
+  "{} beğeni geri alınacak": {
+    "one": "{} Like wird zurückgenommen",
+    "other": "{} Likes werden zurückgenommen"
+  },
+  "{} şarkı listelerden çıkarılacak": {
+    "one": "{} Song wird aus Playlists entfernt",
+    "other": "{} Songs werden aus Playlists entfernt"
+  },
+  "{} şarkı zaten beğenilmiş: olduğu gibi kalır": {
+    "one": "{} Song ist schon geliked: bleibt, wie er ist",
+    "other": "{} Songs sind schon geliked: bleiben, wie sie sind"
+  },
+  "{} şarkının eşleşmesi yok: atlanır": {
+    "one": "{} Song ohne Treffer: wird übersprungen",
+    "other": "{} Songs ohne Treffer: werden übersprungen"
+  },
+  "{} şarkı şimdilik aranamadı: sonra denenir": {
+    "one": "{} Song konnte gerade nicht gesucht werden: wird später erneut versucht",
+    "other": "{} Songs konnten gerade nicht gesucht werden: werden später erneut versucht"
+  },
+  "Geri alınan ve çıkarılan yalnızca ShadeTube'un daha önce eklediğidir; YouTube Music'te kendin yaptıklarına dokunulmaz. Değişiklikler saniyede bir gönderilir; Ayarlar'dan istediğin an durdurabilirsin.": "Zurückgenommen oder entfernt wird nur, was ShadeTube vorher hinzugefügt hat; was du selbst in YouTube Music gemacht hast, bleibt unberührt. Änderungen werden einzeln im Sekundentakt gesendet; du kannst sie jederzeit in den Einstellungen anhalten.",
+  "YouTube Music senkronu": "YouTube-Music-Synchronisierung",
+  "Senkronize et": "Synchronisieren",
+  "YouTube Music senkronu onayını bekliyor: {} değişiklik": {
+    "one": "Die YouTube-Music-Synchronisierung wartet auf deine Bestätigung: {} Änderung",
+    "other": "Die YouTube-Music-Synchronisierung wartet auf deine Bestätigung: {} Änderungen"
+  },
+  "Gözden geçir": "Ansehen",
+  "Kapalı.": "Aus.",
+  "Gizli oturum açık: bitince sürer.": "Eine Private Session läuft: Es geht weiter, wenn sie endet.",
+  "Google hesabınla giriş yapınca başlar.": "Startet, sobald du dich mit deinem Google-Konto anmeldest.",
+  "Şarkılar eşleştiriliyor: {} / {}": "Songs werden zugeordnet: {} / {}",
+  "Kitaplığın listeleniyor…": "Deine Mediathek wird gelesen…",
+  "YouTube Music'teki beğenilerin okunuyor…": "Deine Likes in YouTube Music werden gelesen…",
+  "Onayını bekliyor: {} değişiklik": {
+    "one": "Wartet auf deine Bestätigung: {} Änderung",
+    "other": "Wartet auf deine Bestätigung: {} Änderungen"
+  },
+  "Senkron: {} / {}": "Synchronisierung: {} / {}",
+  "Durdu.": "Angehalten.",
+  "{} değişiklik bekliyor.": {
+    "one": "{} Änderung wartet.",
+    "other": "{} Änderungen warten."
+  },
+  "Güncel. Son senkron: {}.": "Aktuell. Letzte Synchronisierung: {}.",
+  "Henüz senkronize edilmedi.": "Noch nicht synchronisiert.",
+  "{} şarkının eşleşmesi yok.": {
+    "one": "{} Song ohne Treffer.",
+    "other": "{} Songs ohne Treffer."
+  },
+  "ShadeTube'un ekledikleri: {}, {}.": "Von ShadeTube hinzugefügt: {}, {}.",
+  "{} liste": {
+    "one": "{} Playlist",
+    "other": "{} Playlists"
+  },
+  "Senkron durumu": "Synchronisierungsstatus",
+  "Seçtiğin her çalma listesi için YouTube Music'te gizli bir liste oluşturulur ve güncel tutulur.": "Für jede Playlist, die du auswählst, wird in YouTube Music eine private Playlist erstellt und aktuell gehalten.",
+  "Seçili {} liste:": {
+    "one": "{} Playlist ausgewählt:",
+    "other": "{} Playlists ausgewählt:"
+  },
+  "Bu liste şu an yok (silinmiş ya da başka bir Spotify hesabının). Seçimi kaldırabilirsin.": "Diese Playlist ist gerade nicht da (gelöscht oder von einem anderen Spotify-Konto). Du kannst die Auswahl aufheben.",
+  "Beğenilen Şarkılar'ı senkronize et": "Lieblingssongs synchronisieren",
+  "Beğendiğin şarkılar YouTube Music'te de beğenilir, her biri ShadeTube'un eşleştirdiği video olarak. Bir şarkının beğenisini kaldırırsan ShadeTube'un yaptığı beğeni de geri alınır.": "Songs, die du likest, werden auch in YouTube Music geliked, jeweils als das Video, das ShadeTube zugeordnet hat. Nimmst du ein Like zurück, wird auch das Like von ShadeTube zurückgenommen.",
+  "Senkronize edilen listeler": "Synchronisierte Playlists",
+  "Listeleri seç": "Playlists auswählen",
+  "Tek yönlüdür: ShadeTube'dan YouTube Music'e. Eşleşmesi olmayan şarkılar atlanır; bir şarkının eşleşmesini düzeltirsen (Yanlış eşleşme?) YouTube Music'te de değişir. ShadeTube yalnızca kendi eklediği beğenileri ve şarkıları geri alır: kendi yaptıklarına dokunulmaz, senkronu kapatmak hiçbir şey silmez. Büyük değişikliklerden önce onayın istenir; gizli oturumda hiçbir şey gönderilmez.": "In eine Richtung: von ShadeTube zu YouTube Music. Songs ohne Treffer werden übersprungen; korrigierst du die Zuordnung eines Songs (Falscher Treffer?), ändert sie sich auch in YouTube Music. ShadeTube nimmt nur die Likes und Songs zurück, die es selbst hinzugefügt hat: Was du selbst gemacht hast, bleibt unberührt, und das Ausschalten löscht nichts. Vor großen Änderungen wirst du gefragt; während einer Private Session wird nichts gesendet.",
+  "YouTube Music senkronu durdu: {}": "YouTube-Music-Synchronisierung angehalten: {}"
 }

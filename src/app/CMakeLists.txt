@@ -182,6 +182,8 @@ add_executable(ShadeTube WIN32
     Scrobbler.cpp Scrobbler.h
     YtmHistory.cpp YtmHistory.h     # the YouTube Music listening history (standalone)
     YtmHistoryUi.cpp
+    YtmSync.cpp YtmSync.h           # the YouTube Music sync of likes and playlists (standalone)
+    YtmSyncUi.cpp
     ScrobbleImport.cpp ScrobbleImport.h
     SettingsCards.cpp SettingsCards.h
     SearchPage.cpp
