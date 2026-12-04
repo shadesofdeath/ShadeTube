@@ -6,18 +6,23 @@
 // switches its data source to the speakers: that is reported as the personal device going away (StateChanged, inactive)
 // and plugging them back in as its return, as on Linux.
 //
-// Property listeners on the system object (the device list, the default output) and on each device's output data
-// source. Core Audio calls them on a thread of its own, which is the "watcher thread" events are reported on; a mutex
-// keeps the state. Calls: macOS has no public API that tells a call started (no CallStarted / CallEnded), and optOut has
-// nothing to opt out of.
+// Property listeners (blocks) on the system object (the device list, the default output) and on each device's output
+// data source. Core Audio runs them on a private serial queue, which is the "watcher thread" events are reported on; a
+// mutex keeps the state, which the constructor and setPreferred touch from other threads. ~Watcher turns the listeners
+// off, removes them without holding the mutex (Core Audio may wait for a listener in progress, and listeners take it),
+// then empties the queue before the state goes away. Calls: macOS has no public API that tells a call started (no
+// CallStarted / CallEnded), and optOut has nothing to opt out of.
 #include "app/AudioFocus.h"
 
 #include "core/Log.h"
 #include "core/Utf.h"
 
+#include <Block.h>
 #include <CoreAudio/CoreAudio.h>
+#include <dispatch/dispatch.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <map>
 #include <mutex>
@@ -101,7 +106,11 @@ struct Watcher::Impl {
     std::wstring preferred;
     std::map<AudioObjectID, Known> devices;   // the output devices, as last seen
     AudioObjectID defaultDevice = kAudioObjectUnknown;
-    bool running = false;
+    std::atomic<bool> running{false};   // false: a listener that still runs does nothing
+    dispatch_queue_t queue = dispatch_queue_create("io.github.shadesofdeath.ShadeTube.audiofocus", DISPATCH_QUEUE_SERIAL);
+    AudioObjectPropertyListenerBlock onDevices = nullptr, onDefault = nullptr;
+    // One block per device: a listener block isn't told which object changed.
+    std::map<AudioObjectID, AudioObjectPropertyListenerBlock> onDataSource;
 
     void report(const Event& e) {
         if (sink) sink(e);
@@ -118,11 +127,22 @@ struct Watcher::Impl {
         return std::any_of(devices.begin(), devices.end(), [&](const auto& d) { return d.second.uid == want; });
     }
 
+    // (mutex held; on the queue, or in the constructor before any listener can run: no data-source listener is in
+    // progress meanwhile, since they all run on the same serial queue)
     void watchDataSource(AudioObjectID id, bool on) {
         const AudioObjectPropertyAddress a = address(kAudioDevicePropertyDataSource, kAudioObjectPropertyScopeOutput);
-        if (!AudioObjectHasProperty(id, &a)) return;
-        if (on) AudioObjectAddPropertyListener(id, &a, &Impl::onDataSource, this);
-        else AudioObjectRemovePropertyListener(id, &a, &Impl::onDataSource, this);
+        if (on) {
+            if (onDataSource.count(id) || !AudioObjectHasProperty(id, &a)) return;
+            AudioObjectPropertyListenerBlock b = Block_copy(^(UInt32, const AudioObjectPropertyAddress*) {
+                dataSourceChanged(id);
+            });
+            if (AudioObjectAddPropertyListenerBlock(id, &a, queue, b) == noErr) onDataSource[id] = b;
+            else Block_release(b);
+        } else if (const auto it = onDataSource.find(id); it != onDataSource.end()) {
+            AudioObjectRemovePropertyListenerBlock(id, &a, queue, it->second);
+            Block_release(it->second);
+            onDataSource.erase(it);
+        }
     }
 
     // The device list again: what came, what went (mutex held).
@@ -148,36 +168,31 @@ struct Watcher::Impl {
         }
     }
 
-    static OSStatus onDevices(AudioObjectID, UInt32, const AudioObjectPropertyAddress*, void* user) {
-        auto* self = static_cast<Impl*>(user);
-        std::lock_guard lock(self->mutex);
-        if (self->running) self->rescan(true);
-        return noErr;
+    // The listeners (on the queue).
+    void devicesChanged() {
+        std::lock_guard lock(mutex);
+        if (running) rescan(true);
     }
 
-    static OSStatus onDefault(AudioObjectID, UInt32, const AudioObjectPropertyAddress*, void* user) {
-        auto* self = static_cast<Impl*>(user);
-        std::lock_guard lock(self->mutex);
-        if (!self->running) return noErr;
+    void defaultChanged() {
+        std::lock_guard lock(mutex);
+        if (!running) return;
         const AudioObjectID d = defaultOutput();
-        if (d == self->defaultDevice) return noErr;
-        self->defaultDevice = d;
-        if (!self->devices.count(d)) self->rescan(true);   // the new default may be ahead of the list's own change
-        self->report({Event::Kind::DefaultChanged, self->device(d), true});
-        return noErr;
+        if (d == defaultDevice) return;
+        defaultDevice = d;
+        if (!devices.count(d)) rescan(true);   // the new default may be ahead of the list's own change
+        report({Event::Kind::DefaultChanged, device(d), true});
     }
 
     // The headphone jack: the same device switched between headphones and speakers.
-    static OSStatus onDataSource(AudioObjectID id, UInt32, const AudioObjectPropertyAddress*, void* user) {
-        auto* self = static_cast<Impl*>(user);
-        std::lock_guard lock(self->mutex);
-        const auto it = self->devices.find(id);
-        if (!self->running || it == self->devices.end()) return noErr;
+    void dataSourceChanged(AudioObjectID id) {
+        std::lock_guard lock(mutex);
+        const auto it = devices.find(id);
+        if (!running || it == devices.end()) return;
         const bool now = personal(id);
-        if (now == it->second.personal) return noErr;
+        if (now == it->second.personal) return;
         it->second.personal = now;
-        self->report({Event::Kind::StateChanged, {toWide(it->second.uid), true}, now});
-        return noErr;
+        report({Event::Kind::StateChanged, {toWide(it->second.uid), true}, now});
     }
 };
 
@@ -190,8 +205,11 @@ Watcher::Watcher(std::function<void(const Event&)> sink, std::wstring preferred,
     d.defaultDevice = defaultOutput();
     const AudioObjectPropertyAddress list = address(kAudioHardwarePropertyDevices);
     const AudioObjectPropertyAddress def = address(kAudioHardwarePropertyDefaultOutputDevice);
-    d.running = AudioObjectAddPropertyListener(kAudioObjectSystemObject, &list, &Impl::onDevices, &d) == noErr &&
-                AudioObjectAddPropertyListener(kAudioObjectSystemObject, &def, &Impl::onDefault, &d) == noErr;
+    Impl* self = &d;
+    d.onDevices = Block_copy(^(UInt32, const AudioObjectPropertyAddress*) { self->devicesChanged(); });
+    d.onDefault = Block_copy(^(UInt32, const AudioObjectPropertyAddress*) { self->defaultChanged(); });
+    d.running = AudioObjectAddPropertyListenerBlock(kAudioObjectSystemObject, &list, d.queue, d.onDevices) == noErr &&
+                AudioObjectAddPropertyListenerBlock(kAudioObjectSystemObject, &def, d.queue, d.onDefault) == noErr;
     if (!d.running) ST_LOG_WARN(kTag, "Core Audio listeners not added: headphone events are off");
     ST_LOG_INFO(kTag, "Core Audio: {} output device(s), the default {}", d.devices.size(),
                 d.device(d.defaultDevice).personal ? "personal" : "not personal");
@@ -200,13 +218,25 @@ Watcher::Watcher(std::function<void(const Event&)> sink, std::wstring preferred,
 
 Watcher::~Watcher() {
     Impl& d = *impl_;
+    std::map<AudioObjectID, AudioObjectPropertyListenerBlock> sources;
+    {
+        std::lock_guard lock(d.mutex);
+        d.running = false;              // from here on a listener changes nothing, so no data-source listener is added
+        sources.swap(d.onDataSource);
+    }
+    // Without the mutex: Core Audio may wait for a listener in progress, and that one takes the mutex.
     const AudioObjectPropertyAddress list = address(kAudioHardwarePropertyDevices);
     const AudioObjectPropertyAddress def = address(kAudioHardwarePropertyDefaultOutputDevice);
-    AudioObjectRemovePropertyListener(kAudioObjectSystemObject, &list, &Impl::onDevices, &d);
-    AudioObjectRemovePropertyListener(kAudioObjectSystemObject, &def, &Impl::onDefault, &d);
-    std::lock_guard lock(d.mutex);   // a listener in progress finishes first
-    for (const auto& [id, known] : d.devices) d.watchDataSource(id, false);
-    d.running = false;
+    const AudioObjectPropertyAddress source = address(kAudioDevicePropertyDataSource, kAudioObjectPropertyScopeOutput);
+    AudioObjectRemovePropertyListenerBlock(kAudioObjectSystemObject, &list, d.queue, d.onDevices);
+    AudioObjectRemovePropertyListenerBlock(kAudioObjectSystemObject, &def, d.queue, d.onDefault);
+    for (const auto& [id, block] : sources) AudioObjectRemovePropertyListenerBlock(id, &source, d.queue, block);
+    // A listener Core Audio queued before the removal runs (and returns at once) before Impl is freed.
+    dispatch_sync_f(d.queue, nullptr, [](void*) {});
+    for (const auto& [id, block] : sources) Block_release(block);
+    Block_release(d.onDevices);
+    Block_release(d.onDefault);
+    dispatch_release(d.queue);
 }
 
 void Watcher::setPreferred(std::wstring id) {
@@ -220,6 +250,6 @@ void Watcher::setPreferred(std::wstring id) {
 
 void Watcher::setOptOut(bool) {}
 
-bool Watcher::running() const { return impl_->running; }
+bool Watcher::running() const { return impl_->running.load(); }
 
 } // namespace st::app::audiofocus
