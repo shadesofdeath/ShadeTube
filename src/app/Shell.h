@@ -146,6 +146,9 @@ private:
     ui::Button *shuffle_, *prev_, *next_, *repeat_, *heart_;
     ui::PlayButton* play_;
     ui::Button *lyrics_, *queue_, *mini_, *expand_, *sleep_, *speed_;
+    ui::Button* quality_ = nullptr;   // the playing song's codec and bitrate ("OPUS · 160", app/StreamQuality): the quality menu
+    bool qualityShort_ = false;       // the stream is less than the chosen quality gives (the badge says it with an icon)
+    bool qualityWanted_ = false;      // a song's stream is known (layout shows the badge where it fits)
     ui::Button *jam_, *jamLabel_;   // "Birlikte dinle": the icon, or the session pill ("Birlikte dinleniyor · Ayşe")
     ui::Button *cast_, *castLabel_; // cast to device (app/Casting): the picker, and the device's name while one plays
     ui::Button* video_ = nullptr;   // "Video modu" (app/VideoMode): songs only

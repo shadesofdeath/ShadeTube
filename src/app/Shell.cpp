@@ -20,6 +20,7 @@
 #include "app/SmartReorder.h"
 #include "app/QueueSwitcher.h"
 #include "app/SmartShuffle.h"
+#include "app/StreamQuality.h"
 #include "app/Social.h"
 #include "app/Source.h"
 #include "app/Together.h"
@@ -1069,6 +1070,37 @@ PlayerBar::PlayerBar()
         const Rect br = speed_->toWindow(speed_->rect());
         ui::Menu::open(ctx().window, {br.x, br.y - 6}, std::move(items));
     };
+    // The quality badge (app/StreamQuality): what the song really plays in; a click picks the quality (the setting of
+    // Ayarlar › Oynatma, applied from the next song on).
+    quality_ = add<Button>(ButtonKind::Ghost, L"");
+    quality_->setVisible(false);
+    quality_->onClick = [this] {
+        auto* p = ctx().player;
+        if (!p || !p->current()) return;
+        const auto& st = p->currentStream();
+        const streamquality::Stream s{st.codec, st.bitrateKbps, st.source};
+        const AudioQuality chosen = Settings::get().quality;
+        std::vector<ui::MenuItem> items;
+        ui::MenuItem now{streamquality::describe(s), qualityShort_ ? "warning" : "music-note", {}, {}};
+        now.enabled = false;
+        if (const std::wstring why = streamquality::shortfall(s, chosen); !why.empty()) now.tooltip = why;
+        items.push_back(std::move(now));
+        items.push_back(ui::MenuItem::sep());
+        for (const AudioQuality q : {AudioQuality::High, AudioQuality::Normal}) {
+            ui::MenuItem it{streamquality::levelName(q), "",
+                            q == AudioQuality::High ? std::wstring(L"Opus 160 / AAC 128") : std::wstring(L"AAC ≤ 128"), [this, q] {
+                                if (Settings::get().quality == q) return;
+                                Settings::get().quality = q;
+                                Settings::get().markDirty();
+                                sync();
+                            }};
+            it.checked = chosen == q;
+            it.tooltip = tr(L"Sonraki şarkıdan itibaren geçerli");
+            items.push_back(std::move(it));
+        }
+        const Rect br = quality_->toWindow(quality_->rect());
+        ui::Menu::open(ctx().window, {br.x, br.y - 6}, std::move(items));
+    };
     // "Birlikte dinle" (app/Together): the panel's button; during a session a pill that names it.
     jam_ = add<Button>(ButtonKind::Icon, L"", "users");
     jam_->setTooltip(tr(L"Birlikte dinle"));
@@ -1201,6 +1233,21 @@ void PlayerBar::sync() {
         speed_->setLabel(speedLabel(sp));
         speed_->setActive(std::fabs(sp - 1.f) > 0.01f);
     }
+    // The quality badge: the stream the song plays (none for a local file, a station or nothing playing).
+    {
+        const bool song = t && !live_ && p->status() != player::Status::Resolving;
+        const auto& st = p ? p->currentStream() : youtube::StreamInfo{};
+        const streamquality::Stream s{st.codec, st.bitrateKbps, st.source};
+        const std::wstring label = song ? streamquality::badgeLabel(s) : std::wstring();
+        const AudioQuality chosen = Settings::get().quality;
+        qualityShort_ = !label.empty() && !streamquality::shortfall(s, chosen).empty();
+        quality_->setLabel(label);
+        quality_->setIcon(qualityShort_ ? "warning" : "");
+        quality_->setTooltip(label.empty() ? std::wstring()
+                                           : streamquality::tooltip(s, chosen) + L" · " +
+                                                 i18n::format(tr(L"Ses kalitesi: {}"), {streamquality::levelName(chosen)}));
+        qualityWanted_ = !label.empty();
+    }
     sleep_->setActive(sleepTimerActive());
     sleep_->setTooltip(sleepTimerActive() ? i18n::format(tr(L"Uyku zamanlayıcı · {}"), {sleepTimerLabel()})
                                           : std::wstring(tr(L"Uyku zamanlayıcı")));
@@ -1312,6 +1359,17 @@ void PlayerBar::layout() {
         rx -= w;
         speed_->setRect({rx, cy - 16, w, 32});
         rx -= 6;
+    }
+    // The quality badge: only where the center column keeps its room (Ayarlar › Oynatma has the setting either way).
+    {
+        const float w = std::max(40.f, std::ceil(quality_->naturalWidth()));
+        const bool fits = qualityWanted_ && rx - w >= colX + colW + 16;
+        quality_->setVisible(fits);
+        if (fits) {
+            rx -= w;
+            quality_->setRect({rx, cy - 16, w, 32});
+            rx -= 6;
+        }
     }
     // Left: art + title/artist + heart.
     artRect_ = {20, cy - 28, 56, 56};

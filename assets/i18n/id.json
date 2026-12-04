@@ -2918,5 +2918,12 @@
   "Çerez Spotify'a sorularak doğrulanır, sonra bu bilgisayarda şifrelenmiş olarak saklanır. Hesabına erişim verir: kimseyle paylaşma.": "Cookie diperiksa ke Spotify, lalu disimpan terenkripsi di komputer ini. Cookie ini memberi akses ke akunmu: jangan bagikan kepada siapa pun.",
   "Çerezle giriş yap": "Masuk dengan cookie",
   "Giriş penceresi Spotify'a ulaşamıyorsa: tarayıcıdaki sp_dc çerezini yapıştır": "Jika jendela masuk tidak menjangkau Spotify: tempel cookie sp_dc dari browser",
-  "Dinlediklerin bu kanalın geçmişine eklenir (Google hesabında birden çok kanal varsa, girişte seçilen kanalın).": "Lagu yang kamu dengarkan masuk ke riwayat kanal ini (jika akun Google punya beberapa kanal, kanal yang dipilih saat masuk)."
+  "Dinlediklerin bu kanalın geçmişine eklenir (Google hesabında birden çok kanal varsa, girişte seçilen kanalın).": "Lagu yang kamu dengarkan masuk ke riwayat kanal ini (jika akun Google punya beberapa kanal, kanal yang dipilih saat masuk).",
+  "Yedek kaynak · {}": "Sumber cadangan · {}",
+  "Ses kalitesi: {}": "Kualitas audio: {}",
+  "Sonraki şarkıdan itibaren geçerli": "Berlaku mulai lagu berikutnya",
+  "Bu şarkının daha yüksek kalitesi yok": "Lagu ini tidak punya kualitas lebih tinggi",
+  "YouTube'da çalınamadı: SoundCloud'dan daha düşük kalitede çalıyor": "Tidak bisa diputar di YouTube: diputar dari SoundCloud dengan kualitas lebih rendah",
+  "YÜKSEK": "HIGH",
+  "TASARRUF": "SAVER"
 }
