@@ -5812,7 +5812,9 @@ FFmpeg, libcurl, OpenSSL, libsecret, ICU) build it. Windows and Linux build exac
   `check-bundle.sh --launch` passes (75 images from the bundle, none from Homebrew) and its screenshot is byte for byte
   the Homebrew-linked build's; without the startup variables fontconfig found no configuration. A test program on the
   bundle's own libraries in the same sandbox decoded a GIF, a TIFF and an SVG through the bundled loaders, found GTK's
-  FileChooser schema and fetched an HTTPS page; without the variables the GIF and the schema failed. Not checked: a Mac
+  FileChooser schema and fetched an HTTPS page; without the variables the GIF and the schema failed. The `.dmg` from
+  `macos.yml` (macOS 26.7 runner): every Mach-O file in it has `minos` 26.0 (one 11.0), the app starts from the mounted
+  image there with Homebrew moved away, and from the same image here on macOS 27 under the sandbox. Not checked: a Mac
   that never had Homebrew (the sandbox stands in for it), Intel.
 
 ### 3.89 YouTube Music listening history
