@@ -5923,10 +5923,10 @@ the list, its fresh songs, the texts; `daylist_test`) and its place in `app/Smar
 cache, cover) as `smart::Kind::Daylist`, id `daylist`.
 
 - **Parts of the day** (local wall clock): sabah 06–11, öğle 11–15, ikindi 15–18, akşam 18–22, gece 22–02, geç gece
-  02–06. A part belongs to the day it starts on (Saturday 01:00 is still Friday's gece). Weekend parts are those whose
-  next morning is a Saturday / Sunday one: Saturday's and Sunday's day parts, Friday's and Saturday's akşam and gece,
-  the geç gece before Saturday and Sunday morning; Sunday evening counts as a weekday evening. `Period::key()` (local
-  day × 6 + part) names one part of one day and grows with time.
+  02–06. A part belongs to the day it starts on (Saturday 01:00 is still Friday's gece). Weekend parts: Saturday's and
+  Sunday's from 02:00 to 18:00 and Friday's and Saturday's akşam and gece (an evening counts by the morning after it);
+  Sunday's akşam and gece are weekday ones. `Period::key()` (local day × 6 + part) names one part of one day and grows
+  with time.
 - **The songs** (`daylist::build`, on the smart lists' worker): every stream of the last two years (ListenStats'
   stream rule; podcast and radio ids never) scores its song: ×1 in the same part, ×0.3 in a neighbouring part,
   ×0.35 on the other day type, ×1.25 on the same weekday, × recency (half-life 180 days, at least 0.1); the weight is

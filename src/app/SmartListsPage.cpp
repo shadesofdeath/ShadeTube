@@ -851,9 +851,13 @@ void drawCover(gfx::Canvas& c, const List& l, const Rect& r, float radius) {
         textW -= g * 0.8f;
     }
     const std::wstring name = bandTitle(l);
-    if (day) {   // "Cumartesi sabaha karşı" is longer than the other lists' short names: smaller until it fits
+    // "Cumartesi sabaha karşı" is longer than the other lists' short names: smaller until it fits (measured again at
+    // each size: the font's optical size makes small text wider than a plain scale-down).
+    for (int i = 0; day && textW > 0 && i < 6 && titleSize > 9.f; ++i) {
         gfx::Text probe(name, type::title.withSize(titleSize));
-        if (const float w = probe.measure().w; w > textW && textW > 0) titleSize = std::max(9.f, titleSize * textW / w);
+        const float w = probe.measure().w;
+        if (w <= textW) break;
+        titleSize = std::max(9.f, titleSize * textW / w * 0.98f);
     }
     c.text(bandLabel(l), type::monoLabel.withSize(labelSize), {b.x + pad, b.y + band * 0.18f, textW, labelSize * 1.5f},
            col.fgSecondary);
