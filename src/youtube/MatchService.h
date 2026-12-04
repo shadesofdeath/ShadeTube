@@ -134,6 +134,13 @@ public:
                                         const CT& ct = {});
     Match videoCandidate(const catalog::Track& track, const std::string& videoId, const CT& ct = {});
 
+    // The track's video without fetching a stream (the YouTube Music sync, app/YtmSync): the kept or pinned match (not a
+    // listen-together pin), else the track's own video (a YouTube Music song, a "yt:" link), else the matcher's best
+    // result that still scores as a match, which is kept as the track's match like a played one (its first play checks
+    // the stream and re-matches an unplayable video, as with any cached match). nullopt: no match. Throws on network
+    // errors and cancellation.
+    std::optional<Match> findMatch(const catalog::Track& track, const CT& ct = {});
+
     void pin(const std::string& trackId, Match match);
     // Listen together (app/Together): a guest plays exactly the host's video for a track. Kept in memory for this
     // session only (never in matches.json) and asked before the persisted match; not `manual`, so a video this

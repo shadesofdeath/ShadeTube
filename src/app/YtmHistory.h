@@ -24,8 +24,12 @@
 // Standalone: core + nlohmann::json (+ YoutubeExplode's MusicClient::clientVersion, app/LoginWindow.h's LoginSpec).
 // Dev / tests: SHADETUBE_YTM_BASE replaces https://music.youtube.com as the address asked (the ping URL is the one its
 // player answer names).
+//
+// The same session serves the YouTube Music sync (app/YtmSync, issue #21): sessionCookies() hands it a copy for its own
+// requests (ytmh::post, the headers above), sessionAnswered() takes back what Google said (refreshed cookies, a refusal).
 #include "app/LoginWindow.h"
 #include "core/Async.h"
+#include "core/Http.h"
 
 #include <nlohmann/json.hpp>
 
@@ -81,6 +85,16 @@ struct Account {
 // account/account_menu's activeAccountHeaderRenderer; nullopt when the answer holds no signed-in account.
 std::optional<Account> accountFrom(const nlohmann::json& menu);
 
+// A request with the session (worker thread): POST <base>/youtubei/v1/<endpoint>?prettyPrint=false[&<query>] as
+// WEB_REMIX, `body` with the client context added, and the session's headers (Cookie, SAPISIDHASH authorization for
+// `unixSeconds`, Origin / X-Origin / Referer, X-Goog-AuthUser, a desktop browser's user agent). Never logged.
+http::HttpResponse post(const std::string& base, const std::string& endpoint, nlohmann::json body, const Cookies& jar,
+                        int64_t unixSeconds, const std::string& query = {}, const http::CancellationToken& ct = {});
+// The address asked: SHADETUBE_YTM_BASE (dev / tests), else https://music.youtube.com.
+std::string defaultBase();
+// Overwrites the cookie values in memory and empties the jar (a copy that is no longer needed).
+void wipe(Cookies& jar);
+
 } // namespace ytmh
 
 class YtmHistory {
@@ -98,6 +112,16 @@ public:
     bool needsSignIn() const { return connected() && refused_; }   // Google no longer accepts the kept session
     std::string accountName() const { return account_.name; }
     std::string accountHandle() const { return account_.handle; }
+    // Which account the session is: its handle, else its name ("" when not connected). Records another feature keeps
+    // about the account (app/YtmSync's ledger) belong to this one.
+    std::string accountKey() const { return account_.handle.empty() ? account_.name : account_.handle; }
+
+    // The session for another feature's requests (app/YtmSync): a copy of the cookies, empty when not connected or
+    // refused (the caller wipes it with ytmh::wipe when done).
+    ytmh::Cookies sessionCookies() const { return connected() && !refused_ ? jar_ : ytmh::Cookies{}; }
+    // What Google answered that feature: Set-Cookie headers refresh the kept cookies; `refused` (a 401 or a "logged out"
+    // answer) marks the session refused, as a play's answer would.
+    void sessionAnswered(const std::vector<std::string>& setCookies, bool refused);
 
     // Checks the session (a pasted text or the sign-in window's cookies) with account/account_menu and keeps it:
     // done(true, the account's name) or done(false, a message for the user). Plays waiting for a sign-in go out after.

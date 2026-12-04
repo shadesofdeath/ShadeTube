@@ -731,6 +731,37 @@ Resolved MatchService::resolve(const catalog::Track& track, bool allowWebm, bool
     throw NoMatchError("No playable YouTube match for \"" + track.name + "\"");
 }
 
+std::optional<Match> MatchService::findMatch(const catalog::Track& track, const CT& ct) {
+    {
+        // The kept match only: a listen-together guest's pin (sessionPins_) is the host's video for this session.
+        std::lock_guard lock(mutex_);
+        if (const auto it = matches_.find(track.id); it != matches_.end()) return it->second;
+    }
+    // As resolve(): a track that knows its video, and a "yt:<videoId>" track even when a copy lost Track::videoId.
+    std::string own = track.videoId;
+    if (own.empty() && track.id.size() == 14 && track.id.rfind("yt:", 0) == 0) own = track.id.substr(3);
+    if (!own.empty()) {
+        Match m;
+        m.videoId = own;
+        m.title = track.name;
+        m.score = 100;
+        m.manual = true;
+        return m;
+    }
+    const yte::Music::TrackMatcherOptions options;   // the matcher's defaults (minimum score 40), as resolve()
+    const auto found = find(toQuery(track), options, ct);
+    if (!found || found->best.score < options.minimumScore) return std::nullopt;
+    Match m = toMatch(found->best);
+    if (!track.id.empty()) {
+        std::lock_guard lock(mutex_);
+        if (const auto it = matches_.find(track.id); it != matches_.end()) return it->second;   // matched meanwhile
+        matches_[track.id] = m;
+        dirty_ = true;
+    }
+    ST_LOG_INFO("youtube", "matched \"{}\" -> {} ({:.0f}) without a stream", track.name, m.videoId, m.score);
+    return m;
+}
+
 std::vector<const yte::Music::TrackCandidate*> MatchService::playOrder(const yte::Music::TrackMatch& found,
                                                                        const std::string& skipId, double minimumScore,
                                                                        size_t max) {

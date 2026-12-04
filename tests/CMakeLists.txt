@@ -72,6 +72,7 @@ set(_linux_tests
     video
     visualizer
     ytmhistory
+    ytmsync
     ytmusic
 )
 foreach(_dir ${_linux_tests})
