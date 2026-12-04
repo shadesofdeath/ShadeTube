@@ -8,6 +8,10 @@
 //
 // In view: one of our windows has the focus, or the mini player is shown (a Wayland app can't tell whether another
 // window covers it). Busy: left to the desktop (GNOME's Do Not Disturb holds the banner back itself).
+//
+// macOS: the same, shown through UserNotifications (app/MacNotify; GNotification needs the registered application,
+// never there): only from ShadeTube.app, after macOS's permission prompt. Focus is left to macOS too. A media key's
+// change notifies too (no system overlay shows the song there).
 #include "app/SongNotification.h"
 
 #include "app/AppContext.h"
@@ -24,6 +28,11 @@
 #include "core/Paths.h"
 #include "core/Settings.h"
 #include "core/Utf.h"
+
+#ifdef __APPLE__
+#include "app/Instance.h"
+#include "app/MacNotify.h"
+#endif
 
 #include <gtk/gtk.h>
 
@@ -88,8 +97,13 @@ void withdraw() {
     auto& s = state();
     if (s.expiry) g_source_remove(s.expiry);
     s.expiry = 0;
-    if (s.shown)
+    if (s.shown) {
+#ifdef __APPLE__
+        macnotify::withdraw(kId);
+#else
         if (GApplication* app = g_application_get_default()) g_application_withdraw_notification(app, kId);
+#endif
+    }
     s.shown.reset();
 }
 
@@ -113,6 +127,14 @@ void onAction(const std::string& action, const std::string& key) {
 
 void ensureActions() {
     auto& s = state();
+#ifdef __APPLE__
+    if (s.actions) return;
+    s.actions = true;
+    macnotify::setHandler([](const std::string& action, const std::string& key) {
+        if (action.empty()) instance::deliverActivate();   // the body: as "app.show-window"
+        else onAction(action, key);
+    });
+#else
     GApplication* app = g_application_get_default();
     if (s.actions || !app) return;
     s.actions = true;
@@ -127,22 +149,36 @@ void ensureActions() {
         g_action_map_add_action(G_ACTION_MAP(app), G_ACTION(a));
         g_object_unref(a);
     }
+#endif
 }
 
 void present(const catalog::Track& t, const fs::path& image) {
     auto& s = state();
     const auto* cur = ctx().player ? ctx().player->current() : nullptr;
     if (!cur || keyOf(*cur) != keyOf(t)) return;
+#ifdef __APPLE__
+    if (!macnotify::available()) {
+        ST_LOG_INFO(kTag, "no app bundle to notify through (run ShadeTube.app)");
+        return;
+    }
+#else
     GApplication* app = g_application_get_default();
     if (!app || !g_application_get_is_registered(app)) {
         ST_LOG_INFO(kTag, "no application to notify through");
         return;
     }
+#endif
     ensureActions();
     auto& lib = ctx().library;
     const bool likeButton = lib.canLike(t.id) && !lib.isLiked(t.id);
     std::string body = t.artistLine();
     if (!t.album.name.empty()) body += (body.empty() ? "" : " · ") + t.album.name;
+    const std::string key = keyOf(t);
+#ifdef __APPLE__
+    std::vector<macnotify::Button> buttons{{"next", toUtf8(tr(L"Sonraki"))}};
+    if (likeButton) buttons.push_back({"like", toUtf8(tr(L"Beğen"))});
+    macnotify::show(kId, t.name, body, image, buttons, key);
+#else
     GNotification* n = g_notification_new(t.name.c_str());
     if (!body.empty()) g_notification_set_body(n, body.c_str());
     if (!image.empty()) {
@@ -154,12 +190,12 @@ void present(const catalog::Track& t, const fs::path& image) {
     }
     g_notification_set_priority(n, G_NOTIFICATION_PRIORITY_LOW);
     g_notification_set_default_action(n, "app.show-window");
-    const std::string key = keyOf(t);
     g_notification_add_button_with_target_value(n, toUtf8(tr(L"Sonraki")).c_str(), "app.song-next", g_variant_new_string(key.c_str()));
     if (likeButton)
         g_notification_add_button_with_target_value(n, toUtf8(tr(L"Beğen")).c_str(), "app.song-like", g_variant_new_string(key.c_str()));
     g_application_send_notification(app, kId, n);
     g_object_unref(n);
+#endif
     s.shown = t;
     // Gone when the song would have ended (at least a minute, at most 15).
     const int64_t duration = ctx().player->durationMs() > 0 ? ctx().player->durationMs() : t.durationMs;
@@ -243,7 +279,13 @@ void onTrackChanged(const catalog::Track& t) {
 
 } // namespace
 
+#ifdef __APPLE__
+// macOS shows no overlay for a media key (F7-F9, the headphones' buttons): nothing else shows the new song, so a change
+// from them notifies, as ShadeTube's own hotkeys do on Windows.
+void noteMediaControl() {}
+#else
 void noteMediaControl() { state().mediaControlAt = static_cast<double>(steadyMs()); }
+#endif
 
 } // namespace songnotify
 
