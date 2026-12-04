@@ -8,6 +8,8 @@
 // (its public feed, else why it can't play); "spotify" = the shows followed on Spotify, to import (app/PodcastsSpotify).
 #include "app/PodcastUi.h"
 
+#include "app/AudiobookUi.h"
+#include "app/Audiobooks.h"
 #include "app/CollapsingHeader.h"
 #include "app/PageWidgets.h"
 #include "app/Pages.h"
@@ -146,6 +148,7 @@ void playEpisode(const Episode& e) { playEpisodes({e}, 0); }
 
 void togglePlay(const Episode& e) {
     if (isCurrent(e.id())) ctx().player->togglePause();
+    else if (podcast::isAudiobookFeed(e.feedUrl)) playAudiobookSection(e);   // the book on from there, in order
     else playEpisode(e);
 }
 
@@ -177,6 +180,8 @@ struct DownloadQueue {
     std::shared_ptr<std::atomic<bool>> cancel;
     bool userCanceled = false;
     bool quitting = false;     // the app is exiting: the active download stops and keeps its .part
+    // A book's sections (app/Audiobooks) finished since its queue was last empty: one toast for the book.
+    std::unordered_map<std::string, int> bookDone;
 };
 
 DownloadQueue& dlq() {
@@ -216,7 +221,7 @@ void cancelDownload(const std::string& id) {
     repaint();
 }
 
-void deleteDownload(const Episode& e) {
+void deleteDownload(const Episode& e, bool quiet = false) {
     const std::string file = podcast::store().downloadedFile(e.id());
     if (file.empty()) return;
     std::error_code ec;
@@ -225,7 +230,12 @@ void deleteDownload(const Episode& e) {
     const fs::path dir = fs::path(toWide(file)).parent_path();
     if (fs::is_empty(dir, ec) && !ec) fs::remove(dir, ec);
     podcast::store().clearDownload(e.id());
-    toast(tr(L"İndirilen bölüm silindi"));
+    if (!quiet) toast(tr(L"İndirilen bölüm silindi"));
+}
+
+bool waitingFor(const std::string& feedUrl) {
+    const auto& q = dlq();
+    return std::any_of(q.waiting.begin(), q.waiting.end(), [&](const Episode& w) { return w.feedUrl == feedUrl; });
 }
 
 void pumpDownloads() {
@@ -270,17 +280,29 @@ void pumpDownloads() {
             dq.active.clear();
             dq.cancel.reset();
             if (dq.quitting) return;
+            const bool book = podcast::isAudiobookFeed(e.feedUrl);
             if (r) {
                 podcast::store().setDownloaded(e, toUtf8(target.wstring()), *r, nowUnix());
-                toast(i18n::format(tr(L"\"{}\" indirildi"), {toWide(e.title)}));
+                if (!book) {
+                    toast(i18n::format(tr(L"\"{}\" indirildi"), {toWide(e.title)}));
+                } else if (const int done = ++dq.bookDone[e.feedUrl]; !waitingFor(e.feedUrl)) {
+                    // A book's sections: one toast when its last one is in (the book's name for several).
+                    dq.bookDone.erase(e.feedUrl);
+                    toast(i18n::format(tr(L"\"{}\" indirildi"), {toWide(done > 1 ? e.show : e.title)}));
+                }
             } else if (canceled) {
                 std::error_code ec;
                 fs::path part = target;
                 part += L".part";
                 fs::remove(part, ec);
+                if (book && !waitingFor(e.feedUrl)) dq.bookDone.erase(e.feedUrl);
             } else {
                 ST_LOG_WARN("podcasts", "download of \"{}\" failed: {}", e.title, r.errorMessage());
-                toast(i18n::format(tr(L"\"{}\" indirilemedi"), {toWide(e.title)}), true);
+                if (book) {   // the book's other sections would fail the same way: not tried, one message
+                    std::erase_if(dq.waiting, [&](const Episode& w) { return w.feedUrl == e.feedUrl; });
+                    dq.bookDone.erase(e.feedUrl);
+                }
+                toast(i18n::format(tr(L"\"{}\" indirilemedi"), {toWide(book ? e.show : e.title)}), true);
             }
             repaint();
             pumpDownloads();
@@ -311,7 +333,15 @@ void showEpisodeDetails(const Episode& e) {
     d->addButton(isPlayingNow(e.id()) ? tr(L"Duraklat") : tr(L"Çal"), ButtonKind::Primary, [e] { togglePlay(e); });
 }
 
-void openShow(const std::string& feedUrl) { ctx().router->navigate({RouteKind::Podcasts, "feed:" + feedUrl}); }
+// A book's sections (app/Audiobooks) are episodes of its feed: its page is the book's.
+void openShow(const std::string& feedUrl) {
+    if (const std::string book = audiobook::bookIdOfFeed(feedUrl); !book.empty())
+        ctx().router->navigate({RouteKind::Audiobooks, "book:" + book});
+    else ctx().router->navigate({RouteKind::Podcasts, "feed:" + feedUrl});
+}
+
+// The notes of a book's section are the book's description.
+const wchar_t* notesLabel(const Episode* e) { return e && podcast::isAudiobookFeed(e->feedUrl) ? tr(L"Kitap hakkında") : tr(L"Bölüm notları"); }
 
 std::vector<ui::MenuItem> episodeMenuItems(const Episode& e, bool withShow) {
     std::vector<ui::MenuItem> items;
@@ -341,8 +371,10 @@ std::vector<ui::MenuItem> episodeMenuItems(const Episode& e, bool withShow) {
     const bool played = podcast::store().isPlayed(id);
     items.push_back({played ? tr(L"Oynatılmadı olarak işaretle") : tr(L"Oynatıldı olarak işaretle"), played ? "refresh" : "check", L"",
                      [e, played] { podcast::store().setPlayed(e, !played, nowUnix()); }});
-    items.push_back({tr(L"Bölüm notları"), "info", L"", [e] { showEpisodeDetails(e); }});
-    if (withShow) items.push_back({tr(L"Podcast'e git"), "arrow-up-right", L"", [feed = e.feedUrl] { openShow(feed); }});
+    items.push_back({notesLabel(&e), "info", L"", [e] { showEpisodeDetails(e); }});
+    if (withShow)
+        items.push_back({podcast::isAudiobookFeed(e.feedUrl) ? tr(L"Kitaba git") : tr(L"Podcast'e git"), "arrow-up-right", L"",
+                         [feed = e.feedUrl] { openShow(feed); }});
     items.push_back({tr(L"Ses adresini kopyala"), "link", L"", [url = e.url] {
                          copyText(toWide(url));
                          toast(tr(L"Adres kopyalandı"));
@@ -1004,7 +1036,9 @@ private:
     void buildStoreSections() {
         if (view_ != View::Home || !progressSec_) return;
         progressSec_->clearChildren();
-        const auto progress = podcast::store().inProgress(4);
+        auto progress = podcast::store().inProgress(50);   // books continue on Sesli kitaplar (app/AudiobooksPage)
+        std::erase_if(progress, [](const Episode& e) { return podcast::isAudiobookFeed(e.feedUrl); });
+        if (progress.size() > 4) progress.resize(4);
         progressSec_->setVisible(!progress.empty());
         if (!progress.empty()) {
             progressSec_->add<SectionHeader>(tr(L"Kaldığın yerden"), toUpperTr(tr(L"Devam et")));
@@ -1222,7 +1256,8 @@ private:
         auto* back = top->addAction(ButtonKind::Ghost, tr(L"Podcastler"), "arrow-back");
         back->onClick = [] { ctx().router->navigate({RouteKind::Podcasts}); };
         if (downloads) {
-            const auto list = podcast::store().downloaded();
+            auto list = podcast::store().downloaded();   // a book's sections are on its page (app/AudiobooksPage)
+            std::erase_if(list, [](const Episode& e) { return podcast::isAudiobookFeed(e.feedUrl); });
             if (list.empty()) emptyState(c, "download", tr(L"İndirilen bölüm yok"), tr(L"Bir bölümün yanındaki ok ile çevrimdışı dinlemek için indir."));
             else c->add<EpisodeList>(EpisodeList::Options{true, true})->setEpisodes(list);
             contentReady();
@@ -1873,7 +1908,7 @@ void openEpisodeShow(const catalog::Track& episode) {
 void paintEpisodeNotes(Canvas& c, const Rect& r, const catalog::Track& episode) {
     const auto& col = colors();
     const Episode* e = podcast::store().find(episode.id);
-    c.text(toUpperTr(tr(L"Bölüm notları")), type::monoLabel, {r.x, r.y, r.w, 14}, col.fgTertiary);
+    c.text(toUpperTr(notesLabel(e)), type::monoLabel, {r.x, r.y, r.w, 14}, col.fgTertiary);
     auto& n = notesCache();
     const Rect body{r.x, r.y + 30, r.w, std::max(0.f, r.h - 30)};
     if (n.id != episode.id || n.width != r.w || n.height != body.h || n.known != (e != nullptr)) {
@@ -1894,6 +1929,42 @@ void paintEpisodeNotes(Canvas& c, const Rect& r, const catalog::Track& episode) 
 
 int podcastNewEpisodeCount() { return podcast::store().newEpisodeCount(); }
 
+void downloadEpisodes(const std::vector<Episode>& list) {
+    int added = 0;
+    for (const auto& e : list) {
+        if (isDownloaded(e.id()) || downloadProgress(e.id())) continue;
+        podcast::store().remember(e);
+        dlq().waiting.push_back(e);
+        ++added;
+    }
+    if (added == 0) return;
+    // A book's sections: the book's name (one toast for any number of them).
+    if (podcast::isAudiobookFeed(list.front().feedUrl)) toast(i18n::format(tr(L"\"{}\" indiriliyor"), {toWide(list.front().show)}));
+    else toast(added == 1 ? std::wstring(tr(L"Bölüm indiriliyor")) : i18n::plural(L"{} bölüm indiriliyor", added));
+    pumpDownloads();
+    repaint();
+}
+
+void cancelEpisodeDownload(const std::string& id) { cancelDownload(id); }
+
+void deleteEpisodeDownloads(const std::vector<Episode>& list) {
+    int n = 0;
+    for (const auto& e : list)
+        if (isDownloaded(e.id())) {
+            deleteDownload(e, true);
+            ++n;
+        }
+    if (n == 0) return;
+    if (podcast::isAudiobookFeed(list.front().feedUrl))
+        toast(i18n::format(tr(L"\"{}\" için indirilenler silindi"), {toWide(list.front().show)}));
+    else if (n == 1) toast(tr(L"İndirilen bölüm silindi"));
+    else toast(i18n::plural(L"{} indirilen bölüm silindi", n));
+}
+
+std::optional<float> episodeDownloadProgress(const std::string& id) { return downloadProgress(id); }
+
+bool episodeDownloaded(const std::string& id) { return isDownloaded(id); }
+
 void devPlayEpisode(const std::string& spec) {
     std::string url = spec;
     auto takeNumber = [&url](char mark) -> int64_t {
@@ -1909,7 +1980,11 @@ void devPlayEpisode(const std::string& spec) {
 #endif
     };
     const int64_t seekSec = takeNumber('@');
-    const int64_t index = std::max<int64_t>(0, takeNumber('#'));
+    const int64_t number = takeNumber('#');
+    // A book's feed (app/AudiobooksPage): the book's own path (in reading order; no "#n": where its listener is).
+    if (const std::string book = audiobook::bookIdOfFeed(url); !book.empty())
+        return devPlayAudiobook(book, static_cast<int>(std::min<int64_t>(number, 100000)));
+    const int64_t index = std::max<int64_t>(0, number);
     ST_LOG_INFO("podcasts", "dev: episode {} of {}", index, url);
     static Lifetime life;
     async(

@@ -56,6 +56,7 @@ std::unique_ptr<Page> makeStatsPage();
 std::unique_ptr<Page> makeLocalFilesPage(const std::string& id);
 std::unique_ptr<Page> makeRadioPage(const std::string& id);
 std::unique_ptr<Page> makePodcastsPage(const std::string& id);
+std::unique_ptr<Page> makeAudiobooksPage(const std::string& id);
 std::unique_ptr<Page> makeSmartListPage(const std::string& id);
 std::unique_ptr<Page> makeProfilePage(const std::string& id);
 
@@ -1115,6 +1116,7 @@ std::unique_ptr<Page> createPage(const Route& route) {
     case RouteKind::LocalFiles: return makeLocalFilesPage(route.id);
     case RouteKind::Radio: return makeRadioPage(route.id);
     case RouteKind::Podcasts: return makePodcastsPage(route.id);
+    case RouteKind::Audiobooks: return makeAudiobooksPage(route.id);
     case RouteKind::SmartList: return makeSmartListPage(route.id);
     case RouteKind::NewReleases: return makeNewReleasesPage();
     case RouteKind::Profile: return makeProfilePage(route.id);

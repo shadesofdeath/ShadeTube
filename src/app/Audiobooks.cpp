@@ -250,8 +250,16 @@ std::wstring nativeLanguageName(std::string_view name) {
     return toWide(name);
 }
 
+std::string defaultLanguage(std::string_view uiCode) {
+    // archive.org's LibriVox items per language (2026): English ~19 000, German ~850, Spanish ~570, French ~310,
+    // Portuguese ~110, Russian ~75, Japanese ~37; Ukrainian 4, Korean 3, Indonesian 1, Turkish none.
+    static constexpr std::string_view kEnough[] = {"English", "German", "Spanish", "French", "Portuguese", "Russian", "Japanese"};
+    const std::string lang = languageOfUi(uiCode);
+    return std::find(std::begin(kEnough), std::end(kEnough), lang) != std::end(kEnough) ? lang : std::string("English");
+}
+
 std::vector<Summary> preferLanguage(std::vector<Summary> books, std::string_view language) {
-    if (language.empty()) return books;
+    if (language.empty() || language == kAnyLanguage) return books;
     std::stable_partition(books.begin(), books.end(), [&](const Summary& s) { return iequals(s.language, language); });
     return books;
 }
@@ -259,7 +267,7 @@ std::vector<Summary> preferLanguage(std::vector<Summary> books, std::string_view
 std::vector<Summary> onlyLanguage(const std::vector<Summary>& books, std::string_view language) {
     std::vector<Summary> out;
     for (const auto& b : books)
-        if (language.empty() || iequals(b.language, language)) out.push_back(b);
+        if (language.empty() || language == kAnyLanguage || iequals(b.language, language)) out.push_back(b);
     return out;
 }
 
@@ -907,7 +915,7 @@ void Store::load(const fs::path& file) {
     try {
         const json& j = *loaded;
         language_ = str(j, "language");
-        if (!language_.empty() && !languageNamed(language_)) language_.clear();
+        if (!language_.empty() && language_ != kAnyLanguage && !languageNamed(language_)) language_.clear();
         if (const auto it = j.find("library"); it != j.end() && it->is_array())
             for (const auto& e : *it) {
                 try {
@@ -1009,7 +1017,7 @@ void Store::forget(const std::string& id) {
 }
 
 void Store::setLanguage(std::string language) {
-    if (!language.empty() && !languageNamed(language)) return;
+    if (!language.empty() && language != kAnyLanguage && !languageNamed(language)) return;
     if (language == language_) return;
     language_ = std::move(language);
     changed();

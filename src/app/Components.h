@@ -92,6 +92,9 @@ public:
     std::function<void()> onOpen;
     std::function<void()> onPlay;              // hover play button (hidden when unset)
     std::function<void(gfx::Point)> onContext;
+    // Square cards: draws the artwork into the given rect instead of drawArtwork (a cover of its own while the image
+    // loads or when there is none: Sesli kitaplar' books); unset = drawArtwork.
+    std::function<void(Canvas&, const Rect&)> drawArt;
     // Small accent pill on the artwork's top-left corner ("YENİ"); "" = none. Square cards only.
     void setBadge(std::wstring text) { badge_ = gfx::Text(std::move(text), gfx::type::monoBadge); }
     // A neutral text badge before the subtitle (badge::aiLabel(): İçerik filtreleri' "AI"); nullptr = none. The label

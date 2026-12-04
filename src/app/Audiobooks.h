@@ -98,6 +98,10 @@ const Language* languageNamed(std::string_view name);            // case-insensi
 std::string languageOfCode(std::string_view code);               // "deu" -> "German"; unknown -> ""
 std::string languageOfUi(std::string_view uiCode);               // "de" -> "German"; "" = none
 std::wstring nativeLanguageName(std::string_view name);          // "Deutsch"; unknown -> the name as given
+inline constexpr std::string_view kAnyLanguage = "*";            // the browse language "every language"
+// The browse language for a UI language: its own where LibriVox has many books in it (en, de, es, fr, pt, ru, ja),
+// else English (Turkish, Ukrainian, Indonesian, Korean: a handful of books each).
+std::string defaultLanguage(std::string_view uiCode);
 
 // The books in `language` first (case-insensitive), the rest after them, each part in its order.
 std::vector<Summary> preferLanguage(std::vector<Summary> books, std::string_view language);
@@ -248,7 +252,8 @@ public:
     void setListening(Summary book, size_t index, size_t count, int64_t leftMs, bool finished, int64_t now);
     void forget(const std::string& id);   // "Listeden kaldır"
 
-    // The browse language (LibriVox's name), "" = the UI language's (English when LibriVox has too few of those).
+    // The browse language (LibriVox's name; kAnyLanguage = every language), "" = the UI language's (English when
+    // LibriVox has too few books in it).
     const std::string& language() const { return language_; }
     void setLanguage(std::string language);
 
