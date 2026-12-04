@@ -2,6 +2,8 @@
 //   text      : layouts of the bundled fonts (sizes, line height, trimming, wrapping to N lines), hit testing
 //   textedit  : caret stops over clusters (emoji, combining marks, flags; UTF-16 on Windows, UTF-32 on Linux)
 //   canvas    : an Offscreen render: fills, a rounded rect, an icon, text; pixels read back where they must be
+//   seekwave  : the wave seek bar flows only with reduce motion off, the system's animations on and "Dalgalı ilerleme
+//               çubuğu" on (ui::setFlatSeek); each one alone stops it
 //   gallery   : a window's tree (labels in every type style, buttons of each kind, a text field, a list in a scroll
 //               view) rendered with renderToPng in the dark and the light theme, then a menu, a toast and a dialog
 //               over it (their acrylic captures). The PNGs go to SHADETUBE_UIPORT_SHOTS when set (to compare the two
@@ -14,6 +16,7 @@
 #include "gfx/Theme.h"
 #include "ui/Controls.h"
 #include "ui/Layout.h"
+#include "ui/Micro.h"
 #include "ui/Popups.h"
 #include "ui/TextBox.h"
 #include "ui/TextEdit.h"
@@ -346,6 +349,30 @@ void testGallery() {
     gfx::Theme::get().load(false);
 }
 
+void testSeekWave() {
+    std::printf("seekwave\n");
+    Slider s(Slider::Look::Wave);
+    s.setFlowing(true);
+    motion::setReduced(false);
+    motion::setSystemAnimations(true);
+    setFlatSeek(false);
+    CHECK(s.waveMoving());
+    motion::setSystemAnimations(false);   // Windows' animation effects / the desktop's animations off: still
+    CHECK(!s.waveMoving());
+    CHECK(wavePhase(1234.0) == 0.f);
+    motion::setSystemAnimations(true);
+    setFlatSeek(true);                    // "Dalgalı ilerleme çubuğu" off: a straight line, no flowing repaints
+    CHECK(flatSeek() && !s.waveMoving());
+    setFlatSeek(false);
+    motion::setReduced(true);
+    CHECK(!s.waveMoving());
+    motion::setReduced(false);
+    CHECK(s.waveMoving());
+    s.setFlowing(false);                  // paused
+    CHECK(!s.waveMoving());
+    motion::refreshSystemAnimations();
+}
+
 } // namespace
 
 int main() {
@@ -366,6 +393,7 @@ int main() {
     testText();
     testTextEdit();
     testCanvas();
+    testSeekWave();
     testGallery();
     std::error_code ec;
     fs::remove(g_dir / "_settle.png", ec);

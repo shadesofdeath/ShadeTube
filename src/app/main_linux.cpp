@@ -20,6 +20,7 @@
 #include "gfx/Text.h"
 #include "gfx/Theme.h"
 #include "ui/Anim.h"
+#include "ui/Controls.h"
 
 #include <glib-unix.h>
 #include <gtk/gtk.h>
@@ -265,6 +266,7 @@ int main(int argc, char** argv) {
     ST_LOG_INFO("app", "ShadeTube starting (application id {}{})", appId, registered ? "" : ", not registered");
     if (options.crashTest) st::crash::crashForTest();
     st::ui::motion::setReduced(settings.reduceMotion);
+    st::ui::setFlatSeek(!settings.seekWave);
     st::app::proxysettings::applySaved();   // the app-wide proxy, before the first request
 
     auto pool = std::make_unique<st::ThreadPool>(std::clamp(std::thread::hardware_concurrency(), 4u, 8u));

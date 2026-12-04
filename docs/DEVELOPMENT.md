@@ -1580,11 +1580,22 @@ time of the event.
   is all "now": a wave end to end, no playhead, the "CANLI" badge after it; a listen-together guest without control
   sees it at 38 % without a playhead. The mini player's wide and square modes use the same seek wave; its strip a
   plain progress line (3.39).
+- **A calm seek bar** (accessibility: WCAG 2.2.2 Pause, Stop, Hide; 2.3.3 Animation from Interactions): Ayarlar ›
+  Görünüm › "Dalgalı ilerleme çubuğu" (`Settings::seekWave`, on by default) off draws the wave seek bars (player bar,
+  Now Playing, mini player) as a straight line while playing: `ui::setFlatSeek()` sets the amplitude to 0 and
+  `waveMoving()` returns false, so the owners drop to the time label's repaints. Everything else (colours, buffered
+  range, chapter marks, playhead, seeking) stays; it applies at once. Separately, the wave goes still (no flowing, no
+  fast repaints) with reduce motion **or** the system's animations off (`ui::motion::systemAnimations()`: Windows'
+  Accessibility › Visual effects › Animation effects, `SPI_GETCLIENTAREAANIMATION`; Linux `gtk-enable-animations`),
+  the same switch the page transitions follow. A change there is picked up while the app runs (`WM_SETTINGCHANGE`
+  `SPI_SETCLIENTAREAANIMATION` / `notify::gtk-enable-animations` → `refreshSystemAnimations()`). uiport_test
+  `seekwave` checks the three conditions.
 - **Frame budget**: while the wave flows the bar asks for a repaint every `ui::kWaveFrameMs` (25 ms: with the wait for
   vsync every second 60 Hz frame, ~30 fps; each one a full-window frame) only when it can be seen: hidden and minimized
   windows never render (3.3; the mini player alone then renders its own small window) and the full-screen lyrics,
   which cover the bar, keep their own rate. Otherwise playing repaints 4 times a second (time label) and a paused
-  player schedules nothing. Reduce motion: a still wave (a straight line when paused) and no fast repaints. Measured
+  player schedules nothing. Reduce motion or the system's animations off: a still wave (a straight line when
+  paused) and no fast repaints; "Dalgalı ilerleme çubuğu" off: a straight line and no fast repaints. Measured
   (Release, 1440 × 900 DIP window at 175 %, Ayarlar page, a local file, frames counted per 2 s): flowing 32 fps and
   about 4-7 % of one core; reduce motion 4 fps and about 0.5-1.4 %; paused 0 frames and 0 %.
 - **Track change** (`TrackSwap`, `FadingArt`): when another track starts, the old cover, title and artist slide 10 DIP

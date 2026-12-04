@@ -57,6 +57,7 @@ void Settings::load() {
     }
     read(j, "grain", grain);
     read(j, "reduceMotion", reduceMotion);
+    read(j, "seekWave", seekWave);
     read(j, "pageTransitions", pageTransitions);
     read(j, "uiZoom", uiZoom);
     read(j, "compactLists", compactLists);
@@ -211,6 +212,7 @@ void Settings::save() const {
         {"theme", theme == ThemeMode::Light ? "light" : theme == ThemeMode::System ? "system" : "dark"},
         {"grain", grain},
         {"reduceMotion", reduceMotion},
+        {"seekWave", seekWave},
         {"pageTransitions", pageTransitions},
         {"uiZoom", uiZoom},
         {"compactLists", compactLists},

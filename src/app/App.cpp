@@ -57,6 +57,7 @@
 #include "gfx/ImageCache.h"
 #include "gfx/Theme.h"
 #include "player/AudioCache.h"
+#include "ui/Micro.h"
 #include "ui/Popups.h"
 #include "ui/Window.h"
 #include "ytmusic/YtMusic.h"
@@ -385,6 +386,12 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
             });
             return;
         }
+        // Windows' animation effects switched (Accessibility › Visual effects): the seek wave and the
+        // micro-interactions follow at once (ui::motion::systemAnimations is cached).
+        if (msg == WM_SETTINGCHANGE && wp == SPI_SETCLIENTAREAANIMATION) {
+            ui::motion::refreshSystemAnimations();
+            if (ctx().window) ctx().window->invalidate();
+        }
         // Windows' light/dark app mode changed (also broadcast to hidden windows, so this works from the tray).
         // Windows sends a burst of these: applyTheme() is idempotent and runs outside the message.
         if (msg == WM_SETTINGCHANGE && lp && CompareStringOrdinal(reinterpret_cast<LPCWSTR>(lp), -1, L"ImmersiveColorSet", -1, TRUE) == CSTR_EQUAL) {
@@ -407,6 +414,13 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
         }
     };
 #else
+    // The desktop's animations switched (gtk-enable-animations): the seek wave and the micro-interactions follow at once.
+    if (GtkSettings* gs = gtk_settings_get_default())
+        g_signal_connect(gs, "notify::gtk-enable-animations", G_CALLBACK(+[](GObject*, GParamSpec*, gpointer) {
+                             ui::motion::refreshSystemAnimations();
+                             if (ctx().window) ctx().window->invalidate();
+                         }),
+                         nullptr);
     // The desktop's light / dark switch while ShadeTube runs (Windows: WM_SETTINGCHANGE "ImmersiveColorSet").
     if (GSettings* s = interfaceSettings())
         g_signal_connect(s, "changed::color-scheme", G_CALLBACK(+[](GSettings*, gchar*, gpointer self) {

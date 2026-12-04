@@ -24,6 +24,7 @@
 #include "gfx/Theme.h"
 #include "player/AudioCache.h"
 #include "spotify/Session.h"
+#include "ui/Controls.h"
 #include "ui/Popups.h"
 #include "ui/TextBox.h"
 #include "ui/Window.h"
@@ -439,6 +440,21 @@ private:
                    s.reduceMotion, [](bool v) {
                        Settings::get().reduceMotion = v;
                        ui::motion::setReduced(v);
+                   });
+            // The seek bars (player bar, Now Playing, mini player) as a flowing wave, or a straight line
+            // (ui::setFlatSeek). The wave also goes still with reduce motion or the system's animations off.
+            toggle(c, tr(L"Dalgalı ilerleme çubuğu"),
+#ifdef _WIN32
+                   tr(L"Çalma ilerlemesi akan bir dalga olarak görünür; kapalıyken düz bir çizgi olur. Hareketi azalt "
+                      L"açıkken ya da Windows'ta animasyon efektleri kapalıyken dalga durur."),
+#else
+                   tr(L"Çalma ilerlemesi akan bir dalga olarak görünür; kapalıyken düz bir çizgi olur. Hareketi azalt "
+                      L"açıkken ya da masaüstünün animasyonları kapalıyken dalga durur."),
+#endif
+                   s.seekWave, [](bool v) {
+                       Settings::get().seekWave = v;
+                       ui::setFlatSeek(!v);
+                       if (ctx().window) ctx().window->invalidate();
                    });
             toggle(c, tr(L"Sayfa geçişleri"),
 #ifdef _WIN32
