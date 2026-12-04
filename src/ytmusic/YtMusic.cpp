@@ -647,6 +647,16 @@ std::vector<catalog::Shelf> home(const CT& ct) {
     return out;
 }
 
+Charts charts(const std::string& countryCode, const CT& ct) {
+    static TtlCache<Charts> cache(1h, 16);
+    if (auto hit = cache.get(countryCode)) return std::move(*hit);
+    // The web client's own request when a country is picked: the picker's value goes in formData.
+    Json body = {{"browseId", "FEmusic_charts"}, {"formData", {{"selectedValues", Json::array({countryCode})}}}};
+    Charts c = parseCharts(send("browse", std::move(body), ct, Lang::Ui));   // titles in the UI language
+    cache.put(countryCode, c);
+    return c;
+}
+
 std::vector<Mood> moods(const CT& ct) { return parseMoods(browse("FEmusic_moods_and_genres", ct, {}, Lang::Ui, kMoodsTtl)); }
 
 std::vector<catalog::Shelf> moodShelves(const std::string& params, const CT& ct) {

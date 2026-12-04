@@ -396,6 +396,12 @@ public:
     YearSummary summarizeYear(int year, const LocalClock& clock, size_t topN = 5) const;
     // Hour x weekday listening of the period ending at `unixNow`, on the local clock.
     StatsHeatmap heatmap(StatsPeriod period, int64_t unixNow, const LocalClock& clock) const;
+    // Listening per artist (the statistics' world map, app/WorldMap): every play's time goes to its track's first
+    // artist (a play is credited once, so the artists' times add up to the period's total); streams are counted for
+    // that artist too. Plays of the period ending at `unixNow` / of one local calendar year; the current play is
+    // included provisionally. Artists with any time, most time first.
+    std::vector<StatsArtist> artistListening(StatsPeriod period, int64_t unixNow) const;
+    std::vector<StatsArtist> artistListening(int year, const LocalClock& clock) const;
     static catalog::Track toCatalog(const Track& t);
     static Track fromCatalog(const catalog::Track& t);
 
@@ -429,6 +435,8 @@ private:
     void tops(const Tally& t, size_t topN, std::vector<StatsTrack>& tracks, std::vector<StatsArtist>& artists,
               std::vector<StatsAlbum>& albums, int& distinctTracks, int& distinctArtists) const;
     bool currentCounts() const { return cur_.active && cur_.listenedMs >= listen::kMinPlayMs; }
+    // artistListening over the plays started in [from, to) that `keep` accepts (all when unset).
+    std::vector<StatsArtist> artistListening(int64_t from, int64_t to, const std::function<bool(int64_t startedAt)>& keep) const;
     Play currentPlay() const { return {cur_.track, cur_.startedAt, cur_.listenedMs}; }
 
     void finishCurrent(int64_t wallMs);

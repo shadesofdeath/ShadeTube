@@ -1,0 +1,90 @@
+{
+ "disambiguation": "Greater London",
+ "sort-name": "London",
+ "life-span": {
+  "begin": null,
+  "end": null,
+  "ended": false
+ },
+ "id": "f03d09b3-39dc-4083-afd6-159e3f0d462f",
+ "type-id": "6fd8f29a-3d0a-32fc-980d-ea697b69da78",
+ "type": "City",
+ "name": "London",
+ "relations": [
+  {
+   "attribute-ids": {},
+   "attribute-values": {},
+   "end": null,
+   "ended": false,
+   "target-type": "area",
+   "begin": null,
+   "type-id": "de7cc874-8b1b-3a05-8272-f3834c968fb7",
+   "type": "part of",
+   "attributes": [],
+   "area": {
+    "name": "England",
+    "type": "Subdivision",
+    "type-id": "fd3d44c5-80a1-3842-9745-2c4972d35afa",
+    "id": "9d5dd675-3cf4-4296-9e39-67865ebee758",
+    "sort-name": "England",
+    "disambiguation": "",
+    "iso-3166-2-codes": [
+     "GB-ENG"
+    ]
+   },
+   "direction": "backward",
+   "source-credit": "",
+   "target-credit": ""
+  },
+  {
+   "direction": "forward",
+   "target-credit": "",
+   "source-credit": "",
+   "area": {
+    "iso-3166-2-codes": [
+     "GB-LND"
+    ],
+    "disambiguation": "",
+    "sort-name": "City of London",
+    "type-id": "fd3d44c5-80a1-3842-9745-2c4972d35afa",
+    "id": "817a3404-240e-49c0-b799-21bf578b3991",
+    "type": "Subdivision",
+    "name": "City of London"
+   },
+   "target-type": "area",
+   "begin": null,
+   "type-id": "de7cc874-8b1b-3a05-8272-f3834c968fb7",
+   "type": "part of",
+   "attributes": [],
+   "attribute-ids": {},
+   "attribute-values": {},
+   "end": null,
+   "ended": false
+  },
+  {
+   "target-credit": "",
+   "source-credit": "",
+   "direction": "forward",
+   "area": {
+    "sort-name": "Barking and Dagenham",
+    "disambiguation": "",
+    "iso-3166-2-codes": [
+     "GB-BDG"
+    ],
+    "name": "Barking and Dagenham",
+    "type": "Subdivision",
+    "id": "b5f9b558-9f45-4710-a3cf-0366e92800f8",
+    "type-id": "fd3d44c5-80a1-3842-9745-2c4972d35afa"
+   },
+   "attributes": [],
+   "type": "part of",
+   "type-id": "de7cc874-8b1b-3a05-8272-f3834c968fb7",
+   "begin": null,
+   "target-type": "area",
+   "ended": false,
+   "end": null,
+   "attribute-values": {},
+   "attribute-ids": {}
+  }
+ ]
+}

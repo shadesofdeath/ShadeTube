@@ -1,0 +1,154 @@
+{
+ "created": "2026-12-04T21:54:20.392Z",
+ "count": 2,
+ "offset": 0,
+ "artists": [
+  {
+   "id": "cc197bad-dc9c-440d-a5b5-d52ba2e14234",
+   "type": "Group",
+   "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+   "score": 100,
+   "name": "Coldplay",
+   "sort-name": "Coldplay",
+   "country": "GB",
+   "area": {
+    "id": "8a754a16-0027-3a29-b6d7-2b40ea0481ed",
+    "type": "Country",
+    "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+    "name": "United Kingdom",
+    "sort-name": "United Kingdom",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "begin-area": {
+    "id": "f03d09b3-39dc-4083-afd6-159e3f0d462f",
+    "type": "City",
+    "type-id": "6fd8f29a-3d0a-32fc-980d-ea697b69da78",
+    "name": "London",
+    "sort-name": "London",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "life-span": {
+    "begin": "1996-09",
+    "ended": null
+   },
+   "tags": [
+    {
+     "count": 5,
+     "name": "rock"
+    },
+    {
+     "count": 15,
+     "name": "pop"
+    },
+    {
+     "count": 36,
+     "name": "alternative rock"
+    },
+    {
+     "count": 10,
+     "name": "british"
+    },
+    {
+     "count": 2,
+     "name": "uk"
+    },
+    {
+     "count": 0,
+     "name": "britannique"
+    },
+    {
+     "count": 1,
+     "name": "indie rock"
+    },
+    {
+     "count": 2,
+     "name": "britpop"
+    },
+    {
+     "count": 0,
+     "name": "indie pop"
+    },
+    {
+     "count": 13,
+     "name": "pop rock"
+    },
+    {
+     "count": 0,
+     "name": "piano pop"
+    },
+    {
+     "count": 1,
+     "name": "dream pop"
+    },
+    {
+     "count": 2,
+     "name": "piano rock"
+    },
+    {
+     "count": 0,
+     "name": "english"
+    },
+    {
+     "count": 0,
+     "name": "parlophone"
+    },
+    {
+     "count": 0,
+     "name": "rock and indie"
+    },
+    {
+     "count": 0,
+     "name": "ambient pop"
+    },
+    {
+     "count": 0,
+     "name": "pop/rock"
+    },
+    {
+     "count": 1,
+     "name": "art pop"
+    },
+    {
+     "count": 0,
+     "name": "chapel"
+    },
+    {
+     "count": 3,
+     "name": "post-britpop"
+    },
+    {
+     "count": 0,
+     "name": "big music"
+    }
+   ]
+  },
+  {
+   "id": "62c54a75-265f-4e13-ad0a-0fb001559a2e",
+   "type": "Group",
+   "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+   "score": 57,
+   "name": "Viva La Coldplay",
+   "sort-name": "Viva La Coldplay",
+   "country": "GB",
+   "area": {
+    "id": "8a754a16-0027-3a29-b6d7-2b40ea0481ed",
+    "type": "Country",
+    "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+    "name": "United Kingdom",
+    "sort-name": "United Kingdom",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "disambiguation": "Coldplay tribute band from the UK",
+   "life-span": {
+    "begin": "2006",
+    "ended": null
+   }
+  }
+ ]
+}

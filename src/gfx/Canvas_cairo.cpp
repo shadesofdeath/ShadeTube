@@ -339,6 +339,46 @@ void Canvas::polyline(const Point* pts, size_t count, const Color& c, float widt
     cairo_restore(cr_);
 }
 
+namespace {
+// The Path's rings as cairo's current path at offset + p * scale (the path keeps device coordinates, so the scale is
+// gone again when it is filled or stroked).
+void pathRings(cairo_t* cr, const Path& path, Point offset, float scale) {
+    cairo_new_path(cr);
+    cairo_save(cr);
+    cairo_translate(cr, offset.x, offset.y);
+    cairo_scale(cr, scale, scale);
+    for (const auto& ring : path.rings()) {
+        if (ring.size() < 2) continue;
+        cairo_move_to(cr, ring[0].x, ring[0].y);
+        for (size_t i = 1; i < ring.size(); ++i) cairo_line_to(cr, ring[i].x, ring[i].y);
+        cairo_close_path(cr);
+    }
+    cairo_restore(cr);
+}
+} // namespace
+
+void Canvas::fillPath(const Path& path, Point offset, float scale, const Color& c) {
+    if (c.a <= 0.001f || !(scale > 0) || path.empty()) return;
+    cairo_save(cr_);
+    pathRings(cr_, path, offset, scale);
+    cairo_set_fill_rule(cr_, CAIRO_FILL_RULE_EVEN_ODD);
+    setSource(c);
+    cairo_fill(cr_);
+    cairo_restore(cr_);
+}
+
+void Canvas::strokePath(const Path& path, Point offset, float scale, const Color& c, float width) {
+    if (c.a <= 0.001f || !(scale > 0) || width <= 0 || path.empty()) return;
+    cairo_save(cr_);
+    pathRings(cr_, path, offset, scale);
+    cairo_set_line_join(cr_, CAIRO_LINE_JOIN_ROUND);
+    cairo_set_line_cap(cr_, CAIRO_LINE_CAP_ROUND);
+    cairo_set_line_width(cr_, width);
+    setSource(c);
+    cairo_stroke(cr_);
+    cairo_restore(cr_);
+}
+
 void Canvas::fillLinearGradient(const Rect& r, Point from, Point to, const Color& a, const Color& b) {
     if (r.empty()) return;
     cairo_pattern_t* p = cairo_pattern_create_linear(from.x, from.y, to.x, to.y);

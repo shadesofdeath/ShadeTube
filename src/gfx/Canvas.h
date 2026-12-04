@@ -37,6 +37,30 @@ inline float skeletonBand(double nowMs, float width, float* bandW = nullptr) {
 // How a bitmap is resampled (Canvas::drawBitmap).
 enum class Interp { Nearest, Linear, Cubic, HighQuality };
 
+// Polygons filled / outlined as one shape (the statistics' world map, app/WorldMapView): rings of points, each closed
+// implicitly, holes by the even-odd rule. Made once in its own units, drawn at an offset and a uniform scale
+// (Canvas::fillPath / strokePath). Windows keeps the Direct2D geometry it was drawn with (on the shared factory: it
+// survives device losses); Linux replays the points into cairo's path. UI thread.
+class Path {
+public:
+    Path() = default;
+    explicit Path(std::vector<std::vector<Point>> rings) : rings_(std::move(rings)) {}
+    Path(Path&&) noexcept = default;
+    Path& operator=(Path&&) noexcept = default;
+    Path(const Path&) = delete;
+    Path& operator=(const Path&) = delete;
+    const std::vector<std::vector<Point>>& rings() const { return rings_; }
+    bool empty() const { return rings_.empty(); }
+
+private:
+    friend class Canvas;
+    std::vector<std::vector<Point>> rings_;
+#ifdef _WIN32
+    mutable ComPtr<ID2D1PathGeometry> geometry_;   // made on the first draw
+    mutable bool failed_ = false;
+#endif
+};
+
 class Canvas {
 public:
 #ifdef _WIN32
@@ -104,6 +128,9 @@ public:
     // Stroked polyline through `pts` (closed = back to the first point) with round caps and joins: glyphs drawn in
     // code (the player's play / pause morph) and the seek bar's wave.
     void polyline(const Point* pts, size_t count, const Color& c, float width, bool closed = false);
+    // A Path's point p drawn at offset + p * scale. The outline's `width` is in DIPs (not scaled), with round joins.
+    void fillPath(const Path& path, Point offset, float scale, const Color& c);
+    void strokePath(const Path& path, Point offset, float scale, const Color& c, float width = 1.f);
     void fillLinearGradient(const Rect& r, Point from, Point to, const Color& a, const Color& b);
     void fillRadialGradient(const Rect& r, Point center, float radius, const Color& inner, const Color& outer);
 

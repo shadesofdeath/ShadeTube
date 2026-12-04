@@ -283,6 +283,48 @@ ArtistGenres artistGenres(const std::string& mbid, const std::string& name, cons
     return out;
 }
 
+std::vector<ArtistRef> countryArtists(const std::string& country, size_t limit, const CT& ct) {
+    if (country.size() != 2) return {};
+    const json root = mbGet(std::format("artist?query={}&limit=100", enc("country:" + country)), net::ttl::search, ct);
+    return detail::rankCountryArtists(root, country, limit);
+}
+
+ArtistCountry artistCountry(const std::string& mbid, const std::string& name, const CT& ct) {
+    ArtistCountry out;
+    json hit;
+    if (!mbid.empty()) {
+        hit = mbGet(artistLookupPath(mbid), net::ttl::lookup, ct);
+    } else {
+        if (name.empty()) return out;
+        const std::string q = "artist:\"" + detail::luceneEscape(name) + "\"";
+        hit = detail::pickArtistHit(mbGet(std::format("artist?query={}&limit=5", enc(q)), net::ttl::search, ct), name);
+        if (!hit.is_object()) return out;
+    }
+    out.mbid = detail::str(hit, "id");
+    if (out.mbid.empty()) out.mbid = mbid;
+    out.country = detail::artistCountryCode(hit);
+    const json& area = detail::get(hit, "area");
+    if (!out.country.empty() || !area.is_object()) return out;
+    // The area's country: a derived value of its own (an area lookup lists every place within it: London's is 40 KB).
+    constexpr std::chrono::seconds kAreaTtl{180 * 24 * 3600};
+    const std::string key = "area-country:" + detail::str(area, "id");
+    if (auto cached = net::cacheGet(key, kAreaTtl)) {
+        out.country = *cached == "-" ? std::string() : *cached;
+        return out;
+    }
+    // A failed lookup throws through: nothing is kept, and the caller asks again later.
+    out.country = detail::resolveAreaCountry(area, [&](const std::string& id) -> std::optional<json> {
+        Request r;
+        r.service = Service::MusicBrainz;
+        r.url = std::string(kMb) + "area/" + id + "?inc=area-rels&fmt=json";
+        r.ttl = net::ttl::lookup;
+        r.store = false;   // only the answer below is kept
+        return net::fetch(r, ct);
+    });
+    net::cachePut(key, out.country.empty() ? std::string("-") : out.country);
+    return out;
+}
+
 // ---- lookups -------------------------------------------------------------------------------------------------
 Artist artist(const std::string& artistId, const CT& ct) {
     const json lookup = mbGet(artistLookupPath(artistId), net::ttl::lookup, ct);

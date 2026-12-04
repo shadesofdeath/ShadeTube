@@ -222,6 +222,9 @@ add_executable(ShadeTube WIN32
     ThemeStudioUi.cpp
     TrackColumns.cpp TrackColumns.h
     WinShell.cpp WinShell.h
+    WorldMap.cpp WorldMap.h            # Sanatçı dünya haritası: the map, names, artist -> country store (standalone)
+    ArtistCountries.cpp ArtistCountries.h   # Sanatçı dünya haritası: the MusicBrainz lookups, the country's charts
+    WorldMapView.cpp WorldMapView.h    # Sanatçı dünya haritası: the map widget and the country panel (Stats)
     YearReview.cpp YearReview.h
     YearReviewView.cpp YearReviewView.h
     FriendActivity.cpp Social.h

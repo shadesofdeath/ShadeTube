@@ -219,6 +219,55 @@ void Canvas::polyline(const Point* pts, size_t count, const Color& c, float widt
     dc_->DrawGeometry(geo.Get(), brush(c), width, g_shared.roundCaps.Get());
 }
 
+namespace {
+// The Path's geometry (made once, on the shared factory): every ring a closed figure, filled by the even-odd rule.
+ID2D1PathGeometry* pathGeometry(ComPtr<ID2D1PathGeometry>& cached, bool& failed, const std::vector<std::vector<Point>>& rings) {
+    if (cached) return cached.Get();
+    if (failed || rings.empty()) return nullptr;
+    failed = true;
+    ComPtr<ID2D1PathGeometry> geo;
+    if (FAILED(Device::get().d2dFactory()->CreatePathGeometry(&geo))) return nullptr;
+    ComPtr<ID2D1GeometrySink> sink;
+    if (FAILED(geo->Open(&sink))) return nullptr;
+    sink->SetFillMode(D2D1_FILL_MODE_ALTERNATE);
+    for (const auto& ring : rings) {
+        if (ring.size() < 2) continue;
+        sink->BeginFigure({ring[0].x, ring[0].y}, D2D1_FIGURE_BEGIN_FILLED);
+        for (size_t i = 1; i < ring.size(); ++i) sink->AddLine({ring[i].x, ring[i].y});
+        sink->EndFigure(D2D1_FIGURE_END_CLOSED);
+    }
+    if (FAILED(sink->Close())) return nullptr;
+    failed = false;
+    cached = std::move(geo);
+    return cached.Get();
+}
+} // namespace
+
+void Canvas::fillPath(const Path& path, Point offset, float scale, const Color& c) {
+    if (c.a <= 0.001f || !(scale > 0)) return;
+    ID2D1PathGeometry* geo = pathGeometry(path.geometry_, path.failed_, path.rings_);
+    if (!geo) return;
+    D2D1_MATRIX_3X2_F old;
+    dc_->GetTransform(&old);
+    dc_->SetTransform(D2D1::Matrix3x2F::Scale(scale, scale) * D2D1::Matrix3x2F::Translation(offset.x, offset.y) *
+                      *D2D1::Matrix3x2F::ReinterpretBaseType(&old));
+    dc_->FillGeometry(geo, brush(c));
+    dc_->SetTransform(old);
+}
+
+void Canvas::strokePath(const Path& path, Point offset, float scale, const Color& c, float width) {
+    if (c.a <= 0.001f || !(scale > 0) || width <= 0) return;
+    ID2D1PathGeometry* geo = pathGeometry(path.geometry_, path.failed_, path.rings_);
+    if (!geo) return;
+    D2D1_MATRIX_3X2_F old;
+    dc_->GetTransform(&old);
+    dc_->SetTransform(D2D1::Matrix3x2F::Scale(scale, scale) * D2D1::Matrix3x2F::Translation(offset.x, offset.y) *
+                      *D2D1::Matrix3x2F::ReinterpretBaseType(&old));
+    // The pen is scaled with the geometry: divided back to `width` DIPs.
+    dc_->DrawGeometry(geo, brush(c), width / scale, g_shared.roundCaps.Get());
+    dc_->SetTransform(old);
+}
+
 void Canvas::fillLinearGradient(const Rect& r, Point from, Point to, const Color& a, const Color& b) {
     if (r.empty()) return;
     const D2D1_GRADIENT_STOP stops[] = {{0.f, a.d2d()}, {1.f, b.d2d()}};

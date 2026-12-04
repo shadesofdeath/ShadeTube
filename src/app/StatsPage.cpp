@@ -5,6 +5,7 @@
 // internet radio stations), plus the history the user imports from Spotify's data download (app/HistoryImport).
 #include "app/Accounts.h"
 #include "app/AppContext.h"
+#include "app/ArtistCountries.h"
 #include "app/HistoryImport.h"
 #include "app/InternetRadio.h"
 #include "app/ListenStats.h"
@@ -16,6 +17,9 @@
 #include "app/SettingsWidgets.h"
 #include "app/SmartListsPage.h"
 #include "app/Source.h"
+#include "app/Stations.h"
+#include "app/WorldMap.h"
+#include "app/WorldMapView.h"
 #include "app/YearReviewView.h"
 #include "catalog/TrackKind.h"
 #include "core/I18n.h"
@@ -127,6 +131,7 @@ int64_t g_lastSaveMs = 0;
 enum class View { Week, Month, All, Year };   // the period selector (kept while the app runs)
 View g_view = View::Month;
 int g_year = 0;                               // Yıl özeti: the year shown (0 = the newest with plays)
+std::string g_mapCountry;                     // Sanatçı dünya haritası: the selected country ("" = none)
 
 StatsPeriod periodOf(View v) { return v == View::Week ? StatsPeriod::Week : v == View::Month ? StatsPeriod::Month : StatsPeriod::All; }
 
@@ -1552,6 +1557,8 @@ public:
             if (g_import.active != builtImporting_) scheduleRebuild();
             else if (banner_) banner_->refresh();
         });
+        // Artists' countries arriving (MusicBrainz, in the background): the map is recolored in place.
+        countries::subscribe(life_.ref(), [this] { refreshMap(); });
         rebuild();
         if (g_devScroll > 0) restoreScroll(g_devScroll);
     }
@@ -1565,7 +1572,8 @@ public:
 
 private:
     // SHADETUBE_STATS_VIEW = 7d | 30d | all | year | year:<YYYY> (dev / screenshots): the view the page opens with;
-    // SHADETUBE_STATS_SCROLL = <DIPs>: scrolled down that far (for screenshots of the lower sections).
+    // SHADETUBE_STATS_SCROLL = <DIPs>: scrolled down that far (for screenshots of the lower sections);
+    // SHADETUBE_STATS_COUNTRY = <ISO code>: the world map's country selected.
     static inline float g_devScroll = 0;
     static void applyDevView() {
         static bool applied = false;
@@ -1573,6 +1581,8 @@ private:
         applied = true;
         wchar_t buf[64];
         if (const DWORD n = GetEnvironmentVariableW(L"SHADETUBE_STATS_SCROLL", buf, 64); n && n < 64) g_devScroll = static_cast<float>(_wtof(buf));
+        // SHADETUBE_STATS_COUNTRY = <ISO code>: the world map opens with that country selected (its panel).
+        if (const DWORD n = GetEnvironmentVariableW(L"SHADETUBE_STATS_COUNTRY", buf, 64); n == 2) g_mapCountry = worldmap::mapCode(toUtf8(buf));
         const DWORD n = GetEnvironmentVariableW(L"SHADETUBE_STATS_VIEW", buf, 64);
         if (!n || n >= 64) return;
         const std::wstring v = buf;
@@ -1599,6 +1609,9 @@ private:
     void rebuild() {
         auto& s = store();
         banner_ = nullptr;
+        map_ = nullptr;
+        mapHeader_ = nullptr;
+        mapPanel_ = nullptr;
         if (!s.loaded()) {   // the history is still being read (the store notifies when it lands)
             showLoading(Loading::Shelves);
             return;
@@ -1743,6 +1756,9 @@ private:
         addTopArtists(c, sum.topArtists, wants);
         addTopAlbums(c, sum.topAlbums, wants);
 
+        // --- Sanatçı dünya haritası.
+        addWorldMap(c, s.artistListening(period, now));
+
         // --- Dinleme saatleri.
         addHeatmap(c, s.heatmap(period, now, clock_));
 
@@ -1805,6 +1821,7 @@ private:
         addTopTracks(c, y.topTracks, 5, wants, std::move(openAll));
         addTopArtists(c, y.topArtists, wants);
         addTopAlbums(c, y.topAlbums, wants);
+        addWorldMap(c, store().artistListening(y.year, clock_));
         addHeatmap(c, y.heatmap);
     }
 
@@ -1877,6 +1894,207 @@ private:
                 card->onOpen = [q] { ctx().router->navigate({RouteKind::Search, q}); };
             }
         }
+    }
+
+    // --- Sanatçı dünya haritası (app/WorldMapView): the period's listening per country of its artists (MusicBrainz,
+    // looked up in the background, most listened first), and the selected country's panel under it.
+    void addWorldMap(ui::Column* c, std::vector<StatsArtist> artists) {
+        if (artists.empty()) return;
+        std::vector<ArtistRef> refs;
+        refs.reserve(artists.size());
+        for (const auto& a : artists) refs.push_back(a.artist);
+        countries::want(refs);
+        mapArtists_ = std::move(artists);
+        mapHeader_ = c->add<SectionHeader>(tr(L"Sanatçı dünya haritası"));
+        map_ = c->add<WorldMapView>();
+        c->setSpacingBefore(map_, 12);
+        map_->durationText = [](int64_t ms) { return durationLabel(ms); };
+        map_->setSelected(g_mapCountry);
+        map_->onSelect = [this](const std::string& code) {
+            g_mapCountry = code;
+            schedulePanel();
+        };
+        mapPanel_ = c->add<ui::Column>(16.f);
+        c->setSpacingBefore(mapPanel_, 8);
+        refreshMap();
+        buildCountryPanel();
+    }
+
+    // The map's data again (a new answer): colors, readout and note in place; the panel when its artists changed.
+    void refreshMap() {
+        if (!map_) return;
+        const auto& atlas = worldmap::Atlas::embedded();
+        auto l = worldmap::aggregate(mapArtists_, [](const ArtistRef& a) { return countries::countryOf(a); }, atlas);
+        mapHeader_->setMeta(l.countries.empty() ? std::wstring() : twoDigits(l.countries.size()));
+        std::wstring note;
+        if (l.artists > 0)
+            note = i18n::format(tr(L"Ülkesi bilinen sanatçılar: {} / {}"),
+                                {thousands(static_cast<int64_t>(l.placedArtists)), thousands(static_cast<int64_t>(l.artists))});
+        if (const size_t pending = countries::pending(); pending > 0)
+            note += L" · " + i18n::plural(L"{} sanatçının ülkesi MusicBrainz'de aranıyor", static_cast<int64_t>(pending));
+        else if (l.placedArtists == 0 && !countries::loaded())
+            note = tr(L"Sanatçıların ülkeleri yükleniyor…");
+        map_->setNote(std::move(note));
+        const std::string before = panelKey(map_->data());
+        map_->setData(std::move(l));
+        if (mapPanel_ && !g_mapCountry.empty() && panelKey(map_->data()) != before) schedulePanel();
+    }
+
+    // What the panel shows of the selected country's own listening (rebuilt when it changes).
+    static std::string panelKey(const worldmap::CountryListening& l) {
+        std::string k;
+        if (const auto* t = l.find(g_mapCountry))
+            for (const auto& a : t->artists) k += a.artist.name + "\n";
+        return k;
+    }
+
+    void schedulePanel() {
+        // Never inside the click handler of a widget the panel destroys ("Kapat", "Tekrar dene").
+        Dispatcher::post([this, ref = life_.ref()] {
+            if (ref.expired()) return;
+            if (map_) map_->setSelected(g_mapCountry);
+            buildCountryPanel();
+        });
+    }
+
+    // The selected country: your artists from there (open / play), "Bu ülkeden keşfet" (its charts: YouTube Music,
+    // else MusicBrainz' best-known artists of it) and "Radyo başlat" from them.
+    void buildCountryPanel() {
+        if (!mapPanel_) return;
+        mapPanel_->clearChildren();
+        const std::string code = g_mapCountry;
+        if (code.empty() || !worldmap::Atlas::embedded().find(code)) {
+            mapPanel_->requestLayout();
+            return;
+        }
+        const auto* t = map_ ? map_->data().find(code) : nullptr;
+        auto* head = mapPanel_->add<SectionHeader>(worldmap::countryName(code), t ? durationLabel(t->listenedMs) : std::wstring());
+        // Right to left: "Kapat", then "Radyo başlat".
+        head->addLink(tr(L"Kapat"), "close", [this] {
+            g_mapCountry.clear();
+            schedulePanel();
+        });
+        head->addLink(tr(L"Radyo başlat"), "radio", [this, code] { startCountryRadio(code); });
+
+        // Your artists from there.
+        if (t && !t->artists.empty()) {
+            mapPanel_->add<ui::Label>(tr(L"Buradan dinlediklerin"), type::monoLabel, ui::Tone::Tertiary);
+            auto* grid = addCardGrid(mapPanel_, 2);
+            mapPanel_->setSpacingBefore(grid, 12);
+            std::vector<ArtWant> wants;
+            std::vector<std::string> lookup;
+            for (size_t i = 0; i < t->artists.size() && i < 12; ++i) {
+                StatsArtist a{t->artists[i].artist, t->artists[i].streams, t->artists[i].listenedMs};
+                enrich(a, wants);
+                if (routable(a.artist.id, "spotify:artist:") && !libraryArtistImages(a.artist)) lookup.push_back(a.artist.id);
+                const std::wstring sub = i18n::plural(L"{} dinleme", a.streams) + L" · " + durationLabel(a.listenedMs);
+                auto* card = grid->add<MediaCard>(toWide(a.artist.name), sub, artistImages(a.artist), MediaCard::Shape::Circle,
+                                                  Placeholder::Artist);
+                const bool canOpen = routable(a.artist.id, "spotify:artist:");
+                const Route open = canOpen ? Route{RouteKind::Artist, a.artist.id} : Route{RouteKind::Search, a.artist.name};
+                card->previewTarget = preview::collectionTarget(open, toWide(a.artist.name), artistImages(a.artist));
+                card->onOpen = [open] { ctx().router->navigate(open); };
+                if (canOpen) card->onPlay = [id = a.artist.id] { ctx().router->navigate({RouteKind::Artist, id + "#play"}); };
+            }
+            fetchArt(std::move(wants), life_.ref(), [this] { schedulePanel(); });
+            fetchArtistImages(std::move(lookup), life_.ref(), [this] { schedulePanel(); });
+        } else {
+            mapPanel_->add<ui::Label>(tr(L"Bu dönemde buradan bir sanatçı dinlemedin."), type::secondary, ui::Tone::Secondary)->setWrap(true);
+        }
+
+        // Bu ülkeden keşfet.
+        auto* discoverLabel = mapPanel_->add<ui::Label>(tr(L"Bu ülkeden keşfet"), type::monoLabel, ui::Tone::Tertiary);
+        mapPanel_->setSpacingBefore(discoverLabel, 40);
+        const countries::Discover* d = countries::discovered(code);
+        if (!d) {
+            if (discoverFailed_.contains(code)) {
+                mapPanel_->add<ui::Label>(tr(L"Listeler yüklenemedi."), type::secondary, ui::Tone::Secondary);
+                auto* retry = mapPanel_->add<Button>(ButtonKind::Secondary, tr(L"Tekrar dene"), "refresh");
+                retry->onClick = [this, code] {
+                    discoverFailed_.erase(code);
+                    schedulePanel();
+                };
+                return;
+            }
+            mapPanel_->add<ui::Label>(tr(L"Yükleniyor…"), type::secondary, ui::Tone::Tertiary);
+            countries::discover(code, life_.ref(), [this, code](Result<countries::Discover> r) {
+                if (!r) discoverFailed_.insert(code);
+                if (g_mapCountry == code) schedulePanel();
+            });
+            return;
+        }
+        if (d->artists.empty() && d->playlists.empty()) {
+            mapPanel_->add<ui::Label>(tr(L"Bu ülke için liste bulunamadı."), type::secondary, ui::Tone::Secondary);
+            return;
+        }
+        auto* source = mapPanel_->add<ui::Label>(d->musicBrainz ? tr(L"MusicBrainz'de bu ülkenin en çok etiketlenen sanatçıları "
+                                                                     L"(YouTube Music'te bu ülkenin listesi yok)")
+                                                                : tr(L"YouTube Music'te bu ülkenin listeleri"),
+                                                 type::caption, ui::Tone::Tertiary);
+        source->setWrap(true);
+        mapPanel_->setSpacingBefore(source, 4);
+        if (!d->artists.empty()) {
+            auto* grid = addCardGrid(mapPanel_, 2);
+            mapPanel_->setSpacingBefore(grid, 12);
+            for (const auto& it : d->artists) {
+                // A chart artist opens its YouTube Music page, MusicBrainz' artist its MusicBrainz page; play: its songs.
+                const Route open{RouteKind::Artist, it.id};
+                auto* card = grid->add<MediaCard>(toWide(it.title), toWide(it.subtitle), it.images, MediaCard::Shape::Circle, Placeholder::Artist);
+                card->previewTarget = preview::collectionTarget(open, toWide(it.title), it.images);
+                card->onOpen = [open] { ctx().router->navigate(open); };
+                card->onPlay = [id = it.id] { ctx().router->navigate({RouteKind::Artist, id + "#play"}); };
+            }
+        }
+        if (!d->playlists.empty()) {
+            auto* grid = addCardGrid(mapPanel_, 1);
+            for (const auto& it : d->playlists) {
+                const Route open{RouteKind::Playlist, it.id};
+                auto* card = grid->add<MediaCard>(toWide(it.title), toWide(it.subtitle), it.images, MediaCard::Shape::Square, Placeholder::Playlist);
+                card->previewTarget = preview::collectionTarget(open, toWide(it.title), it.images);
+                card->onOpen = [open] { ctx().router->navigate(open); };
+                card->onPlay = [open] { ctx().router->navigate({open.kind, open.id + "#play"}); };
+            }
+        }
+    }
+
+    // "Radyo başlat": a station (app/Stations) of the country's chart artists (else your artists from there), named
+    // after the country; the same seeds again start the station made before.
+    void startCountryRadio(const std::string& code) {
+        std::vector<stations::Seed> seeds;
+        auto add = [&seeds](const std::string& id, const std::string& name, const std::vector<Image>& images) {
+            if (name.empty() || static_cast<int>(seeds.size()) >= stations::kMaxSeeds) return;
+            stations::Seed s;
+            s.kind = stations::SeedKind::Artist;
+            s.id = id;
+            s.name = name;
+            if (stations::isMbid(id)) s.mbid = id;
+            if (!images.empty()) s.image = images.front().url;
+            seeds.push_back(std::move(s));
+        };
+        if (const auto* d = countries::discovered(code))
+            for (const auto& a : d->artists) add(a.id, a.title, a.images);
+        if (seeds.empty() && map_)
+            if (const auto* t = map_->data().find(code))
+                for (const auto& a : t->artists) add(a.artist.id, a.artist.name, artistImages(a.artist));
+        if (seeds.empty()) {
+            toast(tr(L"Bu ülke için radyo kurulacak sanatçı bulunamadı"));
+            return;
+        }
+        stations::Station st;
+        st.name = i18n::format(tr(L"{} radyosu"), {worldmap::countryName(code)});
+        st.seeds = std::move(seeds);
+        const std::string key = stations::definitionKey(st);
+        for (const auto& s : stations::all())
+            if (stations::definitionKey(s) == key) {
+                stations::start(s.id);
+                return;
+            }
+        const std::string id = stations::save(st);
+        if (id.empty()) {   // the most stations there can be: the builder says so, with the first seed in it
+            stations::openBuilder({}, st.seeds.front());
+            return;
+        }
+        stations::start(id);
     }
 
     // --- Dinleme saatleri.
@@ -2027,6 +2245,12 @@ private:
 
     LocalClock clock_ = systemLocalClock();   // offsets cached for this page's lifetime
     ImportBanner* banner_ = nullptr;
+    // Sanatçı dünya haritası.
+    std::vector<StatsArtist> mapArtists_;     // the shown period's listening per artist
+    SectionHeader* mapHeader_ = nullptr;
+    WorldMapView* map_ = nullptr;
+    ui::Column* mapPanel_ = nullptr;          // the selected country's panel
+    std::unordered_set<std::string> discoverFailed_;
     bool rebuildQueued_ = false;
     bool built_ = false;           // real content (not the loading skeleton) is on screen
     bool builtLoggedIn_ = false;
@@ -2179,6 +2403,7 @@ void initListenStats() {
         auto& s = store();
         if (s.loaded() && (s.dirty() || s.currentListenedMs() >= listen::kMinPlayMs)) s.save();
     });
+    countries::init();   // Sanatçı dünya haritası: the artists' countries (app/ArtistCountries)
 }
 
 std::unique_ptr<Page> makeStatsPage() { return std::make_unique<StatsPage>(); }

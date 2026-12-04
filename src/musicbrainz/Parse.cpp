@@ -1035,6 +1035,93 @@ std::string spotifyArtistId(const json& artistLookup) {
     return {};
 }
 
+// ---- Countries ---------------------------------------------------------------------------------------------------
+
+namespace {
+// "gb" / "GB" -> "GB"; "" unless two ASCII letters.
+std::string countryCode(std::string_view s) {
+    if (s.size() != 2 || !std::isalpha(static_cast<unsigned char>(s[0])) || !std::isalpha(static_cast<unsigned char>(s[1]))) return {};
+    std::string out(s);
+    for (auto& c : out) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    return out;
+}
+} // namespace
+
+std::string areaCountryCode(const json& area) {
+    for (const auto& code : strArray(get(area, "iso-3166-1-codes")))
+        if (auto c = countryCode(code); !c.empty()) return c;
+    // "GB-ENG", "TR-25", "US-CA": the country, then '-' and the subdivision.
+    for (const auto& code : strArray(get(area, "iso-3166-2-codes")))
+        if (code.size() > 3 && code[2] == '-')
+            if (auto c = countryCode(std::string_view(code).substr(0, 2)); !c.empty()) return c;
+    return {};
+}
+
+const json& parentArea(const json& areaLookup) {
+    for (const auto& rel : arr(areaLookup, "relations"))
+        if (str(rel, "type") == "part of" && str(rel, "direction") == "backward" && get(rel, "area").is_object())
+            return get(rel, "area");
+    return nullJson();
+}
+
+std::string artistCountryCode(const json& artist) {
+    if (auto c = countryCode(str(artist, "country")); !c.empty()) return c;
+    return areaCountryCode(get(artist, "area"));
+}
+
+const json& pickArtistHit(const json& root, const std::string& name) {
+    const std::wstring want = foldForSearch(toWide(name));
+    if (want.empty()) return nullJson();
+    const json* best = nullptr;
+    const json* lone = nullptr;
+    int64_t bestVotes = 0;
+    int exact = 0;
+    for (const auto& a : arr(root, "artists")) {
+        if (num(a, "score") < 90 || foldForSearch(toWide(str(a, "name"))) != want || str(a, "id").empty()) continue;
+        ++exact;
+        lone = &a;
+        int64_t votes = 0;
+        for (const auto& t : arr(a, "tags")) votes += std::max<int64_t>(0, num(t, "count"));
+        if (votes > bestVotes) {
+            bestVotes = votes;
+            best = &a;
+        }
+    }
+    if (best) return *best;
+    return exact == 1 ? *lone : nullJson();
+}
+
+std::string resolveAreaCountry(const json& area, const std::function<std::optional<json>(const std::string&)>& lookupArea,
+                               int maxSteps) {
+    if (auto c = areaCountryCode(area); !c.empty()) return c;
+    std::string id = str(area, "id");
+    std::unordered_set<std::string> seen;
+    for (int step = 0; step < maxSteps && !id.empty() && seen.insert(id).second; ++step) {
+        const std::optional<json> lookup = lookupArea ? lookupArea(id) : std::nullopt;
+        if (!lookup) return {};
+        if (auto c = areaCountryCode(*lookup); !c.empty()) return c;   // the area itself (a search hit had no codes)
+        const json& up = parentArea(*lookup);
+        if (auto c = areaCountryCode(up); !c.empty()) return c;
+        id = str(up, "id");
+    }
+    return {};
+}
+
+std::vector<ArtistRef> rankCountryArtists(const json& root, const std::string& country, size_t limit) {
+    std::vector<std::pair<int64_t, ArtistRef>> hits;
+    for (const auto& a : arr(root, "artists")) {
+        const std::string c = countryCode(str(a, "country"));
+        if (str(a, "id").empty() || str(a, "name").empty() || c.empty() || c != country) continue;
+        int64_t votes = 0;
+        for (const auto& t : arr(a, "tags")) votes += std::max<int64_t>(0, num(t, "count"));
+        if (votes > 0) hits.push_back({votes, {str(a, "id"), str(a, "name")}});
+    }
+    std::stable_sort(hits.begin(), hits.end(), [](const auto& x, const auto& y) { return x.first > y.first; });
+    std::vector<ArtistRef> out;
+    for (size_t i = 0; i < hits.size() && out.size() < limit; ++i) out.push_back(std::move(hits[i].second));
+    return out;
+}
+
 std::vector<Artist> parseSimilarArtists(const json& root, const std::string& selfId, int limit) {
     // Labs returns a flat array; older deployments wrapped it as [{ "data": [...] }, ...].
     const json* list = &root;
