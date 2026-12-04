@@ -265,6 +265,12 @@ void buildStartupRows(ui::Column* c, const std::function<void()>& rebuild) {
         desc += L" " + std::wstring(tr(L"Şu an Windows'un Başlangıç uygulamaları ayarında kapalı; kapatıp açarsan yeniden "
                                       L"etkinleşir."));
     const wchar_t* title = tr(L"Windows ile başlat");
+#elif defined(__APPLE__)
+    // macOS: a launchd agent (app/Autostart_linux); Login Items can turn it off, and only the user turns it back on there.
+    std::wstring desc = tr(L"Oturum açınca ShadeTube kendiliğinden açılır.");
+    if (blocked)
+        desc += L" " + std::wstring(tr(L"Şu an Sistem Ayarları › Genel › Giriş Öğeleri'nde kapalı; ShadeTube'a orada izin ver."));
+    const wchar_t* title = tr(L"Oturum açınca başlat");
 #else
     // Linux: an XDG autostart entry (app/Autostart_linux; the Background portal in a Flatpak).
     std::wstring desc = tr(L"Oturum açınca ShadeTube kendiliğinden açılır.");

@@ -7,6 +7,12 @@
 // (org.freedesktop.portal.Background.RequestBackground); its state can't be read back, so the last request is kept in
 // <data>/autostart-portal and only a change is sent.
 //
+// macOS: the same with a launchd agent instead of the desktop entry: ~/Library/LaunchAgents/
+// io.github.shadesofdeath.ShadeTube.plist with ProgramArguments ["<exe>", "--autostart"] and RunAtLoad, loaded at the
+// next login. Its switch is System Settings › General › Login Items › Allow in the Background, which leaves the file as
+// it is: disabledByWindows() asks Service Management for it (Autostart_mac.mm), and only the user can turn it back on
+// there.
+//
 // Sandbox: a profile under SHADETUBE_DATA_DIR never touches the real entry unless SHADETUBE_AUTOSTART_DIR names a test
 // folder for it. The exe: an AppImage's own file ($APPIMAGE), else /proc/self/exe (Commands' autostartExe()).
 #include "app/Autostart.h"
@@ -20,14 +26,24 @@
 #include <cstdlib>
 #include <cwctype>
 #include <fstream>
+#include <iterator>
 #include <sstream>
+#include <utility>
 
 namespace st::app::autostart {
+
+#ifdef __APPLE__
+bool loginItemDisabled(const std::filesystem::path& plist);   // Autostart_mac.mm: Login Items turned the agent off
+#endif
 
 namespace {
 
 constexpr const char* kTag = "autostart";
+#ifdef __APPLE__
+constexpr const char* kFileName = "io.github.shadesofdeath.ShadeTube.plist";
+#else
 constexpr const char* kFileName = "io.github.shadesofdeath.ShadeTube.desktop";
+#endif
 
 std::string env(const char* name) {
     const char* v = std::getenv(name);
@@ -41,6 +57,9 @@ bool flatpak() {
 
 std::filesystem::path autostartDir() {
     if (const std::string t = env("SHADETUBE_AUTOSTART_DIR"); !t.empty()) return t;
+#ifdef __APPLE__
+    return std::filesystem::path(env("HOME")) / "Library" / "LaunchAgents";
+#endif
     if (const std::string x = env("XDG_CONFIG_HOME"); !x.empty() && x.front() == '/') return std::filesystem::path(x) / "autostart";
     return std::filesystem::path(env("HOME")) / ".config" / "autostart";
 }
@@ -62,6 +81,47 @@ struct Entry {
     bool hidden = false;   // Hidden=true or X-GNOME-Autostart-enabled=false
 };
 
+#ifdef __APPLE__
+// A plist string: the XML entities written by xmlText() undone.
+std::string xmlUnescape(std::string s) {
+    for (const auto& [from, to] : {std::pair<std::string, std::string>{"&lt;", "<"}, {"&gt;", ">"}, {"&quot;", "\""},
+                                   {"&apos;", "'"}, {"&amp;", "&"}})
+        for (size_t at = 0; (at = s.find(from, at)) != std::string::npos; at += to.size()) s.replace(at, from.size(), to);
+    return s;
+}
+
+std::string xmlText(const std::string& s) {
+    std::string out;
+    for (char c : s) {
+        if (c == '&') out += "&amp;";
+        else if (c == '<') out += "&lt;";
+        else if (c == '>') out += "&gt;";
+        else out += c;
+    }
+    return out;
+}
+
+// The launchd agent: its ProgramArguments as an Exec-style command; hidden when Login Items turned it off.
+std::optional<Entry> readEntry() {
+    std::ifstream in(entryFile());
+    if (!in) return std::nullopt;
+    const std::string xml((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const size_t key = xml.find("<key>ProgramArguments</key>");
+    const size_t end = key == std::string::npos ? key : xml.find("</array>", key);
+    if (end == std::string::npos) return Entry{};
+    Entry e;
+    for (size_t at = xml.find("<string>", key); at != std::string::npos && at < end; at = xml.find("<string>", at)) {
+        at += 8;
+        const size_t close = xml.find("</string>", at);
+        if (close == std::string::npos) break;
+        const std::string arg = xmlUnescape(xml.substr(at, close - at));
+        e.exec += e.exec.empty() ? quoteExec(arg) : " " + arg;
+        at = close;
+    }
+    e.hidden = loginItemDisabled(entryFile());
+    return e;
+}
+#else
 std::optional<Entry> readEntry() {
     std::ifstream in(entryFile());
     if (!in) return std::nullopt;
@@ -86,6 +146,7 @@ std::optional<Entry> readEntry() {
     }
     return e;
 }
+#endif
 
 // Exec= back to the command (the quoting above undone).
 std::string unquoteExec(const std::string& exec) {
@@ -193,6 +254,19 @@ bool write(const std::filesystem::path& exe) {
     std::error_code ec;
     std::filesystem::create_directories(autostartDir(), ec);
     std::ostringstream o;
+#ifdef __APPLE__
+    o << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+      << "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
+      << "<plist version=\"1.0\">\n<dict>\n"
+      << "    <key>Label</key><string>io.github.shadesofdeath.ShadeTube</string>\n"
+      << "    <key>ProgramArguments</key>\n    <array>\n"
+      << "        <string>" << xmlText(exe.string()) << "</string>\n"
+      << "        <string>" << toUtf8(kFlag) << "</string>\n"
+      << "    </array>\n"
+      << "    <key>RunAtLoad</key><true/>\n"
+      << "    <key>ProcessType</key><string>Interactive</string>\n"
+      << "</dict>\n</plist>\n";
+#else
     o << "[Desktop Entry]\n"
       << "Type=Application\n"
       << "Name=ShadeTube\n"
@@ -201,6 +275,7 @@ bool write(const std::filesystem::path& exe) {
       << "Icon=io.github.shadesofdeath.ShadeTube\n"
       << "Terminal=false\n"
       << "X-GNOME-Autostart-enabled=true\n";
+#endif
     const std::filesystem::path file = entryFile(), tmp = file.string() + ".tmp";
     {
         std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
@@ -224,7 +299,7 @@ bool remove() {
     if (!allowed()) return false;
     std::error_code ec;
     if (flatpak()) {
-        requestBackground(false, std::filesystem::read_symlink("/proc/self/exe", ec));
+        requestBackground(false, paths::executable());
         std::ofstream(portalMarker(), std::ios::trunc) << "0";
         return true;
     }

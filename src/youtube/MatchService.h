@@ -127,6 +127,12 @@ public:
 
     // Candidates for the "wrong match?" picker (best first; includes the current match).
     std::vector<Match> candidates(const catalog::Track& track, const CT& ct = {});
+    // The picker's own search: YouTube's video results for the text the user typed (the backup source's when YouTube
+    // can't be asked, as in find()), at most `max`, in the search's order (the words typed say what is wanted, not the
+    // ranking) but scored against the track like the candidates. A video given by its id: that video alone.
+    std::vector<Match> searchCandidates(const catalog::Track& track, const std::string& text, size_t max = 20,
+                                        const CT& ct = {});
+    Match videoCandidate(const catalog::Track& track, const std::string& videoId, const CT& ct = {});
 
     void pin(const std::string& trackId, Match match);
     // Listen together (app/Together): a guest plays exactly the host's video for a track. Kept in memory for this

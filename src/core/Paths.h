@@ -20,5 +20,8 @@ std::filesystem::path imageCacheDir();
 std::filesystem::path downloadsDir();  // default for offline downloads (the user's Music folder \ ShadeTube)
 std::filesystem::path settingsFile();
 std::filesystem::path runtimeDir();    // per-session, private (Windows: appData())
+#ifndef _WIN32
+std::filesystem::path executable();    // the running binary, resolved (Linux: /proc/self/exe; macOS: _NSGetExecutablePath)
+#endif
 
 } // namespace st::paths

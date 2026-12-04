@@ -12,6 +12,7 @@
 #include "app/SmartShuffle.h"
 #include "core/I18n.h"
 #include "core/Log.h"
+#include "core/Paths.h"
 #include "core/Settings.h"
 #include "core/Utf.h"
 #include "gfx/Theme.h"
@@ -283,7 +284,7 @@ std::filesystem::path autostartExe() {
 #else
     // An AppImage starts from its own file (the mounted copy goes away with the process), anything else from its exe.
     if (const char* appImage = std::getenv("APPIMAGE"); appImage && *appImage) return std::filesystem::path(appImage);
-    return std::filesystem::read_symlink("/proc/self/exe", ec);
+    return paths::executable();
 #endif
 }
 

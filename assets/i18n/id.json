@@ -2278,6 +2278,7 @@
   "Bir uygulama aygıtı özel modda kullanıyor. O bırakınca tekrar dene ya da mikrofonu seç.": "Sebuah aplikasi memakai perangkat dalam mode eksklusif. Coba lagi setelah dilepas, atau pilih mikrofon.",
   "Mikrofon izni kapalı": "Akses mikrofon nonaktif",
   "Windows Ayarları › Gizlilik ve güvenlik › Mikrofon'da masaüstü uygulamalarının mikrofona erişimini aç.": "Aktifkan akses mikrofon untuk aplikasi desktop di Pengaturan Windows › Privasi & keamanan › Mikrofon.",
+  "Sistem Ayarları › Gizlilik ve Güvenlik › Mikrofon'da ShadeTube'a izin ver.": "Izinkan ShadeTube di Pengaturan Sistem › Privasi & Keamanan › Mikrofon.",
   "Ses sunucusu mikrofona erişimi reddetti. Sistem ayarlarında ShadeTube'un mikrofonu kullanmasına izin ver.": "Server suara menolak akses ke mikrofon. Izinkan ShadeTube memakai mikrofon di pengaturan sistem.",
   "Ayarları aç": "Buka Pengaturan",
   "Tanıma hizmetine ulaşılamadı": "Layanan pengenalan tidak dapat dijangkau",
@@ -2869,6 +2870,7 @@
   "C++ ile yazılmış yerel Linux uygulaması. Katalog: MusicBrainz, Cover Art Archive, ListenBrainz ve Wikimedia Commons (açık veri). Ses: YouTube (YoutubeExplode C++). Sözler: LRCLIB.": "Aplikasi Linux native yang ditulis dengan C++. Katalog: MusicBrainz, Cover Art Archive, ListenBrainz, dan Wikimedia Commons (data terbuka). Audio: YouTube (YoutubeExplode C++). Lirik: LRCLIB.",
   "Oturum açınca ShadeTube kendiliğinden açılır.": "ShadeTube terbuka sendiri saat Anda masuk.",
   "Şu an masaüstünün başlangıç uygulamaları ayarında kapalı; kapatıp açarsan yeniden etkinleşir.": "Saat ini dimatikan di pengaturan aplikasi startup desktop Anda; matikan lalu nyalakan lagi untuk mengaktifkannya kembali.",
+  "Şu an Sistem Ayarları › Genel › Giriş Öğeleri'nde kapalı; ShadeTube'a orada izin ver.": "Saat ini nonaktif di Pengaturan Sistem › Umum › Item Login; izinkan ShadeTube di sana.",
   "Oturum açınca başlat": "Mulai saat masuk",
   "Oturum açılırken pencere gösterilmez: ShadeTube sistem tepsisinde bekler, kaldığın sıra yüklü ama duraklatılmış olur.": "Saat dimulai ketika Anda masuk, tidak ada jendela yang terbuka: ShadeTube menunggu di baki sistem dengan antrean dimuat tetapi dijeda.",
   "Sistem tepsisi, mini oynatıcı, oturum açınca başlat": "Baki sistem, pemutar mini, mulai saat masuk",
@@ -2904,5 +2906,6 @@
   "Oturum YouTube Music'e sorularak doğrulanır, sonra bu bilgisayarda şifrelenmiş olarak saklanır.": "Sesi diperiksa ke YouTube Music, lalu disimpan terenkripsi di komputer ini.",
   "Önce Cookie başlığını yapıştır.": "Tempel header Cookie dulu.",
   "Sınırlar": "Batasan",
-  "Google, Recap'e neyin sayıldığını açıklamıyor: şarkılar geçmişinde görünür, ama Recap'te (özellikle dinleme süresinde) nasıl sayılacakları garanti değil. Resmî olmayan bir arayüz kullanıldığı için Google tarafındaki bir değişiklik bunu ShadeTube güncellenene kadar bozabilir.": "Google tidak menjelaskan apa yang dihitung untuk Recap: lagu muncul di riwayatmu, tapi cara Recap menghitungnya (terutama waktu dengar) tidak dijamin. Fitur ini memakai antarmuka tidak resmi, jadi perubahan di sisi Google bisa merusaknya sampai ShadeTube diperbarui."
+  "Google, Recap'e neyin sayıldığını açıklamıyor: şarkılar geçmişinde görünür, ama Recap'te (özellikle dinleme süresinde) nasıl sayılacakları garanti değil. Resmî olmayan bir arayüz kullanıldığı için Google tarafındaki bir değişiklik bunu ShadeTube güncellenene kadar bozabilir.": "Google tidak menjelaskan apa yang dihitung untuk Recap: lagu muncul di riwayatmu, tapi cara Recap menghitungnya (terutama waktu dengar) tidak dijamin. Fitur ini memakai antarmuka tidak resmi, jadi perubahan di sisi Google bisa merusaknya sampai ShadeTube diperbarui.",
+  "Şarkı, sanatçı ya da YouTube bağlantısı ara": "Cari lagu, artis, atau tautan YouTube"
 }

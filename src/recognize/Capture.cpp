@@ -1,5 +1,6 @@
 // Song recognition capture (see Capture.h): what every platform shares - the conversion of captured audio to 16 kHz
-// mono, the level, the hand-over to the session. The devices: Capture_win.cpp (WASAPI), Capture_linux.cpp (PulseAudio).
+// mono, the level, the hand-over to the session. The devices: Capture_win.cpp (WASAPI), Capture_linux.cpp (PulseAudio),
+// Capture_mac.mm (Core Audio).
 #include "recognize/Capture.h"
 
 #include "audio/Platform.h"

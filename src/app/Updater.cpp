@@ -274,11 +274,7 @@ fs::path currentExe() {
     }
 }
 #else
-fs::path currentExe() {
-    std::error_code ec;
-    fs::path p = fs::read_symlink("/proc/self/exe", ec);
-    return ec ? fs::path{} : p;
-}
+fs::path currentExe() { return paths::executable(); }
 #endif
 
 const std::string& currentVersion() {

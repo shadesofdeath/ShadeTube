@@ -79,6 +79,19 @@ bool isRateLimit(const std::exception& e) {
     return dynamic_cast<const yte::Exceptions::RequestLimitExceededException*>(&e) != nullptr;
 }
 
+// The backup source's search items as YoutubeExplode's search results (at most `max` of them), for TrackMatcher's ranking.
+void appendAltResults(std::vector<yte::Search::VideoSearchResult>& results, const std::vector<st::youtube::alt::SearchItem>& items,
+                      size_t max) {
+    size_t added = 0;
+    for (const auto& it : items) {
+        if (added++ >= max) break;
+        std::optional<yte::TimeSpan> duration;
+        if (it.durationSec > 0) duration = std::chrono::seconds(it.durationSec);
+        results.emplace_back(yte::Videos::VideoId(it.videoId), it.title, yte::Common::Author(it.channelId, it.channel),
+                             duration, yte::Common::Thumbnail::getDefaultSet(it.videoId));
+    }
+}
+
 #ifndef _WIN32
 // YouTube's bot check ("Sign in to confirm you're not a bot"): it is per address (core/Http.h, IpFamily).
 bool botCheck(const std::exception& e) {
@@ -683,6 +696,45 @@ std::vector<Match> MatchService::candidates(const catalog::Track& track, const C
     return out;
 }
 
+std::vector<Match> MatchService::searchCandidates(const catalog::Track& track, const std::string& text, size_t max,
+                                                  const CT& ct) {
+    std::vector<yte::Search::VideoSearchResult> results;
+    auto viaAlt = [&] { appendAltResults(results, alt_.search(text, false, ct), max); };
+    if (alt_.enabled() && (forceAlt_ || youtubeLimited())) {
+        viaAlt();
+    } else {
+        try {
+            results = client_.search().getVideos(text, max, ct);
+        } catch (const yte::Exceptions::OperationCanceledException&) {
+            throw;
+        } catch (const std::exception& e) {
+            if (isRateLimit(e)) noteYoutubeLimited();
+            if (!alt_.enabled()) throw;
+            ST_LOG_WARN("youtube", "YouTube search failed ({}): searching via {}", e.what(), alt_.label());
+            viaAlt();
+        }
+    }
+    // Scored like the candidates; listed in the search's order (rank() sorts by score and drops repeats).
+    const auto ranked = yte::Music::TrackMatcher(client_, {}).rank(toQuery(track), results);
+    std::vector<Match> out;
+    for (const auto& r : results)
+        for (const auto& c : ranked)
+            if (c.video.id().value() == r.id().value()) {
+                if (std::none_of(out.begin(), out.end(), [&](const Match& m) { return m.videoId == r.id().value(); }))
+                    out.push_back(toMatch(c));
+                break;
+            }
+    return out;
+}
+
+Match MatchService::videoCandidate(const catalog::Track& track, const std::string& videoId, const CT& ct) {
+    const auto video = client_.videos().get(yte::Videos::VideoId(videoId), ct);
+    const std::vector<yte::Search::VideoSearchResult> one{
+        {video.id(), video.title(), video.author(), video.duration(), video.thumbnails()}};
+    const auto ranked = yte::Music::TrackMatcher(client_, {}).rank(toQuery(track), one);
+    return toMatch(ranked.at(0));
+}
+
 std::optional<yte::Music::TrackMatch> MatchService::find(const yte::Music::TrackQuery& query,
                                                          const yte::Music::TrackMatcherOptions& options, const CT& ct) {
     if (alt_.enabled() && (forceAlt_ || youtubeLimited())) return altFind(query, options, ct);
@@ -713,16 +765,7 @@ std::optional<yte::Music::TrackMatch> MatchService::altFind(const yte::Music::Tr
                                                             const yte::Music::TrackMatcherOptions& options, const CT& ct) {
     const yte::Music::TrackMatcher ranker(client_, options);
     std::vector<yte::Search::VideoSearchResult> results;
-    auto add = [&](const std::vector<alt::SearchItem>& items) {
-        size_t added = 0;
-        for (const auto& it : items) {
-            if (added++ >= options.maxSearchResults) break;
-            std::optional<yte::TimeSpan> duration;
-            if (it.durationSec > 0) duration = std::chrono::seconds(it.durationSec);
-            results.emplace_back(yte::Videos::VideoId(it.videoId), it.title, yte::Common::Author(it.channelId, it.channel),
-                                 duration, yte::Common::Thumbnail::getDefaultSet(it.videoId));
-        }
-    };
+    auto add = [&](const std::vector<alt::SearchItem>& items) { appendAltResults(results, items, options.maxSearchResults); };
     const std::string first = yte::Music::TrackMatcher::buildQuery(query);
     add(alt_.search(first, false, ct));
     auto ranked = ranker.rank(query, results);

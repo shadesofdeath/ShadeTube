@@ -18,6 +18,7 @@
 #include "app/LinkOpener.h"
 #include "app/LyricsService.h"
 #include "app/LoginWindow.h"
+#include "app/MatchPicker.h"
 #include "app/MemDemo.h"
 #include "app/NowPlaying.h"
 #include "app/OverlayDemo.h"
@@ -95,65 +96,6 @@ catalog::Track liveDisplay(const catalog::Track& station, const std::wstring& so
     t.album.name = station.name;
     return t;
 }
-
-// "03:42 · SKOR 87" (+ " · ELLE SEÇİLDİ" for a pinned pick) under a candidate.
-std::wstring candidateMeta(const youtube::Match& m) {
-    const std::wstring duration = ui::formatDuration(m.durationSec * 1000LL);
-    const std::wstring score = std::to_wstring(static_cast<int>(std::round(m.score)));
-    return i18n::format(m.manual ? tr(L"{} · SKOR {} · ELLE SEÇİLDİ") : tr(L"{} · SKOR {}"), {duration, score});
-}
-
-// "Yanlış eşleşme?" candidate row: 96x54 thumbnail, title, channel, duration · score.
-class CandidateRow : public ui::Widget {
-public:
-    CandidateRow(const youtube::Match& m, bool current)
-        : match_(m), current_(current), title_(toWide(m.title), type::body), channel_(toWide(m.channel), type::caption),
-          meta_(candidateMeta(m), type::monoMeta) {
-        focusable = true;
-    }
-    std::function<void()> onPick;
-    // Keyboard (Tab stop inside the "Yanlış eşleşme?" dialog): Enter / Space choose this candidate.
-    bool activatable() const override { return true; }
-    bool onActivate() override {
-        if (!onPick) return false;
-        const auto pick = onPick;   // closes the dialog
-        pick();
-        return true;
-    }
-    float preferredHeight(float) override { return 72; }
-    bool onMouseDown(const ui::MouseEvent& e) override { return e.button == ui::MouseButton::Left; }
-    void onMouseUp(const ui::MouseEvent& e) override {
-        if (rect().contains(e.pos) && onPick) onPick();
-    }
-    void onMouseEnter() override { hover_.to(1, ui::motion::fast); }
-    void onMouseLeave() override { hover_.to(0, ui::motion::fast); }
-    LPCWSTR cursor() const override { return IDC_HAND; }
-    void paint(Canvas& c) override {
-        const Rect r = rect();
-        const auto& col = colors();
-        if (current_) {
-            c.fillRect(r, accent().tint12);
-            c.fillRect({r.x, r.y, 2, r.h}, accent().base);
-        } else {
-            c.fillRect(r, col.overlayHover.mulAlpha(hover_));
-        }
-        const Rect th{r.x + 10, r.cy() - 27, 96, 54};
-        if (auto* bmp = gfx::ImageCache::get().request(match_.thumbnailUrl, static_cast<int>(96 * c.scale())))
-            c.image(bmp, th, gfx::radii().art);
-        else
-            c.fillRounded(th, gfx::radii().art, col.bgOverlay);
-        const float x = th.right() + 14;
-        c.text(title_, {x, r.y + 12, r.right() - x - 10, 20}, current_ ? accent().base : col.fgPrimary, gfx::VAlign::Center);
-        c.text(channel_, {x, r.y + 32, r.right() - x - 10, 16}, col.fgSecondary, gfx::VAlign::Center);
-        c.text(meta_, {x, r.y + 50, r.right() - x - 10, 14}, col.fgTertiary, gfx::VAlign::Center);
-    }
-
-private:
-    youtube::Match match_;
-    bool current_;
-    gfx::Text title_, channel_, meta_;
-    ui::Anim hover_;
-};
 
 } // namespace
 
@@ -545,7 +487,7 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
         window_->invalidate();
         if (mini_) mini_->window()->invalidate();
     };
-    c.showMatchPicker = [this](const catalog::Track& t) { showMatchPicker(t); };
+    c.showMatchPicker = [](const catalog::Track& t) { showMatchPicker(t); };
     c.openMiniPlayer = [this] { openMini(); };
 
     // Notification-area icon for the whole app lifetime (see Tray.h for why it is not only shown while hidden).
@@ -1184,48 +1126,6 @@ void App::syncAccent(const catalog::Track& t) {
         window_->invalidate();
         if (mini_) mini_->window()->invalidate();
     });
-}
-
-void App::showMatchPicker(const catalog::Track& track) {
-    // A radio station streams from the station, a podcast episode from its feed: nothing matched on YouTube.
-    if (radio::isStationId(track.id) || catalog::isPodcastId(track.id)) return;
-    auto* d = ui::Dialog::open(window_.get(), tr(L"Yanlış eşleşme mi?"),
-                               i18n::format(tr(L"\"{}\" için YouTube'da bulunan adaylar. Seçtiğin video bu şarkı için "
-                                               L"kalıcı olarak kullanılır."),
-                                            {toWide(track.name)}),
-                               640);
-    if (!d) return;
-    auto* body = static_cast<ui::Column*>(d->body());
-    auto* spinner = body->add<Spacer>(60.f);
-    (void)spinner;
-    d->addButton(tr(L"Kapat"), ui::ButtonKind::Ghost, {});
-    auto* matcher = matcher_.get();
-    auto guard = std::make_shared<Lifetime>();
-    d->onClosed = [guard] { guard->renew(); };
-    async(Priority::High, guard->ref(), [matcher, track] { return matcher->candidates(track); },
-          [this, d, body, track](Result<std::vector<youtube::Match>> r) {
-              body->clearChildren();
-              if (!r || r->empty()) {
-                  body->add<ui::Label>(tr(L"Aday bulunamadı."), type::bodyRegular, ui::Tone::Secondary);
-                  d->requestLayout();
-                  return;
-              }
-              const auto cur = matcher_->cachedMatch(track.id);
-              int n = 0;
-              for (const auto& m : *r) {
-                  if (n++ >= 6) break;
-                  auto* row = body->add<CandidateRow>(m, cur && cur->videoId == m.videoId);
-                  row->onPick = [this, d, m, track] {
-                      const auto* playing = ctx().player->current();
-                      if (playing && playing->id == track.id) ctx().player->useMatch(m);
-                      else matcher_->pin(track.id, m);
-                      toast(i18n::format(tr(L"Kaynak güncellendi: {}"), {toWide(m.channel)}));
-                      d->close();
-                  };
-              }
-              d->requestLayout();
-              window_->invalidate();
-          });
 }
 
 bool App::handleKey(const ui::KeyEvent& e) {
