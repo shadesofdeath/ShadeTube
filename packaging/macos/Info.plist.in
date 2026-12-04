@@ -15,5 +15,6 @@
     <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSMicrophoneUsageDescription</key><string>Song recognition listens to the room through the microphone.</string>
+    <key>NSAudioCaptureUsageDescription</key><string>Song recognition listens to what this Mac plays (not ShadeTube itself).</string>
 </dict>
 </plist>

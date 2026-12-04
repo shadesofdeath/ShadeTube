@@ -11,10 +11,11 @@ if(WIN32)
     target_sources(st_recognize PRIVATE Capture_win.cpp)   # WASAPI process / endpoint loopback, microphone
     target_link_libraries(st_recognize PUBLIC st_core PRIVATE st_audio ole32 avrt mmdevapi)
 elseif(ST_MAC)
-    # The microphone through miniaudio's Core Audio backend, AVFoundation for its permission; no system sound yet.
+    # The microphone through miniaudio's Core Audio backend, AVFoundation for its permission; the system sound through a
+    # Core Audio process tap.
     target_sources(st_recognize PRIVATE Capture_mac.mm)
     set_source_files_properties(Capture_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
-    target_link_libraries(st_recognize PUBLIC st_core PRIVATE st_audio miniaudio "-framework Foundation" "-framework AVFoundation")
+    target_link_libraries(st_recognize PUBLIC st_core PRIVATE st_audio miniaudio "-framework Foundation" "-framework AVFoundation" "-framework CoreAudio")
 else()
     pkg_check_modules(ST_PULSE_SIMPLE REQUIRED IMPORTED_TARGET libpulse-simple libpulse)
     target_sources(st_recognize PRIVATE Capture_linux.cpp)   # libpulse-simple: the default sink's monitor, the default source

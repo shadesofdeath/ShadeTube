@@ -5737,7 +5737,12 @@ FFmpeg, libcurl, OpenSSL, libsecret, ICU) build it. Windows and Linux build exac
     answer to macOS's prompt (the bundle's `NSMicrophoneUsageDescription`), and a denied microphone is AccessDenied
     (Core Audio would deliver silence), whose message points to System Settings › Privacy & Security › Microphone. A
     binary outside a bundle has no usage description to ask with: the terminal's permission holds then. The system
-    sound isn't captured yet (a Core Audio process tap, macOS 14.4+): `start()` reports NoDevice for it.
+    sound (macOS 14.2+): a Core Audio process tap (`CATapDescription initStereoGlobalTapButExcludeProcesses:` with
+    ShadeTube's own process object, so the app never recognizes its own playback, as Windows' process loopback), read
+    through a private aggregate device (the default output as its main sub-device, the tap with drift compensation)
+    whose IO block delivers the float samples at the device's rate. The first capture asks for System Audio Recording
+    (`NSAudioCaptureUsageDescription` in `Info.plist.in`); without it Core Audio delivers silence. On an older macOS
+    `start()` reports NoDevice for it.
 - **Packaging**: `packaging/macos/make-app.sh` wraps a build into `ShadeTube.app` (Info.plist with the bundle id
   `io.github.shadesofdeath.ShadeTube`, the icon from the Linux 512 px PNG, an ad-hoc signature), linking Homebrew's
   libraries. `packaging/macos/bundle-app.sh` (issue #17) makes that app self-contained:
@@ -5783,13 +5788,14 @@ FFmpeg, libcurl, OpenSSL, libsecret, ICU) build it. Windows and Linux build exac
   play, the traffic lights and the title bar / visualizer layout next to them, ⌘Q and the menu items, the menu bar
   icon and its menu; from ShadeTube.app with a sandbox profile, the song notifications (permission prompt, cover,
   Next skips, Like saves to Spotify, after a song's end and after F9), song recognition from the microphone (a 1 kHz
-  tone recorded at 1 kHz / 16 kHz through `Capture`; a song from a phone at a webcam's microphone matched in 4.4 s),
-  the output moving from a Bluetooth speaker to the Mac's own speakers pausing playback. The self-contained app
-  (Release): `check-bundle.sh --launch` passes (75 images from the bundle, none from Homebrew) and
-  its screenshot is byte for byte the Homebrew-linked build's; without the startup variables fontconfig found no
-  configuration. A test program on the bundle's own libraries in the same sandbox decoded a GIF, a TIFF and an SVG
-  through the bundled loaders, found GTK's FileChooser schema and fetched an HTTPS page; without the variables the GIF
-  and the schema failed. Not checked: a Mac that never had Homebrew (the sandbox stands in for it), Intel.
+  tone recorded at 1 kHz / 16 kHz through `Capture`; a song from a phone at a webcam's microphone matched in 4.4 s; a
+  song played in another app recognized from the system sound in 4.7 s, ShadeTube's own sound left out), the output
+  moving from a Bluetooth speaker to the Mac's own speakers pausing playback. The self-contained app (Release):
+  `check-bundle.sh --launch` passes (75 images from the bundle, none from Homebrew) and its screenshot is byte for byte
+  the Homebrew-linked build's; without the startup variables fontconfig found no configuration. A test program on the
+  bundle's own libraries in the same sandbox decoded a GIF, a TIFF and an SVG through the bundled loaders, found GTK's
+  FileChooser schema and fetched an HTTPS page; without the variables the GIF and the schema failed. Not checked: a Mac
+  that never had Homebrew (the sandbox stands in for it), Intel.
 
 ### 3.89 YouTube Music listening history
 
