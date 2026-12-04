@@ -2037,12 +2037,12 @@ private:
             auto* grid = addCardGrid(mapPanel_, 2);
             mapPanel_->setSpacingBefore(grid, 12);
             for (const auto& it : d->artists) {
-                // A chart artist opens its YouTube Music page (play: its songs); MusicBrainz' artist its MusicBrainz page.
+                // A chart artist opens its YouTube Music page, MusicBrainz' artist its MusicBrainz page; play: its songs.
                 const Route open{RouteKind::Artist, it.id};
                 auto* card = grid->add<MediaCard>(toWide(it.title), toWide(it.subtitle), it.images, MediaCard::Shape::Circle, Placeholder::Artist);
                 card->previewTarget = preview::collectionTarget(open, toWide(it.title), it.images);
                 card->onOpen = [open] { ctx().router->navigate(open); };
-                if (!d->musicBrainz) card->onPlay = [id = it.id] { ctx().router->navigate({RouteKind::Artist, id + "#play"}); };
+                card->onPlay = [id = it.id] { ctx().router->navigate({RouteKind::Artist, id + "#play"}); };
             }
         }
         if (!d->playlists.empty()) {
