@@ -304,6 +304,12 @@ const char* const kUnwantedPhrases[] = {
     "shorts", "edit audio", "mix", "megamix", "medley",
 };
 
+// Film songs come out in several languages under one title ("Saahore Baahubali" in Telugu, Tamil and Hindi), each
+// release naming its language: "Baahubali 2 - The Conclusion (Hindi)". Their English names, as uploads write them.
+const char* const kSongLanguages[] = {
+    "hindi", "tamil", "telugu", "malayalam", "kannada", "bengali", "marathi", "punjabi", "gujarati", "bhojpuri", "odia",
+};
+
 } // namespace
 
 std::string TrackMatcher::buildQuery(const TrackQuery& query) {
@@ -323,6 +329,10 @@ std::vector<TrackCandidate> TrackMatcher::rank(const TrackQuery& query,
     const auto primaryArtist = query.artists.empty() ? std::string() : query.artists.front();
     const auto primaryArtistTokens = tokens(primaryArtist);
     const auto primaryArtistCompact = compact(primaryArtist);
+    std::vector<const char*> askedLanguages;   // the languages the catalog title / album names
+    for (const char* language : kSongLanguages)
+        if (containsPhrase(fullQueryText, language))
+            askedLanguages.push_back(language);
 
     std::vector<TrackCandidate> candidates;
     std::unordered_set<std::string> seen;
@@ -418,6 +428,22 @@ std::vector<TrackCandidate> TrackMatcher::rank(const TrackQuery& query,
             if (containsPhrase(titleText, phrase) && !containsPhrase(fullQueryText, phrase)) {
                 note(std::string("unwanted '") + phrase + "'", unwanted == 0 ? -25 : -10);
                 ++unwanted;
+            }
+        }
+
+        // Another language version: the catalog names the song's language, the video (or its channel) another one and
+        // not this one. Naming the same one is the version asked for. Nothing named by the catalog: no signal.
+        if (!askedLanguages.empty()) {
+            const bool asked = std::any_of(askedLanguages.begin(), askedLanguages.end(),
+                                           [&](const char* language) { return containsPhrase(titleAndChannel, language); });
+            if (asked) {
+                note("language asked for", 5);
+            } else {
+                for (const char* language : kSongLanguages)
+                    if (containsPhrase(titleAndChannel, language)) {
+                        note(std::string("other language '") + language + "'", -25);
+                        break;
+                    }
             }
         }
 

@@ -2278,6 +2278,7 @@
   "Bir uygulama aygıtı özel modda kullanıyor. O bırakınca tekrar dene ya da mikrofonu seç.": "어떤 앱이 장치를 단독 모드로 사용 중입니다. 해제되면 다시 시도하거나 마이크를 선택하세요.",
   "Mikrofon izni kapalı": "마이크 접근이 꺼져 있습니다",
   "Windows Ayarları › Gizlilik ve güvenlik › Mikrofon'da masaüstü uygulamalarının mikrofona erişimini aç.": "Windows 설정 › 개인 정보 및 보안 › 마이크에서 데스크톱 앱의 마이크 접근을 켜세요.",
+  "Sistem Ayarları › Gizlilik ve Güvenlik › Mikrofon'da ShadeTube'a izin ver.": "시스템 설정 › 개인정보 보호 및 보안 › 마이크에서 ShadeTube를 허용하세요.",
   "Ses sunucusu mikrofona erişimi reddetti. Sistem ayarlarında ShadeTube'un mikrofonu kullanmasına izin ver.": "사운드 서버가 마이크 접근을 거부했어요. 시스템 설정에서 ShadeTube가 마이크를 쓸 수 있게 허용하세요.",
   "Ayarları aç": "설정 열기",
   "Tanıma hizmetine ulaşılamadı": "인식 서비스에 연결할 수 없습니다",
@@ -2869,6 +2870,7 @@
   "C++ ile yazılmış yerel Linux uygulaması. Katalog: MusicBrainz, Cover Art Archive, ListenBrainz ve Wikimedia Commons (açık veri). Ses: YouTube (YoutubeExplode C++). Sözler: LRCLIB.": "C++로 만든 네이티브 Linux 앱이에요. 카탈로그: MusicBrainz, Cover Art Archive, ListenBrainz, Wikimedia Commons(오픈 데이터). 오디오: YouTube(YoutubeExplode C++). 가사: LRCLIB.",
   "Oturum açınca ShadeTube kendiliğinden açılır.": "로그인하면 ShadeTube가 자동으로 열려요.",
   "Şu an masaüstünün başlangıç uygulamaları ayarında kapalı; kapatıp açarsan yeniden etkinleşir.": "현재 데스크톱의 자동 시작 앱 설정에서 꺼져 있어요. 껐다가 다시 켜면 다시 활성화돼요.",
+  "Şu an Sistem Ayarları › Genel › Giriş Öğeleri'nde kapalı; ShadeTube'a orada izin ver.": "현재 시스템 설정 › 일반 › 로그인 항목에서 꺼져 있습니다. 그곳에서 ShadeTube를 허용하세요.",
   "Oturum açınca başlat": "로그인 시 실행",
   "Oturum açılırken pencere gösterilmez: ShadeTube sistem tepsisinde bekler, kaldığın sıra yüklü ama duraklatılmış olur.": "로그인할 때 시작하면 창이 열리지 않아요. ShadeTube는 대기열을 불러온 채 일시정지 상태로 시스템 트레이에서 기다려요.",
   "Sistem tepsisi, mini oynatıcı, oturum açınca başlat": "시스템 트레이, 미니 플레이어, 로그인 시 실행",
@@ -2904,5 +2906,6 @@
   "Oturum YouTube Music'e sorularak doğrulanır, sonra bu bilgisayarda şifrelenmiş olarak saklanır.": "세션을 YouTube Music에 확인한 뒤 이 컴퓨터에 암호화해서 저장해요.",
   "Önce Cookie başlığını yapıştır.": "먼저 Cookie 헤더를 붙여넣으세요.",
   "Sınırlar": "제한 사항",
-  "Google, Recap'e neyin sayıldığını açıklamıyor: şarkılar geçmişinde görünür, ama Recap'te (özellikle dinleme süresinde) nasıl sayılacakları garanti değil. Resmî olmayan bir arayüz kullanıldığı için Google tarafındaki bir değişiklik bunu ShadeTube güncellenene kadar bozabilir.": "Google은 Recap에 무엇이 반영되는지 밝히지 않아요. 곡은 재생 기록에 나타나지만 Recap에서 어떻게 집계될지(특히 청취 시간)는 보장되지 않아요. 비공식 인터페이스를 쓰기 때문에 Google 쪽 변경으로 ShadeTube가 업데이트될 때까지 작동하지 않을 수 있어요."
+  "Google, Recap'e neyin sayıldığını açıklamıyor: şarkılar geçmişinde görünür, ama Recap'te (özellikle dinleme süresinde) nasıl sayılacakları garanti değil. Resmî olmayan bir arayüz kullanıldığı için Google tarafındaki bir değişiklik bunu ShadeTube güncellenene kadar bozabilir.": "Google은 Recap에 무엇이 반영되는지 밝히지 않아요. 곡은 재생 기록에 나타나지만 Recap에서 어떻게 집계될지(특히 청취 시간)는 보장되지 않아요. 비공식 인터페이스를 쓰기 때문에 Google 쪽 변경으로 ShadeTube가 업데이트될 때까지 작동하지 않을 수 있어요.",
+  "Şarkı, sanatçı ya da YouTube bağlantısı ara": "노래, 아티스트 또는 YouTube 링크 검색"
 }

@@ -56,6 +56,18 @@ inline int accept4(int fd, sockaddr* addr, socklen_t* len, int flags) {
 // only). Nothing in the tree has one; a new one would need another name, or the call made as `(socket)(...)`.
 #define socket(domain, type, protocol) st_mac_socket(domain, type, protocol)
 
+// pipe2(): Darwin has it only from macOS 27 on (the macOS 26 SDK doesn't declare it), so pipe() + fcntl on both ends,
+// which also keeps the binary running on older macOS.
+inline int st_mac_pipe2(int fds[2], int flags) {
+    if (pipe(fds) != 0) return -1;
+    for (int i = 0; i < 2; ++i) {
+        if (flags & O_NONBLOCK) fcntl(fds[i], F_SETFL, fcntl(fds[i], F_GETFL) | O_NONBLOCK);
+        if (flags & O_CLOEXEC) fcntl(fds[i], F_SETFD, FD_CLOEXEC);
+    }
+    return 0;
+}
+#define pipe2(fds, flags) st_mac_pipe2(fds, flags)
+
 #endif
 
 #if defined(__APPLE__) && defined(__cplusplus)

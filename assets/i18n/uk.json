@@ -2700,6 +2700,7 @@
   "Bir uygulama aygıtı özel modda kullanıyor. O bırakınca tekrar dene ya da mikrofonu seç.": "Застосунок використовує пристрій у монопольному режимі. Спробуй знову, коли він його звільнить, або вибери мікрофон.",
   "Mikrofon izni kapalı": "Доступ до мікрофона вимкнено",
   "Windows Ayarları › Gizlilik ve güvenlik › Mikrofon'da masaüstü uygulamalarının mikrofona erişimini aç.": "Увімкни доступ до мікрофона для класичних застосунків: Параметри Windows › Конфіденційність і захист › Мікрофон.",
+  "Sistem Ayarları › Gizlilik ve Güvenlik › Mikrofon'da ShadeTube'a izin ver.": "Дозволь ShadeTube у Системних параметрах › Приватність і безпека › Мікрофон.",
   "Ses sunucusu mikrofona erişimi reddetti. Sistem ayarlarında ShadeTube'un mikrofonu kullanmasına izin ver.": "Звуковий сервер не надав доступу до мікрофона. Дозволь ShadeTube використовувати мікрофон у налаштуваннях системи.",
   "Ayarları aç": "Відкрити параметри",
   "Tanıma hizmetine ulaşılamadı": "Не вдалося з'єднатися зі службою розпізнавання",
@@ -3439,6 +3440,7 @@
   "C++ ile yazılmış yerel Linux uygulaması. Katalog: MusicBrainz, Cover Art Archive, ListenBrainz ve Wikimedia Commons (açık veri). Ses: YouTube (YoutubeExplode C++). Sözler: LRCLIB.": "Нативна програма для Linux на C++. Каталог: MusicBrainz, Cover Art Archive, ListenBrainz і Wikimedia Commons (відкриті дані). Звук: YouTube (YoutubeExplode C++). Тексти: LRCLIB.",
   "Oturum açınca ShadeTube kendiliğinden açılır.": "ShadeTube запускається сам під час входу в систему.",
   "Şu an masaüstünün başlangıç uygulamaları ayarında kapalı; kapatıp açarsan yeniden etkinleşir.": "Зараз це вимкнено в налаштуваннях автозапуску вашого робочого столу; вимкніть і знову увімкніть, щоб повернути.",
+  "Şu an Sistem Ayarları › Genel › Giriş Öğeleri'nde kapalı; ShadeTube'a orada izin ver.": "Зараз вимкнено в Системних параметрах › Загальні › Елементи входу; дозволь ShadeTube там.",
   "Oturum açınca başlat": "Запускати під час входу в систему",
   "Oturum açılırken pencere gösterilmez: ShadeTube sistem tepsisinde bekler, kaldığın sıra yüklü ama duraklatılmış olur.": "Під час запуску після входу в систему вікно не відкривається: ShadeTube чекає в системному треї, черга завантажена, але на паузі.",
   "Sistem tepsisi, mini oynatıcı, oturum açınca başlat": "Системний трей, мініплеєр, запуск під час входу в систему",
@@ -3474,5 +3476,6 @@
   "Oturum YouTube Music'e sorularak doğrulanır, sonra bu bilgisayarda şifrelenmiş olarak saklanır.": "Сеанс перевіряється на YouTube Music, а потім зберігається на цьому комп'ютері в зашифрованому вигляді.",
   "Önce Cookie başlığını yapıştır.": "Спершу вставте заголовок Cookie.",
   "Sınırlar": "Обмеження",
-  "Google, Recap'e neyin sayıldığını açıklamıyor: şarkılar geçmişinde görünür, ama Recap'te (özellikle dinleme süresinde) nasıl sayılacakları garanti değil. Resmî olmayan bir arayüz kullanıldığı için Google tarafındaki bir değişiklik bunu ShadeTube güncellenene kadar bozabilir.": "Google не повідомляє, що враховується в Recap: треки з'являються в історії, але як Recap їх урахує (особливо час прослуховування), не гарантовано. Використовується неофіційний інтерфейс, тому зміна на боці Google може порушити роботу, доки ShadeTube не оновиться."
+  "Google, Recap'e neyin sayıldığını açıklamıyor: şarkılar geçmişinde görünür, ama Recap'te (özellikle dinleme süresinde) nasıl sayılacakları garanti değil. Resmî olmayan bir arayüz kullanıldığı için Google tarafındaki bir değişiklik bunu ShadeTube güncellenene kadar bozabilir.": "Google не повідомляє, що враховується в Recap: треки з'являються в історії, але як Recap їх урахує (особливо час прослуховування), не гарантовано. Використовується неофіційний інтерфейс, тому зміна на боці Google може порушити роботу, доки ShadeTube не оновиться.",
+  "Şarkı, sanatçı ya da YouTube bağlantısı ara": "Пошук пісні, виконавця або посилання YouTube"
 }

@@ -67,6 +67,29 @@ TEST(TrackMatcher_keeps_variants_the_catalog_asked_for) {
     CHECK_EQ(bestId(ranked), std::string("cccccccccc2"));  // "live" is not penalized when requested
 }
 
+TEST(TrackMatcher_prefers_the_language_version_the_catalog_names) {
+    Music::TrackMatcher matcher{YoutubeClient()};
+    const std::vector<Search::VideoSearchResult> results{
+        video("llllllllll1", "Saahore Baahubali Full Video Song | Baahubali 2 Telugu", "Lahari Music", seconds(322)),
+        video("llllllllll2", "Saahore Baahubali Full Video Song | Baahubali 2 Tamil", "Lahari Music", seconds(322)),
+        video("llllllllll3", "Saahore Baahubali Full Video Song | Baahubali 2 Hindi", "Zee Music", seconds(322)),
+    };
+    // The album names the language: that version wins, the others are far behind.
+    auto ranked = matcher.rank({"Saahore Baahubali", {"M. M. Keeravani"}, seconds(322), "Baahubali 2 - The Conclusion (Hindi)"},
+                               results);
+    CHECK_EQ(bestId(ranked), std::string("llllllllll3"));
+    CHECK(ranked[1].score < ranked.front().score - 25);
+    // The channel says it too.
+    ranked = matcher.rank({"Saahore Baahubali", {"M. M. Keeravani"}, seconds(322), "Baahubali 2 (Tamil)"},
+                          {video("mmmmmmmmmm1", "Saahore Baahubali | Baahubali 2", "Lahari Music Telugu", seconds(322)),
+                           video("mmmmmmmmmm2", "Saahore Baahubali | Baahubali 2", "Lahari Music Tamil", seconds(322))});
+    CHECK_EQ(bestId(ranked), std::string("mmmmmmmmmm2"));
+    // No language named by the catalog: the language words change nothing (YouTube's order decides between equals).
+    ranked = matcher.rank({"Saahore Baahubali", {"M. M. Keeravani"}, seconds(322), "Baahubali 2 - The Conclusion"}, results);
+    CHECK_EQ(bestId(ranked), std::string("llllllllll1"));
+    CHECK(ranked.front().score - ranked.back().score < 2);
+}
+
 #ifdef _WIN32   // Unicode folding uses Windows' normalization and case mapping; elsewhere only ASCII is folded.
 
 TEST(TrackMatcher_normalize_folds_case_and_diacritics) {

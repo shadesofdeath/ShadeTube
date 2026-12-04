@@ -2500,6 +2500,7 @@
   "Bir uygulama aygıtı özel modda kullanıyor. O bırakınca tekrar dene ya da mikrofonu seç.": "Une appli utilise le périphérique en mode exclusif. Réessaie quand elle le libère, ou choisis le micro.",
   "Mikrofon izni kapalı": "L'accès au micro est désactivé",
   "Windows Ayarları › Gizlilik ve güvenlik › Mikrofon'da masaüstü uygulamalarının mikrofona erişimini aç.": "Active l'accès au micro pour les applications de bureau dans Paramètres Windows › Confidentialité et sécurité › Microphone.",
+  "Sistem Ayarları › Gizlilik ve Güvenlik › Mikrofon'da ShadeTube'a izin ver.": "Autorise ShadeTube dans Réglages Système › Confidentialité et sécurité › Microphone.",
   "Ses sunucusu mikrofona erişimi reddetti. Sistem ayarlarında ShadeTube'un mikrofonu kullanmasına izin ver.": "Le serveur de son a refusé l'accès au micro. Autorise ShadeTube à utiliser le micro dans les paramètres du système.",
   "Ayarları aç": "Ouvrir les paramètres",
   "Tanıma hizmetine ulaşılamadı": "Impossible de joindre le service de reconnaissance",
@@ -3174,6 +3175,7 @@
   "C++ ile yazılmış yerel Linux uygulaması. Katalog: MusicBrainz, Cover Art Archive, ListenBrainz ve Wikimedia Commons (açık veri). Ses: YouTube (YoutubeExplode C++). Sözler: LRCLIB.": "Application Linux native écrite en C++. Catalogue : MusicBrainz, Cover Art Archive, ListenBrainz et Wikimedia Commons (données ouvertes). Audio : YouTube (YoutubeExplode C++). Paroles : LRCLIB.",
   "Oturum açınca ShadeTube kendiliğinden açılır.": "ShadeTube s'ouvre tout seul à l'ouverture de session.",
   "Şu an masaüstünün başlangıç uygulamaları ayarında kapalı; kapatıp açarsan yeniden etkinleşir.": "C'est actuellement désactivé dans les applications de démarrage de ton bureau ; désactive puis réactive cette option pour le rétablir.",
+  "Şu an Sistem Ayarları › Genel › Giriş Öğeleri'nde kapalı; ShadeTube'a orada izin ver.": "Désactivé pour l'instant dans Réglages Système › Général › Ouverture; autorise ShadeTube à cet endroit.",
   "Oturum açınca başlat": "Lancer à l'ouverture de session",
   "Oturum açılırken pencere gösterilmez: ShadeTube sistem tepsisinde bekler, kaldığın sıra yüklü ama duraklatılmış olur.": "Au lancement avec la session, aucune fenêtre ne s'ouvre : ShadeTube attend dans la zone de notification, ta file d'attente chargée mais en pause.",
   "Sistem tepsisi, mini oynatıcı, oturum açınca başlat": "Zone de notification, mini-lecteur, lancement à l'ouverture de session",
@@ -3209,5 +3211,6 @@
   "Oturum YouTube Music'e sorularak doğrulanır, sonra bu bilgisayarda şifrelenmiş olarak saklanır.": "La session est vérifiée auprès de YouTube Music, puis conservée, chiffrée, sur cet ordinateur.",
   "Önce Cookie başlığını yapıştır.": "Colle d'abord l'en-tête Cookie.",
   "Sınırlar": "Limites",
-  "Google, Recap'e neyin sayıldığını açıklamıyor: şarkılar geçmişinde görünür, ama Recap'te (özellikle dinleme süresinde) nasıl sayılacakları garanti değil. Resmî olmayan bir arayüz kullanıldığı için Google tarafındaki bir değişiklik bunu ShadeTube güncellenene kadar bozabilir.": "Google ne dit pas ce qui compte pour Recap : les titres apparaissent dans ton historique, mais la façon dont Recap les compte (surtout le temps d'écoute) n'est pas garantie. Cela passe par une interface non officielle : un changement côté Google peut le casser jusqu'à la mise à jour de ShadeTube."
+  "Google, Recap'e neyin sayıldığını açıklamıyor: şarkılar geçmişinde görünür, ama Recap'te (özellikle dinleme süresinde) nasıl sayılacakları garanti değil. Resmî olmayan bir arayüz kullanıldığı için Google tarafındaki bir değişiklik bunu ShadeTube güncellenene kadar bozabilir.": "Google ne dit pas ce qui compte pour Recap : les titres apparaissent dans ton historique, mais la façon dont Recap les compte (surtout le temps d'écoute) n'est pas garantie. Cela passe par une interface non officielle : un changement côté Google peut le casser jusqu'à la mise à jour de ShadeTube.",
+  "Şarkı, sanatçı ya da YouTube bağlantısı ara": "Chercher un titre, un artiste ou un lien YouTube"
 }

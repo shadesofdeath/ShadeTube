@@ -614,6 +614,8 @@ private:
                 title = tr(L"Mikrofon izni kapalı");
 #ifdef _WIN32
                 line = tr(L"Windows Ayarları › Gizlilik ve güvenlik › Mikrofon'da masaüstü uygulamalarının mikrofona erişimini aç.");
+#elif defined(__APPLE__)   // recognize/Capture_mac: the microphone permission was denied
+                line = tr(L"Sistem Ayarları › Gizlilik ve Güvenlik › Mikrofon'da ShadeTube'a izin ver.");
 #else   // recognize/Capture_linux: PulseAudio's PA_ERR_ACCESS
                 line = tr(L"Ses sunucusu mikrofona erişimi reddetti. Sistem ayarlarında ShadeTube'un mikrofonu kullanmasına izin ver.");
 #endif
@@ -621,6 +623,12 @@ private:
                 action = tr(L"Ayarları aç");
                 actionIcon = "external-link";
                 act = [] { sysopen::url(std::wstring_view(L"ms-settings:privacy-microphone")); };
+#elif defined(__APPLE__)
+                action = tr(L"Ayarları aç");
+                actionIcon = "external-link";
+                act = [] {
+                    sysopen::url(std::wstring_view(L"x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"));
+                };
 #else   // recognize/Capture_linux: PulseAudio's PA_ERR_ACCESS
                 line = tr(L"Ses sunucusu mikrofona erişimi reddetti. Sistem ayarlarında ShadeTube'un mikrofonu kullanmasına izin ver.");
 #endif
