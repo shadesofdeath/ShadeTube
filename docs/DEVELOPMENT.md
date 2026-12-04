@@ -88,8 +88,8 @@ backend or at volume 0.
 ### macOS
 
 macOS builds the Linux sources with Homebrew's libraries and Apple clang ([3.88](#388-macos-port); Apple Silicon,
-built and run on macOS 27). The app links those libraries (no self-contained or signed bundle yet), so it runs where
-it was built.
+built and run on macOS 27). The build and `make-app.sh`'s app link those libraries, so they run where they were built;
+`bundle-app.sh` makes a self-contained, ad-hoc signed `ShadeTube.app` that runs without Homebrew.
 
 ```sh
 brew install ninja pkgconf glib libsecret curl openssl@3 ffmpeg gtk4 librsvg icu4c webp jpeg-turbo libpng \
@@ -98,6 +98,8 @@ brew install ninja pkgconf glib libsecret curl openssl@3 ffmpeg gtk4 librsvg icu
 ./build-mac.sh Release st_core        # one target
 packaging/macos/make-app.sh build/mac-debug   # -> build/mac-debug/ShadeTube.app (Info.plist, icon, ad-hoc signature)
 SHADETUBE_DATA_DIR=/tmp/st-dev build/mac-debug/ShadeTube.app/Contents/MacOS/shadetube   # a sandbox profile
+./build-mac.sh Release && packaging/macos/bundle-app.sh build/mac-release   # self-contained: libraries + GTK data
+packaging/macos/check-bundle.sh --launch build/mac-release/ShadeTube.app   # no Homebrew left in it; starts without it
 ```
 
 User data follows the Linux layout (`~/.local/share/ShadeTube`, `~/.config/ShadeTube`, `~/.cache/ShadeTube`, logs in
@@ -5730,8 +5732,38 @@ FFmpeg, libcurl, OpenSSL, libsecret, ICU) build it. Windows and Linux build exac
     binary outside a bundle has no usage description to ask with: the terminal's permission holds then. The system
     sound isn't captured yet (a Core Audio process tap, macOS 14.4+): `start()` reports NoDevice for it.
 - **Packaging**: `packaging/macos/make-app.sh` wraps a build into `ShadeTube.app` (Info.plist with the bundle id
-  `io.github.shadesofdeath.ShadeTube`, the icon from the Linux 512 px PNG, an ad-hoc signature). Not yet: bundling the
-  Homebrew libraries, a Developer ID signature, notarization, a `.dmg`.
+  `io.github.shadesofdeath.ShadeTube`, the icon from the Linux 512 px PNG, an ad-hoc signature), linking Homebrew's
+  libraries. `packaging/macos/bundle-app.sh` (issue #17) makes that app self-contained:
+  - **Libraries**: every non-system library the binary needs, transitively (74 on Homebrew of December 2026: GTK,
+    FFmpeg and their dependencies, ~112 MB), is copied into `Contents/Frameworks` under its install name's file name;
+    each reference becomes `@rpath/<name>` (`otool` / `install_name_tool`, no extra tool), Homebrew's rpaths go, and the
+    binary gets `@executable_path/../Frameworks` (a library `@loader_path`, a loader `@loader_path/../../Frameworks`).
+    `@rpath` / `@loader_path` references are resolved as dyld does, against the original file's location.
+  - **GTK's runtime data** in `Contents/Resources`: the gdk-pixbuf loaders (GIF, TIFF, BMP, ICO, SVG through librsvg
+    ...; PNG / JPEG are built in) in `Contents/PlugIns/gdk-pixbuf` with a `loaders.cache` that Homebrew's
+    `gdk-pixbuf-query-loaders` wrote and whose paths are relative to `Contents`; GTK's GSettings schemas, compiled;
+    `share/gtk-4.0` and the hicolor theme's index (GTK's own icons are built in); fontconfig's `fonts.conf` and `conf.d`
+    without Homebrew's cache folder (the cache goes to `~/.cache/fontconfig`).
+  - **At startup** (`main_linux.cpp`, macOS only, before anything reads them): when `Contents/Resources` has the
+    `loaders.cache`, the app writes a copy with absolute paths to its temp folder (`$TMPDIR/ShadeTube-loaders-<hash of
+    the bundle path>.cache`, replaced atomically; gdk-pixbuf takes no relative ones) and sets `GDK_PIXBUF_MODULE_FILE`,
+    `XDG_DATA_DIRS`, `GSETTINGS_SCHEMA_DIR`, `GTK_DATA_PREFIX` / `GTK_EXE_PREFIX`, `GIO_MODULE_DIR` (an empty folder)
+    and `FONTCONFIG_PATH` / `FONTCONFIG_FILE` to the bundle's, so a Mac that has Homebrew doesn't mix its files in
+    either. A build-folder binary or `make-app.sh`'s app finds no such file and keeps GLib's / GTK's defaults.
+  - **TLS** needs no bundled certificates: Homebrew's libcurl verifies with the system's trust store (Apple SecTrust)
+    when no CA file is configured.
+  - **Signing**: ad-hoc, every library and loader first, then the bundle (`install_name_tool` invalidates the old
+    signatures, and Apple Silicon refuses to run an invalid one).
+  - **`packaging/macos/check-bundle.sh`** (for CI too): fails if any Mach-O file names `/opt/homebrew` or `/usr/local`
+    in a load command, an `@rpath` library is missing from `Frameworks`, a data file points at Homebrew or the
+    signature doesn't verify. `--launch` also starts the app (throwaway profile, null audio backend, `--screenshot
+    4000`, which saves the PNG and exits by itself) under `sandbox-exec` with `/opt/homebrew` and `/usr/local`
+    unreadable, and fails unless the screenshot is saved, every library loaded (`DYLD_PRINT_LIBRARIES`) is the bundle's
+    or the system's, and no fontconfig error or GLib critical is printed.
+
+  Not yet: the CI job and the `.dmg` (step 2 of #17), the README's note on the first launch of an ad-hoc signed app
+  (step 3), Intel Macs, a Developer ID signature and notarization, GTK's translations (its own texts: the file dialogs
+  are the system's) and stripping the libraries.
 - **Start at login** ("Oturum açınca başlat", `app/Autostart_linux.cpp` + `Autostart_mac.mm`): a launchd agent,
   `~/Library/LaunchAgents/io.github.shadesofdeath.ShadeTube.plist` with ProgramArguments `["<exe>", "--autostart"]` and
   RunAtLoad, in place of the XDG entry (the parsing and `sync()` are Linux's). The exe is `paths::executable()`
@@ -5745,7 +5777,12 @@ FFmpeg, libcurl, OpenSSL, libsecret, ICU) build it. Windows and Linux build exac
   icon and its menu; from ShadeTube.app with a sandbox profile, the song notifications (permission prompt, cover,
   Next skips, Like saves to Spotify, after a song's end and after F9), song recognition from the microphone (a 1 kHz
   tone recorded at 1 kHz / 16 kHz through `Capture`; a song from a phone at a webcam's microphone matched in 4.4 s),
-  the output moving from a Bluetooth speaker to the Mac's own speakers pausing playback.
+  the output moving from a Bluetooth speaker to the Mac's own speakers pausing playback. The self-contained app
+  (Release): `check-bundle.sh --launch` passes (75 images from the bundle, none from Homebrew) and
+  its screenshot is byte for byte the Homebrew-linked build's; without the startup variables fontconfig found no
+  configuration. A test program on the bundle's own libraries in the same sandbox decoded a GIF, a TIFF and an SVG
+  through the bundled loaders, found GTK's FileChooser schema and fetched an HTTPS page; without the variables the GIF
+  and the schema failed. Not checked: a Mac that never had Homebrew (the sandbox stands in for it), Intel.
 
 ### 3.89 YouTube Music listening history
 

@@ -1,5 +1,6 @@
 #!/bin/sh
-# Wraps a macOS build into ShadeTube.app (development use: links Homebrew's libraries, not self-contained yet).
+# Wraps a macOS build into ShadeTube.app (development use: links Homebrew's libraries; bundle-app.sh makes it
+# self-contained).
 #   packaging/macos/make-app.sh build/mac-debug   ->   build/mac-debug/ShadeTube.app
 set -e
 BUILD=${1:-build/mac-debug}
