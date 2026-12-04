@@ -159,7 +159,8 @@ ShadeTube/
 │                                Tempo (BPM estimate of audio, 3.65), MediaFeed (what a cast device fetches: the
 │                                stream's bytes or decoded PCM as WAV / L16, 3.74), AutoMix (beat-matched transitions, 3.80),
 │                                Key + KeyNotation (musical key, energy, 3.82),
-│                                ParametricEq (headphone correction, 3.66), SpeechDsp (podcast silence trimming / voice boost, 3.67)
+│                                ParametricEq (headphone correction, 3.66), SpeechDsp (podcast silence trimming / voice boost, 3.67),
+│                                Crossfeed (headphone crossfeed, 3.91)
 │   lyrics/      st_lyrics       LRCLIB client, LRC / Spotify / ID3 lyrics parsers, local lyrics, offsets, translation,
 │                                romanization (Romanize, 3.63); the synchronizer's draft, LRCLIB publishing, Genius'
 │                                lyrics search (3.58), SongFacts (Genius' song page: description + related songs, 3.76)
@@ -206,7 +207,7 @@ ShadeTube/
 │                                JamCrypto, JamInvite, JamProtocol, JamSync), Blend + Blends + BlendPage (Blend, 3.50),
 │                                Recognition + RecognizeUi (Şarkıyı tanı, 3.59),
 │                                RuleLists + RuleListsPage + RuleSources (Kurallı listeler, 3.64), Bpm + BpmStore (tempo, key, 3.65),
-│                                AutoEq + HeadphoneEqSettings (Kulaklık düzeltmesi, 3.66), PodcastChapters + PodcastExtras +
+│                                AutoEq + HeadphoneEqSettings (Kulaklık düzeltmesi, 3.66; the Crossfeed row, 3.91), PodcastChapters + PodcastExtras +
 │                                PodcastChapterList (podcast chapters / transcripts / speech, 3.67),
 │                                HomeLayout + HomeCustomize (Ana sayfayı düzenle, the support card; 3.69, 3.73),
 │                                AudioFocus + AudioFocusUi (headphones, calls; 3.70), Snooze (3.71),
@@ -224,7 +225,7 @@ ShadeTube/
 │                                build-host packer), SetupUi + main
 └─ tests/                        console test programs (not shipped, see 5.2): accounts, altsource, artistinfo, audio,
                                  audiocache, audiodsp, autoeq, automix, blend, browse, cast, codecs, collections,
-                                 contentfilter, credits, downloads, gpuloss, headers, history, homecontrols, icons,
+                                 contentfilter, credits, crossfeed, downloads, gpuloss, headers, history, homecontrols, icons,
                                  jam, key, library, links, lists, liveaudio, localfiles, lyrics, lyricsview, matching,
                                  memory, micro, miniplayer, musicbrainz, network, newreleases, nowplaying, pagetx,
                                  playback, podcasts, popups, preview, proxy, queues, queueundo, radio, recognize,
@@ -479,7 +480,7 @@ gets `src/<module>/CMakeLists.txt`, links only what it uses and is added to this
 4. `AudioEngine::open()`: `ProgressiveBuffer` (ranged download) → the built-in decoder for Opus / Vorbis in WebM,
    Matroska and Ogg (3.52), else `MfByteStream` → MF Source Reader → float PCM → [podcast silence trimming, 3.67] →
    [crossfade mix] → [podcast voice boost] → equalizer → headphone correction (3.66) → volume
-   ramp / loudness gain → look-ahead limiter → WASAPI event-driven, shared (or exclusive, 3.53), on the Windows default
+   ramp / loudness gain → [crossfeed, 3.91] → look-ahead limiter → WASAPI event-driven, shared (or exclusive, 3.53), on the Windows default
    device or the one picked in *Ayarlar › Ses*. A fragmented MP4 whose track has an edit list (some Art Tracks' AAC
    140, YouTube's media time 1600 at 44.1 kHz, the encoder's priming) is one Media Foundation's MPEG-4 source presents
    no sample of (the song "ended" at 0:00 before 0.11.0): `audio::Decoder` opens it on a view of the buffer with the
@@ -564,6 +565,8 @@ gets `src/<module>/CMakeLists.txt`, links only what it uses and is added to this
   (±1 ms instead of WSOLA's ±10 ms).
 - **Output device** (`Settings.outputDeviceId` / `outputDeviceName`): `WasapiOutput` opens that endpoint while it is
   active, else the default, and its notifier reopens on the preferred device when it comes back.
+- **Crossfeed** (`Settings.crossfeed`, *Kapalı / Hafif / Orta / Güçlü*): headphone crossfeed on the whole output block
+  before the limiter, applied live with a 20 ms ramp (3.91).
 
 ### 3.5 Spotify integration
 
@@ -5912,6 +5915,65 @@ in `app/YtmHistoryUi.cpp`.
   local page. `ytmhistory_test` (5.2) runs the service against a fake music.youtube.com; `login_test` checks the
   whole-jar capture on both platforms.
 
+### 3.91 Headphone crossfeed (Kulaklık crossfeed)
+
+On headphones each ear hears only its own channel, so an instrument panned hard to one side (common on old stereo
+records) sits inside one ear: unnatural, and tiring over hours. From loudspeakers both ears hear both speakers, the far
+ear a little later and with less treble. Crossfeed puts that back (B. B. Bauer's stereophonic-to-binaural network,
+1961; what libbs2b, foobar2000 and Roon offer): each channel gets a low-passed, slightly delayed, attenuated copy of
+the other. `audio/Crossfeed` (the filter; `crossfeed_test`), the row in `app/HeadphoneEqSettings.cpp`
+(`buildCrossfeedRow`), `Settings::crossfeed`. No new dependency, no network.
+
+- **Filter** (written here, double precision, one filter per stereo pair): the cross path X is a first-order low-pass
+  at the preset's level g (bilinear transform, prewarped: the -3 dB corner is exact at any rate); the direct path is
+  its complement 1 − X, a first-order high shelf (1 − g in the bass, 1 in the treble). So `L' = L + X·(R − L)`,
+  `R' = R − X·(R − L)`: one low-pass on the difference signal, a few multiplications per frame. L' + R' = L + R: a
+  centred (mono) sound passes bit for bit; only the side signal narrows, by 1 − 2g in the bass, not at all in the
+  treble. The presets are libbs2b's (corner, and its "feed level": direct minus cross in the bass,
+  `20·log10((1 − g) / g)`), and the bass levels equal bs2b's normalised ones; bs2b instead leaves a centred sound's
+  treble 1-2 dB lower (its direct path is a separate shelf), here the direct path is the exact complement:
+
+  | Segment | Corner | Feed level | Cross / direct in the bass | Side in the bass | Origin |
+  |---|---|---|---|---|---|
+  | Hafif | 650 Hz | 9.5 dB | −12.0 / −2.5 dB | −6.0 dB | Jan Meier's (bs2b `jmeier`): the smallest change |
+  | Orta | 700 Hz | 6 dB | −9.5 / −3.5 dB | −9.6 dB | Chu Moy's analog crossfeed (bs2b `cmoy`) |
+  | Güçlü | 700 Hz | 4.5 dB | −8.6 / −4.1 dB | −11.9 dB | bs2b's default: loudspeakers at ±30°, ~3 m away |
+
+  A higher feed level is *less* crossfeed, so the segments run Jan Meier → Chu Moy → bs2b default.
+- **Delay**: the cross path's delay is the low-pass's own group delay, 1 / (2π·fc) in the bass: 245 µs at 650 Hz,
+  227 µs at 700 Hz, about the interaural delay of a loudspeaker 30° off centre (Woodworth: ~260 µs). No separate
+  delay line: a pure delay on top of it would make 1 − 2X rise above 1 around 1-3 kHz (the side signal widened there).
+- **Engine** (`AudioEngine::setCrossfeed`, an atomic read every block): the whole stereo device block, after the
+  preview voice is mixed in and before the limiter. On the device block rather than per track, so the pause / seek
+  tail, a crossfade's or AutoMix's outgoing song, the preview and the current track share one filter state and nothing
+  is handed over at a boundary; time stretching, AutoMix's crossovers and the equalizers all run before it (it is
+  linear and treats both channels alike, so the per-channel equalizers and the volume commute with it). Changes ramp
+  over 20 ms (the level and the pole move linearly; the low-pass keeps unity gain at DC throughout), a change mid-ramp
+  ramps on from where it is, so a click on a segment while playing never clicks in the sound. Output start (after a
+  pause, a device reopen) clears its state and takes the preset as it is: the output fades in from silence anyway.
+  Exclusive mode reopens the device at each track's rate: the coefficients follow it. Stereo only: a mono track (the
+  device opens mono) or a multichannel output passes untouched. Float-safe: its state is flushed under 1e-15 (no
+  subnormals in silence, none produced from tiny inputs) and cleared if it ever goes non-finite. The **visualizer**
+  (spectrum, waveform, beats) taps before it, as before the volume, and reads the mono mix (L + R) / 2, which the
+  crossfeed keeps: it sees the music the same either way. **Casting** (3.74) and **downloads** (3.7) never pass
+  through the engine's output (the cast device gets the stream or the decoded PCM from `MediaFeed`, a download is
+  transcoded from the stream), so they are untouched; song recognition's loopback hears it, and its mono mix is the
+  same.
+- **Ayarlar › Ses**, below *Kulaklık düzeltmesi (AutoEq)*: *Crossfeed* with *Kapalı / Hafif / Orta / Güçlü* and a
+  short description (for headphones; centred sounds stay; not needed on speakers). It applies to whatever output plays.
+  There is no "Yalnızca kulaklıkta": the app can't tell headphones reliably. Windows' endpoint form factor says
+  "Speakers" for most USB DACs and headphone amplifiers and for Realtek's combined "Speakers / Headphones" jack; the
+  Linux / macOS engine output only guesses from the device's name (`MiniaudioOutput`; the jack's port, which 3.70's
+  watcher reads, is not tied to the device the engine has open). A switch that silently did nothing for exactly those
+  listeners would be worse than none. The command palette and the phone remote list no audio toggles (only the
+  *Ses ayarları* section), so nothing is added there.
+- **Storage**: `settings.json` `"crossfeed"`: `"off"` (default) / `"light"` / `"medium"` / `"strong"`; anything else
+  reads as off.
+- **Tests**: `crossfeed_test` (5.2). Its `--wav <folder>` writes each preset's impulse response at 44.1 / 48 kHz as a
+  float WAV (left: direct, right: cross path of a hard-left impulse); checked outside the program against scipy's
+  bilinear transform of the analog prototype g / (1 + s/ωc) with prewarping and libbs2b's bass levels (worst
+  difference 4·10⁻⁶ dB over 20 Hz-20 kHz, the float WAV's rounding).
+
 ## 4. Coding conventions
 
 - C++20, MSVC `/W4 /permissive- /utf-8`. Namespace `st::<module>`. Files `PascalCase.h/.cpp`.
@@ -5978,6 +6040,7 @@ Console programs under `build\<Config>\tests\<module>\`; they print each check a
 | `tags_test` | tag editor core (`audio/TagWriter`) on generated files (every field, the BPM and the key too: ID3 TBPM / TKEY, MP4 tmpo / initialkey, Vorbis BPM / INITIALKEY, changed and removed): MP3 (MF download with APIC / USLT / SYLT / TXXX, hand-built v2.4 + ID3v1, v2.2, no tag, ID3v1 only, padding, unsynchronisation, junk), FLAC (MF encoder, else ffmpeg, plus a hand-built one; padding used / rewritten, no comment block), M4A (MF AAC / ALAC, moov before / after mdat, free box absorbing a change, fragmented MF / ffmpeg files, injected freeform items); Turkish / Japanese text, covers up to ~2 MB, PNG, every other frame / block / item kept, payload SHA-256, the result decodes to the same PCM, the property system's view; corrupt, read-only, in-use, playing (mapped), tampered and changed-meanwhile files, no leftovers | offline; `--keep`; ffmpeg variants when on PATH |
 | `playback_test` | blocklist store + rules, `Player::localMimeType`, a real `Player` on generated WAVs (skips, endless hooks, crossfade vs. gapless album, silent ending, 2x speed, a preloaded next track failing after the handoff before it is heard (its file held by an oplock, then empty): followed and skipped; a simulated device outage: one toast, Buffering on the same item and position, an item started meanwhile waits too, no skip, plays on after it), decoding to 48 kHz | offline; `[<audio dir>]`; needs an audio device |
 | `audiodsp_test` | equalizer response / headroom / processing, presets, ReplayGain tag parsing (ID3 / FLAC / MP4), limiter (ceiling, latency, release), time stretch (length, pitch, positions, flush), output-device enumeration, the parametric EQ (the HD 600 profile against scipy and AutoEq's curve at 44.1 / 48 / 96 kHz, clipping safety, rate changes), ParametricEQ.txt / Equalizer APO parsing, silence trimming on synthetic speech (pauses, positions, the saved time), the voice boost | offline |
+| `crossfeed_test` | the headphone crossfeed (`audio/Crossfeed`, 3.91): preset ids and values, the bass levels against libbs2b's formulas, the -3 dB corner; a centred signal bit for bit (sines, noise, through switches), L + R kept; a hard-left sine at 100 Hz / 1 kHz / 5 kHz per preset at 44.1 / 48 kHz against the analytic cross / direct response (0.02 dB) and the analog prototype (0.5 dB); the delay (100 Hz phase delay, impulse centroid) against 1 / (2π·fc); silence, full-scale noise and its tail (no subnormals, bounded, exactly 0 after), a NaN block; ramped switches (on, between presets, mid-ramp, off) add no step while instant ones do, the output is the new preset's 20 ms later; the corner and the bass / mid feed at 22.05-384 kHz and across a reconfigure; mono / 5.1 untouched; cost per frame | offline; `engine` (needs an audio device, Linux: the null backend: the real `AudioEngine` at volume 0 playing a hard-left WAV while the crossfeed is switched every 150 ms, a speed change and a seek; no error, positions, the waveform tap's mono mix); `--wav <folder>` (each preset's impulse responses as float WAVs) |
 | `autoeq_test` | the AutoEq index parser (`app/AutoEq`, 3.66), search (folding, order, sources together), profile / page URLs, the per-device store (`autoeq.json`: set, replace, enable, remove, the engine's map, persistence, a damaged file) | offline; `live` (the real index from GitHub and the HD 600 profile) |
 | `scrobble_test` | MD5 / Last.fm signatures, listened-time rule (and `onListened` with scrobbling off), DPAPI store, Discord IPC framing | offline + bogus-credential live checks; `SHADETUBE_DISCORD_APPID` shows a real presence |
 | `ytmhistory_test` | the YouTube Music history (3.89): pasted sessions (Cookie header, header block, cURL in bash / cmd quoting), the signed-in check, Set-Cookie refreshes, SHA-1 / SAPISIDHASH known answers, the cpn, player / account answers, the sign-in spec; the service against a local fake music.youtube.com (refused and accepted sessions, the encrypted store, the requests' headers and ping parameters, repeats, an unplayable video, an outage retried with the next play, a play dropped after 5 failures, a refused session holding plays until the next sign-in, disconnecting) | offline |

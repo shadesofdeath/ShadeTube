@@ -2928,5 +2928,10 @@
   "Bu şarkının daha yüksek kalitesi yok": "Lagu ini tidak punya kualitas lebih tinggi",
   "YouTube'da çalınamadı: SoundCloud'dan daha düşük kalitede çalıyor": "Tidak bisa diputar di YouTube: diputar dari SoundCloud dengan kualitas lebih rendah",
   "YÜKSEK": "HIGH",
-  "TASARRUF": "SAVER"
+  "TASARRUF": "SAVER",
+  "Crossfeed": "Crossfeed",
+  "Hafif": "Ringan",
+  "Orta": "Sedang",
+  "Güçlü": "Kuat",
+  "Kulaklıkta tamamen sola ya da sağa kaydırılmış sesleri (eski stereo kayıtlarda sık görülür) doğallaştırır, kulağı yormaz: her kanalın baslarından biraz, hoparlörden dinler gibi az gecikmeyle öbür kulağa da verilir. Ortadaki sesler değişmez. Hafif en az değiştireni, Güçlü hoparlöre en yakın olanıdır; hoparlörle dinlerken gerekmez.": "Membuat suara yang digeser penuh ke kiri atau ke kanan (sering ada di rekaman stereo lama) terdengar alami dan tidak melelahkan di headphone: sedikit bass dari tiap saluran juga sampai ke telinga yang lain dengan sedikit tunda, seperti dari speaker. Suara di tengah tidak berubah. Ringan paling sedikit mengubah, Kuat paling mirip speaker; tidak perlu saat mendengarkan lewat speaker."
 }

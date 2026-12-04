@@ -1,7 +1,7 @@
 // Ayarlar > SES: loudness normalisation, crossfade, the 10-band equalizer (presets + a response graph you drag), the
-// output device and WASAPI exclusive mode (with its live status). Everything applies live: the equalizer, the device
-// and exclusive mode through Player::applyAudioSettings(), normalisation and crossfade from the next track the player
-// loads or preloads.
+// output device and WASAPI exclusive mode (with its live status); the headphone correction and the crossfeed come from
+// app/HeadphoneEqSettings. Everything applies live: the equalizer, the crossfeed, the device and exclusive mode through
+// Player::applyAudioSettings(), normalisation and crossfade from the next track the player loads or preloads.
 #include "app/HeadphoneEqSettings.h"
 #include "app/PodcastExtras.h"
 #include "app/Podcasts.h"
@@ -589,8 +589,9 @@ void buildAudioRows(ui::Column* c, const std::function<void()>& rebuild) {
     c->add<ExclusiveStatus>();
 #endif
 
-    // Headphone correction per output device (app/HeadphoneEqSettings).
+    // Headphone correction per output device and the crossfeed (app/HeadphoneEqSettings).
     buildHeadphoneEqRows(c, rebuild);
+    buildCrossfeedRow(c);
 
     // Podcasts' speech processing (app/PodcastExtras); a show's page can set its own.
     settingsSubheading(c, tr(L"Podcastler"));

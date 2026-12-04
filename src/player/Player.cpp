@@ -568,6 +568,7 @@ void Player::applyAudioSettings() {
     eq.preampDb = s.eqPreampDb;
     for (size_t i = 0; i < eq.gainsDb.size() && i < s.eqGains.size(); ++i) eq.gainsDb[i] = s.eqGains[i];
     engine_->setEqualizer(eq);
+    engine_->setCrossfeed(audio::crossfeedFromId(s.crossfeed));
     engine_->setOutputDevice(toWide(s.outputDeviceId));
     // SHADETUBE_EXCLUSIVE=1 / 0 overrides the setting (the player test programs and a sandboxed app in exclusive mode).
     static const int forced = [] {

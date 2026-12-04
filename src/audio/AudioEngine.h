@@ -3,9 +3,9 @@
 //
 //   network (range requests) -> progressive buffer -> built-in decoder (Opus / Vorbis in WebM, Matroska or Ogg:
 //   audio/XiphDecoder) or IMFByteStream -> Media Foundation Source Reader (AAC/MP4, MP3, FLAC...) -> float PCM ->
-//   [crossfade mix] -> equalizer -> volume ramp / normalisation gain -> look-ahead limiter -> WASAPI event-driven
-//   render, shared (AUTOCONVERTPCM handles resampling) or exclusive, on the Windows default device or the one picked
-//   in the settings
+//   [crossfade mix] -> equalizer -> volume ramp / normalisation gain -> crossfeed -> look-ahead limiter -> WASAPI
+//   event-driven render, shared (AUTOCONVERTPCM handles resampling) or exclusive, on the Windows default device or the
+//   one picked in the settings
 //
 // Exclusive mode (setExclusive): the engine owns the device. Tracks decode at their own rate when the device takes it
 // (else the nearest one it takes), and the device opens in that rate and the best sample format it offers; a track of
@@ -18,6 +18,10 @@
 //
 // Headphone correction (setDeviceEq): a parametric equalizer (audio/ParametricEq, AutoEq / Equalizer APO profiles) after
 // the 10-band one, per output device: the engine applies the profile of the endpoint it has open and switches with it.
+//
+// Headphone crossfeed (setCrossfeed, audio/Crossfeed): the whole stereo device block (the current track, a mix, the
+// preview voice) just before the limiter, so every voice shares one filter state; it keeps L + R, so the spectrum and
+// waveform taps (before it) see the same mono mix. Changes ramp over 20 ms; formats other than stereo pass untouched.
 //
 // Speech processing (StreamSource::speech, setSpeech; podcast episodes): silence trimming between the time stretcher and
 // the rest of the chain, and the voice boost before the equalizers (audio/SpeechDsp). Positions stay in track time.
@@ -56,6 +60,7 @@
 // and the current track back in (400 ms). The current track's state, position, tag and events are untouched
 // throughout: open / pause / seek / stop of it work as usual (a track opened meanwhile stays held as long as the
 // preview plays). One preview at a time: a new one replaces the last (an audible one fades out under it).
+#include "audio/Crossfeed.h"
 #include "audio/Equalizer.h"
 #include "audio/ParametricEq.h"
 #include "audio/SpeechDsp.h"
@@ -211,6 +216,8 @@ public:
     // Headphone correction per output device (endpoint id -> profile): whatever plays goes through the profile of the
     // device the engine has open (none = no correction), from the next block on and again whenever the device changes.
     void setDeviceEq(std::map<std::wstring, PeqProfile> profiles);
+    // Headphone crossfeed for everything played (see the header comment): ramps to it over 20 ms from the next block.
+    void setCrossfeed(CrossfeedPreset preset);
     // Speech processing of the track with this tag (the current one: from now on; a preloaded one: when it starts).
     void setSpeech(uint64_t tag, SpeechDsp speech);
     // Listener time silence trimming has saved since the engine started (ms of audio left out). Any thread.

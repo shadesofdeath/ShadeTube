@@ -43,6 +43,7 @@ struct Settings {
     std::string outputDeviceId;          // WASAPI endpoint id; "" = follow the Windows default device
     std::string outputDeviceName;        // its friendly name when it was picked (shown without enumerating devices)
     bool exclusiveAudio = false;         // WASAPI exclusive mode (the device to ourselves, tracks at their own rate)
+    std::string crossfeed = "off";       // headphone crossfeed: "off" | "light" | "medium" | "strong" (audio/Crossfeed)
     float musicSpeed = 1.f;              // playback speed of songs (0.5 .. 3, pitch kept)
     float podcastSpeed = 1.f;            // ... and of podcast episodes (remembered separately)
     bool podcastTrimSilence = false;     // podcast episodes: shorten long pauses ("Sessizliği kısalt"; a show can override)

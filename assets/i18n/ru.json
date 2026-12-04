@@ -3498,5 +3498,10 @@
   "Bu şarkının daha yüksek kalitesi yok": "У этого трека нет качества выше",
   "YouTube'da çalınamadı: SoundCloud'dan daha düşük kalitede çalıyor": "Не удалось воспроизвести на YouTube: играет с SoundCloud в более низком качестве",
   "YÜKSEK": "HIGH",
-  "TASARRUF": "SAVER"
+  "TASARRUF": "SAVER",
+  "Crossfeed": "Кроссфид",
+  "Hafif": "Слабый",
+  "Orta": "Средний",
+  "Güçlü": "Сильный",
+  "Kulaklıkta tamamen sola ya da sağa kaydırılmış sesleri (eski stereo kayıtlarda sık görülür) doğallaştırır, kulağı yormaz: her kanalın baslarından biraz, hoparlörden dinler gibi az gecikmeyle öbür kulağa da verilir. Ortadaki sesler değişmez. Hafif en az değiştireni, Güçlü hoparlöre en yakın olanıdır; hoparlörle dinlerken gerekmez.": "Делает звуки, полностью смещённые влево или вправо (часто встречаются в старых стереозаписях), более естественными и менее утомительными в наушниках: немного низких частот каждого канала с небольшой задержкой попадает и в другое ухо, как от колонок. Звуки в центре не меняются. Слабый меняет меньше всего, Сильный ближе всего к колонкам; при прослушивании через колонки не нужен."
 }

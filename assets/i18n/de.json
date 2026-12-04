@@ -3233,5 +3233,10 @@
   "Bu şarkının daha yüksek kalitesi yok": "Für diesen Titel gibt es keine höhere Qualität",
   "YouTube'da çalınamadı: SoundCloud'dan daha düşük kalitede çalıyor": "Auf YouTube nicht abspielbar: läuft in geringerer Qualität über SoundCloud",
   "YÜKSEK": "HIGH",
-  "TASARRUF": "SAVER"
+  "TASARRUF": "SAVER",
+  "Crossfeed": "Crossfeed",
+  "Hafif": "Leicht",
+  "Orta": "Mittel",
+  "Güçlü": "Stark",
+  "Kulaklıkta tamamen sola ya da sağa kaydırılmış sesleri (eski stereo kayıtlarda sık görülür) doğallaştırır, kulağı yormaz: her kanalın baslarından biraz, hoparlörden dinler gibi az gecikmeyle öbür kulağa da verilir. Ortadaki sesler değişmez. Hafif en az değiştireni, Güçlü hoparlöre en yakın olanıdır; hoparlörle dinlerken gerekmez.": "Lässt ganz nach links oder rechts gelegte Klänge (häufig bei alten Stereoaufnahmen) im Kopfhörer natürlich und weniger ermüdend klingen: Ein wenig vom Bass jedes Kanals erreicht leicht verzögert auch das andere Ohr, wie bei Lautsprechern. Klänge in der Mitte bleiben unverändert. Leicht verändert am wenigsten, Stark kommt Lautsprechern am nächsten; über Lautsprecher nicht nötig."
 }

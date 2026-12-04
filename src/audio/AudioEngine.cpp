@@ -37,10 +37,14 @@
 // (no beat, tempos far apart), a job not done in time, or a missed mix-out point: the smart crossfade instead.
 //
 // DSP order per block: [time stretch -> silence trimming] -> crossfade mix -> [voice boost] -> equalizer -> headphone
-// correction -> spectrum -> volume / fades / loudness gain; then the whole device block through the look-ahead limiter
-// (audio/Limiter: -0.3 dBFS ceiling, 5 ms late) instead of hard clipping. Silence trimming and the voice boost run only
-// for a track whose speech settings ask for them (podcast episodes); the headphone correction is the open device's
-// profile (setDeviceEq).
+// correction -> spectrum -> volume / fades / loudness gain; then the whole device block (the preview voice mixed in)
+// through the crossfeed (audio/Crossfeed, setCrossfeed) and the look-ahead limiter (audio/Limiter: -0.3 dBFS ceiling,
+// 5 ms late) instead of hard clipping. Silence trimming and the voice boost run only for a track whose speech settings
+// ask for them (podcast episodes); the headphone correction is the open device's profile (setDeviceEq). The crossfeed
+// works on the device block, not per track, so the tail, a mix's outgoing song and the preview share one filter state
+// (nothing to hand over at a boundary). It is linear and treats both channels alike, so the per-channel equalizers and
+// the volume before it commute with it; it keeps L + R, so the spectrum tap before it sees the mono mix it would see
+// after it.
 //
 // Live tracks: (re)starting waits for a jitter margin (kLivePrebufferMs, more after a stall) instead of 0.25 s;
 // pause / play tell the track (it keeps only the newest audio while paused and flushes what went stale), seek is
@@ -289,6 +293,7 @@ struct AudioEngine::Impl {
     std::mutex peqMutex;
     std::map<std::wstring, PeqProfile> peqPending;   // guarded by peqMutex; peqVersion bumps on every change
     std::atomic<uint32_t> peqVersion{0};
+    std::atomic<CrossfeedPreset> crossfeedSetting{CrossfeedPreset::Off};   // setCrossfeed (read every block)
     std::atomic<int64_t> trimmedUs{0};   // silence trimming's saved time (silenceTrimmedMs)
     mutable std::mutex bufferMutex;
     std::shared_ptr<ProgressiveBuffer> audibleBuffer;
@@ -322,6 +327,7 @@ struct AudioEngine::Impl {
     uint64_t speechTag = 0;           // setSpeech(): the track whose speech settings were changed, and to what
     SpeechDsp speechSet;
     Limiter limiter;
+    Crossfeed crossfeed;              // headphone crossfeed of the whole device block (setCrossfeed)
     TimeStretch stretch;              // playback speed of cur (see readCur)
     float curSpeed = 1;               // cur's speed: its StreamSource::speed, then setSpeed()
 
@@ -906,6 +912,11 @@ struct AudioEngine::Impl {
         written = lastRealEnd = 0;
         limiter.configure(out->sampleRate(), out->channels());
         limiter.reset();   // what it still delays belongs to the previous run
+        // The crossfeed's filter memory too; the output starts from silence (a fade-in), so a preset changed meanwhile
+        // takes effect at once instead of ramping.
+        crossfeed.configure(out->sampleRate(), out->channels());
+        crossfeed.setPreset(crossfeedSetting.load(std::memory_order_relaxed));
+        crossfeed.reset();
         uint32_t pad = 0;
         HRESULT hr = out->padding(pad);
         const uint32_t n = out->writable(pad);
@@ -1421,6 +1432,8 @@ struct AudioEngine::Impl {
         uint32_t done = 0;
         syncEq();
         limiter.configure(rate, ch);
+        crossfeed.configure(rate, ch);
+        crossfeed.setPreset(crossfeedSetting.load(std::memory_order_relaxed));   // a change ramps over 20 ms
 
         if (!tail.empty()) {
             const size_t tailFrames = tail.size() / ch;
@@ -1495,6 +1508,7 @@ struct AudioEngine::Impl {
         }
         mixAudible.store(automixing, std::memory_order_relaxed);
         mixPreview(dst, n, ch, rate, volTarget);
+        crossfeed.process(dst, n);   // stereo only; no-op while off
         limiter.process(dst, n);
         written += n;
     }
@@ -1823,6 +1837,12 @@ void AudioEngine::setDeviceEq(std::map<std::wstring, PeqProfile> profiles) {
     }
     impl_->peqVersion.fetch_add(1, std::memory_order_release);
     plat::setEvent(impl_->wake);
+}
+
+void AudioEngine::setCrossfeed(CrossfeedPreset preset) {
+    // Picked up by the next rendered block; nothing renders while nothing plays, and the next start takes it as it is.
+    if (impl_->crossfeedSetting.exchange(preset, std::memory_order_relaxed) != preset)
+        ST_LOG_INFO("audio", "crossfeed: {}", crossfeedId(preset));
 }
 
 void AudioEngine::setSpeech(uint64_t tag, SpeechDsp speech) {

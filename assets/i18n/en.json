@@ -3233,5 +3233,10 @@
   "Bu şarkının daha yüksek kalitesi yok": "This song has no higher quality",
   "YouTube'da çalınamadı: SoundCloud'dan daha düşük kalitede çalıyor": "Couldn't play on YouTube: playing from SoundCloud in lower quality",
   "YÜKSEK": "HIGH",
-  "TASARRUF": "SAVER"
+  "TASARRUF": "SAVER",
+  "Crossfeed": "Crossfeed",
+  "Hafif": "Light",
+  "Orta": "Medium",
+  "Güçlü": "Strong",
+  "Kulaklıkta tamamen sola ya da sağa kaydırılmış sesleri (eski stereo kayıtlarda sık görülür) doğallaştırır, kulağı yormaz: her kanalın baslarından biraz, hoparlörden dinler gibi az gecikmeyle öbür kulağa da verilir. Ortadaki sesler değişmez. Hafif en az değiştireni, Güçlü hoparlöre en yakın olanıdır; hoparlörle dinlerken gerekmez.": "Makes sounds panned fully left or right (common on old stereo recordings) sound natural on headphones and less tiring: a little of each channel's bass also reaches the other ear, slightly delayed, as it would from speakers. Sounds in the centre stay as they are. Light changes the least, Strong is closest to speakers; not needed when you listen on speakers."
 }

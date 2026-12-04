@@ -573,6 +573,28 @@ void buildHeadphoneEqRows(ui::Column* c, const std::function<void()>&) {
     c->add<HeadphoneEqPanel>(toggle);
 }
 
+// Kapalı / Hafif / Orta / Güçlü (the segments in audio::CrossfeedPreset's order), applied while playing: the engine
+// ramps to it over 20 ms. It applies to whatever output plays. There is no "only on headphones": the app can't tell
+// reliably (a USB DAC or amplifier, or a jack Windows reports as "Speakers / Headphones", says speakers; on Linux the
+// engine only guesses from the name), and a switch that silently did nothing there would be worse than none.
+void buildCrossfeedRow(ui::Column* c) {
+    auto* row = c->add<SettingRow>(
+        tr(L"Crossfeed"),
+        tr(L"Kulaklıkta tamamen sola ya da sağa kaydırılmış sesleri (eski stereo kayıtlarda sık görülür) doğallaştırır, "
+           L"kulağı yormaz: her kanalın baslarından biraz, hoparlörden dinler gibi az gecikmeyle öbür kulağa da verilir. "
+           L"Ortadaki sesler değişmez. Hafif en az değiştireni, Güçlü hoparlöre en yakın olanıdır; hoparlörle dinlerken "
+           L"gerekmez."));
+    const std::vector<std::wstring> modes{tr(L"Kapalı"), tr(L"Hafif"), tr(L"Orta"), tr(L"Güçlü")};
+    const int cur = static_cast<int>(audio::crossfeedFromId(Settings::get().crossfeed));
+    auto* seg = row->control<Segmented>(Segmented(modes, 0).naturalWidth(), modes, cur);
+    seg->onChange = [](int i) {
+        auto& s = Settings::get();
+        s.crossfeed = audio::crossfeedId(static_cast<audio::CrossfeedPreset>(i));
+        s.markDirty();
+        if (auto* p = ctx().player) p->applyAudioSettings();
+    };
+}
+
 // Startup: the profiles to the engine, and again after every change.
 void initHeadphoneEq() {
     autoeq::load();

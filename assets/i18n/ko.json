@@ -2928,5 +2928,10 @@
   "Bu şarkının daha yüksek kalitesi yok": "이 곡은 더 높은 음질이 없습니다",
   "YouTube'da çalınamadı: SoundCloud'dan daha düşük kalitede çalıyor": "YouTube에서 재생할 수 없음: SoundCloud에서 더 낮은 음질로 재생 중",
   "YÜKSEK": "HIGH",
-  "TASARRUF": "SAVER"
+  "TASARRUF": "SAVER",
+  "Crossfeed": "크로스피드",
+  "Hafif": "약하게",
+  "Orta": "보통",
+  "Güçlü": "강하게",
+  "Kulaklıkta tamamen sola ya da sağa kaydırılmış sesleri (eski stereo kayıtlarda sık görülür) doğallaştırır, kulağı yormaz: her kanalın baslarından biraz, hoparlörden dinler gibi az gecikmeyle öbür kulağa da verilir. Ortadaki sesler değişmez. Hafif en az değiştireni, Güçlü hoparlöre en yakın olanıdır; hoparlörle dinlerken gerekmez.": "왼쪽이나 오른쪽 끝으로 완전히 치우친 소리(옛 스테레오 녹음에 흔해요)를 헤드폰에서 자연스럽고 덜 피곤하게 들리게 해요. 스피커로 들을 때처럼 각 채널의 저음 일부가 살짝 늦게 반대쪽 귀에도 전달돼요. 가운데 소리는 그대로예요. ‘약하게’는 변화가 가장 적고, ‘강하게’는 스피커로 듣는 것에 가장 가까워요. 스피커로 들을 때는 필요 없어요."
 }

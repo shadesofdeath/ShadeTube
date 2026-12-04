@@ -30,6 +30,7 @@ set(_linux_tests
     contentfilter
     coreport
     credits
+    crossfeed
     desktop
     downloads
     history

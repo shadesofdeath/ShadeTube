@@ -132,6 +132,8 @@ void Settings::load() {
     read(j, "outputDeviceId", outputDeviceId);
     read(j, "outputDeviceName", outputDeviceName);
     read(j, "exclusiveAudio", exclusiveAudio);
+    read(j, "crossfeed", crossfeed);
+    if (crossfeed != "light" && crossfeed != "medium" && crossfeed != "strong") crossfeed = "off";
     read(j, "musicSpeed", musicSpeed);
     read(j, "podcastSpeed", podcastSpeed);
     read(j, "podcastTrimSilence", podcastTrimSilence);
@@ -279,6 +281,7 @@ void Settings::save() const {
         {"outputDeviceId", outputDeviceId},
         {"outputDeviceName", outputDeviceName},
         {"exclusiveAudio", exclusiveAudio},
+        {"crossfeed", crossfeed},
         {"musicSpeed", musicSpeed},
         {"podcastSpeed", podcastSpeed},
         {"podcastTrimSilence", podcastTrimSilence},

@@ -3233,5 +3233,10 @@
   "Bu şarkının daha yüksek kalitesi yok": "Esta canción no tiene mayor calidad",
   "YouTube'da çalınamadı: SoundCloud'dan daha düşük kalitede çalıyor": "No se pudo reproducir en YouTube: suena desde SoundCloud con menor calidad",
   "YÜKSEK": "HIGH",
-  "TASARRUF": "SAVER"
+  "TASARRUF": "SAVER",
+  "Crossfeed": "Crossfeed",
+  "Hafif": "Suave",
+  "Orta": "Medio",
+  "Güçlü": "Fuerte",
+  "Kulaklıkta tamamen sola ya da sağa kaydırılmış sesleri (eski stereo kayıtlarda sık görülür) doğallaştırır, kulağı yormaz: her kanalın baslarından biraz, hoparlörden dinler gibi az gecikmeyle öbür kulağa da verilir. Ortadaki sesler değişmez. Hafif en az değiştireni, Güçlü hoparlöre en yakın olanıdır; hoparlörle dinlerken gerekmez.": "Hace que los sonidos situados del todo a la izquierda o a la derecha (frecuentes en grabaciones estéreo antiguas) suenen naturales con auriculares y cansen menos: un poco de los graves de cada canal llega también al otro oído, con un ligero retardo, como desde unos altavoces. Los sonidos del centro no cambian. Suave es el que menos cambia, Fuerte el más parecido a unos altavoces; no hace falta si escuchas por altavoces."
 }
