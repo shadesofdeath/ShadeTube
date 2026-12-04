@@ -21,6 +21,7 @@ public:
 
 private:
     ui::Button* connect_;
+    ui::Button* cookie_;   // "Çerezle giriş yap": Ayarlar' pasted sp_dc (app/Accounts), beside or under connect_
     ui::Button* ytm_;
     ui::Button* skip_;
     gfx::Text brand_, tag_, title1_, title2_, subtitle_, stepsHead_, without_;

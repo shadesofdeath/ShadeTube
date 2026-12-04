@@ -3212,5 +3212,16 @@
   "Önce Cookie başlığını yapıştır.": "Paste the Cookie header first.",
   "Sınırlar": "Limits",
   "Google, Recap'e neyin sayıldığını açıklamıyor: şarkılar geçmişinde görünür, ama Recap'te (özellikle dinleme süresinde) nasıl sayılacakları garanti değil. Resmî olmayan bir arayüz kullanıldığı için Google tarafındaki bir değişiklik bunu ShadeTube güncellenene kadar bozabilir.": "Google doesn't say what counts toward Recap: the songs show up in your history, but how Recap counts them (listening time in particular) isn't guaranteed. It uses an unofficial interface, so a change on Google's side could break it until ShadeTube is updated.",
-  "Şarkı, sanatçı ya da YouTube bağlantısı ara": "Search for a song, an artist or a YouTube link"
+  "Şarkı, sanatçı ya da YouTube bağlantısı ara": "Search for a song, an artist or a YouTube link",
+  "Önce sp_dc çerezini yapıştır.": "Paste the sp_dc cookie first.",
+  "Bu bir sp_dc çerezine benzemiyor: yalnızca değerini ya da \"sp_dc=…\" kısmını yapıştır.": "That doesn't look like an sp_dc cookie: paste only its value or the \"sp_dc=…\" part.",
+  "Spotify bu çerezi kabul etmedi: süresi dolmuş ya da eksik kopyalanmış olabilir.": "Spotify didn't accept this cookie: it may have expired or been copied incompletely.",
+  "Ya da çerezle giriş yap": "Or sign in with a cookie",
+  "Giriş penceresi Spotify'a ulaşamıyorsa (Spotify'ın açılmadığı bir ülke ya da ağ): tarayıcında open.spotify.com'a giriş yap, geliştirici araçlarını aç (F12), Uygulama ya da Depolama sekmesinde open.spotify.com'un çerezlerinden sp_dc'nin değerini kopyalayıp buraya yapıştır.": "If the login window can't reach Spotify (a country or network where it doesn't open): sign in to open.spotify.com in your browser, open the developer tools (F12), and in the Application or Storage tab copy the value of sp_dc from open.spotify.com's cookies and paste it here.",
+  "sp_dc çerezi": "sp_dc cookie",
+  "Çerezle bağlan": "Connect with the cookie",
+  "Çerez Spotify'a sorularak doğrulanır, sonra bu bilgisayarda şifrelenmiş olarak saklanır. Hesabına erişim verir: kimseyle paylaşma.": "The cookie is checked with Spotify, then stored encrypted on this computer. It gives access to your account: don't share it with anyone.",
+  "Çerezle giriş yap": "Sign in with a cookie",
+  "Giriş penceresi Spotify'a ulaşamıyorsa: tarayıcıdaki sp_dc çerezini yapıştır": "If the login window can't reach Spotify: paste the sp_dc cookie from your browser",
+  "Dinlediklerin bu kanalın geçmişine eklenir (Google hesabında birden çok kanal varsa, girişte seçilen kanalın).": "Your plays go to this channel's history (with several channels on the Google account, the one chosen at sign-in)."
 }

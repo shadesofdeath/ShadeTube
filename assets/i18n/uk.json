@@ -3477,5 +3477,16 @@
   "Önce Cookie başlığını yapıştır.": "Спершу вставте заголовок Cookie.",
   "Sınırlar": "Обмеження",
   "Google, Recap'e neyin sayıldığını açıklamıyor: şarkılar geçmişinde görünür, ama Recap'te (özellikle dinleme süresinde) nasıl sayılacakları garanti değil. Resmî olmayan bir arayüz kullanıldığı için Google tarafındaki bir değişiklik bunu ShadeTube güncellenene kadar bozabilir.": "Google не повідомляє, що враховується в Recap: треки з'являються в історії, але як Recap їх урахує (особливо час прослуховування), не гарантовано. Використовується неофіційний інтерфейс, тому зміна на боці Google може порушити роботу, доки ShadeTube не оновиться.",
-  "Şarkı, sanatçı ya da YouTube bağlantısı ara": "Пошук пісні, виконавця або посилання YouTube"
+  "Şarkı, sanatçı ya da YouTube bağlantısı ara": "Пошук пісні, виконавця або посилання YouTube",
+  "Önce sp_dc çerezini yapıştır.": "Спершу вставте cookie sp_dc.",
+  "Bu bir sp_dc çerezine benzemiyor: yalnızca değerini ya da \"sp_dc=…\" kısmını yapıştır.": "Це не схоже на cookie sp_dc: вставте лише його значення або частину \"sp_dc=…\".",
+  "Spotify bu çerezi kabul etmedi: süresi dolmuş ya da eksik kopyalanmış olabilir.": "Spotify не прийняв цей cookie: можливо, термін його дії минув або його скопійовано не повністю.",
+  "Ya da çerezle giriş yap": "Або увійти за допомогою cookie",
+  "Giriş penceresi Spotify'a ulaşamıyorsa (Spotify'ın açılmadığı bir ülke ya da ağ): tarayıcında open.spotify.com'a giriş yap, geliştirici araçlarını aç (F12), Uygulama ya da Depolama sekmesinde open.spotify.com'un çerezlerinden sp_dc'nin değerini kopyalayıp buraya yapıştır.": "Якщо вікно входу не може дістатися до Spotify (країна чи мережа, де він не відкривається): увійдіть на open.spotify.com у браузері, відкрийте інструменти розробника (F12), на вкладці «Програма» або «Сховище» скопіюйте значення sp_dc із cookie open.spotify.com і вставте його сюди.",
+  "sp_dc çerezi": "Cookie sp_dc",
+  "Çerezle bağlan": "Під'єднатися з cookie",
+  "Çerez Spotify'a sorularak doğrulanır, sonra bu bilgisayarda şifrelenmiş olarak saklanır. Hesabına erişim verir: kimseyle paylaşma.": "Cookie перевіряється в Spotify, а потім зберігається на цьому комп'ютері в зашифрованому вигляді. Він дає доступ до вашого облікового запису: нікому його не передавайте.",
+  "Çerezle giriş yap": "Увійти через cookie",
+  "Giriş penceresi Spotify'a ulaşamıyorsa: tarayıcıdaki sp_dc çerezini yapıştır": "Якщо вікно входу не може дістатися до Spotify: вставте cookie sp_dc із браузера",
+  "Dinlediklerin bu kanalın geçmişine eklenir (Google hesabında birden çok kanal varsa, girişte seçilen kanalın).": "Прослухане потрапляє в історію цього каналу (якщо в обліковому записі Google кілька каналів — того, що вибрано під час входу)."
 }

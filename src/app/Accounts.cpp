@@ -9,6 +9,7 @@
 #include "core/Utf.h"
 #include "gfx/ImageCache.h"
 #include "gfx/Theme.h"
+#include "spotify/Auth.h"
 #include "spotify/Session.h"
 #include "ui/Controls.h"
 #include "ui/Layout.h"
@@ -77,6 +78,33 @@ void switchTo(const std::string& accountId) {
 
 void add() {
     if (ctx().startSpotifyLogin) ctx().startSpotifyLogin();
+}
+
+void signInWithCookie(const std::wstring& pasted) {
+    auto* s = ctx().session;
+    if (!s) return;
+    std::string spDc = spotify::parseSpDc(toUtf8(pasted));
+    if (spDc.empty()) {
+        toast(pasted.empty() ? tr(L"Önce sp_dc çerezini yapıştır.")
+                             : tr(L"Bu bir sp_dc çerezine benzemiyor: yalnızca değerini ya da \"sp_dc=…\" kısmını yapıştır."),
+              true);
+        return;
+    }
+    const auto slot = s->beginLogin();
+    if (slot.id.empty()) return toast(tr(L"Spotify girişi tamamlanmadı."), true);
+    toast(tr(L"Spotify'a bağlanılıyor…"));
+    s->finishLogin(slot, std::move(spDc), [](bool ok) {
+        if (ok) return;   // the session's notification takes the app to the account, as after the login window
+        if (ctx().session && ctx().session->lastLoginRefused())
+            toast(tr(L"Spotify bu çerezi kabul etmedi: süresi dolmuş ya da eksik kopyalanmış olabilir."), true);
+        else
+            toast(tr(L"Spotify'a bağlanılamadı. Biraz sonra yeniden dene."), true);
+    });
+}
+
+void openCookieLogin() {
+    if (ctx().showConnect) ctx().showConnect(false);
+    if (ctx().router) ctx().router->navigate({RouteKind::Settings, "spotify"});
 }
 
 void signOut(const std::string& accountId) {
@@ -207,6 +235,30 @@ private:
     Button *switch_ = nullptr, *out_ = nullptr;
 };
 
+// "Ya da çerezle giriş yap": the sp_dc from a browser, for where the login window can't reach Spotify (as the YouTube
+// Music history's pasted session, app/YtmHistoryUi). Masked; the field empties when it is sent.
+void buildCookieRows(ui::Column* c) {
+    auto* pasteRow = c->add<SettingRow>(
+        tr(L"Ya da çerezle giriş yap"),
+        tr(L"Giriş penceresi Spotify'a ulaşamıyorsa (Spotify'ın açılmadığı bir ülke ya da ağ): tarayıcında "
+           L"open.spotify.com'a giriş yap, geliştirici araçlarını aç (F12), Uygulama ya da Depolama sekmesinde "
+           L"open.spotify.com'un çerezlerinden sp_dc'nin değerini kopyalayıp buraya yapıştır."));
+    auto* box = pasteRow->control<ui::TextBox>(320.f, ui::TextBox::Look::Field, tr(L"sp_dc çerezi"));
+    box->setMasked(true);   // a session: dots on screen, nothing copied back out
+    auto* goRow = c->add<SettingRow>(
+        tr(L"Çerezle bağlan"),
+        tr(L"Çerez Spotify'a sorularak doğrulanır, sonra bu bilgisayarda şifrelenmiş olarak saklanır. Hesabına "
+           L"erişim verir: kimseyle paylaşma."));
+    auto* go = goRow->control<Button>(120.f, ButtonKind::Primary, tr(L"Bağlan"), "check");
+    auto submit = [box] {
+        const std::wstring text = box->text();
+        box->setText(L"");
+        signInWithCookie(text);
+    };
+    go->onClick = submit;
+    box->onSubmit = [submit](const std::wstring&) { submit(); };
+}
+
 } // namespace
 
 void buildSettingsRows(ui::Column* c, const std::function<void()>&) {
@@ -223,7 +275,10 @@ void buildSettingsRows(ui::Column* c, const std::function<void()>&) {
         settingsSubheading(c, tr(L"Bu PC'deki diğer hesaplar"));
         for (const auto& a : others) c->add<AccountRow>(a, s->switchingTo() == a.id, s->expired(a.id));
     }
-    if (!s->loggedIn() && signedIn.empty()) return;   // logged out: "Spotify ile bağlan" above is the way in
+    if (!s->loggedIn() && signedIn.empty()) {   // logged out: "Spotify ile bağlan" above, or a pasted cookie
+        buildCookieRows(c);
+        return;
+    }
     auto* row = c->add<SettingRow>(
         tr(L"Başka bir hesap ekle"),
         tr(L"Hesaplar arasında yeniden giriş yapmadan geçersin; çalan müzik ve sıra devam eder. Her hesabın kitaplığı, "
@@ -231,6 +286,7 @@ void buildSettingsRows(ui::Column* c, const std::function<void()>&) {
            L"dosyalar ortaktır."));
     auto* b = row->control<Button>(140.f, ButtonKind::Secondary, tr(L"Hesap ekle"), "plus");
     b->onClick = [] { add(); };
+    buildCookieRows(c);
 }
 
 // ---------------------------------------------------------------------------------------------------

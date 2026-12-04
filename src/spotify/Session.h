@@ -87,6 +87,9 @@ public:
     };
     LoginSlot beginLogin();
     void finishLogin(const LoginSlot& slot, std::string spDc, std::function<void(bool ok)> done = {});
+    // The last finishLogin() failed because Spotify refused that cookie (a pasted one that has expired or was cut
+    // short), not for a reason that may pass (no network, a server error).
+    bool lastLoginRefused() const { return lastLoginRefused_; }
     // Quick switch to another signed-in account, no login: its token and profile are fetched first, then the session,
     // the library snapshot and the data folder swap in one step (onAccountLeaving / onAccountEntered around it).
     void switchTo(const std::string& accountId, std::function<void(bool ok)> done = {});
@@ -222,6 +225,7 @@ private:
     bool connecting_ = false;         // startConnect() in flight
     bool retryAfterAttempt_ = false;  // retryNow() while a connect was under way: if it fails, the next one goes at once
     bool offline_ = false;
+    bool lastLoginRefused_ = false;
     std::unordered_set<std::string> expired_;
     int editSeq_ = 0;   // bumped by every applied edit: a library load that overlapped one re-fetches the playlists
     std::string switchingTo_;

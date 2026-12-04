@@ -199,6 +199,7 @@ Session::LoginSlot Session::beginLogin() {
 }
 
 void Session::finishLogin(const LoginSlot& slot, std::string spDc, std::function<void(bool)> done) {
+    lastLoginRefused_ = false;
     if (slot.id.empty() || spDc.empty()) {
         discardLogin(slot.id);
         if (done) done(false);
@@ -216,6 +217,7 @@ void Session::finishLogin(const LoginSlot& slot, std::string spDc, std::function
         [this, slot, spDc, done, wasLoggedIn](Result<Connected> r) {
             if (!r) {
                 ST_LOG_WARN("spotify", "login: token fetch failed: {}", r.errorMessage());
+                lastLoginRefused_ = refusedError(r.error());
                 discardLogin(slot.id);
                 // (A failed connect still waiting for its next try keeps Connecting.)
                 if (!wasLoggedIn && state_ == SessionState::Connecting && retryId_.empty()) {

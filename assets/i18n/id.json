@@ -2907,5 +2907,16 @@
   "Önce Cookie başlığını yapıştır.": "Tempel header Cookie dulu.",
   "Sınırlar": "Batasan",
   "Google, Recap'e neyin sayıldığını açıklamıyor: şarkılar geçmişinde görünür, ama Recap'te (özellikle dinleme süresinde) nasıl sayılacakları garanti değil. Resmî olmayan bir arayüz kullanıldığı için Google tarafındaki bir değişiklik bunu ShadeTube güncellenene kadar bozabilir.": "Google tidak menjelaskan apa yang dihitung untuk Recap: lagu muncul di riwayatmu, tapi cara Recap menghitungnya (terutama waktu dengar) tidak dijamin. Fitur ini memakai antarmuka tidak resmi, jadi perubahan di sisi Google bisa merusaknya sampai ShadeTube diperbarui.",
-  "Şarkı, sanatçı ya da YouTube bağlantısı ara": "Cari lagu, artis, atau tautan YouTube"
+  "Şarkı, sanatçı ya da YouTube bağlantısı ara": "Cari lagu, artis, atau tautan YouTube",
+  "Önce sp_dc çerezini yapıştır.": "Tempel cookie sp_dc terlebih dahulu.",
+  "Bu bir sp_dc çerezine benzemiyor: yalnızca değerini ya da \"sp_dc=…\" kısmını yapıştır.": "Itu tidak terlihat seperti cookie sp_dc: tempel hanya nilainya atau bagian \"sp_dc=…\".",
+  "Spotify bu çerezi kabul etmedi: süresi dolmuş ya da eksik kopyalanmış olabilir.": "Spotify tidak menerima cookie ini: mungkin sudah kedaluwarsa atau tidak tersalin lengkap.",
+  "Ya da çerezle giriş yap": "Atau masuk dengan cookie",
+  "Giriş penceresi Spotify'a ulaşamıyorsa (Spotify'ın açılmadığı bir ülke ya da ağ): tarayıcında open.spotify.com'a giriş yap, geliştirici araçlarını aç (F12), Uygulama ya da Depolama sekmesinde open.spotify.com'un çerezlerinden sp_dc'nin değerini kopyalayıp buraya yapıştır.": "Jika jendela masuk tidak bisa menjangkau Spotify (negara atau jaringan tempat Spotify tidak terbuka): masuk ke open.spotify.com di browser, buka alat pengembang (F12), lalu di tab Aplikasi atau Penyimpanan salin nilai sp_dc dari cookie open.spotify.com dan tempel di sini.",
+  "sp_dc çerezi": "Cookie sp_dc",
+  "Çerezle bağlan": "Hubungkan dengan cookie",
+  "Çerez Spotify'a sorularak doğrulanır, sonra bu bilgisayarda şifrelenmiş olarak saklanır. Hesabına erişim verir: kimseyle paylaşma.": "Cookie diperiksa ke Spotify, lalu disimpan terenkripsi di komputer ini. Cookie ini memberi akses ke akunmu: jangan bagikan kepada siapa pun.",
+  "Çerezle giriş yap": "Masuk dengan cookie",
+  "Giriş penceresi Spotify'a ulaşamıyorsa: tarayıcıdaki sp_dc çerezini yapıştır": "Jika jendela masuk tidak menjangkau Spotify: tempel cookie sp_dc dari browser",
+  "Dinlediklerin bu kanalın geçmişine eklenir (Google hesabında birden çok kanal varsa, girişte seçilen kanalın).": "Lagu yang kamu dengarkan masuk ke riwayat kanal ini (jika akun Google punya beberapa kanal, kanal yang dipilih saat masuk)."
 }

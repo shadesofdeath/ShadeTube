@@ -39,13 +39,19 @@ std::string currentUser();
 void switchTo(const std::string& accountId);
 void add();
 void signOut(const std::string& accountId);
+// Signs in with a pasted sp_dc (Ayarlar › "Ya da çerezle giriş yap"), for where the login window can't reach Spotify:
+// the login window's connect with that cookie (spotify::parseSpDc picks it out); toasts what went wrong.
+// openCookieLogin() goes to those rows (the connect screen's and a failed login's "Çerezle giriş yap").
+void signInWithCookie(const std::wstring& pasted);
+void openCookieLogin();
 
 // The account menu: the signed-in accounts (the active one checked; a click switches), "Hesap ekle…", "Hesapları
 // yönet", "Çıkış yap" (logged out: "Spotify ile bağlan").
 std::vector<ui::MenuItem> menuItems();
 void openMenu(gfx::Point windowPos);
 
-// Ayarlar › Spotify hesabı: the other signed-in accounts (avatar, name, Geç / Çıkış yap) and "Hesap ekle".
+// Ayarlar › Spotify hesabı: the other signed-in accounts (avatar, name, Geç / Çıkış yap), "Hesap ekle" and the pasted
+// cookie's rows.
 void buildSettingsRows(ui::Column* c, const std::function<void()>& rebuild);
 
 // Dev: SHADETUBE_ACCOUNT_DEMO = `<action>@<ms>[=<arg>];…` after startup: `menu[=x,y]` (the account menu at window

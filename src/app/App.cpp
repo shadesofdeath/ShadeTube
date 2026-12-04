@@ -610,7 +610,13 @@ void App::startLogin() {
     LoginWindow::open(parent, slot.webViewDir.wstring(), [this, slot](std::string spDc) {
         if (spDc.empty()) {
             session_->finishLogin(slot, {});
-            toast(tr(L"Spotify girişi tamamlanmadı."));
+            // Closed, or a window that never reached Spotify (a country or network it doesn't open in): the cookie
+            // pasted from a browser is the other way in.
+            if (window_ && window_->isShown())
+                ui::Toasts::show(window_.get(), tr(L"Spotify girişi tamamlanmadı."), ui::ToastKind::Info,
+                                 tr(L"Çerezle giriş yap"), [] { accounts::openCookieLogin(); });
+            else
+                toast(tr(L"Spotify girişi tamamlanmadı."));
             return;
         }
         session_->finishLogin(slot, std::move(spDc), [](bool ok) {

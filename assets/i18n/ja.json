@@ -2907,5 +2907,16 @@
   "Önce Cookie başlığını yapıştır.": "先に Cookie ヘッダーを貼り付けてください。",
   "Sınırlar": "制限",
   "Google, Recap'e neyin sayıldığını açıklamıyor: şarkılar geçmişinde görünür, ama Recap'te (özellikle dinleme süresinde) nasıl sayılacakları garanti değil. Resmî olmayan bir arayüz kullanıldığı için Google tarafındaki bir değişiklik bunu ShadeTube güncellenene kadar bozabilir.": "Google は Recap に何が数えられるかを公開していません。曲は履歴に表示されますが、Recap での扱い（特に再生時間）は保証されません。非公式のインターフェースを使っているため、Google 側の変更で ShadeTube が更新されるまで動かなくなることがあります。",
-  "Şarkı, sanatçı ya da YouTube bağlantısı ara": "曲、アーティスト、YouTube リンクを検索"
+  "Şarkı, sanatçı ya da YouTube bağlantısı ara": "曲、アーティスト、YouTube リンクを検索",
+  "Önce sp_dc çerezini yapıştır.": "先に sp_dc クッキーを貼り付けてください。",
+  "Bu bir sp_dc çerezine benzemiyor: yalnızca değerini ya da \"sp_dc=…\" kısmını yapıştır.": "sp_dc クッキーではないようです。値だけ、または「sp_dc=…」の部分を貼り付けてください。",
+  "Spotify bu çerezi kabul etmedi: süresi dolmuş ya da eksik kopyalanmış olabilir.": "Spotify がこのクッキーを受け付けませんでした。期限切れか、コピーが不完全な可能性があります。",
+  "Ya da çerezle giriş yap": "またはクッキーでログイン",
+  "Giriş penceresi Spotify'a ulaşamıyorsa (Spotify'ın açılmadığı bir ülke ya da ağ): tarayıcında open.spotify.com'a giriş yap, geliştirici araçlarını aç (F12), Uygulama ya da Depolama sekmesinde open.spotify.com'un çerezlerinden sp_dc'nin değerini kopyalayıp buraya yapıştır.": "ログインウィンドウから Spotify に接続できない場合（Spotify が開けない国やネットワーク）：ブラウザーで open.spotify.com にログインし、開発者ツール（F12）を開いて、［アプリケーション］または［ストレージ］タブで open.spotify.com のクッキーから sp_dc の値をコピーし、ここに貼り付けてください。",
+  "sp_dc çerezi": "sp_dc クッキー",
+  "Çerezle bağlan": "クッキーで接続",
+  "Çerez Spotify'a sorularak doğrulanır, sonra bu bilgisayarda şifrelenmiş olarak saklanır. Hesabına erişim verir: kimseyle paylaşma.": "クッキーは Spotify で確認されたあと、このコンピューターに暗号化して保存されます。アカウントにアクセスできるため、誰とも共有しないでください。",
+  "Çerezle giriş yap": "クッキーでログイン",
+  "Giriş penceresi Spotify'a ulaşamıyorsa: tarayıcıdaki sp_dc çerezini yapıştır": "ログインウィンドウから Spotify に接続できない場合：ブラウザーの sp_dc クッキーを貼り付け",
+  "Dinlediklerin bu kanalın geçmişine eklenir (Google hesabında birden çok kanal varsa, girişte seçilen kanalın).": "再生した曲はこのチャンネルの履歴に追加されます（Google アカウントに複数のチャンネルがある場合は、ログイン時に選んだチャンネル）。"
 }

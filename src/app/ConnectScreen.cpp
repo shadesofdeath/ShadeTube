@@ -1,5 +1,6 @@
 #include "app/ConnectScreen.h"
 
+#include "app/Accounts.h"
 #include "app/Source.h"
 #include "core/I18n.h"
 #include "core/Settings.h"
@@ -70,6 +71,10 @@ ConnectScreen::ConnectScreen()
     steps_[2] = gfx::Text(tr(L"Bir şarkı çal: eşleşen YouTube kaydından, kesintisiz çalar."), type::body, wrapOpts(3));
 
     connect_ = add<Button>(ButtonKind::Primary, tr(L"Spotify ile bağlan"), "spotify-link");
+    // Where the login window can't reach Spotify: the sp_dc from a browser, pasted in Ayarlar (app/Accounts).
+    cookie_ = add<Button>(ButtonKind::Ghost, tr(L"Çerezle giriş yap"));
+    cookie_->setTooltip(tr(L"Giriş penceresi Spotify'a ulaşamıyorsa: tarayıcıdaki sp_dc çerezini yapıştır"));
+    cookie_->onClick = [] { accounts::openCookieLogin(); };
     // Without Spotify: YouTube Music's catalog (songs pinned to their own recordings) or MusicBrainz' open data.
     ytm_ = add<Button>(ButtonKind::Secondary, tr(L"YouTube Music ile keşfet"), "youtube-source");
     ytm_->setTooltip(tr(L"Google hesabı gerekmez: arama, albümler, sanatçılar, listeler ve radyo YouTube Music'ten gelir"));
@@ -120,7 +125,11 @@ void ConnectScreen::layout() {
         stepsH += stepH[i] + (i < 2 ? 14 : 0);
     }
     const float connectH = gfx::metrics::pillH + 8;
-    const float colH = 16 + 18 + stepsH + 36 + connectH + 20 + 16 + 10 + gfx::metrics::pillH + 8 + gfx::metrics::ghostH;
+    const float btnW = std::min(std::max({connect_->naturalWidth(), ytm_->naturalWidth(), 220.f}), colW);
+    // "Çerezle giriş yap" beside the button when the column has room for it, else on a line of its own under it.
+    const bool cookieBeside = btnW + 8 + cookie_->naturalWidth() <= colW;
+    const float colH = 16 + 18 + stepsH + 36 + connectH + 20 + 16 + 10 + gfx::metrics::pillH + 8 + gfx::metrics::ghostH +
+                       (cookieBeside ? 0.f : gfx::metrics::ghostH);
 
     // Short windows (150 % zoom, small screens): the brand lockup goes, the title bar already names the app.
     lockup_ = r.h >= 110 + std::max(heroH, colH) + 32;
@@ -142,13 +151,20 @@ void ConnectScreen::layout() {
         y += stepH[i] + 14;
     }
     y += 36 - 14;
-    const float w = std::max({connect_->naturalWidth(), ytm_->naturalWidth(), 220.f});
-    connect_->setRect({colX, y, std::min(w, colW), connectH});
-    y += connectH + 20;
+    connect_->setRect({colX, y, btnW, connectH});
+    if (cookieBeside) {
+        cookie_->setRect({colX + btnW + 8, y + std::round((connectH - gfx::metrics::ghostH) * 0.5f),
+                          cookie_->naturalWidth(), gfx::metrics::ghostH});
+        y += connectH + 20;
+    } else {
+        y += connectH + 4;
+        cookie_->setRect({colX - 12, y, cookie_->naturalWidth(), gfx::metrics::ghostH});
+        y += gfx::metrics::ghostH + 16;
+    }
     // "Spotify olmadan keşfet" (painted), then the two open catalogs.
     withoutR_ = {colX, y, colW, 16};
     y += 16 + 10;
-    ytm_->setRect({colX, y, std::min(w, colW), gfx::metrics::pillH});
+    ytm_->setRect({colX, y, btnW, gfx::metrics::pillH});
     y += gfx::metrics::pillH + 8;
     // The Ghost button's label lines up with the column (its pill bleeds 12 DIP to the left, like its hover fill).
     skip_->setRect({colX - 12, y, skip_->naturalWidth(), gfx::metrics::ghostH});

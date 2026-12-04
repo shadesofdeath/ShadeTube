@@ -175,4 +175,23 @@ TokenBundle fetchAccessToken(const std::string& spDc, const CT& ct) {
     }
 }
 
+std::string parseSpDc(std::string_view v) {
+    auto space = [](char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
+    auto quote = [](char c) { return c == '"' || c == '\''; };
+    while (!v.empty() && (space(v.front()) || quote(v.front()))) v.remove_prefix(1);
+    while (!v.empty() && (space(v.back()) || quote(v.back()) || v.back() == ';')) v.remove_suffix(1);
+    if (const size_t at = v.find("sp_dc"); at != std::string_view::npos) {
+        // "sp_dc=<value>" in a header, "sp_dc<tab><value>" in cookies.txt: the value runs to the next separator.
+        v.remove_prefix(at + 5);
+        while (!v.empty() && (space(v.front()) || quote(v.front()) || v.front() == '=')) v.remove_prefix(1);
+        size_t end = 0;
+        while (end < v.size() && !space(v[end]) && !quote(v[end]) && v[end] != ';' && v[end] != ',') ++end;
+        v = v.substr(0, end);
+    }
+    if (v.size() < 40) return {};
+    for (const char c : v)
+        if (c <= 0x20 || c >= 0x7f || quote(c) || c == ',' || c == ';' || c == '\\') return {};
+    return std::string(v);
+}
+
 } // namespace st::spotify

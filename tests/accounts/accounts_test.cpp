@@ -331,6 +331,23 @@ static Session::Connected fakeConnect(const std::string& spDc) {
     return c;
 }
 
+// What the user pastes for "Ya da çerezle giriş yap": the value however it was copied, nothing that isn't one.
+static void testParseSpDc() {
+    std::printf("parseSpDc: the pasted sp_dc:\n");
+    const std::string v = "AQB" + std::string(60, 'x') + "-_9Z";
+    CHECK(parseSpDc(v) == v);
+    CHECK(parseSpDc("  \"" + v + "\"\r\n") == v);
+    CHECK(parseSpDc("sp_dc=" + v) == v);
+    CHECK(parseSpDc("sp_dc=" + v + ";") == v);
+    CHECK(parseSpDc("sp_t=abc; sp_dc=" + v + "; sp_key=def") == v);
+    CHECK(parseSpDc(".spotify.com\tTRUE\t/\tTRUE\t1767225600\tsp_dc\t" + v + "\n") == v);
+    CHECK(parseSpDc("").empty());
+    CHECK(parseSpDc("sp_dc=").empty());
+    CHECK(parseSpDc("hello").empty());                                  // too short
+    CHECK(parseSpDc(v.substr(0, 20) + " " + v.substr(20)).empty());     // two pieces, not one value
+    CHECK(parseSpDc(v + "\xc3\xa7").empty());                          // not ASCII
+}
+
 static void testSession() {
     std::printf("session: add, switch, re-login, sign out:\n");
     const fs::path root = freshRoot("session");
@@ -413,6 +430,16 @@ static void testSession() {
     ok = -1;
     s.finishLogin(slot, "", [&](bool r) { ok = r; });
     CHECK(ok == 0 && !has(s.accounts().dir(slot.id)) && s.activeAccountId() == alice);
+    CHECK(!s.lastLoginRefused());
+
+    // A refused cookie (a pasted sp_dc that has expired): no account, its folder goes, the session says why.
+    slot = s.beginLogin();
+    ok = -1;
+    s.finishLogin(slot, "bad-carol", [&](bool r) { ok = r; });
+    CHECK(pumpUntil([&] { return ok >= 0; }));
+    CHECK(ok == 0 && s.lastLoginRefused());
+    CHECK(!has(s.accounts().dir(slot.id)) && s.activeAccountId() == alice && s.loggedIn());
+    CHECK(s.accounts().accounts().size() == 2);
 
     // A switch that fails (Bob's cookie was revoked): Alice stays.
     s.accounts().saveCookie(bob, "bad-bob");
@@ -822,6 +849,7 @@ int main() {
     testLeftovers();
     testDamaged();
     testIdsAndNames();
+    testParseSpDc();
     testSession();
     testOfflineStart();
     testNetworkBackMidAttempt();

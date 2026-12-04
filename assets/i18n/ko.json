@@ -2907,5 +2907,16 @@
   "Önce Cookie başlığını yapıştır.": "먼저 Cookie 헤더를 붙여넣으세요.",
   "Sınırlar": "제한 사항",
   "Google, Recap'e neyin sayıldığını açıklamıyor: şarkılar geçmişinde görünür, ama Recap'te (özellikle dinleme süresinde) nasıl sayılacakları garanti değil. Resmî olmayan bir arayüz kullanıldığı için Google tarafındaki bir değişiklik bunu ShadeTube güncellenene kadar bozabilir.": "Google은 Recap에 무엇이 반영되는지 밝히지 않아요. 곡은 재생 기록에 나타나지만 Recap에서 어떻게 집계될지(특히 청취 시간)는 보장되지 않아요. 비공식 인터페이스를 쓰기 때문에 Google 쪽 변경으로 ShadeTube가 업데이트될 때까지 작동하지 않을 수 있어요.",
-  "Şarkı, sanatçı ya da YouTube bağlantısı ara": "노래, 아티스트 또는 YouTube 링크 검색"
+  "Şarkı, sanatçı ya da YouTube bağlantısı ara": "노래, 아티스트 또는 YouTube 링크 검색",
+  "Önce sp_dc çerezini yapıştır.": "먼저 sp_dc 쿠키를 붙여 넣으세요.",
+  "Bu bir sp_dc çerezine benzemiyor: yalnızca değerini ya da \"sp_dc=…\" kısmını yapıştır.": "sp_dc 쿠키가 아닌 것 같습니다. 값만 또는 \"sp_dc=…\" 부분만 붙여 넣으세요.",
+  "Spotify bu çerezi kabul etmedi: süresi dolmuş ya da eksik kopyalanmış olabilir.": "Spotify가 이 쿠키를 받아들이지 않았습니다. 만료되었거나 일부만 복사되었을 수 있습니다.",
+  "Ya da çerezle giriş yap": "또는 쿠키로 로그인",
+  "Giriş penceresi Spotify'a ulaşamıyorsa (Spotify'ın açılmadığı bir ülke ya da ağ): tarayıcında open.spotify.com'a giriş yap, geliştirici araçlarını aç (F12), Uygulama ya da Depolama sekmesinde open.spotify.com'un çerezlerinden sp_dc'nin değerini kopyalayıp buraya yapıştır.": "로그인 창이 Spotify에 연결되지 않으면(Spotify가 열리지 않는 국가나 네트워크): 브라우저에서 open.spotify.com에 로그인하고 개발자 도구(F12)를 연 뒤, 애플리케이션 또는 저장소 탭에서 open.spotify.com 쿠키의 sp_dc 값을 복사해 여기에 붙여 넣으세요.",
+  "sp_dc çerezi": "sp_dc 쿠키",
+  "Çerezle bağlan": "쿠키로 연결",
+  "Çerez Spotify'a sorularak doğrulanır, sonra bu bilgisayarda şifrelenmiş olarak saklanır. Hesabına erişim verir: kimseyle paylaşma.": "쿠키는 Spotify에 확인한 뒤 이 컴퓨터에 암호화되어 저장됩니다. 계정에 접근할 수 있으니 아무와도 공유하지 마세요.",
+  "Çerezle giriş yap": "쿠키로 로그인",
+  "Giriş penceresi Spotify'a ulaşamıyorsa: tarayıcıdaki sp_dc çerezini yapıştır": "로그인 창이 Spotify에 연결되지 않으면: 브라우저의 sp_dc 쿠키를 붙여 넣기",
+  "Dinlediklerin bu kanalın geçmişine eklenir (Google hesabında birden çok kanal varsa, girişte seçilen kanalın).": "들은 곡은 이 채널의 기록에 추가됩니다(Google 계정에 채널이 여러 개라면 로그인할 때 선택한 채널)."
 }

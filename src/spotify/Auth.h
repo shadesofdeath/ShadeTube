@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
 namespace st::spotify {
 
@@ -59,5 +60,11 @@ Nuance fetchNuance(bool bustCache, const CT& ct);
 int64_t fetchServerTimeSeconds(const CT& ct);
 // One token request with this nuance, no retry; an anonymous token comes back as it is. Throws AuthError (never refused).
 TokenBundle requestToken(const std::string& spDc, const Nuance& nuance, const CT& ct);
+
+// The sp_dc value in what the user pasted (Ayarlar › "Ya da çerezle giriş yap", app/Accounts): the bare value,
+// "sp_dc=<value>", a whole Cookie header ("…; sp_dc=<value>; …") or a cookies.txt line ("…<tab>sp_dc<tab><value>");
+// spaces and quotes around it dropped. "" when there is none: shorter than 40 characters, or holding a character a
+// cookie value can't (a space, a quote, a comma, a semicolon, a backslash, anything outside printable ASCII).
+std::string parseSpDc(std::string_view pasted);
 
 } // namespace st::spotify

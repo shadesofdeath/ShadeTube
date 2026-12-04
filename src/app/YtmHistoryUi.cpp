@@ -81,6 +81,10 @@ void buildYtmHistoryRows(ui::Column* c, const std::function<void()>&) {
                                 {who});
         } else {
             desc = i18n::format(tr(L"{} olarak bağlısın."), {who});
+            // A Google account with several channels: the plays go to the one the sign-in chose (#3).
+            desc += std::wstring(L" ") +
+                    tr(L"Dinlediklerin bu kanalın geçmişine eklenir (Google hesabında birden çok kanal varsa, "
+                       L"girişte seçilen kanalın).");
             if (h->sentThisRun() > 0)
                 desc += L" " + i18n::format(tr(L"Bu oturumda {} şarkı geçmişe eklendi."), {std::to_wstring(h->sentThisRun())});
         }
