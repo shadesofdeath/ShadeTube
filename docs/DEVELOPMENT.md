@@ -1547,7 +1547,12 @@ time of the event.
   `Player::automixing()`), an accent *AUTOMIX* badge (the shuffle glyph; the feature's name in every language).
 - **Quality badge** (`app/StreamQuality`, standalone): a ghost pill left of the speed / jam buttons with what the
   song really plays in, codec and bitrate of `Player::currentStream()` ("OPUS · 160 kbps", "AAC · 128 kbps", "MP3 · 128 kbps");
-  none for a local file, a station or while resolving, and only where the center column keeps its room. Its tooltip
+  none for a local file, a station or nothing playing. Its room counts in the center column's sizing by the
+  visualizer's rule (the column keeps its 380 DIP; the badge goes before the visualizer's button), and stays reserved
+  while the next song resolves, so the column doesn't jump. The level stands before the label as a tag in the track
+  lists' badge style; where the full label doesn't fit, that tag in the
+  track lists' badge style stays alone ("YÜKSEK" / "TASARRUF", HIGH / SAVER in the other languages; the
+  `warning` glyph for a shortfall), same tooltip and menu; only where that doesn't fit either is it hidden. Its tooltip
   names the source (YouTube, the song cache, a backup server, SoundCloud) and the chosen *Ses kalitesi*. When the
   stream is less than that setting gives (Yüksek: the SoundCloud stand-in, or under 120 kbps because the song has
   nothing better; Veri tasarrufu never) the badge carries the `warning` icon and says why. A click opens the quality

@@ -81,8 +81,10 @@ void testTooltip() {
     CHECK(streamquality::tooltip(stream("mp4a.40.5", 48, "youtube"), AudioQuality::High) ==
           L"AAC 48 kbps · YouTube · Bu şarkının daha yüksek kalitesi yok");
     CHECK(streamquality::levelName(AudioQuality::High) == L"Yüksek");
+    CHECK(streamquality::tierTag(AudioQuality::High) == L"YÜKSEK" && streamquality::tierTag(AudioQuality::Normal) == L"TASARRUF");
     i18n::init("de");
     CHECK(streamquality::levelName(AudioQuality::Normal) == L"Datensparmodus");
+    CHECK(streamquality::tierTag(AudioQuality::High) == L"HIGH" && streamquality::tierTag(AudioQuality::Normal) == L"SAVER");
     CHECK(streamquality::tooltip(stream("opus", 64, "cache"), AudioQuality::High) ==
           L"Opus 64 kbps · Cache · Für diesen Titel gibt es keine höhere Qualität");
     i18n::init("tr");

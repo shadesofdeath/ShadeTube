@@ -60,6 +60,8 @@ std::wstring tooltip(const Stream& s, AudioQuality chosen) {
     return text;
 }
 
+std::wstring tierTag(AudioQuality chosen) { return chosen == AudioQuality::Normal ? tr(L"TASARRUF") : tr(L"YÜKSEK"); }
+
 std::wstring levelName(AudioQuality q) { return q == AudioQuality::High ? tr(L"Yüksek") : tr(L"Veri tasarrufu"); }
 
 } // namespace st::app::streamquality

@@ -37,5 +37,8 @@ std::wstring describe(const Stream& s);
 std::wstring tooltip(const Stream& s, AudioQuality chosen);
 // The setting's name as Ayarlar shows it: "Yüksek" / "Veri tasarrufu".
 std::wstring levelName(AudioQuality q);
+// The badge's compact form, where the full label doesn't fit: the level the stream plays in, as a short mono tag
+// ("HIGH" / "SAVER" in English). Veri tasarrufu chosen: the saver tag; otherwise the high one.
+std::wstring tierTag(AudioQuality chosen);
 
 } // namespace st::app::streamquality

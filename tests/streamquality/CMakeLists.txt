@@ -6,6 +6,8 @@ if(WIN32)
     file(GENERATE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/streamquality_test.rc CONTENT
          "\"i18n/de.json\" RCDATA \"${CMAKE_SOURCE_DIR}/assets/i18n/de.json\"\n")
     target_sources(streamquality_test PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/streamquality_test.rc)
+    set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/streamquality_test.rc PROPERTIES
+                                OBJECT_DEPENDS ${CMAKE_SOURCE_DIR}/assets/i18n/de.json)   # rebuilt with the translation
 else()
     st_embed_assets(streamquality_test FILES i18n/de.json)
 endif()
