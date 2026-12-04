@@ -490,6 +490,18 @@ def shoulders(g, cx, head_bottom, half_w, base_y):
     return base_y - sag
 
 
+@icon("book")
+def _(g):
+    # an open book (Sesli kitaplar): two pages rising from the spine to their outer edges
+    cx = g.X(12)
+    yt, yb = g.X(5), g.X(17.5)
+    t, b = g.X(7), g.X(20)
+    for x in (g.X(3.5), g.X(20.5)):
+        m = mid(x, cx)
+        g.pd(f"M{fmt(cx)} {fmt(t)}Q{fmt(m)} {fmt(yt)} {fmt(x)} {fmt(yt)}V{fmt(yb)}Q{fmt(m)} {fmt(yb)} {fmt(cx)} {fmt(b)}")
+    g.pline((cx, t), (cx, b))
+
+
 @icon("cache")
 def _(g):
     L, R = g.X(4), g.X(20)

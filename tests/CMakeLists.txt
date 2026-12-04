@@ -19,6 +19,7 @@ set(_linux_tests
     accounts
     altsource
     audio
+    audiobooks
     audiocache
     audiodsp
     autoeq

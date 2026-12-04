@@ -1364,6 +1364,11 @@ fs::path downloadPath(const fs::path& root, const Episode& e) {
             }
     if (ext.empty()) ext = "mp3";
     std::wstring name;
+    if (isAudiobookFeed(e.feedUrl)) {   // a book's section: the reading order, no date
+        if (e.number > 0) name = std::format(L"{:02} ", e.number);
+        name += sanitizeFileName(e.title.empty() ? e.guid : e.title, 100);
+        return root / L"Audiobooks" / sanitizeFileName(e.show.empty() ? "Audiobook" : e.show, 80) / (name + L"." + toWide(ext));
+    }
     if (e.published > 0) {
         const int64_t days = e.published / 86400;
         // civil date from days (H. Hinnant)
@@ -2497,6 +2502,15 @@ void Store::clearDownload(const std::string& id) {
 std::string Store::downloadedFile(const std::string& id) const {
     const auto* s = state(id);
     return s ? s->file : std::string();
+}
+
+std::wstring Store::playableFile(const std::string& id) const {
+    if (!catalog::isPodcastId(id)) return {};
+    const std::string file = downloadedFile(id);
+    if (file.empty()) return {};
+    std::wstring path = toWide(file);
+    std::error_code ec;
+    return fs::exists(path, ec) ? path : std::wstring();
 }
 
 std::vector<Episode> Store::downloaded() const {

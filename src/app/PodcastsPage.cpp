@@ -1975,14 +1975,7 @@ void initPodcasts() {
         return catalog::isPodcastId(t.id) ? podcast::store().resumePosition(t.id) : 0;
     };
     // Downloaded episodes play from disk (while the file is still there).
-    ctx().localFileResolvers.push_back([](const std::string& id) -> std::wstring {
-        if (!catalog::isPodcastId(id)) return {};
-        const std::string file = podcast::store().downloadedFile(id);
-        if (file.empty()) return {};
-        std::wstring path = toWide(file);
-        std::error_code ec;
-        return fs::exists(path, ec) ? path : std::wstring();
-    });
+    ctx().localFileResolvers.push_back([](const std::string& id) { return podcast::store().playableFile(id); });
     ctx().playerChangedHooks.push_back([] { sampleEpisode(); });
     ctx().trackChangedHooks.push_back([](const catalog::Track&) { sampleEpisode(); });
     // Every ~2 s: progress, a save at most every 30 s, the download queue and the periodic refresh of subscriptions.
