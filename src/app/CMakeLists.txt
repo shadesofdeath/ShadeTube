@@ -98,7 +98,7 @@ add_executable(ShadeTube WIN32
     HomeLayout.cpp HomeLayout.h     # Ana sayfayı düzenle: shelf order / hidden / pins (standalone)
     HomeCustomize.cpp HomeCustomize.h
     AudioFocus.cpp AudioFocus.h     # headphones / Bluetooth lost, calls (standalone)
-    $<IF:$<BOOL:${WIN32}>,AudioFocus_win.cpp,$<IF:$<BOOL:${ST_MAC}>,AudioFocus_mac.cpp,AudioFocus_linux.cpp>>   # the watcher (COM / PulseAudio / none yet on macOS)
+    $<IF:$<BOOL:${WIN32}>,AudioFocus_win.cpp,$<IF:$<BOOL:${ST_MAC}>,AudioFocus_mac.cpp,AudioFocus_linux.cpp>>   # the watcher (COM / PulseAudio / Core Audio)
     AudioFocusUi.cpp
     Snooze.cpp Snooze.h             # 30 gün ertele (standalone)
     PrivateSession.cpp PrivateSession.h   # Gizli oturum (standalone)
@@ -279,7 +279,7 @@ else()
         target_sources(ShadeTube PRIVATE ${_st_mac_sources} MacMenu.h MacNotify.h)
         set_source_files_properties(${_st_mac_sources} PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
         target_link_libraries(ShadeTube PRIVATE "-framework AppKit" "-framework WebKit" "-framework MediaPlayer"
-            "-framework UserNotifications")
+            "-framework UserNotifications" "-framework CoreAudio")
         pkg_check_modules(ST_APP_DESKTOP REQUIRED IMPORTED_TARGET gtk4>=4.14 librsvg-2.0 gio-unix-2.0)
     else()
         pkg_check_modules(ST_APP_DESKTOP REQUIRED IMPORTED_TARGET gtk4>=4.14 webkitgtk-6.0 libsoup-3.0 librsvg-2.0 gio-unix-2.0)

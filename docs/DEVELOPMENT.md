@@ -5704,9 +5704,14 @@ FFmpeg, libcurl, OpenSSL, libsecret, ICU) build it. Windows and Linux build exac
     until the answer only the latest notification waits. A change from the media keys / Control Center notifies too
     (`noteMediaControl()` is a no-op: macOS shows no media overlay of its own). macOS refuses permission outright to a bundle under
     `/private/tmp`; one under `build/` gets the prompt. The tray's balloon() is still only logged.
-  - Stubs: `recognize/Capture_mac.cpp` (`start()` reports NoDevice: song recognition says there is no device) and
-    `app/AudioFocus_mac.cpp` (Init with the device unknown, then quiet: no headphone / call rules), as on a Linux
-    without PulseAudio.
+  - `app/AudioFocus_mac.cpp` (3.70): a Core Audio watcher. A device is an output-capable Core Audio device, its id the
+    UID (what the miniaudio output calls it); personal: Bluetooth / Bluetooth LE transport, the headphone jack as the
+    output data source ('hdpn'), or a headphone / headset name. Property listeners on the device list, the default
+    output and each device's data source report devices coming and going, the default moving and the jack switching
+    (the built-in device stays: reported as the personal device going away and coming back, as on Linux). macOS tells
+    apps of no calls: no call events, and Ayarlar › Ses leaves the "Aramalarda" row out.
+  - Stub: `recognize/Capture_mac.cpp` (`start()` reports NoDevice: song recognition says there is no device), as on a
+    Linux without PulseAudio.
 - **Packaging**: `packaging/macos/make-app.sh` wraps a build into `ShadeTube.app` (Info.plist with the bundle id
   `io.github.shadesofdeath.ShadeTube`, the icon from the Linux 512 px PNG, an ad-hoc signature). Not yet: bundling the
   Homebrew libraries, a Developer ID signature, notarization, a `.dmg`.
@@ -5714,7 +5719,8 @@ FFmpeg, libcurl, OpenSSL, libsecret, ICU) build it. Windows and Linux build exac
   library, YouTube and internet radio playback through Core Audio, Now Playing read back from the system, F8 pause /
   play, the traffic lights and the title bar / visualizer layout next to them, ⌘Q and the menu items, the menu bar
   icon and its menu; from ShadeTube.app with a sandbox profile, the song notifications (permission prompt, cover,
-  Next skips, Like saves to Spotify, after a song's end and after F9).
+  Next skips, Like saves to Spotify, after a song's end and after F9), the output moving from a Bluetooth speaker to
+  the Mac's own speakers pausing playback.
 
 ### 3.89 YouTube Music listening history
 
