@@ -843,21 +843,31 @@ void drawCover(gfx::Canvas& c, const List& l, const Rect& r, float radius) {
     else c.fillRect(rule, accent().base);
     const float pad = std::round(r.w * 0.07f);
     const float labelSize = std::clamp(r.w * 0.05f, 8.f, 11.f);
-    float titleSize = std::clamp(r.w * 0.11f, 13.f, 26.f);
+    const float baseTitle = std::clamp(r.w * 0.11f, 13.f, 26.f);
+    float titleSize = baseTitle;
     float textW = b.w - pad * 2;
-    if (day && !covers.empty()) {   // the sun / the moon at the band's end (without covers it fills the art already)
-        const float g = std::round(band * 0.7f);
-        drawSkyGlyph(c, part, {b.right() - pad * 0.6f - g, b.y + (band - g) * 0.5f, g, g}, fill);
-        textW -= g * 0.8f;
-    }
     const std::wstring name = bandTitle(l);
     // "Cumartesi sabaha karşı" is longer than the other lists' short names: smaller until it fits (measured again at
     // each size: the font's optical size makes small text wider than a plain scale-down).
-    for (int i = 0; day && textW > 0 && i < 6 && titleSize > 9.f; ++i) {
-        gfx::Text probe(name, type::title.withSize(titleSize));
-        const float w = probe.measure().w;
-        if (w <= textW) break;
-        titleSize = std::max(9.f, titleSize * textW / w * 0.98f);
+    auto fit = [&](float width) {
+        float size = baseTitle;
+        for (int i = 0; width > 0 && i < 6 && size > 9.f; ++i) {
+            gfx::Text probe(name, type::title.withSize(size));
+            const float w = probe.measure().w;
+            if (w <= width) break;
+            size = std::max(9.f, size * width / w * 0.98f);
+        }
+        return size;
+    };
+    if (day) {
+        // The sun / the moon at the band's end (without covers it fills the art already), unless the name would have
+        // to shrink a lot beside it: then the name takes the room.
+        const float g = std::round(band * 0.7f);
+        if (!covers.empty() && fit(textW - g * 0.8f) >= baseTitle * 0.75f) {
+            drawSkyGlyph(c, part, {b.right() - pad * 0.6f - g, b.y + (band - g) * 0.5f, g, g}, fill);
+            textW -= g * 0.8f;
+        }
+        titleSize = fit(textW);
     }
     c.text(bandLabel(l), type::monoLabel.withSize(labelSize), {b.x + pad, b.y + band * 0.18f, textW, labelSize * 1.5f},
            col.fgSecondary);
