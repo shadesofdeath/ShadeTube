@@ -24,7 +24,7 @@ std::wstring badgeLabel(const Stream& s) {
     const std::wstring codec = codecName(s.codec);
     if (codec.empty()) return {};
     if (s.bitrateKbps <= 0) return codec;
-    return codec + L" · " + std::to_wstring(s.bitrateKbps);
+    return codec + L" · " + std::to_wstring(s.bitrateKbps) + L" kbps";
 }
 
 std::wstring sourceName(std::string_view source) {

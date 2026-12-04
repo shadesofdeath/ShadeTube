@@ -1546,7 +1546,7 @@ time of the event.
   After the artist line: smart shuffle's *ÖNERİLEN* badge and, while an AutoMix overlap plays (3.80,
   `Player::automixing()`), an accent *AUTOMIX* badge (the shuffle glyph; the feature's name in every language).
 - **Quality badge** (`app/StreamQuality`, standalone): a ghost pill left of the speed / jam buttons with what the
-  song really plays in, codec and bitrate of `Player::currentStream()` ("OPUS · 160", "AAC · 128", "MP3 · 128");
+  song really plays in, codec and bitrate of `Player::currentStream()` ("OPUS · 160 kbps", "AAC · 128 kbps", "MP3 · 128 kbps");
   none for a local file, a station or while resolving, and only where the center column keeps its room. Its tooltip
   names the source (YouTube, the song cache, a backup server, SoundCloud) and the chosen *Ses kalitesi*. When the
   stream is less than that setting gives (Yüksek: the SoundCloud stand-in, or under 120 kbps because the song has

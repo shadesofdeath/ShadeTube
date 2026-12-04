@@ -24,7 +24,7 @@ inline constexpr int kFullBitrateKbps = 120;
 
 // "OPUS", "AAC", "MP3", "VORBIS"; the codec uppercased for anything else; "" without a codec.
 std::wstring codecName(std::string_view codec);
-// The badge: "OPUS · 160"; "OPUS" without a bitrate; "" when nothing is known (a local file, nothing playing).
+// The badge: "OPUS · 160 kbps"; "OPUS" without a bitrate; "" when nothing is known (a local file, nothing playing).
 std::wstring badgeLabel(const Stream& s);
 // Where it comes from, for the tooltip: "YouTube", "Önbellek", "SoundCloud", "Yedek kaynak · <host>".
 std::wstring sourceName(std::string_view source);

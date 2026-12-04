@@ -1,5 +1,5 @@
 // Developer test for the player bar's quality badge (app/StreamQuality), offline:
-//   labels      codec names and the badge ("OPUS · 160", "AAC · 128", "MP3 · 128"), nothing for an unknown stream
+//   labels      codec names and the badge ("OPUS · 160 kbps", "AAC · 128 kbps", "MP3 · 128 kbps"), nothing for an unknown stream
 //   sources     YouTube, the cache, a backup server (its host), SoundCloud
 //   shortfall   Yüksek flags a low-bitrate song and the SoundCloud stand-in; Veri tasarrufu never does
 //   tooltip     describe() + the shortfall, in Turkish and through a translation
@@ -42,9 +42,9 @@ void testLabels() {
     CHECK(streamquality::codecName("vorbis") == L"VORBIS");
     CHECK(streamquality::codecName("flac") == L"FLAC");
     CHECK(streamquality::codecName("").empty());
-    CHECK(streamquality::badgeLabel(stream("opus", 160, "youtube")) == L"OPUS · 160");
-    CHECK(streamquality::badgeLabel(stream("mp4a.40.2", 128, "cache")) == L"AAC · 128");
-    CHECK(streamquality::badgeLabel(stream("mp3", 128, "soundcloud")) == L"MP3 · 128");
+    CHECK(streamquality::badgeLabel(stream("opus", 160, "youtube")) == L"OPUS · 160 kbps");
+    CHECK(streamquality::badgeLabel(stream("mp4a.40.2", 128, "cache")) == L"AAC · 128 kbps");
+    CHECK(streamquality::badgeLabel(stream("mp3", 128, "soundcloud")) == L"MP3 · 128 kbps");
     CHECK(streamquality::badgeLabel(stream("opus", 0, "youtube")) == L"OPUS");
     CHECK(streamquality::badgeLabel(stream("", 0, "")).empty());   // a local file, nothing playing
 }
