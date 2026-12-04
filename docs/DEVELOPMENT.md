@@ -5790,10 +5790,11 @@ FFmpeg, libcurl, OpenSSL, libsecret, ICU) build it. Windows and Linux build exac
     its `.sha256` as the `shadetube-macos-arm64` artifact. The job summary has the size, the SHA-256 and the oldest
     macOS the app runs on (the newest `minos` of all its Mach-O files). The runner is a named version, not
     `macos-latest`: Homebrew's bottles are built for the runner's macOS, so it decides the oldest macOS the download
-    runs on (26 now), and moving it is a decision of its own. About 12 minutes per run.
+    runs on (26 now), and moving it is a decision of its own. About 13 minutes per run.
 
-  Not yet: the README's note on the first launch of an ad-hoc signed app (step 3 of #17), Intel Macs, a Developer ID signature and notarization, GTK's translations (its own texts: the file dialogs
-  are the system's) and stripping the libraries.
+  Not yet: the README's note on the first launch of an ad-hoc signed app (step 3 of #17), Intel Macs, a Developer ID
+  signature and notarization, GTK's translations (its own texts: the file dialogs are the system's) and stripping the
+  libraries.
 - **Start at login** ("Oturum açınca başlat", `app/Autostart_linux.cpp` + `Autostart_mac.mm`): a launchd agent,
   `~/Library/LaunchAgents/io.github.shadesofdeath.ShadeTube.plist` with ProgramArguments `["<exe>", "--autostart"]` and
   RunAtLoad, in place of the XDG entry (the parsing and `sync()` are Linux's). The exe is `paths::executable()`
