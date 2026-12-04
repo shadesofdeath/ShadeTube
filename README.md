@@ -216,16 +216,31 @@ exclusive-mode audio (WASAPI exclusive on Windows), taskbar buttons and jump lis
 work through the desktop), keeping the mini player or the video window on top, and the kanji readings of Japanese
 lyrics romanization (kana is romanized).
 
-### macOS (build it yourself)
+### macOS
 
-ShadeTube builds and runs on macOS (Apple Silicon) from source, on the same GTK 4 code as Linux, with Homebrew's
-libraries: the Homebrew packages and the build steps are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#macos), what
-works and what is stubbed in [3.88](docs/DEVELOPMENT.md#388-macos-port). There is no download yet: the app links the Homebrew
-libraries it was built with, and it isn't signed (`packaging/macos/bundle-app.sh` makes a self-contained
-`ShadeTube.app` for your own Mac). It has the macOS window buttons, a menu bar (⌘Q, ⌘,), a menu bar icon, Now
-Playing in Control Center, the media keys, notifications, ⌘ shortcuts, start at login, song recognition (the
-microphone, and the system sound on macOS 14.2+) and pausing when headphones go away. Not on macOS yet: a signed
-download and installing updates from inside the app.
+ShadeTube runs on macOS 26 or newer on Apple Silicon: the same app on the same GTK 4 code as Linux. From the
+[latest release](https://github.com/shadesofdeath/ShadeTube/releases/latest) download
+**`ShadeTube-<version>-arm64.dmg`** (with its `.sha256`), open it and drag **ShadeTube** to **Applications**.
+
+The app has no Apple Developer ID signature yet, so macOS blocks it the first time you open it. Once:
+
+1. Open ShadeTube. macOS says it was not opened because Apple could not check it for malware: click **Done**.
+2. Open **System Settings → Privacy & Security** and scroll down to **Security**. Next to *"ShadeTube" was blocked
+   to protect your Mac*, click **Open Anyway**.
+3. Click **Open Anyway** once more and confirm with your password or Touch ID.
+
+After that it opens like any other app. Song recognition asks for the microphone or for System Audio Recording the
+first time, and notifications ask too.
+
+It has the macOS window buttons, a menu bar (⌘Q, ⌘,), a menu bar icon, Now Playing in Control Center, the media keys,
+notifications, ⌘ shortcuts, start at login, song recognition (the microphone, and the system sound) and pausing when
+headphones go away. Your library and session are in `~/.local/share/ShadeTube`, settings in `~/.config/ShadeTube`, the
+cache in `~/.cache/ShadeTube`, as on Linux; to uninstall, move ShadeTube from Applications to the Trash and delete those
+folders. Not on macOS yet: a Developer ID signature, Intel Macs, and installing updates from inside the app
+(ShadeTube tells you when a new version is out).
+
+To build it yourself, the Homebrew packages and the build steps are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#macos),
+what works and how in [3.88](docs/DEVELOPMENT.md#388-macos-port).
 
 ## ❓ FAQ
 
@@ -253,8 +268,8 @@ The portable copy: delete `ShadeTube.exe` and `%LOCALAPPDATA%\ShadeTube`.
 a Flatpak and an AppImage, on the releases page; see [Linux](#linux) for what is not there yet. On Linux your library and session are in
 `~/.local/share/ShadeTube`, settings in `~/.config/ShadeTube`, the cache in `~/.cache/ShadeTube` (the Flatpak keeps
 them under `~/.var/app/io.github.shadesofdeath.ShadeTube/`), downloads in `~/Music/ShadeTube`. Uninstall with
-`sudo apt remove shadetube` or `flatpak uninstall io.github.shadesofdeath.ShadeTube`. macOS: build it yourself, see
-[macOS](#macos-build-it-yourself).
+`sudo apt remove shadetube` or `flatpak uninstall io.github.shadesofdeath.ShadeTube`. For macOS (Apple Silicon), see
+[macOS](#macos).
 
 **Is ShadeTube written by AI?** Yes. Most of the code is written by Claude, Anthropic's AI model, and the commits
 name it as co-author. I decide what ShadeTube becomes and test every change before it ships, and the full source is

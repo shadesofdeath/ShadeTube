@@ -216,17 +216,32 @@ kipte ses (Windows'ta WASAPI özel kip), görev çubuğu düğmeleri ve atlama l
 tuşları masaüstü üzerinden çalışır), mini oynatıcıyı ya da video penceresini üstte tutmak, Japonca şarkı sözü
 romanizasyonunda kanji okunuşları (kana romanize edilir).
 
-### macOS (kendin derle)
+### macOS
 
-ShadeTube macOS'ta (Apple Silicon) kaynaktan derlenip çalışıyor: Linux'la aynı GTK 4 kodu, Homebrew kütüphaneleriyle.
-Gereken Homebrew paketleri ve derleme adımları [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#macos)'de, neyin çalışıp
-neyin henüz boş olduğu [3.88](docs/DEVELOPMENT.md#388-macos-port)'de. Henüz indirilebilir sürüm yok: uygulama
-derlendiği Homebrew kütüphanelerine bağlı ve imzasız (`packaging/macos/bundle-app.sh` kendi Mac'in için bağımsız bir
-`ShadeTube.app` yapar). macOS pencere düğmeleri, menü çubuğu (⌘Q, ⌘,), menü çubuğu simgesi, Denetim Merkezi'nde
-Şimdi Çalıyor, medya tuşları, bildirimler, ⌘ kısayolları, oturum açılınca başlatma, şarkı tanıma (mikrofon; macOS
-14.2+'da sistem sesi de) ve kulaklık çıkınca duraklatma var. macOS'ta henüz olmayanlar: imzalı bir indirme ve
-güncellemeleri uygulamanın içinden kurmak. macOS desteği
-[@bastiman85](https://github.com/bastiman85)'in katkısıdır.
+ShadeTube, Apple Silicon'lı Mac'lerde macOS 26 ve sonrasında çalışıyor: Linux'la aynı GTK 4 koduyla aynı uygulama.
+[Son sürümden](https://github.com/shadesofdeath/ShadeTube/releases/latest) **`ShadeTube-<sürüm>-arm64.dmg`**
+dosyasını (`.sha256`'sıyla) indir, aç ve **ShadeTube**'u **Uygulamalar** klasörüne sürükle.
+
+Uygulamanın henüz Apple Developer ID imzası yok, bu yüzden macOS onu ilk açışta engeller. Bir kereliğine:
+
+1. ShadeTube'u aç. macOS, Apple kötü amaçlı yazılım denetimi yapamadığı için açılmadığını söyler: **Bitti**'ye tıkla.
+2. **Sistem Ayarları → Gizlilik ve Güvenlik**'i aç ve **Güvenlik** bölümüne in. ShadeTube'un engellendiğini söyleyen
+   satırın yanında **Yine de Aç**'a tıkla.
+3. Bir kez daha **Yine de Aç**'a tıkla ve parolan ya da Touch ID ile onayla.
+
+Bundan sonra her uygulama gibi açılır. Şarkı tanıma ilk seferde mikrofon ya da Sistem Sesi Kaydı izni ister,
+bildirimler de izin ister.
+
+macOS pencere düğmeleri, menü çubuğu (⌘Q, ⌘,), menü çubuğu simgesi, Denetim Merkezi'nde Şimdi Çalıyor, medya tuşları,
+bildirimler, ⌘ kısayolları, oturum açılınca başlatma, şarkı tanıma (mikrofon ve sistem sesi) ve kulaklık çıkınca
+duraklatma var. Kitaplığın ve oturumun `~/.local/share/ShadeTube`, ayarlar `~/.config/ShadeTube`, önbellek
+`~/.cache/ShadeTube` içindedir (Linux'taki gibi); kaldırmak için ShadeTube'u Uygulamalar'dan Çöp Sepeti'ne taşı ve bu
+klasörleri sil. macOS'ta henüz olmayanlar: Developer ID imzası, Intel Mac'ler ve güncellemeleri uygulamanın içinden
+kurmak (ShadeTube yeni sürüm çıkınca haber verir). macOS desteği [@bastiman85](https://github.com/bastiman85)'in
+katkısıdır.
+
+Kendin derlemek için gereken Homebrew paketleri ve derleme adımları [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#macos)'de,
+neyin nasıl çalıştığı [3.88](docs/DEVELOPMENT.md#388-macos-port)'de.
 
 ## ❓ SSS
 
@@ -255,7 +270,7 @@ Taşınabilir kullanımda: `ShadeTube.exe`'yi ve `%LOCALAPPDATA%\ShadeTube` klas
 `~/.config/ShadeTube`, önbellek `~/.cache/ShadeTube` içindedir (Flatpak bunları
 `~/.var/app/io.github.shadesofdeath.ShadeTube/` altında tutar), indirilenler `~/Müzik/ShadeTube` (ya da `~/Music`)
 içinde. Kaldırmak için `sudo apt remove shadetube` ya da `flatpak uninstall io.github.shadesofdeath.ShadeTube`.
-macOS'ta kendin derlersin, bkz. [macOS](#macos-kendin-derle).
+macOS (Apple Silicon) için bkz. [macOS](#macos).
 
 **ShadeTube'u yapay zekâ mı yazıyor?** Evet. Kodun çoğunu Anthropic'in yapay zekâ modeli Claude yazıyor; commit'lerde
 de ortak yazar olarak görünüyor. ShadeTube'un ne olacağına ben karar veriyorum ve her değişikliği yayından önce test
