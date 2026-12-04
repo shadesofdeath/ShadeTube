@@ -38,11 +38,8 @@
 #include <thread>
 #include <unistd.h>
 #ifdef __APPLE__
-#include <climits>
 #include <fstream>
-#include <functional>
 #include <iterator>
-#include <mach-o/dyld.h>
 #endif
 
 namespace {
@@ -138,34 +135,36 @@ void releaseInstanceLock(int fd) {
 // may or may not be there. A build that links Homebrew (the build folder, make-app.sh) has no loaders.cache there
 // and keeps the defaults.
 void useBundledRuntime() {
-    char exe[PATH_MAX];
-    char real[PATH_MAX];
-    uint32_t size = sizeof exe;
-    if (_NSGetExecutablePath(exe, &size) != 0 || !realpath(exe, real)) return;
-    const std::filesystem::path contents = std::filesystem::path(real).parent_path().parent_path();   // MacOS/..
+    const std::filesystem::path exe = st::paths::executable();
+    if (exe.empty()) return;
+    const std::filesystem::path contents = exe.parent_path().parent_path();   // MacOS/..
     const std::filesystem::path res = contents / "Resources";
     std::ifstream in(res / "lib/gdk-pixbuf-2.0/2.10.0/loaders.cache", std::ios::binary);
     if (!in) return;
     // The cache names the loaders relative to Contents ("PlugIns/gdk-pixbuf/..."); gdk-pixbuf needs absolute paths.
-    // A copy with this bundle's paths in the user's temp folder (one per bundle location, replaced atomically).
+    // A copy with this bundle's paths in the user's temp folder, for this process. gdk-pixbuf reads it once, when the
+    // formats are first listed: that happens right here, and then the copy goes, so none is left behind (a downloaded
+    // app may run from a new App Translocation path at every launch). The loaders load later from the paths read.
     std::string cache{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
     const std::string from = "\"PlugIns/", to = "\"" + contents.string() + "/PlugIns/";
     for (size_t p = 0; (p = cache.find(from, p)) != std::string::npos; p += to.size())
         cache.replace(p, from.size(), to);
-    const std::string name = "ShadeTube-loaders-" + std::to_string(std::hash<std::string>{}(contents.string())) + ".cache";
-    const std::string file = (std::filesystem::path(g_get_tmp_dir()) / name).string();
-    const std::string part = file + "." + std::to_string(getpid());
-    std::ofstream out(part, std::ios::binary | std::ios::trunc);
+    const std::string file =
+        (std::filesystem::path(g_get_tmp_dir()) / ("ShadeTube-loaders-" + std::to_string(getpid()) + ".cache")).string();
+    std::ofstream out(file, std::ios::binary | std::ios::trunc);
     out << cache;
     out.close();
-    if (out && std::rename(part.c_str(), file.c_str()) == 0) g_setenv("GDK_PIXBUF_MODULE_FILE", file.c_str(), TRUE);
-    else std::remove(part.c_str());
+    if (out) {
+        g_setenv("GDK_PIXBUF_MODULE_FILE", file.c_str(), TRUE);
+        g_slist_free(gdk_pixbuf_get_formats());   // gdk-pixbuf reads the cache now
+    }
+    std::remove(file.c_str());
     const std::string share = (res / "share").string();
     g_setenv("XDG_DATA_DIRS", share.c_str(), TRUE);   // icon themes, GTK's data (GLib's default: Homebrew's share)
     g_setenv("GSETTINGS_SCHEMA_DIR", (share + "/glib-2.0/schemas").c_str(), TRUE);
     g_setenv("GTK_DATA_PREFIX", res.c_str(), TRUE);   // instead of GTK's own Homebrew prefix
     g_setenv("GTK_EXE_PREFIX", res.c_str(), TRUE);
-    g_setenv("GIO_MODULE_DIR", (res / "lib/gio/modules").c_str(), TRUE);   // none: never Homebrew's
+    g_setenv("GIO_MODULE_DIR", (res / "lib/gio/modules").c_str(), TRUE);   // empty (bundle-app.sh): never Homebrew's
     g_setenv("FONTCONFIG_PATH", (res / "etc/fonts").c_str(), TRUE);
     g_setenv("FONTCONFIG_FILE", (res / "etc/fonts/fonts.conf").c_str(), TRUE);
 }
