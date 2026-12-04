@@ -152,6 +152,44 @@ yte::Videos::Streams::StreamManifest manifestOverFamilies(yte::YoutubeClient& cl
 #endif
 }
 
+#ifndef _WIN32
+// A googlevideo URL refused in a new session too: YouTube may refuse the address the URL was handed out to (its ip=),
+// not the client or the session (issue #23: one network's IPv6 address, while its IPv4 one plays). Then YouTube
+// requests switch to the other address family once, so the next manifest's URLs are bound to it. Kept for the session
+// when that one plays (keep(), as the bot-check switch above), else the family goes back when this goes out of scope
+// (a refusal there too, an error, a cancel). Not with a named proxy (it decides the route), nor for a URL bound to no
+// family.
+struct FamilySwitch {
+    http::IpFamily refusedOver = http::IpFamily::Any, before = http::IpFamily::Any, to = http::IpFamily::Any;
+    bool kept = false;
+
+    FamilySwitch() = default;
+    FamilySwitch(const FamilySwitch&) = delete;
+    FamilySwitch& operator=(const FamilySwitch&) = delete;
+    ~FamilySwitch() {
+        if (active() && !kept && http::youtubeFamily() == to) http::setYoutubeFamily(before);
+    }
+    bool active() const { return to != http::IpFamily::Any; }
+    // True when the family was switched (and the URL is worth resolving again); once per switch.
+    bool start(const std::string& refusedUrl) {
+        const http::IpFamily bound = http::familyOfUrl(refusedUrl);
+        if (active() || bound == http::IpFamily::Any || proxy::named()) return false;
+        refusedOver = bound;
+        before = http::youtubeFamily();
+        to = bound == http::IpFamily::V4 ? http::IpFamily::V6 : http::IpFamily::V4;
+        http::setYoutubeFamily(to);   // (another request may have switched to it already: the same)
+        return true;
+    }
+    // The stream of `videoId` plays: the switch stays, logged on one line.
+    void keep(std::string_view what, const std::string& videoId) {
+        if (!active()) return;
+        kept = true;
+        ST_LOG_WARN("youtube", "the {} URLs of {} were refused over {}, also in a new session: {} plays over {}, which YouTube "
+                    "requests use from now on", what, videoId, http::familyName(refusedOver), videoId, http::familyName(to));
+    }
+};
+#endif
+
 // A new YouTube session at most this often: a refused URL from a session this young is not the session's fault.
 constexpr auto kSessionMinAge = std::chrono::seconds(20);
 // SoundCloud's signed CDN URLs are short-lived.
@@ -392,10 +430,16 @@ bool MatchService::renewYoutubeSession(std::chrono::system_clock::time_point fai
 
 StreamInfo MatchService::youtubeStream(const std::string& videoId, bool allowWebm, bool lowQuality, const CT& ct,
                                        const std::string* smallestOf) {
+#ifndef _WIN32
+    FamilySwitch family;
+#endif
     for (int attempt = 0;; ++attempt) {
         StreamInfo info = pickYoutubeStream(videoId, allowWebm, lowQuality, ct, smallestOf);
         const int status = urlCheck_ ? urlCheck_(info.url, info.contentLength) : probeYoutubeUrl(info.url, info.contentLength, ct);
         if (!refused(status)) {
+#ifndef _WIN32
+            family.keep("stream", videoId);
+#endif
             ST_LOG_INFO("youtube", "stream {} served by youtube ({}): {} {} {} kbps, itag {}, loudness {}", videoId, clientOf(info.url),
                         info.mimeType, info.codec, info.bitrateKbps, info.itag,
                         info.loudnessDb ? std::format("{:+.1f} dB", *info.loudnessDb) : std::string("unknown"));
@@ -404,6 +448,13 @@ StreamInfo MatchService::youtubeStream(const std::string& videoId, bool allowWeb
         const std::string why = std::format("YouTube refused the stream URL of {} (HTTP {}, itag {}, client {})", videoId, status,
                                             info.itag, clientOf(info.url));
         if (attempt == 0 && renewYoutubeSession(info.fetched, why)) continue;
+#ifndef _WIN32
+        if (family.start(info.url)) continue;
+        if (family.active()) {
+            ST_LOG_WARN("youtube", "{}, also in a new session and over {}", why, http::familyName(family.to));
+            throw StreamRefusedError(why);
+        }
+#endif
         ST_LOG_WARN("youtube", "{}, also in a new session", why);
         throw StreamRefusedError(why);
     }
@@ -476,6 +527,9 @@ VideoStreamInfo MatchService::videoStream(const std::string& videoId, int maxRow
     }
     // A fresh URL that failed in the decoder: this session's URLs are likely refused (as for the audio).
     if (failedFresh) renewYoutubeSession(failedFetched, "a fresh video stream of " + videoId + " failed");
+#ifndef _WIN32
+    FamilySwitch family;
+#endif
     for (int attempt = 0;; ++attempt) {
         const auto started = std::chrono::system_clock::now();
         const auto manifest = manifestOverFamilies(client_, videoId, ct);
@@ -517,6 +571,9 @@ VideoStreamInfo MatchService::videoStream(const std::string& videoId, int maxRow
         info.fetched = started;
         const int status = urlCheck_ ? urlCheck_(info.url, info.contentLength) : probeYoutubeUrl(info.url, info.contentLength, ct);
         if (!refused(status)) {
+#ifndef _WIN32
+            family.keep("video stream", videoId);
+#endif
             ST_LOG_INFO("youtube", "video stream {}: itag {} {} {}x{}@{} {} kbps (average {} kbps){}", videoId, info.itag,
                         info.codec, info.width, info.height, info.fps, info.bitrateKbps, averageKbps(*pick, durationSec),
                         info.staticImage ? ", a still picture" : "");
@@ -527,6 +584,13 @@ VideoStreamInfo MatchService::videoStream(const std::string& videoId, int maxRow
         }
         const std::string why = std::format("YouTube refused the video stream URL of {} (HTTP {}, itag {})", videoId, status, info.itag);
         if (attempt == 0 && renewYoutubeSession(info.fetched, why)) continue;
+#ifndef _WIN32
+        if (family.start(info.url)) continue;
+        if (family.active()) {
+            ST_LOG_WARN("youtube", "{}, also in a new session and over {}", why, http::familyName(family.to));
+            throw StreamRefusedError(why);
+        }
+#endif
         ST_LOG_WARN("youtube", "{}, also in a new session", why);
         throw StreamRefusedError(why);
     }
