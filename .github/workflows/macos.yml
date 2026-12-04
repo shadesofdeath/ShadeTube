@@ -1,0 +1,79 @@
+# macOS: builds the app with Homebrew's libraries, makes it self-contained (bundle-app.sh, ad-hoc signed), puts it in a
+# .dmg and starts the app from that .dmg with Homebrew moved away. The .dmg is uploaded as an artifact. Apple Silicon
+# only. docs/DEVELOPMENT.md 1 (macOS) and 3.88. Linux has its own workflow (linux.yml).
+name: macOS
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths: &code-paths
+      - "src/**"
+      - "external/**"
+      - "assets/**"
+      - "cmake/**"
+      - "packaging/macos/**"
+      - "CMakeLists.txt"
+      - "build-mac.sh"
+      - ".github/workflows/macos.yml"
+  pull_request:
+    paths: *code-paths
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  # The Homebrew packages of docs/DEVELOPMENT.md 1 (macOS).
+  BREW_DEPS: >-
+    ninja pkgconf glib libsecret curl openssl@3 ffmpeg gtk4 librsvg icu4c webp jpeg-turbo libpng
+    cairo pango harfbuzz fontconfig gdk-pixbuf
+
+jobs:
+  dmg:
+    name: .dmg (Apple Silicon, macOS 26)
+    # The oldest macOS the .dmg runs on is the runner's: Homebrew's bottles are built for it (3.88). A named version,
+    # not macos-latest, so that doesn't change by itself.
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Homebrew packages
+        run: |
+          # shellcheck disable=SC2086  # BREW_DEPS is a list of words
+          brew install $BREW_DEPS
+      - name: Build
+        run: ./build-mac.sh Release
+      - name: Bundle (bundle-app.sh)
+        run: packaging/macos/bundle-app.sh build/mac-release
+      - name: Check the files (check-bundle.sh)
+        run: packaging/macos/check-bundle.sh build/mac-release/ShadeTube.app
+      - name: .dmg (make-dmg.sh)
+        run: packaging/macos/make-dmg.sh build/mac-release/ShadeTube.app dist
+      - name: Move Homebrew away
+        run: sudo mv /opt/homebrew /opt/homebrew-away && ! test -e /opt/homebrew
+      - name: Start the app from the .dmg (check-bundle.sh --launch)
+        run: |
+          MNT=$(mktemp -d)
+          hdiutil attach -quiet -readonly -nobrowse -mountpoint "$MNT" dist/*.dmg
+          code=0
+          packaging/macos/check-bundle.sh --launch "$MNT/ShadeTube.app" || code=$?
+          hdiutil detach -quiet "$MNT"
+          exit "$code"
+      - name: Summary
+        run: |
+          # the newest minimum macOS of all the Mach-O files in the app (the binary and every bundled library)
+          minos=$(find build/mac-release/ShadeTube.app -type f -exec vtool -show-build {} \; 2>/dev/null |
+            awk '$1 == "minos" { print $2 }' | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)
+          {
+            for f in dist/*.dmg; do
+              echo "**$(basename "$f")**: $(du -h "$f" | cut -f1), sha256 \`$(cut -d' ' -f1 "$f.sha256")\`"
+            done
+            echo
+            echo "Built on macOS $(sw_vers -productVersion); runs on macOS $minos or newer."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shadetube-macos-arm64
+          path: dist/*
+          if-no-files-found: error

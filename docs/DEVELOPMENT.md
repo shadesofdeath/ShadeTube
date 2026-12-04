@@ -89,7 +89,8 @@ backend or at volume 0.
 
 macOS builds the Linux sources with Homebrew's libraries and Apple clang ([3.88](#388-macos-port); Apple Silicon,
 built and run on macOS 27). The build and `make-app.sh`'s app link those libraries, so they run where they were built;
-`bundle-app.sh` makes a self-contained, ad-hoc signed `ShadeTube.app` that runs without Homebrew.
+`bundle-app.sh` makes a self-contained, ad-hoc signed `ShadeTube.app` that runs without Homebrew, and `make-dmg.sh`
+puts it into a `.dmg` (the `macos.yml` workflow does all of it, 3.88).
 
 ```sh
 brew install ninja pkgconf glib libsecret curl openssl@3 ffmpeg gtk4 librsvg icu4c webp jpeg-turbo libpng \
@@ -100,6 +101,7 @@ packaging/macos/make-app.sh build/mac-debug   # -> build/mac-debug/ShadeTube.app
 SHADETUBE_DATA_DIR=/tmp/st-dev build/mac-debug/ShadeTube.app/Contents/MacOS/shadetube   # a sandbox profile
 ./build-mac.sh Release && packaging/macos/bundle-app.sh build/mac-release   # self-contained: libraries + GTK data
 packaging/macos/check-bundle.sh --launch build/mac-release/ShadeTube.app   # no Homebrew left in it; starts without it
+packaging/macos/make-dmg.sh build/mac-release/ShadeTube.app dist   # -> dist/ShadeTube-<ver>-arm64.dmg (+ .sha256)
 ```
 
 User data follows the Linux layout (`~/.local/share/ShadeTube`, `~/.config/ShadeTube`, `~/.cache/ShadeTube`, logs in
@@ -123,7 +125,9 @@ ShadeTube/
 ├─ docs/                         DEVELOPMENT.md
 ├─ packaging/winget/             winget-pkgs manifest of the current release (tools/update_manifests.py)
 ├─ packaging/linux/              desktop file, AppStream metainfo, hicolor icons, Flatpak manifest (3.87)
-├─ .github/workflows/            pages.yml (the website), linux.yml (Linux build, tests, packages; 3.87)
+├─ packaging/macos/              Info.plist template, make-app / bundle-app / check-bundle / make-dmg scripts (3.88)
+├─ .github/workflows/            pages.yml (the website), linux.yml (Linux build, tests, packages; 3.87),
+│                                macos.yml (the .dmg; 3.88)
 ├─ bucket/shadetube.json         Scoop manifest: the repository doubles as a Scoop bucket
 ├─ external/YoutubeExplode/      C++ YoutubeExplode (dependency; change it upstream)
 ├─ external/qrcodegen/           Nayuki's QR Code generator (C++, MIT, vendored unchanged; the remote's pairing code)
@@ -5775,9 +5779,20 @@ FFmpeg, libcurl, OpenSSL, libsecret, ICU) build it. Windows and Linux build exac
     4000`, which saves the PNG and exits by itself) under `sandbox-exec` with `/opt/homebrew` and `/usr/local`
     unreadable, and fails unless the screenshot is saved, every library loaded (`DYLD_PRINT_LIBRARIES`) is the bundle's
     or the system's, and no fontconfig error or GLib critical is printed.
+  - **`packaging/macos/make-dmg.sh`** puts the app into `ShadeTube-<version>-arm64.dmg` (the version from Info.plist,
+    the architecture from the binary) beside an `Applications` link, LZFSE-compressed (`ULFO`: 57 MB for the 147 MB
+    app, UDZO would be 61 MB), checked with `hdiutil verify`, with a `.sha256` next to it. The `.dmg` isn't signed; the
+    app in it is.
+  - **CI** (`.github/workflows/macos.yml`, apart from `linux.yml`; paths-filtered the same way, on pushes to `main`,
+    pull requests, `v*` tags and manual runs): one job on `macos-26` (Apple Silicon) installs the Homebrew packages of
+    1, runs `./build-mac.sh Release`, `bundle-app.sh`, `check-bundle.sh` and `make-dmg.sh`, moves `/opt/homebrew`
+    away, mounts the `.dmg` read-only and runs `check-bundle.sh --launch` on the app in it, then uploads the `.dmg` and
+    its `.sha256` as the `shadetube-macos-arm64` artifact. The job summary has the size, the SHA-256 and the oldest
+    macOS the app runs on (the newest `minos` of all its Mach-O files). The runner is a named version, not
+    `macos-latest`: Homebrew's bottles are built for the runner's macOS, so it decides the oldest macOS the download
+    runs on (26 now), and moving it is a decision of its own. About 12 minutes per run.
 
-  Not yet: the CI job and the `.dmg` (step 2 of #17), the README's note on the first launch of an ad-hoc signed app
-  (step 3), Intel Macs, a Developer ID signature and notarization, GTK's translations (its own texts: the file dialogs
+  Not yet: the README's note on the first launch of an ad-hoc signed app (step 3 of #17), Intel Macs, a Developer ID signature and notarization, GTK's translations (its own texts: the file dialogs
   are the system's) and stripping the libraries.
 - **Start at login** ("Oturum açınca başlat", `app/Autostart_linux.cpp` + `Autostart_mac.mm`): a launchd agent,
   `~/Library/LaunchAgents/io.github.shadesofdeath.ShadeTube.plist` with ProgramArguments `["<exe>", "--autostart"]` and
@@ -6191,6 +6206,10 @@ change), `--installed` / `--updated` (notice after an install or update; the set
    show it; `appstreamcli validate` wants a date on every entry). Not done yet: a Flathub submission (a `flathub/io.github.shadesofdeath.ShadeTube`
    repository with the manifest's source switched to the git tag) and an apt repository / PPA; until then Linux users
    update by installing the new package.
+8. **macOS** (3.88): push the tag and take `ShadeTube-x.y.z-arm64.dmg` and its `.sha256` from the `macos.yml` run's
+   artifact (`shadetube-macos-arm64`), or build them on a Mac with the oldest macOS they should run on (1, macOS:
+   `build-mac.sh Release`, `bundle-app.sh`, `make-dmg.sh`). Upload both to the same release and add the `sha256:`
+   line to the notes.
 
 The in-app updater rejects a release whose tag differs from the exe's `ProductVersion`, and a download whose SHA-256
 differs from GitHub's asset digest or from the `sha256:` line in the notes.
