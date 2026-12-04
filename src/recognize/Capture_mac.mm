@@ -6,7 +6,11 @@
 // on Linux. Access: macOS asks once (the app's NSMicrophoneUsageDescription); start() waits for that answer, and a
 // denied microphone is AccessDenied - Core Audio would otherwise deliver silence.
 //
-// System sound: not yet (a Core Audio process tap, macOS 14.4+): start() reports NoDevice.
+// System sound (macOS 14.2+): a Core Audio process tap of everything played except ShadeTube's own process (so the app
+// never recognizes its own playback, as Windows' process loopback), read through a private aggregate device whose IO
+// block delivers the tap's float samples at the device's rate. The first capture asks for "System Audio Recording"
+// (the bundle's NSAudioCaptureUsageDescription); without that permission Core Audio delivers silence. On an older
+// macOS start() reports NoDevice.
 #include "recognize/Capture.h"
 
 #include "audio/Platform.h"
@@ -16,8 +20,15 @@
 #include <miniaudio.h>
 
 #import <AVFoundation/AVFoundation.h>
+#import <CoreAudio/AudioHardwareTapping.h>
+#import <CoreAudio/CATapDescription.h>
+#include <CoreAudio/CoreAudio.h>
+#include <unistd.h>
 
 #include <chrono>
+#include <functional>
+#include <memory>
+#include <vector>
 
 namespace st::recognize {
 
@@ -47,6 +58,122 @@ bool microphoneAllowed() {
     return granted;
 }
 
+AudioObjectPropertyAddress global(AudioObjectPropertySelector selector,
+                                  AudioObjectPropertyScope scope = kAudioObjectPropertyScopeGlobal) {
+    return {selector, scope, kAudioObjectPropertyElementMain};
+}
+
+// ShadeTube's own process object (Core Audio has one once the process has opened audio); unknown otherwise.
+AudioObjectID ownProcessObject() {
+    pid_t pid = getpid();
+    AudioObjectID object = kAudioObjectUnknown;
+    UInt32 size = sizeof object;
+    const AudioObjectPropertyAddress a = global(kAudioHardwarePropertyTranslatePIDToProcessObject);
+    AudioObjectGetPropertyData(kAudioObjectSystemObject, &a, sizeof pid, &pid, &size, &object);
+    return object;
+}
+
+NSString* defaultOutputUid() {
+    AudioObjectID device = kAudioObjectUnknown;
+    UInt32 size = sizeof device;
+    const AudioObjectPropertyAddress a = global(kAudioHardwarePropertyDefaultOutputDevice);
+    if (AudioObjectGetPropertyData(kAudioObjectSystemObject, &a, 0, nullptr, &size, &device) != noErr) return nil;
+    CFStringRef uid = nullptr;
+    size = sizeof uid;
+    const AudioObjectPropertyAddress u = global(kAudioDevicePropertyDeviceUID);
+    if (AudioObjectGetPropertyData(device, &u, 0, nullptr, &size, &uid) != noErr || !uid) return nil;
+    return (__bridge_transfer NSString*)uid;
+}
+
+// The system sound: the tap, the private aggregate device that reads it and its IO block.
+struct SystemTap {
+    std::function<void(const float*, uint32_t frames, uint32_t channels, uint32_t rate)> sink;
+    AudioObjectID tap = kAudioObjectUnknown, aggregate = kAudioObjectUnknown;
+    AudioDeviceIOProcID proc = nullptr;
+    dispatch_queue_t queue = nil;
+    uint32_t rate = 0;
+    std::vector<float> interleaved;   // IO queue: a non-interleaved buffer list put together
+    bool ownExcluded = false;
+
+    ~SystemTap() { close(); }
+
+    OSStatus open() API_AVAILABLE(macos(14.2)) {
+        const AudioObjectID own = ownProcessObject();
+        ownExcluded = own != kAudioObjectUnknown;
+        CATapDescription* desc =
+            [[CATapDescription alloc] initStereoGlobalTapButExcludeProcesses:ownExcluded ? @[ @(own) ] : @[]];
+        desc.UUID = [NSUUID UUID];
+        desc.name = @"ShadeTube song recognition";
+        desc.privateTap = YES;
+        desc.muteBehavior = CATapUnmuted;
+        if (OSStatus s = AudioHardwareCreateProcessTap(desc, &tap); s != noErr) return s;
+        NSString* output = defaultOutputUid();
+        if (!output) return kAudioHardwareBadDeviceError;
+        NSDictionary* config = @{
+            @kAudioAggregateDeviceNameKey : @"ShadeTube song recognition",
+            @kAudioAggregateDeviceUIDKey : [NSUUID UUID].UUIDString,
+            @kAudioAggregateDeviceMainSubDeviceKey : output,
+            @kAudioAggregateDeviceIsPrivateKey : @YES,
+            @kAudioAggregateDeviceIsStackedKey : @NO,
+            @kAudioAggregateDeviceTapAutoStartKey : @YES,
+            @kAudioAggregateDeviceSubDeviceListKey : @[ @{@kAudioSubDeviceUIDKey : output} ],
+            @kAudioAggregateDeviceTapListKey :
+                @[ @{@kAudioSubTapDriftCompensationKey : @YES, @kAudioSubTapUIDKey : desc.UUID.UUIDString} ],
+        };
+        if (OSStatus s = AudioHardwareCreateAggregateDevice((__bridge CFDictionaryRef)config, &aggregate); s != noErr)
+            return s;
+        Float64 nominal = 0;
+        UInt32 size = sizeof nominal;
+        const AudioObjectPropertyAddress r = global(kAudioDevicePropertyNominalSampleRate);
+        if (AudioObjectGetPropertyData(aggregate, &r, 0, nullptr, &size, &nominal) != noErr || nominal <= 0)
+            return kAudioHardwareUnspecifiedError;
+        rate = static_cast<uint32_t>(nominal);
+        queue = dispatch_queue_create("st-capture-tap", DISPATCH_QUEUE_SERIAL);
+        SystemTap* self = this;
+        OSStatus s = AudioDeviceCreateIOProcIDWithBlock(
+            &proc, aggregate, queue,
+            ^(const AudioTimeStamp*, const AudioBufferList* in, const AudioTimeStamp*, AudioBufferList*, const AudioTimeStamp*) {
+                self->onInput(in);
+            });
+        if (s != noErr) return s;
+        return AudioDeviceStart(aggregate, proc);
+    }
+
+    void onInput(const AudioBufferList* in) {
+        if (!in || in->mNumberBuffers == 0 || !sink) return;
+        const AudioBuffer& first = in->mBuffers[0];
+        if (!first.mData || first.mNumberChannels == 0) return;
+        if (in->mNumberBuffers == 1) {   // interleaved
+            const uint32_t channels = first.mNumberChannels;
+            sink(static_cast<const float*>(first.mData), first.mDataByteSize / (sizeof(float) * channels), channels, rate);
+            return;
+        }
+        // One buffer per channel: interleaved for deliver().
+        const uint32_t channels = in->mNumberBuffers;
+        const uint32_t frames = first.mDataByteSize / sizeof(float);
+        interleaved.resize(static_cast<size_t>(frames) * channels);
+        for (uint32_t c = 0; c < channels; ++c) {
+            const auto* src = static_cast<const float*>(in->mBuffers[c].mData);
+            for (uint32_t i = 0; i < frames; ++i) interleaved[static_cast<size_t>(i) * channels + c] = src ? src[i] : 0.f;
+        }
+        sink(interleaved.data(), frames, channels, rate);
+    }
+
+    void close() {
+        if (aggregate != kAudioObjectUnknown && proc) {
+            AudioDeviceStop(aggregate, proc);
+            AudioDeviceDestroyIOProcID(aggregate, proc);   // waits for the IO block in progress
+        }
+        proc = nullptr;
+        if (aggregate != kAudioObjectUnknown) AudioHardwareDestroyAggregateDevice(aggregate);
+        aggregate = kAudioObjectUnknown;
+        if (tap != kAudioObjectUnknown) {
+            if (@available(macOS 14.2, *)) AudioHardwareDestroyProcessTap(tap);
+        }
+        tap = kAudioObjectUnknown;
+    }
+};
+
 } // namespace
 
 struct Capture::Device {
@@ -54,6 +181,7 @@ struct Capture::Device {
     ma_device device{};
     bool open = false;
     std::atomic<bool> stopped{false};   // Core Audio stopped it (the device went away)
+    std::unique_ptr<SystemTap> system;   // the system sound instead of the microphone
 
     ~Device() { close(); }
 
@@ -84,6 +212,7 @@ struct Capture::Device {
     void close() {
         if (open) ma_device_uninit(&device);   // waits for a callback in progress
         open = false;
+        system.reset();
     }
 };
 
@@ -100,11 +229,7 @@ bool Capture::start(Source source) {
         out_.clear();
     }
     newConversion();
-    if (source == Source::System) {
-        ST_LOG_WARN(kTag, "capturing the system sound is not available on macOS yet");
-        error_ = CaptureError::NoDevice;
-        return false;
-    }
+    if (source == Source::System) return startSystem();
     if (!microphoneAllowed()) {
         ST_LOG_WARN(kTag, "the microphone is not allowed (System Settings › Privacy & Security › Microphone)");
         error_ = CaptureError::AccessDenied;
@@ -125,6 +250,33 @@ bool Capture::start(Source source) {
     return true;
 }
 
+bool Capture::startSystem() {
+    if (@available(macOS 14.2, *)) {
+        auto d = std::make_shared<Device>();
+        d->owner = this;
+        d->system = std::make_unique<SystemTap>();
+        d->system->sink = [this](const float* in, uint32_t frames, uint32_t channels, uint32_t rate) {
+            deliver(in, frames, channels, rate, false);
+        };
+        if (const OSStatus s = d->system->open(); s != noErr) {
+            ST_LOG_WARN(kTag, "the system sound can't be captured (Core Audio {})", static_cast<int>(s));
+            error_ = CaptureError::Failed;
+            return false;
+        }
+        ownIncluded_ = !d->system->ownExcluded;
+        ST_LOG_INFO(kTag, "system sound: a process tap at {} Hz{}", d->system->rate,
+                    d->system->ownExcluded ? ", ShadeTube's own sound left out" : "");
+        thread_ = std::jthread([this, d](std::stop_token st) {
+            audio::plat::setThreadName("st-capture");
+            run(st, d);
+        });
+        return true;
+    }
+    ST_LOG_WARN(kTag, "capturing the system sound needs macOS 14.2");
+    error_ = CaptureError::NoDevice;
+    return false;
+}
+
 void Capture::stop() {
     if (!thread_.joinable()) return;
     thread_.request_stop();   // the loop looks every 20 ms
@@ -134,6 +286,11 @@ void Capture::stop() {
 
 // The samples come in on Core Audio's thread (the device's callback); this thread only watches for the device stopping.
 void Capture::run(std::stop_token st, std::shared_ptr<Device> d) {
+    if (d->system) {   // the tap follows every output itself: nothing to reopen
+        while (!st.stop_requested()) audio::plat::sleepMs(20);
+        d->close();
+        return;
+    }
     auto lastOk = std::chrono::steady_clock::now();
     while (!st.stop_requested()) {
         if (!d->stopped) {

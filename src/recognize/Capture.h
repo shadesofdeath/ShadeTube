@@ -64,6 +64,9 @@ public:
     struct Device;   // the open WASAPI client (Capture.cpp)
 
 private:
+#ifdef __APPLE__
+    bool startSystem();   // Capture_mac.mm: the process tap
+#endif
     void run(std::stop_token st, std::shared_ptr<Device> device);
     void deliver(const float* interleaved, uint32_t frames, uint32_t channels, uint32_t rate, bool silent);
     // The conversion state (Capture.cpp): a fresh one for start(), the resampler following a reopened device's format.
