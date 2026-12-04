@@ -193,8 +193,8 @@ ShadeTube/
 │                                LyricsSync (the lyrics synchronizer) + LyricSearch ("Sözden şarkı bul"; both 3.58),
 │                                LyricsRender (the lyrics views' drawing and motion, 3.62), LyricsRomanization (3.63),
 │                                SponsorBlock, Scrobbler, YtmHistory + YtmHistoryUi (the YouTube Music history,
-│                                3.89), DiscordRpc, Smtc, Tray, Installer, Updater, Podcasts +
-│                                PodcastsSpotify (Spotify shows -> public feeds, 3.54), Links +
+│                                3.89), Daylist ("Günün listesi", 3.90), DiscordRpc, Smtc, Tray, Installer,
+│                                Updater, Podcasts + PodcastsSpotify (Spotify shows -> public feeds, 3.54), Links +
 │                                LinkOpener (pasted links), ServiceImport + CatalogMatch (Deezer / Apple Music / TIDAL
 │                                lists matched to the catalog, 3.60), WinShell (taskbar buttons / progress, jump list),
 │                                Preview + PreviewSession (song preview, 3.30),
@@ -224,7 +224,7 @@ ShadeTube/
 │                                build-host packer), SetupUi + main
 └─ tests/                        console test programs (not shipped, see 5.2): accounts, altsource, artistinfo, audio,
                                  audiocache, audiodsp, autoeq, automix, blend, browse, cast, codecs, collections,
-                                 contentfilter, credits, downloads, gpuloss, headers, history, homecontrols, icons,
+                                 contentfilter, credits, daylist, downloads, gpuloss, headers, history, homecontrols, icons,
                                  jam, key, library, links, lists, liveaudio, localfiles, lyrics, lyricsview, matching,
                                  memory, micro, miniplayer, musicbrainz, network, newreleases, nowplaying, pagetx,
                                  playback, podcasts, popups, preview, proxy, queues, queueundo, radio, recognize,
@@ -1167,7 +1167,8 @@ history (`ListenStats`: this PC's plays and the imported Spotify history, stream
   a row), *Bu ayın favorileri* (2+ streams in 30 days), *Yeni keşiflerin* (first heard in 30 days, streamed again),
   *Tekrar keşfet* (4+ streams, none in 90 days; a daily weighted pick), *Unutulan beğeniler* (liked, at most one
   stream and none in 60 days; daily order), *Tüm zamanların en iyileri* (every stream, half-life one year) and
-  *<year> en iyileri* for the six newest years with 10+ songs. A list below its minimum is hidden. Podcast and radio
+  *<year> en iyileri* for the six newest years with 10+ songs, and *Günün listesi* first of all (the part of the day's
+  list, 3.90). A list below its minimum is hidden. Podcast and radio
   ids never appear; songs are the history's distinct tracks (merged by name + first artist).
 - **Freshness**: orders that are not rankings are seeded with the local day, so a list is stable for the day. A build
   runs on a worker from a copy of the history on the first use of the day (Home / Library / the page / the Stats year
@@ -5912,6 +5913,67 @@ in `app/YtmHistoryUi.cpp`.
   local page. `ytmhistory_test` (5.2) runs the service against a fake music.youtube.com; `login_test` checks the
   whole-jar capture on both platforms.
 
+### 3.90 Günün listesi
+
+ShadeTube's own daylist: a list for the part of the day the user is in, built on this PC from what they play at that
+time on that kind of day. It is the first card of "Senin için listeler" (Home, logged in and out, and the Library
+page's playlists tab), opens like every smart list (`Route{RouteKind::SmartList, "daylist"}`: play, shuffle, queue,
+"Çalma listesi olarak kaydet") and is hidden while the history is too thin. `app/Daylist` (standalone, pure: the parts,
+the list, its fresh songs, the texts; `daylist_test`) and its place in `app/SmartListsPage` (schedule, fresh songs,
+cache, cover) as `smart::Kind::Daylist`, id `daylist`.
+
+- **Parts of the day** (local wall clock): sabah 06–11, öğle 11–15, ikindi 15–18, akşam 18–22, gece 22–02, geç gece
+  02–06. A part belongs to the day it starts on (Saturday 01:00 is still Friday's gece). Weekend parts are those whose
+  next morning is a Saturday / Sunday one: Saturday's and Sunday's day parts, Friday's and Saturday's akşam and gece,
+  the geç gece before Saturday and Sunday morning; Sunday evening counts as a weekday evening. `Period::key()` (local
+  day × 6 + part) names one part of one day and grows with time.
+- **The songs** (`daylist::build`, on the smart lists' worker): every stream of the last two years (ListenStats'
+  stream rule; podcast and radio ids never) scores its song: ×1 in the same part, ×0.3 in a neighbouring part,
+  ×0.35 on the other day type, ×1.25 on the same weekday, × recency (half-life 180 days, at least 0.1); the weight is
+  that × (0.4 + 0.6 × the share of the song's listening that falls into this part), so songs heard mainly now beat
+  all-day favourites. The 130 heaviest form the pool. Its leading genres (`app/Genres` through the genre lookup's
+  snapshot, 3.79: the share of the pool's weight, lifted by how much more the part has of them than usual; at most
+  three, overlapping words merged — "indie" keeps "indie rock" out) weigh their songs up to ×1.5 (others ×0.7); the
+  BPM store's tempo / energy (3.65, 3.82) pulls songs near the part's typical energy (far ones down to ×0.6). A
+  weighted draw without replacement on weight^1.5 (Efraimidis–Spirakis; every song's random number is a hash of the
+  part's key and the song) picks 50 songs plus a reserve of 15, at most 6 per artist, the same artist rarely twice in
+  a row. Fresh songs come one after every four familiar ones (at most 12).
+- **Freshness**: the same history gives the same list for the whole part (the hash), and the app keeps the built list
+  until the part ends: the 20-minute history rebuilds and restarts within the part (`smart-lists.json` holds its part)
+  show the same songs (one built at startup before the genres and the BPM store had loaded is built again once they
+  have: `"whole"` in the file). A housekeeping hook notices the next part (checked every 2 s, retried a minute later if a build
+  can't start) and rebuilds, also while the app stays open.
+- **Left out when shown** (`daylist::shown`, UI thread): the kara liste and the content filters
+  (`filters::keepOutOfPicks`, as every automatic pick) and snoozed songs (`app/Snooze`); the reserve moves up, and
+  fewer than 15 familiar songs hide it. Re-applied when any of them changes. A private session records no plays, so
+  it leaves no trace in the list.
+- **Hidden** while the history is too thin: fewer than 30 different songs streamed in the last year, fewer than 15
+  streams in this part of the day in the last year, or fewer than 15 familiar songs left to show.
+- **Title and why line** (UI language, format strings with placeholders: `"{} akşamı"`, `"{} · {}"`, `"{}, {}"`): the
+  weekday's part from the locale's weekday name ("Cuma akşamı", "Friday evening", "Freitagabend", "金曜日の夜"), then up
+  to two leading genres (lower case, as the genre data spells them) and a mood ("Cuma akşamı · indie, sakin"; with a
+  mood one genre). The mood (sakin, yavaş, hareketli, enerjik, hüzünlü, neşeli, dans, odak) comes from the 50 songs
+  weighed like the draw: their energy against the user's usual (top 500 overall) energy, the share of minor keys and
+  the median tempo, else a word of the leading genre (house → dans, metal → enerjik, arabesk → hüzünlü, ambient /
+  classical → odak on a weekday's day part, sakin otherwise); nothing known, no mood. The why line names the habit
+  ("Cuma akşamları dinlediklerinden." when most of the part's streams are from that weekday, else "Hafta sonu
+  akşamları …"), the fresh songs and "Günün her bölümünde yenilenir.".
+- **Cover**: the smart lists' cover in a tone per part, its band's rule a gradient in the part's sky colors and a sky
+  glyph (a rising / setting sun on a horizon, the sun high or lower, a crescent moon, with stars before dawn) at the
+  band's end; without song covers, the sky's gradient with a large glyph. The page header reads "GÜNÜN LİSTESİ ·
+  OTOMATİK LİSTE".
+- **Network requests**: none of its own. Fresh songs use the mixes' path, once per lead song per day (cached in
+  `smart-lists.json`): YouTube Music's radio of a YouTube Music lead (music.youtube.com, the watch queue of
+  `RDAMVM<video>`), logged in Spotify's radio of a Spotify lead (`radioPlaylist` + its first 50 tracks), logged out
+  ListenBrainz's similar artists of an MBID artist and the popular songs of two of them (labs.api.listenbrainz.org /
+  api.listenbrainz.org). Its artists whose genres are unknown (at most 12 per build) are queued for the genre lookup
+  (3.79: MusicBrainz, 1 request/s with the app's User-Agent), only while that lookup is on.
+- **Storage**: in `smart-lists.json` with the other lists: the list's `"p"` (part key), `"m"` (mood), `"g"` (genres)
+  and the file's `"period"` (the part of the build) and `"whole"`.
+- **Dev / tests**: `SHADETUBE_DAYLIST_SHIFT=<hours>` moves the daylist's clock (5.4) to see the other parts' lists and
+  covers; `daylist_test` (5.2) runs the parts, picks, stability, thin histories, exclusions, fresh songs and the titles
+  in five languages on synthetic histories.
+
 ## 4. Coding conventions
 
 - C++20, MSVC `/W4 /permissive- /utf-8`. Namespace `st::<module>`. Files `PascalCase.h/.cpp`.
@@ -5994,6 +6056,7 @@ Console programs under `build\<Config>\tests\<module>\`; they print each check a
 | `artistinfo_test` | concerts, upcoming releases and "Şarkı hakkında" (3.75, 3.76) on captured answers: Spotify's overview concerts + pre-release (and the older `preRelease` shape), `ArtistConcerts`, a concert's offers, Genius' search pick + song page (description cleaning, relation groups, translations out, caps), MusicBrainz recording / work relations (samples / remixes by direction, covers and originals), the Spotify url-rel, future release groups; `app/ArtistEvents` (ISO times with offsets, countdowns, city folding and parsing, the cache round trip, the nearby filter, "Yakında" merging and `dateAhead`, `upcomingOf`) and `app/SongInfo` (the Genius → MusicBrainz chain, merging, caching rules, JSON round trip, keys) | offline (fixtures); `live` (read-only: the logged-out Spotify token, ten artists' overviews with their concerts and announced releases, `ArtistConcerts`, one concert's offers, six songs on Genius and MusicBrainz, MusicBrainz' future release groups and a Spotify url-rel; prints the coverage) |
 | `automix_test` | AutoMix (3.80) on synthetic music: beat grids at 90-174 BPM after silent / spoken / pad intros and before beatless outros / fade-outs (tempo, beat phase in ms against the truth, downbeats, the steady span, phrase starts; no beat for a pad, speech, silence), plans (mix points on true downbeats, bars, tempo factor, half / double tempo, every refusal), the crossover and the mixer's gains (flat sum, continuity per sample, equal power, the bass swap, release, the tempo ramp), offline renders as the engine does them (heard beat alignment of the two songs' markers, with and without anchors, the bass swap, levels, no step at the start); `engine`: the real `AudioEngine` on generated WAVs at volume 0 read back through the waveform tap (an AutoMix: switch, positions, clock rate, heard alignment; mixes cut short by a speed change, a seek, an open; a crossfade into a song shorter than the fade and into one with no audio: the regressions of 3.4) | default = offline sections (`grids plans mixer render`); `engine` (needs an audio device); `--out <dir>` writes the renders as WAVs; `songs <dir>` writes the app's listen-test songs |
 | `smartlists_test` | smart lists on synthetic histories: each list's rules and minimums, streams only, podcast / radio ids out, session-based mixes, day seeds, year lists, fresh-song blending, trim, timing with 300 000 plays | offline |
+| `daylist_test` | Günün listesi (3.90) on ten weeks of synthetic listening: parts of the day and day types for clock times (boundaries, nights after midnight, Friday night a weekend night, Sunday evening a weekday one), part keys; picks favour the part's listening (mornings, lunchtimes, evenings, weekend nights), leading genres, moods, per-artist cap, no podcasts / radio / skipped songs; the same list within a part (also after a few new plays), another in the next part and the next day; thin histories hidden; kara liste / content filter / snooze exclusions with the reserve; fresh songs; titles and why lines in tr / en / de / ja / ru; timing with 300 000 plays | offline (per-process temp folder) |
 | `stats_test` | stream rule, recording, aggregation, persistence, local time (Windows' dynamic zones, DST), heatmap, year summary, Spotify history import (both formats, the ZIP, dedupe, the imported file), an account switch (`detach` / `attach`: stored plays to the old file, the play in progress carried over), timings with 300 000 imported plays | offline |
 | `userdata_test` | user files (`core/SafeFile`, 3.14): saves keep `.old`, power cuts simulated (a file cut short, zero-filled, only the `.tmp` of a save, a `.tmp` cut short), a damaged file set aside as `.corrupt` and never saved over, reported once, a locked file left alone, tickets (an older save never lands last; 16 threads racing), `keepOld = false`; `Settings` through it; download file names (`core/FileName`: an emoji across the limit, a space / dot at 80, device names, refused and control characters); `downloads.json` records (the user's queued songs kept, the sync's not, older files, shared files, a 0.12 name cut inside an emoji found again); the exit's wait (`ThreadPool::waitIdle`) with a slow fake download holding a service pointer: cancelled, waited for, then freed (no use after free, < 0.5 s), and a task that ignores the cancel timing the wait out | offline (per-process temp folder) |
 | `sync_test` | download sync: `sync.json` store, downloadable filter, plan (retries, blocked, storage cap), drops, progress, scheduling / backoff, excluded songs (store, filter, include again, old files), Spotify rules bound to their account (listable only with it, the `"acct"` round trip, old files) | offline |
@@ -6129,6 +6192,7 @@ change), `--installed` / `--updated` (notice after an install or update; the set
 | `SHADETUBE_IMPORT_DIALOG` | `lastfm` or `listenbrainz`: that import dialog opens once the stats are loaded (screenshots) |
 | `SHADETUBE_LASTFM_KEY` | a Last.fm API key for `history_test live lastfm` (never printed) |
 | `SHADETUBE_STATS_VIEW` | the Stats page opens on `7d`, `30d`, `all`, `year` or `year:<YYYY>` (screenshots) |
+| `SHADETUBE_DAYLIST_SHIFT` | `<hours>` (±336): Günün listesi's clock runs that many hours ahead (negative: behind), so another part of the day's list and cover can be seen (3.90) |
 | `SHADETUBE_STATS_SCROLL` | the Stats page opens scrolled down this many DIPs (screenshots of the lower sections) |
 | `SHADETUBE_LIBRARY_VIEW` | `<grid\|list>[:<recents\|added\|alpha\|creator>[:<filter>]]`: the Library page's view, sort and search (not saved) |
 | `SHADETUBE_LIBRARY_SCROLL` | the first Library page opens scrolled down this many DIPs |

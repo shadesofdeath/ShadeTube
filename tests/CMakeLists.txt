@@ -30,6 +30,7 @@ set(_linux_tests
     contentfilter
     coreport
     credits
+    daylist
     desktop
     downloads
     history

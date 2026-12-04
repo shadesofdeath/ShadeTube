@@ -325,6 +325,11 @@ const Language& resolve(std::string_view code) {
 }
 
 void init(std::string_view code) {
+    g_table.clear();   // the app calls this once; a test switching languages gets only the new language's texts
+    {
+        std::lock_guard lock(g_missingMutex);
+        g_missing.clear();
+    }
     g_lang = &resolve(code);
     setCaseLocale(g_lang->locale);
     if (isSource()) return;
