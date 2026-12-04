@@ -3209,5 +3209,6 @@
   "Oturum YouTube Music'e sorularak doğrulanır, sonra bu bilgisayarda şifrelenmiş olarak saklanır.": "The session is checked with YouTube Music, then kept on this computer, encrypted.",
   "Önce Cookie başlığını yapıştır.": "Paste the Cookie header first.",
   "Sınırlar": "Limits",
-  "Google, Recap'e neyin sayıldığını açıklamıyor: şarkılar geçmişinde görünür, ama Recap'te (özellikle dinleme süresinde) nasıl sayılacakları garanti değil. Resmî olmayan bir arayüz kullanıldığı için Google tarafındaki bir değişiklik bunu ShadeTube güncellenene kadar bozabilir.": "Google doesn't say what counts toward Recap: the songs show up in your history, but how Recap counts them (listening time in particular) isn't guaranteed. It uses an unofficial interface, so a change on Google's side could break it until ShadeTube is updated."
+  "Google, Recap'e neyin sayıldığını açıklamıyor: şarkılar geçmişinde görünür, ama Recap'te (özellikle dinleme süresinde) nasıl sayılacakları garanti değil. Resmî olmayan bir arayüz kullanıldığı için Google tarafındaki bir değişiklik bunu ShadeTube güncellenene kadar bozabilir.": "Google doesn't say what counts toward Recap: the songs show up in your history, but how Recap counts them (listening time in particular) isn't guaranteed. It uses an unofficial interface, so a change on Google's side could break it until ShadeTube is updated.",
+  "Şarkı, sanatçı ya da YouTube bağlantısı ara": "Search for a song, an artist or a YouTube link"
 }

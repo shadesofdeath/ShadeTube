@@ -2904,5 +2904,6 @@
   "Oturum YouTube Music'e sorularak doğrulanır, sonra bu bilgisayarda şifrelenmiş olarak saklanır.": "セッションを YouTube Music に問い合わせて確認し、このコンピューターに暗号化して保存します。",
   "Önce Cookie başlığını yapıştır.": "先に Cookie ヘッダーを貼り付けてください。",
   "Sınırlar": "制限",
-  "Google, Recap'e neyin sayıldığını açıklamıyor: şarkılar geçmişinde görünür, ama Recap'te (özellikle dinleme süresinde) nasıl sayılacakları garanti değil. Resmî olmayan bir arayüz kullanıldığı için Google tarafındaki bir değişiklik bunu ShadeTube güncellenene kadar bozabilir.": "Google は Recap に何が数えられるかを公開していません。曲は履歴に表示されますが、Recap での扱い（特に再生時間）は保証されません。非公式のインターフェースを使っているため、Google 側の変更で ShadeTube が更新されるまで動かなくなることがあります。"
+  "Google, Recap'e neyin sayıldığını açıklamıyor: şarkılar geçmişinde görünür, ama Recap'te (özellikle dinleme süresinde) nasıl sayılacakları garanti değil. Resmî olmayan bir arayüz kullanıldığı için Google tarafındaki bir değişiklik bunu ShadeTube güncellenene kadar bozabilir.": "Google は Recap に何が数えられるかを公開していません。曲は履歴に表示されますが、Recap での扱い（特に再生時間）は保証されません。非公式のインターフェースを使っているため、Google 側の変更で ShadeTube が更新されるまで動かなくなることがあります。",
+  "Şarkı, sanatçı ya da YouTube bağlantısı ara": "曲、アーティスト、YouTube リンクを検索"
 }

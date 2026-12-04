@@ -181,7 +181,7 @@ ShadeTube/
 │                                LibraryView (Library views, 3.22), Display (interface scale + list density, 3.25),
 │                                TrackColumns (the track table's columns, the queue's sections; lists, 3.47),
 │                                CollapsingHeader + HeaderCollapse (collapsing page headers, 3.38),
-│                                Radio, Blacklist,
+│                                Radio, Blacklist, MatchPicker ("Yanlış eşleşme mi?"),
 │                                CoverGradient + CoverBackdrop (Now Playing's backdrop, 3.40),
 │                                Credits + CreditsUi (song credits), LyricsPicker ("Yanlış sözler mi?"; both 3.46),
 │                                LyricsSync (the lyrics synchronizer) + LyricSearch ("Sözden şarkı bul"; both 3.58),
@@ -460,7 +460,10 @@ gets `src/<module>/CMakeLists.txt`, links only what it uses and is added to this
    duration, album})`. Titles and names are compared folded on both sides (`TrackMatcher::normalize`, Windows:
    NFKD, combining marks dropped, ß / æ / ø / ł / đ / þ / dotless and dotted I spelled out, invariant lowercase,
    punctuation of any script → spaces), so "ŞARKI" finds "şarki", "Ä" finds "a", Cyrillic / Greek case differences
-   match; SoundCloud's word check uses the same folding. When YouTube refuses the best video (`VideoUnplayable`),
+   match; SoundCloud's word check uses the same folding. Language versions of film songs (one title released in
+   Telugu, Tamil, Hindi...): when the catalog's title or album names one of `kSongLanguages` ("Baahubali 2 (Hindi)"),
+   a video whose title or channel names another and not this one loses 25, one naming it gains 5; a catalog that
+   names none gets no language signal. When YouTube refuses the best video (`VideoUnplayable`),
    only the other candidates that reach the matcher's `minimumScore` (40) are tried (`MatchService::playOrder`), and
    a stand-in is remembered in `matches.json` only when it is a confident match (score ≥ 60, `keepsMatch`); otherwise
    it plays this time and the song is matched again next time. Then the manifest → best audio stream (AAC/MP4 preferred; Opus/WebM, decoded built in (3.52),
@@ -481,7 +484,11 @@ gets `src/<module>/CMakeLists.txt`, links only what it uses and is added to this
 5. The next queue item is resolved at Low priority and preloaded 25 s before the end (75 s when it will be AutoMixed,
    3.80; `Settings.preloadNext`, implied by a crossfade) for a gapless handoff; downloads and local files are preloaded
    straight from disk. The queue is saved to `session.json` and restored at startup.
-6. *Wrong match?* lists `MatchService::candidates()`; choosing one pins it in the cache. SponsorBlock
+6. *Wrong match?* (`app/MatchPicker`) lists `MatchService::candidates()` (the current match on top, then the best
+   five) under a field filled with "artist title": other words search YouTube (`searchCandidates`: the backup source
+   when YouTube can't be asked, as in `find`; at most 20, in the search's order, scored like the candidates), a YouTube
+   link gives that video (`videoCandidate`; removed / private: no result), the field's own text the candidates again.
+   Choosing one pins it in the cache. SponsorBlock
    (`app/SponsorBlock`, k-anonymity hash-prefix lookups) skips non-music segments of the matched video.
 7. **Failures** (`Player::onEngineError`): a stream that fails with a network error (an expired or refused URL) is
    resolved again with a fresh manifest and continues where it was (twice); a WebM stream the engine can't read at all
@@ -5844,7 +5851,7 @@ Console programs under `build\<Config>\tests\<module>\`; they print each check a
 | `sponsorblock_test` | hash prefix, parsing, skip state machine, live lookups | default (network); `--offline` |
 | `podcasts_test` | XML reader, RSS / directory parsing, dates, durations, episode model, download names, `podcasts.json` store, Spotify show → directory matching and the kept links, chapters (JSON, ID3 CHAP / CTOC v2.3 / 2.4 incl. a real Buzzcast tag, MP4 `chpl`), transcripts (SRT, VTT, JSON, HTML, text; as lyrics, long cues split), feed extras and per-show speech settings | offline; `live` (Apple search / charts / lookup, a real feed, redirects, partial + resumed and full downloads, `findFeed` and its request spacing, Buzzcast's JSON chapters = its audio's ID3 chapters through range requests, a transcript) |
 | `network_test` | the local-network guard of untrusted URLs (3.17 Network, `core/Http`): `resolveUrl`, `publicUrl`, `getLimited` following redirects itself (every hop checked, the first too; https → http refused; at most 10 hops), Podcasts' feeds / enclosures / downloads (the 416 reopen too) refusing a redirect into the local network before any request reaches it; last, `http::cancelAll` (3.1 Exit: a read under way ends within a second, new reads and name lookups fail at once, a POST still goes); a local server plays both sides ("127.0.0.1" public, "localhost" local) | offline; `live` (a public name resolving to 127.0.0.1, a public redirect into the local network) |
-| `matching_test` | YoutubeExplode's TrackMatcher tests (`external/YoutubeExplode/tests/MusicTests.cpp`: ranking fixtures, `normalize` and Unicode titles in Turkish, German, French, Spanish, Vietnamese, Russian, Japanese, Korean), `MatchService::playOrder` / `keepsMatch` (3.4: which candidates a refused best video falls back to, which become the saved match), SoundCloud's pick on titles without their diacritics | offline; `[name filter]` |
+| `matching_test` | YoutubeExplode's TrackMatcher tests (`external/YoutubeExplode/tests/MusicTests.cpp`: ranking fixtures, the language version the catalog names, `normalize` and Unicode titles in Turkish, German, French, Spanish, Vietnamese, Russian, Japanese, Korean), `MatchService::playOrder` / `keepsMatch` (3.4: which candidates a refused best video falls back to, which become the saved match), SoundCloud's pick on titles without their diacritics | offline; `[name filter]` |
 | `rules_test` | rule-based playlists (`app/RuleLists`, 3.64) and the BPM store (`app/BpmStore`, 3.65): the Tür field (3.79: contains / is / is not over a song's genres, unknown never matches, `refreshGenres` without a merge); definitions round-trip through JSON exactly, hostile / foreign / newer files (unknown fields and operators dropped and counted, limits clamped, the rule cap), de-duplication by id and by song identity across slices and the copy that plays, merged facts, every field and operator (Turkish İ / ı, several artists, unknown values, "never played", playlists, catalogs, BPM), all / any and groups, unfinished rows ignored, sources, every sort key with unknown values last, random orders per day and per song, limits by count and minutes, incremental updates (an identical slice, one slice replaced = one merge, play / liked / downloaded / BPM facts without a merge, revisions, `depsOf`), the BPM store (ids, video, song key, tag over analysis, stamps, forgetting, the file), timings with 5 000 and 50 000 songs | offline; one section by name (`json pool rules order incremental bpm genre timing`) |
 | `contentfilter_test` | İçerik filtreleri (`app/ContentFilter`, 3.79) and genres (`app/Genres`): the AI list's shapes (CSV with a header, quotes, commas in names, BOM, junk rows; links / URIs / ids per line; Spicetify's / loved.music's JSON), Spotify ids, matching (id only for Spotify credits, weak names for other catalogs, ambiguous / short names, name-only entries), corrections and their file (`.bad`), the policy for off / mark / hide and explicit with the blocklist, picking as Radio / smart shuffle do, search results and cards under "Gizle", the cache files and `fetchAiList` with canned answers (fallback source, 304, a truncated answer), genre keys / labels / tag values / aggregation / the artist-genre store | offline; `live` (fetches the real list once and matches known artists) |
 | `tempo_test` | the tempo estimator (`audio/Tempo`, 3.65) on synthetic audio at known tempos: click tracks 60-200 BPM and odd tempos, drum loops (rock, four-on-the-floor, ballads, 70-180 BPM), triplet swing, half-time / drum'n'bass / loud sixteenths traps (the tempo or its octave), noise / silence / a held tone (no tempo), a noise floor, 44.1 kHz, a 1 % drift, sub-integer precision, a generated WAV through `analyzeFile` (decoder, seek, downmix), timing; prints every signal's estimate and the accuracy | offline; `file <path…>` (real files: estimate, decode and analysis time) |

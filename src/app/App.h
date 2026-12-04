@@ -90,7 +90,6 @@ private:
     void onAccountSwitched();    // the active Spotify account changed (app/Accounts)
     void spotifyExpired(const std::string& accountId);   // Spotify refused the account's cookie: "Tekrar bağlan" prompt
     void syncAccent(const catalog::Track& t);
-    void showMatchPicker(const catalog::Track& t);
     bool handleKey(const ui::KeyEvent& e);
     void housekeeping();
     void captureScreenshot();

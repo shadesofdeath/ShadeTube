@@ -114,6 +114,7 @@ add_executable(ShadeTube WIN32
     LoginWindow.cpp LoginWindow.h
     LyricsFullscreen.cpp LyricsFullscreen.h
     LyricsPicker.cpp LyricsPicker.h
+    MatchPicker.cpp MatchPicker.h
     LyricsRender.cpp LyricsRender.h
     LyricsRomanization.cpp LyricsRomanization.h
     LyricsService.cpp LyricsService.h
