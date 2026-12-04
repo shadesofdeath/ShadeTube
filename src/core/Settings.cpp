@@ -39,7 +39,7 @@ void Settings::load() {
     read(j, "quality", qualityI);
     read(j, "accentMode", accentI);
     repeat = static_cast<RepeatMode>(std::clamp(repeatI, 0, 2));
-    quality = static_cast<AudioQuality>(std::clamp(qualityI, 0, 1));
+    quality = static_cast<AudioQuality>(std::clamp(qualityI, 0, 2));
     accentMode = static_cast<AccentMode>(std::clamp(accentI, 0, 2));
     read(j, "normalizeVolume", normalizeVolume);
     read(j, "loudnessTarget", loudnessTarget);

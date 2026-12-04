@@ -605,8 +605,18 @@ void PlayerSource::buildPlayerSolver() {
         if (!isDeclarationOrControl && !isLiteral && !Js::isAssignmentStatement(statement))
             continue;  // side-effect expression statement: drop it
 
+        // A kept statement may still touch the page while it sets something up (since 2026 players construct
+        // objects at the top level that call browser-only methods): it runs inside try, so one that throws in the
+        // stub world leaves the rest of the player defined. Block-scoped declarations (let / const / class /
+        // function) stay as they are: inside a block they would no longer reach the helpers; `var` is hoisted out.
+        const bool guard = !isLiteral && word != "let" && word != "const" && word != "class" && word != "function";
+        if (guard)
+            body += "try{";
         body.append(statement.data(), statement.size());
-        body += word == "function" ? "\n" : ";\n";
+        if (guard)
+            body += ";}catch(_yte_e){}\n";
+        else
+            body += word == "function" ? "\n" : ";\n";
 
         // Candidate URL helpers: NAME=function(...){...}, function NAME(...){...}, var NAME=function(...){...}
         if (statement.find("\"alr\"") == std::string_view::npos)

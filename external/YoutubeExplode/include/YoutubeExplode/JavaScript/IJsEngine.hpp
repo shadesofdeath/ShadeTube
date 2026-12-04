@@ -27,6 +27,11 @@ public:
     /// Evaluates a self-contained script and returns the value of its last expression
     /// converted to a string. Throw any std::exception on failure.
     virtual std::string evaluate(const std::string& script) = 0;
+
+    /// Evaluates `expression` in the state `setup` leaves behind (the whole-player solver: setup is the player, a few
+    /// MB; the expression asks it for this manifest's signatures and n values). An engine may keep that state and run
+    /// only the expression when the same setup comes again. The default evaluates setup + expression in one go.
+    virtual std::string evaluate(const std::string& setup, const std::string& expression) { return evaluate(setup + expression); }
 };
 
 } // namespace YoutubeExplode::JavaScript

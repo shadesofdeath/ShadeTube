@@ -143,6 +143,7 @@ struct AppContext {
     std::function<void()> syncDiscord;          // re-apply Settings (enabled / app id) + the playing track
     std::function<void()> applyTrayIcon;        // re-apply Settings::trayIconMono to the tray icon (Windows)
     std::function<void()> applyTheme;           // re-resolve the theme mode (+ Windows app mode) and switch live
+    std::function<void()> applyQuality;         // Settings::quality changed: Max's signed-in manifests on / off (App)
     std::function<void()> restartApp;           // quit and start again (UI language change)
     std::function<void()> quitApp;              // "Çıkış" (App::quit): updater / installer relaunch
     std::function<void()> toggleLyricsFullscreen;   // full-screen / karaoke lyrics view (set by the lyrics feature)

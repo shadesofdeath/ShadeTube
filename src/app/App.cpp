@@ -1,4 +1,6 @@
 #include "app/App.h"
+#include "app/MaxCheck.h"
+#include "app/MaxTracks.h"
 
 #ifndef _WIN32
 #include "app/WinCompat_linux.h"   // the Win32 names of the dev switches (GetEnvironmentVariableW...)
@@ -160,7 +162,19 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
     yto.httpClient = http::client();
     yto.language = i18n::code();
     yto.region = Settings::get().region;
+    // Max quality (youtube/PremiumSession): manifests asked with the YouTube Music sign-in, their URL cipher solved by
+    // QuickJS (youtube/JsEngine). Both stay idle unless Max is chosen and the sign-in is usable (syncPremium).
+    premium_ = std::make_shared<youtube::PremiumSession>();
+    jsEngine_ = std::make_shared<youtube::QuickJsEngine>();
+    jsEngine_->gate = [p = premium_] { return p->active(); };
+    yto.jsEngine = jsEngine_;
+    yto.signedInHeaders = [p = premium_](const std::string& origin) { return p->headers(origin); };
+    yto.onSignedInFallback = [p = premium_](const std::string& videoId, const std::string& why) {
+        p->noteFallback(why);
+        ST_LOG_WARN("youtube", "Max: the signed-in manifest of {} fell back to the anonymous one: {}", videoId, why);
+    };
     matcher_ = std::make_unique<youtube::MatchService>(YoutubeExplode::YoutubeClient(yto));
+    matcher_->setPremium(premium_);
     // Song cache: read on a worker right away (a play before that loads it on its own worker).
     audioCache_ = std::make_unique<player::AudioCache>(paths::cacheDir() / L"audio");
     audioCache_->setLimit(int64_t{Settings::get().audioCacheMb} << 20);
@@ -192,6 +206,29 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
     ytmHistory_->load();
     ytmHistory_->enabled = Settings::get().ytmHistoryEnabled;
     c.ytmHistory = ytmHistory_.get();
+    c.applyQuality = [this] { syncPremium(); };
+    syncPremium();
+    // Songs that played with a Premium stream get the lists' MAX badge (app/MaxTracks).
+    maxtracks::load();
+    // A song played in Maksimum with its signed-in manifest says it: a Premium stream marks it (with its video), none
+    // (after MatchService looked at its other candidates) takes a stale mark away.
+    c.playerChangedHooks.push_back([this] {
+        const auto* t = player_ ? player_->current() : nullptr;
+        const auto match = player_ ? player_->currentMatch() : std::nullopt;
+        if (!t || !match || match->videoId.empty()) return;
+        const auto& s = player_->currentStream();
+        if (youtube::isPremiumItag(s.itag)) {
+            maxtracks::note(t->id, match->videoId);
+        } else if (s.itag > 0 && s.source == "youtube" && premium_ && premium_->active() && !premium_->refused() &&
+                   match->premiumChecked > 0 && maxtracks::has(t->id)) {
+            maxtracks::noteNone(t->id, match->premiumChecked);
+        }
+    });
+    c.housekeepingHooks.push_back([] { maxtracks::save(); });
+    c.persistHooks.push_back([] { maxtracks::save(); });
+    // A "Maksimum'u kontrol et" the last run left: kept at exit, continued shortly after startup (app/MaxCheck).
+    c.persistHooks.push_back([] { maxcheck::persist(); });
+    Dispatcher::postDelayed(std::chrono::seconds(5), [] { maxcheck::resume(); });
     scrobbler_->onListened = [this](const ScrobbleTrack& t, int64_t) { reportYtmHistory(t); };
     discord_ = std::make_unique<DiscordRpc>();
     c.discord = discord_.get();
@@ -1298,6 +1335,32 @@ void App::housekeeping() {
         scrobbler_->onProgress(player_->positionMs(), player_->status() == player::Status::Playing, player_->durationMs());
     syncDiscord();   // keeps Discord's timestamps right after seeks; unchanged state is coalesced by DiscordRpc
     for (auto& hook : ctx().housekeepingHooks) hook();
+    syncPremium();   // a sign-in, sign-out or refreshed session of YouTube Music
+    if (jsEngine_) jsEngine_->trim();
+}
+
+void App::syncPremium() {
+    if (!premium_) return;
+    const bool want = Settings::get().quality == AudioQuality::Max && ytmHistory_ && ytmHistory_->connected() &&
+                      !ytmHistory_->needsSignIn();
+    ytmh::Cookies jar = want ? ytmHistory_->sessionCookies() : ytmh::Cookies{};
+    std::string joined = ytmh::joinCookies(jar);
+    const size_t hash = joined.empty() ? 0 : std::hash<std::string>{}(joined) | 1;
+    std::fill(joined.begin(), joined.end(), char{});
+    if (hash == premiumHash_) return;
+    const bool was = premiumHash_ != 0;
+    premiumHash_ = hash;
+    if (!hash) {
+        premium_->set({});
+        if (was) ST_LOG_INFO("youtube", "Max: manifests are anonymous again");
+        return;
+    }
+    premium_->set([jar = std::move(jar)](const std::string& origin) {
+        const auto now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+        return youtube::PremiumSession::Headers{{"Cookie", ytmh::joinCookies(jar)},
+                                                {"Authorization", ytmh::sapisidHash(ytmh::sapisidOf(jar), origin, now)}};
+    });
+    ST_LOG_INFO("youtube", "Max: manifests are asked with the YouTube Music sign-in{}", was ? " (session refreshed)" : "");
 }
 
 void App::captureScreenshot() {

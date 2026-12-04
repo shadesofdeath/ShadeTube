@@ -95,6 +95,9 @@ public:
     void load();
 
     bool connected() const { return !jar_.empty(); }
+    // The kept session for Max quality's manifests (app/App, youtube/PremiumSession): empty while there is none or Google
+    // refused it. A copy; never logged.
+    ytmh::Cookies sessionCookies() const { return refused_ ? ytmh::Cookies{} : jar_; }
     bool needsSignIn() const { return connected() && refused_; }   // Google no longer accepts the kept session
     std::string accountName() const { return account_.name; }
     std::string accountHandle() const { return account_.handle; }

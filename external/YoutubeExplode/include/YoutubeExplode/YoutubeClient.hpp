@@ -9,7 +9,9 @@
 #include <YoutubeExplode/Videos/VideoClient.hpp>
 #include <YoutubeExplode/detail/Forward.hpp>
 
+#include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -33,6 +35,16 @@ struct YoutubeClientOptions {
     /// manifest if YouTube rejects it, exactly like the C# library does. This costs one extra
     /// request per stream; disabled by default.
     bool validateStreamUrls = false;
+
+    /// Optional signed-in session for stream manifests: given an origin ("https://music.youtube.com"), returns the
+    /// headers of a request made with the user's session (Cookie, Authorization: SAPISIDHASH ...), or nothing while
+    /// there is none. When it returns headers, getManifest() first asks the player as the YouTube Music web client
+    /// (WEB_REMIX) with them: that answer carries the formats of the account (YouTube Premium's 256 kbps audio, itag
+    /// 141 / 774), with ciphered URLs solved through the player JS. Any failure falls back to the anonymous clients.
+    /// Called on the requesting thread; it must be thread-safe.
+    std::function<std::optional<Http::Headers>(const std::string& origin)> signedInHeaders;
+    /// Told why a signed-in manifest fell back to the anonymous clients (for the caller's log; never holds the headers).
+    std::function<void(const std::string& videoId, const std::string& why)> onSignedInFallback;
 
     /// Interface language ("hl") and region ("gl") sent to YouTube.
     std::string language = "en";

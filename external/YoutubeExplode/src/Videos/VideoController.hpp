@@ -27,6 +27,12 @@ public:
     PlayerResponse getPlayerResponseWithCipher(const std::string& videoId, const std::string& signatureTimestamp,
                                                const CancellationToken& ct);
 
+    /// Player response for the user's signed-in session (YoutubeClientOptions::signedInHeaders) as the YouTube Music
+    /// web client: the account's formats (YouTube Premium audio), ciphered URLs. nullopt when there is no session.
+    /// Throws like the others; VideoUnplayableException also when YouTube did not accept the session.
+    std::optional<PlayerResponse> getPlayerResponseSignedIn(const std::string& videoId, const std::string& signatureTimestamp,
+                                                            const CancellationToken& ct);
+
     /// Throws the appropriate exception if the response is not playable.
     static void ensurePlayable(const std::string& videoId, const PlayerResponse& response);
 

@@ -4,6 +4,7 @@
 #include "app/CollapsingHeader.h"
 #include "app/DownloadSync.h"
 #include "app/HomeCustomize.h"
+#include "app/MaxCheck.h"
 #include "app/PageWidgets.h"
 #include "app/Pages.h"
 #include "app/PlaylistEditing.h"
@@ -868,6 +869,8 @@ private:
                 const What what = kind_ == Kind::Album ? What::Album : kind_ == Kind::Liked ? What::Liked : What::Playlist;
                 const std::string lid = kind_ != Kind::Liked ? id_ : spotifyMode_ ? sync::kSpotifyLikedId : sync::kLocalLikedId;
                 items.push_back(transfer::exportMenuItem(what, lid, toUtf8(header_->meta().title)));
+                // Maksimum: which of the list's songs have YouTube Premium's audio (app/MaxCheck).
+                if (auto max = maxcheck::listMenuItem(what, lid, toUtf8(header_->meta().title))) items.push_back(std::move(*max));
             }
             // "Ana sayfaya sabitle" (app/HomeCustomize): this album / playlist / Beğenilen Şarkılar on Home.
             {

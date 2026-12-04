@@ -2,6 +2,7 @@
 
 #include "app/Blacklist.h"
 #include "app/Commands.h"
+#include "app/MaxCheck.h"
 #include "app/ContentFilterUi.h"
 #include "app/CreditsUi.h"
 #include "app/SongInfoUi.h"
@@ -1068,6 +1069,8 @@ void showTrackMenu(const std::vector<Track>& picked, gfx::Point windowPos, const
         items.push_back(std::move(folder));
         // Delete the download; take songs out of (or back into) the synced collections that keep them offline.
         for (auto& it : sync::trackMenuItems(downloadable)) items.push_back(std::move(it));
+        // Maksimum: whether these songs have YouTube Premium's audio (app/MaxCheck).
+        if (auto max = maxcheck::tracksMenuItem(downloadable)) items.push_back(std::move(*max));
         items.push_back(ui::MenuItem::sep());
     }
     if (!many) {

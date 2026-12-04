@@ -4,6 +4,7 @@
 #include "../Utils/StringUtils.hpp"
 
 #include <YoutubeExplode/Exceptions.hpp>
+#include <YoutubeExplode/Music/MusicClient.hpp>
 
 namespace YoutubeExplode::detail {
 
@@ -24,6 +25,9 @@ namespace YoutubeExplode::detail {
 namespace {
 
 constexpr const char* kPlayerEndpoint = "https://www.youtube.com/youtubei/v1/player";
+constexpr const char* kMusicOrigin = "https://music.youtube.com";
+constexpr const char* kWebUserAgent =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 constexpr const char* kVisionOsUserAgent =
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15";
@@ -139,6 +143,48 @@ PlayerResponse VideoController::getPlayerResponseWithCipher(const std::string& v
          {{"contentPlaybackContext", {{"signatureTimestamp", tryParseInt(signatureTimestamp).value_or(0)}}}}},
     };
     return requestPlayer(videoId, body.dump(), kTvUserAgent, ct);
+}
+
+std::optional<PlayerResponse> VideoController::getPlayerResponseSignedIn(const std::string& videoId,
+                                                                         const std::string& signatureTimestamp,
+                                                                         const CancellationToken& ct) {
+    const auto& options = context_.options();
+    if (!options.signedInHeaders)
+        return std::nullopt;
+    auto headers = options.signedInHeaders(kMusicOrigin);
+    if (!headers)
+        return std::nullopt;
+    // WEB_REMIX, as music.youtube.com's own player asks: the session decides which formats come back (Premium:
+    // itag 141 / 774). Its URLs are ciphered (signature + n), solved from the current player JS.
+    const std::string version = Music::MusicClient::clientVersion();
+    Json client = baseClient(options, std::nullopt);
+    client["clientName"] = "WEB_REMIX";
+    client["clientVersion"] = version;
+    Json body = {
+        {"videoId", videoId},
+        {"contentCheckOk", true},
+        {"racyCheckOk", true},
+        {"context", {{"client", client}}},
+        {"playbackContext",
+         {{"contentPlaybackContext", {{"signatureTimestamp", tryParseInt(signatureTimestamp).value_or(0)}}}}},
+    };
+    headers->emplace_back("User-Agent", kWebUserAgent);
+    headers->emplace_back("Origin", kMusicOrigin);
+    headers->emplace_back("X-Origin", kMusicOrigin);
+    headers->emplace_back("X-Goog-AuthUser", "0");
+    headers->emplace_back("X-YouTube-Client-Name", "67");
+    headers->emplace_back("X-YouTube-Client-Version", version);
+    auto raw = context_.postJsonPrivate(std::string(kMusicOrigin) + "/youtubei/v1/player", body.dump(), ct, *headers);
+    auto response = PlayerResponse::parse(raw);
+    if (response.isLoggedOut())
+        throw Exceptions::VideoUnplayableException("Video '" + videoId + "': YouTube did not accept the signed-in session.");
+    if (!response.isAvailable()) {
+        const auto reason = response.playabilityError();
+        throw Exceptions::VideoUnavailableException("Video '" + videoId + "' is not available." +
+                                                    (reason ? " Reason: '" + *reason + "'." : std::string()));
+    }
+    ensurePlayable(videoId, response);
+    return response;
 }
 
 } // namespace YoutubeExplode::detail

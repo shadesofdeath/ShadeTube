@@ -179,6 +179,8 @@ gfx::Text& blockedLabel();
 // "ERTELENDİ · 12 GÜN" (app/Snooze): one per day count, created on first use.
 gfx::Text& snoozedLabel(int daysLeft);
 gfx::Text& aiLabel();
+// "MAX": a song known to have a Maksimum version (app/MaxTracks; YouTube Premium's 256 kbps audio).
+gfx::Text& maxLabel();
 gfx::Text& localLabel();
 gfx::Text& unavailableLabel();
 } // namespace badge
@@ -317,6 +319,8 @@ private:
         bool ai = false;          // ... an AI artist's song while the AI filter is on (the "AI" badge)
         bool downloaded = false;  // DownloadManager::isDownloaded, re-read when dlRev changes
         uint64_t dlRev = 0;
+        bool max = false;         // app/MaxTracks: the song has a Maksimum version (the MAX badge), re-read on its revision
+        uint64_t maxRev = 0;
     };
     trackcols::Layout columns() const;
     uint32_t wantedColumns() const;   // what this table may show x what the user picked

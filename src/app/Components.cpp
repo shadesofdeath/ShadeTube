@@ -2,6 +2,7 @@
 
 #include "app/Blacklist.h"
 #include "app/Bpm.h"
+#include "app/MaxTracks.h"
 #include "app/ContentFilter.h"
 #include "app/Display.h"
 #include "app/GenreLookup.h"
@@ -437,6 +438,10 @@ gfx::Text& snoozedLabel(int daysLeft) {
 
 gfx::Text& aiLabel() {
     static gfx::Text& t = *new gfx::Text(toUpperTr(tr(L"AI")), type::monoBadge);
+    return t;
+}
+gfx::Text& maxLabel() {
+    static gfx::Text& t = *new gfx::Text(tr(L"MAKS"), type::monoBadge);
     return t;
 }
 gfx::Text& unavailableLabel() {
@@ -920,6 +925,15 @@ TrackTable::RowText& TrackTable::rowText(int di) {
         rt.bpm = gfx::Text(bpm::label(m.bpm), type::caption, right);
         rt.key = gfx::Text(bpm::keyText(m.key), type::caption);
     }
+    if (rt.maxRev != maxtracks::revision()) {   // songs found to have a Maksimum version since: re-read the badge only
+        rt.maxRev = maxtracks::revision();
+        // Only while the song is matched to the video that has it (a re-match to a lyric video loses it).
+        const auto& t = tracks_[view_[di]];
+        std::string video = t.videoId;
+        if (ctx().matcher)
+            if (const auto m = ctx().matcher->cachedMatch(t.id)) video = m->videoId;
+        rt.max = maxtracks::has(t.id, video);
+    }
     if (rt.dlRev != dlRev_) {   // the downloads changed since: re-read the mark only
         rt.dlRev = dlRev_;
         const auto& t = tracks_[view_[di]];
@@ -1248,6 +1262,7 @@ void TrackTable::paintRow(Canvas& c, int i, const Rect& r, const Layout& cl) {
     const std::wstring addedBy = together::addedBy(t);
     float badgesW = 0;
     if (t.explicitContent) badgesW += 14 + badge::kGap;
+    if (tx.max) badgesW += badge::width(badge::maxLabel()) + badge::kGap;
     if (tx.ai) badgesW += badge::width(badge::aiLabel()) + badge::kGap;
     if (tx.downloaded) badgesW += badge::kMark + badge::kGap;
     if (t.recommended) badgesW += smartshuffle::badgeWidth() + badge::kGap;
@@ -1269,6 +1284,7 @@ void TrackTable::paintRow(Canvas& c, int i, const Rect& r, const Layout& cl) {
         float bx = x0 + std::min(titleTextW, tx.titleW) + 8;
         // Full strength on dimmed rows: the marks explain why they are dimmed.
         if (t.explicitContent) bx += badge::drawExplicit(c, bx, cy) + badge::kGap;
+        if (tx.max) bx += badge::draw(c, bx, cy, badge::maxLabel(), badge::Tone::Accent) + badge::kGap;
         if (tx.ai) bx += badge::draw(c, bx, cy, badge::aiLabel(), badge::Tone::Neutral) + badge::kGap;
         if (tx.downloaded) bx += badge::drawDownloaded(c, bx, cy) + badge::kGap;
         if (t.recommended) bx += smartshuffle::drawBadge(c, bx, cy) + badge::kGap;

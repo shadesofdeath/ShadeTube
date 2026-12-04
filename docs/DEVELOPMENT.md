@@ -1554,14 +1554,15 @@ time of the event.
   none for a local file, a station or nothing playing. Its room counts in the center column's sizing by the
   visualizer's rule (the column keeps its 380 DIP; the badge goes before the visualizer's button), and stays reserved
   while the next song resolves, so the column doesn't jump. The level stands before the label as a tag in the track
-  lists' badge style; where the full label doesn't fit, that tag in the
-  track lists' badge style stays alone ("YÜKSEK" / "TASARRUF", HIGH / SAVER in the other languages; the
-  `warning` glyph for a shortfall), same tooltip and menu; only where that doesn't fit either is it hidden. Its tooltip
+  lists' badge style ("YÜKSEK" / "TASARRUF", HIGH / SAVER in the other languages; "MAX" in the accent for a Premium
+  stream, 3.90; the `warning` glyph for a shortfall). Where the full label doesn't fit, the tag stays alone with the
+  same tooltip and menu; only where that doesn't fit either is it hidden. Widening the window only ever adds: the tag,
+  then the visualizer's button, then the full label (`PlayerBar::layout`). Its tooltip
   names the source (YouTube, the song cache, a backup server, SoundCloud) and the chosen *Ses kalitesi*. When the
   stream is less than that setting gives (Yüksek: the SoundCloud stand-in, or under 120 kbps because the song has
   nothing better; Veri tasarrufu never) the badge carries the `warning` icon and says why. A click opens the quality
-  menu: the stream, then Yüksek / Veri tasarrufu (`Settings::quality`, the setting of Ayarlar › Oynatma), applied from
-  the next song on.
+  menu: the stream, then Maksimum / Yüksek / Veri tasarrufu (`Settings::quality`, the setting of Ayarlar › Oynatma, 3.90),
+  applied from the next song on.
 - **Thin outline icons**: the bar uses the app's one icon set (3.43; in 0.9.0 it had its own `<name>-thin` files, now
   aliases of the plain names): next / prev as an outlined triangle + bar, the liked heart `heart-filled` in the accent.
 - **Play button** (`ui::PlayButton::Look::Outline`; `Look::Accent`, the filled accent circle of page headers, draws the
@@ -5912,6 +5913,72 @@ in `app/YtmHistoryUi.cpp`.
   local page. `ytmhistory_test` (5.2) runs the service against a fake music.youtube.com; `login_test` checks the
   whole-jar capture on both platforms.
 
+### 3.90 Maksimum (YouTube Premium audio)
+
+*Ses kalitesi › Maksimum* (`Settings::quality == AudioQuality::Max`, appended to the enum so saved values stay valid):
+with the YouTube Music sign-in of 3.89 and a YouTube Premium account, songs play YouTube Premium's 256 kbps audio
+(itag 774 Opus, 141 AAC) where the song has it. Without the sign-in, or for a song without it, Maksimum plays what
+Yüksek plays.
+
+- **The session** (`youtube/PremiumSession`): `App::syncPremium()` (startup, a quality change through
+  `AppContext::applyQuality`, housekeeping) hands the kept YouTube Music cookies (`YtmHistory::sessionCookies()`, empty
+  while Google refuses them) to the session while Maksimum is chosen, and clears it otherwise. YoutubeExplode asks it
+  through `YoutubeClientOptions::signedInHeaders` (Cookie + `SAPISIDHASH` for https://music.youtube.com; never logged).
+  Nothing else changes for Yüksek and Veri tasarrufu: their manifests stay anonymous and no JavaScript runs.
+- **The manifest** (`external/YoutubeExplode`, `StreamClient` / `VideoController::getPlayerResponseSignedIn`): with a
+  session, `getManifest()` first asks `youtubei/v1/player` at music.youtube.com as `WEB_REMIX` with the player's
+  `signatureTimestamp`. Its answer lists the account's formats, Premium's included, with ciphered URLs; they are solved
+  by the whole-player solver. Any failure (session refused: `loggedOut`, unplayable, the cipher unsolved) falls back to
+  the anonymous clients; `onSignedInFallback` says why (logged as `Max: the signed-in manifest of … fell back`), and a
+  refused session is shown on the badge. The request goes through `ClientContext::postJsonPrivate`: its Set-Cookie
+  answers never join the anonymous cookie jar. Measured (December 2026, player 05692067): no PO token needed, every
+  byte range of 141 / 774 answers 206. Of the other clients only `WEB_REMIX` returns Premium formats (WEB / MWEB stop
+  at 251, TVHTML5 / TVHTML5_SIMPLY / VISIONOS refuse a signed-in request): `premiumprobe_test` lists them.
+- **The cipher** (`youtube/JsEngine`, QuickJS-ng 0.18.0 vendored in `external/quickjs-ng`, MIT): `QuickJsEngine`
+  behind `IJsEngine`. `IJsEngine::evaluate(setup, expression)` (new; the default concatenates) lets it keep the
+  player's context and run only a manifest's challenges while the player stays the same: about 0.8 s for the first
+  manifest (player download included), then ~0.3 s. The context is dropped after 10 idle minutes or for a new player;
+  each evaluation runs on a thread with an 8 MB stack (QuickJS recurses deeply on the player), 512 MB memory limit.
+  `gate` refuses every evaluation while Maksimum's session is not in use. The whole-player solver now wraps kept
+  top-level statements (other than let / const / class / function) in `try`: this player constructs objects at the top
+  level that call browser-only methods, and one throw had stopped the whole script.
+- **Choosing the stream**: the highest bitrate wins, so 774 / 141 play where the manifest has them. Maksimum's streams
+  are cached apart: "p<generation>" in MatchService's stream key, "p" in the song cache profile (`AudioCache::profile`),
+  and an anonymous answer standing in for a failed signed-in one is never kept under Max's key.
+- **An official upload instead** (`MatchService::preferPremium`): Premium audio belongs to a video, usually the
+  official upload (Art Track / official video), never to a lyric video or a re-upload. When the song's video has no
+  Premium stream, its other confident candidates (score >= 60, at most 2) are asked; the first with one becomes the
+  song's match (logged as `Max: "<song>" -> <video> … has Premium audio`). Otherwise the match is marked
+  (`Match::premiumChecked`, "pc" in matches.json) and not searched again for 30 days. A cached stream without Premium
+  audio is not served while that search is due (`Player::resolveSong`). Manual picks are left alone.
+- **"Yanlış eşleşme?"** (`app/MatchPicker`): with Maksimum's session in use, the first 6 listed candidates (suggestions
+  or a search) get their manifest asked with it (`MatchService::premiumOfVideo`, in parallel; the streams stay cached
+  for a play soon after); a candidate with Premium audio shows the MAX pill after its title. Picking one sets the
+  lists' MAX mark from what the dialog learnt.
+- **Said next to the sign-in**: Ayarlar › Bağlantılar › YouTube Music has a "Maksimum ses kalitesi" row: while the
+  quality is Maksimum, every played song's player request goes with this Google session; Yüksek and Veri tasarrufu
+  stay without it.
+- **Badge** (3.29): while a Premium stream plays, its tag reads "MAX" in the accent (the track lists' MAX badge) before
+  "OPUS · 309 kbps", or alone where the label doesn't fit; with Maksimum and no Premium stream the warning icon and why: not signed in, session refused, a backup
+  source, or "Bu şarkının Maksimum sürümü yok". The quality menu and Ayarlar › Oynatma list Maksimum / Yüksek / Veri
+  tasarrufu with what each gives; while a check runs (below) also its progress and its stop.
+- **MAX in track lists** (`app/MaxTracks`, standalone): the songs known to have a Maksimum version get an accent "MAX"
+  badge after the explicit mark (`TrackTable`). Each entry keeps the video that has it, and the badge shows only while the song is matched
+  to that video; a play in Maksimum that finds none (after the other candidates) takes the mark away. It is only known once a song's manifest was asked with the session: a
+  song that played with a Premium stream (`playerChangedHooks`) or one the user had checked. Kept in
+  `max-tracks.json` (the newest 20 000), with the songs a check found without one for 30 days.
+- **Maksimum'u kontrol et** (`app/MaxCheck`): on request only, while Maksimum's session is in use. A list header's menu
+  checks the whole list (fetched like an export: `transfer::listTracks`), the track menu the selected songs. One song
+  every 1.5 s on a worker: `MatchService::premiumAvailable()` matches it like a play (the anonymous YouTube Music
+  search; the match is kept) and asks its manifest with the session (no audio; a player request adds nothing to the
+  account's history). Songs already known are skipped. Toasts at the start, every 25 songs and at the end; the same
+  menu entry (then "Maksimum kontrolünü durdur (n / m)") stops it; a rate limit (429) stops it at once.
+  It survives a restart: the songs still to check are kept in `max-check.json` (at the start, every 10 songs, at
+  exit; removed when it ends or is stopped) and `maxcheck::resume()` continues them 5 s after startup.
+- **Requests** (for review): Maksimum adds one POST to `music.youtube.com/youtubei/v1/player` per resolved song (the
+  user's session) and the player JS download per player version from `www.youtube.com` (as the anonymous fallback
+  already did). Only after the user chose Maksimum and signed in to YouTube Music; nothing else is sent.
+
 ## 4. Coding conventions
 
 - C++20, MSVC `/W4 /permissive- /utf-8`. Namespace `st::<module>`. Files `PascalCase.h/.cpp`.
@@ -5980,6 +6047,7 @@ Console programs under `build\<Config>\tests\<module>\`; they print each check a
 | `audiodsp_test` | equalizer response / headroom / processing, presets, ReplayGain tag parsing (ID3 / FLAC / MP4), limiter (ceiling, latency, release), time stretch (length, pitch, positions, flush), output-device enumeration, the parametric EQ (the HD 600 profile against scipy and AutoEq's curve at 44.1 / 48 / 96 kHz, clipping safety, rate changes), ParametricEQ.txt / Equalizer APO parsing, silence trimming on synthetic speech (pauses, positions, the saved time), the voice boost | offline |
 | `autoeq_test` | the AutoEq index parser (`app/AutoEq`, 3.66), search (folding, order, sources together), profile / page URLs, the per-device store (`autoeq.json`: set, replace, enable, remove, the engine's map, persistence, a damaged file) | offline; `live` (the real index from GitHub and the HD 600 profile) |
 | `scrobble_test` | MD5 / Last.fm signatures, listened-time rule (and `onListened` with scrobbling off), DPAPI store, Discord IPC framing | offline + bogus-credential live checks; `SHADETUBE_DISCORD_APPID` shows a real presence |
+| `premiumprobe_test` | live developer probe, not in the offline suite: with the sandbox profile's YouTube Music session, which InnerTube clients list itag 141 / 774 and whether their URLs play past the first MB; `--quickjs` the library's own path with the app's engine (`--node` / `--node-debug`: Node.js, developer only). Prints no cookie, token or stream URL | live; needs a signed-in sandbox profile |
 | `ytmhistory_test` | the YouTube Music history (3.89): pasted sessions (Cookie header, header block, cURL in bash / cmd quoting), the signed-in check, Set-Cookie refreshes, SHA-1 / SAPISIDHASH known answers, the cpn, player / account answers, the sign-in spec; the service against a local fake music.youtube.com (refused and accepted sessions, the encrypted store, the requests' headers and ping parameters, repeats, an unplayable video, an outage retried with the next play, a play dropped after 5 failures, a refused session holding plays until the next sign-in, disconnecting) | offline |
 | `login_test` | the sign-in window against a local fake page (Windows: WebView2; Linux: WebKitGTK, 3.86): Spotify's `sp_dc` (the value only), a whole-jar spec over two pages (every cookie once `SAPISID` and `SID` are set, HttpOnly ones too), closing the window first | offline; needs a desktop session (Linux: a display; `--shot <png>`) |
 | `smtc_test` | SMTC against the real Windows media session service | default; `--no-verify`; `--hotkey-probe` |
@@ -6036,7 +6104,7 @@ Console programs under `build\<Config>\tests\<module>\`; they print each check a
 | `gpuloss_test` | GPU device loss (3.3) with `SHADETUBE_GPU_LOSS=create:1,resize:1,present:3` on a hidden window: the device is recreated (generation counted) at each point and nothing throws; a widget that throws while painting drops its frames without ending the program (`Window::failedFrames()`) and the window draws again once it stops | offline (needs a D3D11 device) |
 | `queueundo_test` | undoing *Sırayı temizle* (`Player::restoreOrder`, 3.47) on a real `Player` with generated silent WAVs at volume 0: the old order back with the same slot playing, songs added since after it; refused for a bad order, a command filter that takes it and a new queue | offline; needs an audio device |
 | `review_test` | year in review (`app/YearReview`) on fixed synthetic histories: periods (a year, the last 12 months, a running year), time / streams / tops and their order, months, weekdays, hours (a play across midnight split), dayparts, 7-day blocks, streak, busiest day, discoveries, first stream, local days on another time zone, genre shares / coverage / minimum, which periods qualify, timing with 300 000 plays | offline |
-| `streamquality_test` | the player bar's quality badge (`app/StreamQuality`): codec names and labels, source names, the shortfall rule (Yüksek / Veri tasarrufu), the tooltip in Turkish and German | offline |
+| `streamquality_test` | the player bar's quality badge (`app/StreamQuality`): codec names and labels, source names, the shortfall rule (Yüksek / Veri tasarrufu / Maksimum: no sign-in, refused, backup, no Max version), the MAX labels, the tooltip in Turkish and German; the lists' MAX store (`app/MaxTracks`: note / none with its 30 days, read back, the oldest dropped) | offline |
 | `video_test` | video mode: picture stream choice on manifest fixtures (cap, H.264 first, VP9 / AV1 only with a decoder, fps, upscales, portrait, muxed fallback), the still-picture check, the sidx / edit-list index on made-up boxes, the A/V scheduler on a fake clock with a fake decoder (1× / 0.5× / 2× / 3× in sync to a frame, pause, seeks both ways, a decoder that can't keep up, the video ending first), a generated H.264 MP4 decoded in software and with DXVA + the video processor (every frame's colors, seeks, 2×, the idle release); the official video (3.42): the alignment on synthetic songs (an intro, another master, a 0.3 % speed difference, an insert, a cut, repeated choruses, a silent start, another song, two live takes, a reordered edit, too short), the time map, YouTube Music search fixtures and the ranking, the decision cache | offline; `official` (only the official video's checks); `live [<id>…]` (the picture streams and still-picture verdicts of songs as MatchService matches them, one stream played on the GPU against a real-time clock, a seek); `play <id>`; `fetch <id> <file>`; `file <path> [<start s>]`; `mfurl <path>` (MF's own source on a file); `officiallive <artist> <title> <upload id> [codec]` (the whole lookup on YouTube, with the waveform reference); `soundtrack <id> <file> [codec]` (12 kHz mono f32); `alignraw <a.raw> <b.raw>` (`VIDEO_TEST_WINDOWS=1` lists every window) |
 | `remote_test` | phone remote: HTTP parser (partial / pipelined input, limits, malformed requests), SSE framing, tokens / SHA-256 / base64url, User-Agent names, the DPAPI device store (pairing, good / bad / rotated / revoked tokens, persistence, device limit), the throttle, routes (assets, ETags, Host check, auth, 429, validation), theme.css, state / queue JSON, adapter ranking, a live server on 127.0.0.1 (WinHTTP + raw sockets: keep-alive, pipelining, 408 / 413 / 431, event stream, ticks, heartbeats, revocation, ports in use, stop) | offline; `http` / `sse` / `auth` / `router` / `state` / `lan` / `live` runs one part |
 | `audiocache_test` | song cache (`player/AudioCache`, 3.45): profiles / formats / offline fallbacks, what is not cacheable, the index across runs (match, loudness, tracks, SponsorBlock data); `.part` leftovers, orphans, gone / short files, damaged head / tail / sampled block / truncation dropped at lookup; LRU under a small limit, a lower limit, the quarter rule, off, a nearly full disk (free-space probe); `ProgressiveBuffer`'s completion hook against an in-process ranged HTTP server (exact bytes once, after a far seek, never when cancelled); the engine storing a streamed WAV and playing the file; a real `Player` with `SHADETUBE_OFFLINE` (cached songs with their match, a gapless preload from the cache, crossfade, a preview, another quality once resolving fails, a seek made while a song or a podcast episode resolves, a simulated device outage keeping the song and its cache file, a damaged file dropped) | offline (own temp profile); needs an audio device |

@@ -52,6 +52,8 @@ add_subdirectory(external/libogg EXCLUDE_FROM_ALL)
 add_subdirectory(external/libopus EXCLUDE_FROM_ALL)
 add_subdirectory(external/opusfile EXCLUDE_FROM_ALL)
 add_subdirectory(external/libvorbis EXCLUDE_FROM_ALL)
+# A JavaScript engine for the stream URL cipher of signed-in manifests (Max quality): QuickJS-ng, vendored unchanged (MIT).
+add_subdirectory(external/quickjs-ng EXCLUDE_FROM_ALL)
 
 # ---- Common compile settings for our own targets ----------------------------------------------
 add_library(st_options INTERFACE)

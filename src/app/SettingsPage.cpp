@@ -383,13 +383,19 @@ private:
 
         c = card("playback", "play", tr(L"Oynatma"), tr(L"Ses kalitesi, sonsuz çalma, yedek kaynak"));
         {
-            auto* row = c->add<SettingRow>(tr(L"Ses kalitesi"), tr(L"Yüksek: en yüksek bit hızı (Opus 160 / AAC 128). "
-                                                                   L"Veri tasarrufu: en fazla 128 kbps AAC."));
-            auto* seg = row->control<Segmented>(220.f, std::vector<std::wstring>{tr(L"Yüksek"), tr(L"Veri tasarrufu")},
-                                                s.quality == AudioQuality::High ? 0 : 1);
+            // Highest first: Maksimum (YouTube Premium through the YouTube Music sign-in), Yüksek, Veri tasarrufu.
+            static constexpr AudioQuality kLevels[] = {AudioQuality::Max, AudioQuality::High, AudioQuality::Normal};
+            auto* row = c->add<SettingRow>(
+                tr(L"Ses kalitesi"),
+                tr(L"Maksimum: YouTube Premium ile 256 kbps (AAC / Opus); Bağlantılar › YouTube Music girişi gerekir. "
+                   L"Yüksek: en yüksek bit hızı (Opus 160 / AAC 128). Veri tasarrufu: en fazla 128 kbps AAC."));
+            const int cur = s.quality == AudioQuality::Max ? 0 : s.quality == AudioQuality::High ? 1 : 2;
+            auto* seg = row->control<Segmented>(
+                330.f, std::vector<std::wstring>{tr(L"Maksimum"), tr(L"Yüksek"), tr(L"Veri tasarrufu")}, cur);
             seg->onChange = [](int i) {
-                Settings::get().quality = i == 0 ? AudioQuality::High : AudioQuality::Normal;
+                Settings::get().quality = kLevels[std::clamp(i, 0, 2)];
                 Settings::get().markDirty();
+                if (ctx().applyQuality) ctx().applyQuality();
             };
             toggle(c, tr(L"Sonraki şarkıyı önceden hazırla"),
                    tr(L"Parça bitmeden 25 saniye önce sıradaki şarkı YouTube'da bulunur ve arabelleğe alınır: "

@@ -157,6 +157,7 @@ private:
     // lists' badge style, same tooltip and menu.
     ui::Widget* qualityTag_ = nullptr;
     bool qualityCompact_ = false;     // layout: the room went to the tag
+    void openQualityMenu();           // the badge's (and the tag's) menu: the stream, the levels, a running Max check
     ui::Button *jam_, *jamLabel_;   // "Birlikte dinle": the icon, or the session pill ("Birlikte dinleniyor · Ayşe")
     ui::Button *cast_, *castLabel_; // cast to device (app/Casting): the picker, and the device's name while one plays
     ui::Button* video_ = nullptr;   // "Video modu" (app/VideoMode): songs only
