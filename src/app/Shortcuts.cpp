@@ -28,7 +28,12 @@ constexpr Action kActions[] = {
     {"volume-up", [] { return tr(L"Sesi aç"); }, Category::Playback, "Ctrl+Up", kGlobal | kMini | kRepeat, "volume-3"},
     {"volume-down", [] { return tr(L"Sesi kıs"); },
      Category::Playback, "Ctrl+Down", kGlobal | kMini | kRepeat, "volume-1"},
+#ifdef __APPLE__
+    // ⌘M is the menu bar's Minimize on macOS: ⌥⌘↓, as Apple Music, beside ⌘↑ / ⌘↓ for the volume.
+    {"mute", [] { return tr(L"Sesi kapat / aç"); }, Category::Playback, "Ctrl+Alt+Down", kGlobal | kMini, "mute"},
+#else
     {"mute", [] { return tr(L"Sesi kapat / aç"); }, Category::Playback, "Ctrl+M", kGlobal | kMini, "mute"},
+#endif
     {"like", [] { return tr(L"Çalan şarkıyı beğen"); }, Category::Playback, "Ctrl+L", kGlobal | kMini, "heart"},
     {"shuffle", [] { return tr(L"Karışık çalmayı aç / kapat"); }, Category::Playback, "Ctrl+S", kMini, "shuffle"},
     {"smart-shuffle", [] { return tr(L"Akıllı karıştırmayı aç / kapat"); }, Category::Playback, "", kMini, "shuffle-smart"},
@@ -235,11 +240,20 @@ std::string format(const Combo& c) {
 std::wstring display(const Combo& c) {
     if (c.empty()) return {};
     std::wstring s;
+#ifdef __APPLE__
+    // macOS: the key symbols in Apple's order (⌥⇧⌘, no "+"): ⇧⌘F. Ctrl is ⌘ there (ui/Window_gtk commandAsCtrl); no key
+    // gives Win.
+    if (c.win) s += L"Win+";
+    if (c.alt) s += L"⌥";
+    if (c.shift) s += L"⇧";
+    if (c.ctrl) s += L"⌘";
+#else
     // Modifier names as printed on the keys of the UI language's keyboards ("Strg" in German, "Maj" in French).
     if (c.ctrl) s += std::wstring(tr(L"Ctrl")) + L"+";
     if (c.alt) s += L"Alt+";
     if (c.shift) s += std::wstring(tr(L"Shift")) + L"+";
     if (c.win) s += L"Win+";
+#endif
     std::wstring key;
     switch (c.vk) {
     case VK_LEFT: key = L"←"; break;

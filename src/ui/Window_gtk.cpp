@@ -101,6 +101,15 @@ GdkModifierType g_mods = static_cast<GdkModifierType>(0);
 unsigned g_buttons = 0;   // bit n: button n held
 guint g_layout = 0;       // the keyboard layout (group) of the latest key press (sys::keyChar)
 
+// macOS: ⌘ is the app's Ctrl (⌘C / ⌘V / ⌘A in text fields, the Ctrl shortcuts, ⌘-click), once the menu bar has had
+// its key equivalents (keyPressed); the Control key still counts too. Elsewhere unchanged.
+GdkModifierType commandAsCtrl(GdkModifierType m) {
+#ifdef __APPLE__
+    if (m & GDK_META_MASK) m = static_cast<GdkModifierType>(m | GDK_CONTROL_MASK);
+#endif
+    return m;
+}
+
 bool gtkReady() {
     static const bool ok = [] {
         if (gtk_is_initialized()) return true;
@@ -132,7 +141,12 @@ UINT vkFor(guint keyval, guint keycode, GdkDisplay* display, guint layout) {
     case GDK_KEY_Delete: case GDK_KEY_KP_Delete: return VK_DELETE;
     case GDK_KEY_Shift_L: case GDK_KEY_Shift_R: return VK_SHIFT;
     case GDK_KEY_Control_L: case GDK_KEY_Control_R: return VK_CONTROL;
+#ifdef __APPLE__
+    case GDK_KEY_Alt_L: case GDK_KEY_Alt_R: return VK_MENU;               // ⌥
+    case GDK_KEY_Meta_L: case GDK_KEY_Meta_R: return VK_CONTROL;          // ⌘ (see commandAsCtrl)
+#else
     case GDK_KEY_Alt_L: case GDK_KEY_Alt_R: case GDK_KEY_Meta_L: case GDK_KEY_Meta_R: return VK_MENU;
+#endif
     case GDK_KEY_Super_L: return VK_LWIN;
     case GDK_KEY_Super_R: return VK_RWIN;
     case GDK_KEY_Menu: return VK_APPS;
@@ -554,7 +568,7 @@ struct WindowGtkAccess {
 
     // ---- input
 
-    static void noteModifiers(GdkModifierType m) { g_mods = m; }
+    static void noteModifiers(GdkModifierType m) { g_mods = commandAsCtrl(m); }
 
     static void motion(GtkEventControllerMotion* c, double x, double y, gpointer data) {
         auto& w = *static_cast<Window*>(data);
@@ -881,6 +895,7 @@ struct WindowGtkAccess {
 #ifdef __APPLE__
         // macOS: GTK takes the key events before AppKit, so the menu bar's shortcuts (⌘Q, ⌘,, ⌘H, ⌘M) are asked here.
         if ((state & GDK_META_MASK) && mac::performMenuKeyEquivalent(keyval, state)) return TRUE;
+        state = commandAsCtrl(state);
 #endif
         GdkDisplay* display = g.window ? gtk_widget_get_display(g.window) : gdk_display_get_default();
         const guint layout = ev ? gdk_key_event_get_layout(ev) : 0;
@@ -951,7 +966,11 @@ struct WindowGtkAccess {
         const UINT vk = vkFor(keyval, keycode, display, ev ? gdk_key_event_get_layout(ev) : 0);
         g.keysDown.erase(vk);
         GdkModifierType m = state;
+#ifdef __APPLE__
+        if (vk == VK_CONTROL) m = static_cast<GdkModifierType>(m & ~(GDK_CONTROL_MASK | GDK_META_MASK));
+#else
         if (vk == VK_CONTROL) m = static_cast<GdkModifierType>(m & ~GDK_CONTROL_MASK);
+#endif
         if (vk == VK_SHIFT) m = static_cast<GdkModifierType>(m & ~GDK_SHIFT_MASK);
         if (vk == VK_MENU) m = static_cast<GdkModifierType>(m & ~GDK_ALT_MASK);
         noteModifiers(m);
