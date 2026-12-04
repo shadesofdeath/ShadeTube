@@ -37,6 +37,13 @@
 #include <sys/syscall.h>
 #include <thread>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <climits>
+#include <fstream>
+#include <functional>
+#include <iterator>
+#include <mach-o/dyld.h>
+#endif
 
 namespace {
 
@@ -125,6 +132,45 @@ void releaseInstanceLock(int fd) {
     close(fd);
 }
 
+#ifdef __APPLE__
+// A self-contained ShadeTube.app (packaging/macos/bundle-app.sh) carries GTK's runtime data in Contents/Resources:
+// point GLib, GTK, gdk-pixbuf and fontconfig at it before anything reads them, so nothing comes from a Homebrew that
+// may or may not be there. A build that links Homebrew (the build folder, make-app.sh) has no loaders.cache there
+// and keeps the defaults.
+void useBundledRuntime() {
+    char exe[PATH_MAX];
+    char real[PATH_MAX];
+    uint32_t size = sizeof exe;
+    if (_NSGetExecutablePath(exe, &size) != 0 || !realpath(exe, real)) return;
+    const std::filesystem::path contents = std::filesystem::path(real).parent_path().parent_path();   // MacOS/..
+    const std::filesystem::path res = contents / "Resources";
+    std::ifstream in(res / "lib/gdk-pixbuf-2.0/2.10.0/loaders.cache", std::ios::binary);
+    if (!in) return;
+    // The cache names the loaders relative to Contents ("PlugIns/gdk-pixbuf/..."); gdk-pixbuf needs absolute paths.
+    // A copy with this bundle's paths in the user's temp folder (one per bundle location, replaced atomically).
+    std::string cache{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    const std::string from = "\"PlugIns/", to = "\"" + contents.string() + "/PlugIns/";
+    for (size_t p = 0; (p = cache.find(from, p)) != std::string::npos; p += to.size())
+        cache.replace(p, from.size(), to);
+    const std::string name = "ShadeTube-loaders-" + std::to_string(std::hash<std::string>{}(contents.string())) + ".cache";
+    const std::string file = (std::filesystem::path(g_get_tmp_dir()) / name).string();
+    const std::string part = file + "." + std::to_string(getpid());
+    std::ofstream out(part, std::ios::binary | std::ios::trunc);
+    out << cache;
+    out.close();
+    if (out && std::rename(part.c_str(), file.c_str()) == 0) g_setenv("GDK_PIXBUF_MODULE_FILE", file.c_str(), TRUE);
+    else std::remove(part.c_str());
+    const std::string share = (res / "share").string();
+    g_setenv("XDG_DATA_DIRS", share.c_str(), TRUE);   // icon themes, GTK's data (GLib's default: Homebrew's share)
+    g_setenv("GSETTINGS_SCHEMA_DIR", (share + "/glib-2.0/schemas").c_str(), TRUE);
+    g_setenv("GTK_DATA_PREFIX", res.c_str(), TRUE);   // instead of GTK's own Homebrew prefix
+    g_setenv("GTK_EXE_PREFIX", res.c_str(), TRUE);
+    g_setenv("GIO_MODULE_DIR", (res / "lib/gio/modules").c_str(), TRUE);   // none: never Homebrew's
+    g_setenv("FONTCONFIG_PATH", (res / "etc/fonts").c_str(), TRUE);
+    g_setenv("FONTCONFIG_FILE", (res / "etc/fonts/fonts.conf").c_str(), TRUE);
+}
+#endif
+
 // A fatal error before / outside the app's own UI: a GTK alert (its own little loop), and stderr.
 void showFatal(const std::string& text) {
     std::fprintf(stderr, "ShadeTube: %s\n", text.c_str());
@@ -149,6 +195,9 @@ void addAction(GApplication* app, const char* name, const GVariantType* param, G
 } // namespace
 
 int main(int argc, char** argv) {
+#ifdef __APPLE__
+    useBundledRuntime();   // first: GLib reads some of these once
+#endif
     // Our own SIGPIPE handling: a socket a peer closed must fail a send, not end the process.
     std::signal(SIGPIPE, SIG_IGN);
     st::crash::install();
