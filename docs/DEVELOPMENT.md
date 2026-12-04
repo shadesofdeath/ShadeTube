@@ -5658,7 +5658,8 @@ FFmpeg, libcurl, OpenSSL, libsecret, ICU) build it. Windows and Linux build exac
 - **Shims instead of edits**: the few glibc-only names the Linux sources use are mapped in
   `src/compat/mac/MacCompat.h`, force-included (`-include`) into every C++ / ObjC++ file of our targets on macOS only:
   `SOCK_CLOEXEC` / `SOCK_NONBLOCK` (set with `fcntl` after `socket()`, plus `SO_NOSIGPIPE`), `accept4`, the one-argument
-  `pthread_setname_np`, `explicit_bzero` (`memset_s`), `st_mtim` (`st_mtimespec`), `AI_IDN`, `O_TMPFILE` (0: the open
+  `pthread_setname_np`, `explicit_bzero` (`memset_s`), `pipe2` (`pipe` + `fcntl` on both ends: Darwin has it only from
+  macOS 27 on, and the macOS 26 SDK doesn't declare it), `st_mtim` (`st_mtimespec`), `AI_IDN`, `O_TMPFILE` (0: the open
   fails and `ProgressiveBuffer` falls back to `mkostemp` + `unlink`), `posix_fallocate` (`F_PREALLOCATE` + `ftruncate`)
   and the `ARPHRD_` constants. The same folder holds stand-ins for `<malloc.h>` (`malloc_trim` = the default zone's
   pressure relief) and `<mntent.h>` (no `/etc/fstab` to read: no mount points). Linux and Windows never include it.
@@ -5670,7 +5671,11 @@ FFmpeg, libcurl, OpenSSL, libsecret, ICU) build it. Windows and Linux build exac
 - **Build**: Mach-O linker flags (`-dead_strip` instead of `--gc-sections` / `--as-needed`), and `cmake/Assets.cmake`
   writes the Mach-O form of the embedded assets (leading underscore, `.private_extern`, `__TEXT,__const`); the ELF
   output for Linux is the same as before. `build-mac.sh` configures with Homebrew's keg-only `pkg-config` paths
-  (OpenSSL 3, ICU, curl, libpng, libjpeg-turbo).
+  (OpenSSL 3, ICU, curl, libpng, libjpeg-turbo). The oldest macOS a build runs on is the one it was built on: Apple
+  clang targets the SDK's version, and Homebrew's bottles carry the version they were built for (`vtool -show-build`).
+  So `build-mac.sh` sets no `CMAKE_OSX_DEPLOYMENT_TARGET` (a lower one alone only gets linker warnings about the
+  newer libraries); build on the oldest macOS it should run on. Our own sources need nothing newer than macOS 26
+  (checked with `-DCMAKE_OSX_DEPLOYMENT_TARGET=26.0` and `-Werror=unguarded-availability-new`).
 - **macOS files** (ObjC++ with ARC, `-framework` links in the module's CMakeLists.txt), in place of the Linux ones that
   need D-Bus, PulseAudio or WebKitGTK:
   - `app/LoginWindow_mac.mm`: the Spotify login in an NSWindow with a WKWebView (a non-persistent website data store per
