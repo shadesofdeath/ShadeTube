@@ -217,6 +217,9 @@ void buildAudioFocusRows(ui::Column* c, const std::function<void()>&) {
                    tr(L"Aynı aygıt 30 dakika içinde geri gelirse çalma kaldığı yerden sürer (bu arada başka bir şey "
                       L"çalmadıysan)."),
                    Settings::get().resumeOnDeviceReturn, [](bool v) { Settings::get().resumeOnDeviceReturn = v; });
+#ifdef __APPLE__
+    return;   // AudioFocus_mac: macOS tells apps of no calls, so there is nothing to choose
+#endif
 #ifdef _WIN32
     auto* row = c->add<SettingRow>(tr(L"Aramalarda"),
                                    tr(L"Teams, Zoom ya da Discord'da bir arama başlayınca. Windows aramaları yalnızca Ses › "

@@ -5718,6 +5718,12 @@ FFmpeg, libcurl, OpenSSL, libsecret, ICU) build it. Windows and Linux build exac
     until the answer only the latest notification waits. A change from the media keys / Control Center notifies too
     (`noteMediaControl()` is a no-op: macOS shows no media overlay of its own). macOS refuses permission outright to a bundle under
     `/private/tmp`; one under `build/` gets the prompt. The tray's balloon() is still only logged.
+  - `app/AudioFocus_mac.cpp` (3.70): a Core Audio watcher. A device is an output-capable Core Audio device, its id the
+    UID (what the miniaudio output calls it); personal: Bluetooth / Bluetooth LE transport, the headphone jack as the
+    output data source ('hdpn'), or a headphone / headset name. Property listeners on the device list, the default
+    output and each device's data source report devices coming and going, the default moving and the jack switching
+    (the built-in device stays: reported as the personal device going away and coming back, as on Linux). macOS tells
+    apps of no calls: no call events, and Ayarlar › Ses leaves the "Aramalarda" row out.
   - `recognize/Capture_mac.mm`: song recognition from the microphone: the default input through miniaudio's Core Audio
     backend at 16 kHz mono float (Core Audio converts), delivered from the device's callback; a device that stops is
     reopened on the current default (4 s, as on Linux). The permission through AVFoundation: `start()` waits for the
@@ -5725,8 +5731,6 @@ FFmpeg, libcurl, OpenSSL, libsecret, ICU) build it. Windows and Linux build exac
     (Core Audio would deliver silence), whose message points to System Settings › Privacy & Security › Microphone. A
     binary outside a bundle has no usage description to ask with: the terminal's permission holds then. The system
     sound isn't captured yet (a Core Audio process tap, macOS 14.4+): `start()` reports NoDevice for it.
-  - Stub: `app/AudioFocus_mac.cpp` (Init with the device unknown, then quiet: no headphone / call rules), as on a Linux
-    without PulseAudio.
 - **Packaging**: `packaging/macos/make-app.sh` wraps a build into `ShadeTube.app` (Info.plist with the bundle id
   `io.github.shadesofdeath.ShadeTube`, the icon from the Linux 512 px PNG, an ad-hoc signature), linking Homebrew's
   libraries. `packaging/macos/bundle-app.sh` (issue #17) makes that app self-contained:
@@ -5772,8 +5776,9 @@ FFmpeg, libcurl, OpenSSL, libsecret, ICU) build it. Windows and Linux build exac
   play, the traffic lights and the title bar / visualizer layout next to them, ⌘Q and the menu items, the menu bar
   icon and its menu; from ShadeTube.app with a sandbox profile, the song notifications (permission prompt, cover,
   Next skips, Like saves to Spotify, after a song's end and after F9), song recognition from the microphone (a 1 kHz
-  tone recorded at 1 kHz / 16 kHz through `Capture`; a song from a phone at a webcam's microphone matched in 4.4 s). The
-  self-contained app (Release): `check-bundle.sh --launch` passes (75 images from the bundle, none from Homebrew) and
+  tone recorded at 1 kHz / 16 kHz through `Capture`; a song from a phone at a webcam's microphone matched in 4.4 s),
+  the output moving from a Bluetooth speaker to the Mac's own speakers pausing playback. The self-contained app
+  (Release): `check-bundle.sh --launch` passes (75 images from the bundle, none from Homebrew) and
   its screenshot is byte for byte the Homebrew-linked build's; without the startup variables fontconfig found no
   configuration. A test program on the bundle's own libraries in the same sandbox decoded a GIF, a TIFF and an SVG
   through the bundled loaders, found GTK's FileChooser schema and fetched an HTTPS page; without the variables the GIF
