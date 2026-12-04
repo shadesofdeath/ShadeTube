@@ -2918,5 +2918,8 @@
   "Çerez Spotify'a sorularak doğrulanır, sonra bu bilgisayarda şifrelenmiş olarak saklanır. Hesabına erişim verir: kimseyle paylaşma.": "쿠키는 Spotify에 확인한 뒤 이 컴퓨터에 암호화되어 저장됩니다. 계정에 접근할 수 있으니 아무와도 공유하지 마세요.",
   "Çerezle giriş yap": "쿠키로 로그인",
   "Giriş penceresi Spotify'a ulaşamıyorsa: tarayıcıdaki sp_dc çerezini yapıştır": "로그인 창이 Spotify에 연결되지 않으면: 브라우저의 sp_dc 쿠키를 붙여 넣기",
-  "Dinlediklerin bu kanalın geçmişine eklenir (Google hesabında birden çok kanal varsa, girişte seçilen kanalın).": "들은 곡은 이 채널의 기록에 추가됩니다(Google 계정에 채널이 여러 개라면 로그인할 때 선택한 채널)."
+  "Dinlediklerin bu kanalın geçmişine eklenir (Google hesabında birden çok kanal varsa, girişte seçilen kanalın).": "들은 곡은 이 채널의 기록에 추가됩니다(Google 계정에 채널이 여러 개라면 로그인할 때 선택한 채널).",
+  "Dalgalı ilerleme çubuğu": "물결 모양 진행 표시줄",
+  "Çalma ilerlemesi akan bir dalga olarak görünür; kapalıyken düz bir çizgi olur. Hareketi azalt açıkken ya da Windows'ta animasyon efektleri kapalıyken dalga durur.": "재생 진행이 흐르는 물결로 표시돼요. 끄면 직선이 돼요. 동작 줄이기가 켜져 있거나 Windows 애니메이션 효과가 꺼져 있으면 물결이 멈춰요.",
+  "Çalma ilerlemesi akan bir dalga olarak görünür; kapalıyken düz bir çizgi olur. Hareketi azalt açıkken ya da masaüstünün animasyonları kapalıyken dalga durur.": "재생 진행이 흐르는 물결로 표시돼요. 끄면 직선이 돼요. 동작 줄이기가 켜져 있거나 데스크톱 애니메이션이 꺼져 있으면 물결이 멈춰요."
 }

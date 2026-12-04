@@ -2,6 +2,7 @@
 
 #include "core/I18n.h"
 #include "core/Utf.h"
+#include "ui/Micro.h"
 #include "ui/Window.h"
 
 #include <algorithm>
@@ -701,10 +702,21 @@ void Slider::setFlowing(bool on) {
     invalidate();
 }
 
-bool Slider::waveMoving() const { return look_ == Look::Wave && flow_.target() > 0.5f && !motion::reduced(); }
+namespace {
+bool g_flatSeek = false;
+}
+bool flatSeek() { return g_flatSeek; }
+void setFlatSeek(bool flat) { g_flatSeek = flat; }
+
+// The wave flows only with reduce motion off and the system's animations on (Windows' animation effects, the desktop's
+// gtk-enable-animations), and not as a straight line.
+bool Slider::waveMoving() const {
+    return look_ == Look::Wave && flow_.target() > 0.5f && !motion::reduced() && motion::systemAnimations() &&
+           !g_flatSeek;
+}
 
 float wavePhase(double ms) {
-    if (motion::reduced()) return 0.f;
+    if (motion::reduced() || !motion::systemAnimations()) return 0.f;
     constexpr double period = 1900;
     return static_cast<float>(std::fmod(ms, period) / period * 2.0 * std::numbers::pi);
 }
@@ -780,7 +792,7 @@ void Slider::paintWave(Canvas& c) {
     s.value = value();
     s.buffered = buffered_;
     s.full = live_;
-    s.amp = kWaveAmp * flow_.value();
+    s.amp = g_flatSeek ? 0.f : kWaveAmp * flow_.value();   // "Dalgalı ilerleme çubuğu" off: a straight line
     s.phase = wavePhase(frame::now());
     s.stroke = 1.75f;
     s.restStroke = 1.75f;

@@ -3223,5 +3223,8 @@
   "Çerez Spotify'a sorularak doğrulanır, sonra bu bilgisayarda şifrelenmiş olarak saklanır. Hesabına erişim verir: kimseyle paylaşma.": "O cookie é verificado com o Spotify e depois guardado criptografado neste computador. Ele dá acesso à sua conta: não o compartilhe com ninguém.",
   "Çerezle giriş yap": "Entrar com um cookie",
   "Giriş penceresi Spotify'a ulaşamıyorsa: tarayıcıdaki sp_dc çerezini yapıştır": "Se a janela de login não alcançar o Spotify: cole o cookie sp_dc do navegador",
-  "Dinlediklerin bu kanalın geçmişine eklenir (Google hesabında birden çok kanal varsa, girişte seçilen kanalın).": "O que você ouve vai para o histórico deste canal (com vários canais na conta Google, o escolhido no login)."
+  "Dinlediklerin bu kanalın geçmişine eklenir (Google hesabında birden çok kanal varsa, girişte seçilen kanalın).": "O que você ouve vai para o histórico deste canal (com vários canais na conta Google, o escolhido no login).",
+  "Dalgalı ilerleme çubuğu": "Barra de progresso ondulada",
+  "Çalma ilerlemesi akan bir dalga olarak görünür; kapalıyken düz bir çizgi olur. Hareketi azalt açıkken ya da Windows'ta animasyon efektleri kapalıyken dalga durur.": "O progresso da reprodução flui como uma onda; desligada, é uma linha reta. Com Reduzir movimento ativado, ou com os efeitos de animação do Windows desligados, a onda fica parada.",
+  "Çalma ilerlemesi akan bir dalga olarak görünür; kapalıyken düz bir çizgi olur. Hareketi azalt açıkken ya da masaüstünün animasyonları kapalıyken dalga durur.": "O progresso da reprodução flui como uma onda; desligada, é uma linha reta. Com Reduzir movimento ativado, ou com as animações da área de trabalho desligadas, a onda fica parada."
 }

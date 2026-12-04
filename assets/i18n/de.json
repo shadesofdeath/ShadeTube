@@ -3223,5 +3223,8 @@
   "Çerez Spotify'a sorularak doğrulanır, sonra bu bilgisayarda şifrelenmiş olarak saklanır. Hesabına erişim verir: kimseyle paylaşma.": "Das Cookie wird bei Spotify geprüft und dann verschlüsselt auf diesem Computer gespeichert. Es gibt Zugriff auf dein Konto: Teile es mit niemandem.",
   "Çerezle giriş yap": "Mit Cookie anmelden",
   "Giriş penceresi Spotify'a ulaşamıyorsa: tarayıcıdaki sp_dc çerezini yapıştır": "Wenn das Anmeldefenster Spotify nicht erreicht: das sp_dc-Cookie aus dem Browser einfügen",
-  "Dinlediklerin bu kanalın geçmişine eklenir (Google hesabında birden çok kanal varsa, girişte seçilen kanalın).": "Was du hörst, landet im Verlauf dieses Kanals (bei mehreren Kanälen im Google-Konto in dem bei der Anmeldung gewählten)."
+  "Dinlediklerin bu kanalın geçmişine eklenir (Google hesabında birden çok kanal varsa, girişte seçilen kanalın).": "Was du hörst, landet im Verlauf dieses Kanals (bei mehreren Kanälen im Google-Konto in dem bei der Anmeldung gewählten).",
+  "Dalgalı ilerleme çubuğu": "Fortschritt als Welle",
+  "Çalma ilerlemesi akan bir dalga olarak görünür; kapalıyken düz bir çizgi olur. Hareketi azalt açıkken ya da Windows'ta animasyon efektleri kapalıyken dalga durur.": "Der Wiedergabe-Fortschritt läuft als fließende Welle, ausgeschaltet als gerade Linie. Mit „Bewegung reduzieren“ oder ausgeschalteten Animationseffekten in Windows steht die Welle still.",
+  "Çalma ilerlemesi akan bir dalga olarak görünür; kapalıyken düz bir çizgi olur. Hareketi azalt açıkken ya da masaüstünün animasyonları kapalıyken dalga durur.": "Der Wiedergabe-Fortschritt läuft als fließende Welle, ausgeschaltet als gerade Linie. Mit „Bewegung reduzieren“ oder ausgeschalteten Animationen des Desktops steht die Welle still."
 }

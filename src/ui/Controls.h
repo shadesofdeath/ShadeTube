@@ -226,6 +226,12 @@ struct WaveLine {
 void drawWaveLine(Canvas& c, float x, float y, float w, const WaveLine& s);
 // The flow at frame time `ms`: one wavelength every 1.9 s. Constant under reduce motion (a still wave).
 float wavePhase(double ms);
+// "Dalgalı ilerleme çubuğu" off (Settings::seekWave): the wave seek bars are drawn as a straight line (amplitude 0)
+// and stop their flowing repaints; the look (accent played part, track, buffered range, chapters, playhead) stays.
+// Set at startup and by Ayarlar. Separate from the wave going still, which reduce motion and the system's animation
+// switch do (motion::systemAnimations, ui/Micro.h).
+bool flatSeek();
+void setFlatSeek(bool flat);
 // Wave amplitude in DIP for the played part (scaled by the flowing animation, 0..1).
 inline constexpr float kWaveAmp = 3.f;
 // Repaint interval of a flowing wave: the wake-up plus the wait for vsync lands on every second 60 Hz frame (~30 fps).
