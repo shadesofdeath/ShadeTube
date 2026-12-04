@@ -21,6 +21,7 @@ the following third-party components, which keep their own licenses.
 | **Shazam signature format** (description, no code) | `src/recognize/Signature.cpp` is ShadeTube's own implementation of the audio signature format and peak finding of Shazam's recognition service, written from the format as documented by [SongRec](https://github.com/marin-m/SongRec) (Marin M., who reverse-engineered it; GPL-3.0) and [ShazamIO](https://github.com/shazamio/ShazamIO) (MIT). No source code of either project is included or translated; the constants of the format (band edges, offsets, magic numbers) are facts of the protocol. Credited here for the documentation work. | — (nothing to reproduce) |
 | **Microsoft Edge WebView2 SDK** | downloaded at build time (`cmake/WebView2.cmake`); the static loader is linked into the exe | [WebView2 SDK license](https://www.nuget.org/packages/Microsoft.Web.WebView2/) |
 | **AutoEq** headphone measurements and correction profiles | not bundled: the index (`results/INDEX.md`) and the chosen headphone's `ParametricEQ.txt` are downloaded on demand from [jaakkopasanen/AutoEq](https://github.com/jaakkopasanen/AutoEq) and cached (Ayarlar › Ses › Kulaklık düzeltmesi). The measurements come from the sources AutoEq credits (oratory1990, crinacle, Innerfidelity, Rtings, Headphone.com and others); ShadeTube names the source of every profile it shows and links to its AutoEq page. | MIT — Copyright (c) 2018-2022 Jaakko Pasanen ([LICENSE](https://github.com/jaakkopasanen/AutoEq/blob/master/LICENSE)) |
+| **Natural Earth** 1:110m (and 1:50m) Admin 0 – Countries (v5.1.x GeoJSON) | `assets/maps/world.bin` + `assets/maps/countries.tsv`, embedded in the exe: the country shapes, simplified and quantized to 0.01°, Antarctica left out, the countries too small for 1:110m as their label point (from the 1:50m set), and the countries' names (`NAME_<lang>`) — written by `tools/worldmap.py` from [naturalearthdata.com](https://www.naturalearthdata.com/) ([nvkelso/natural-earth-vector](https://github.com/nvkelso/natural-earth-vector)); a few short names and boundaries follow the data as published, not any position of ShadeTube's | Public domain — "No permission is needed to use Natural Earth" ([terms of use](https://www.naturalearthdata.com/about/terms-of-use/)); credited as "Made with Natural Earth" |
 | **Audio EQ Cookbook** (formulas, no code) | `src/audio/ParametricEq.cpp` computes its peaking, shelf and pass filters with Robert Bristow-Johnson's published biquad formulas | — (nothing to reproduce) |
 
 ## Online services
@@ -33,7 +34,8 @@ all trademarks belong to their owners.
 - **YouTube** — audio streams. Optionally **Piped** / **Invidious** instances as a backup source (off by default).
 - **LRCLIB** — synced lyrics.
 - **MusicBrainz**, **Cover Art Archive**, **ListenBrainz**, **Wikimedia Commons** — open catalog data used when
-  no Spotify account is connected.
+  no Spotify account is connected. MusicBrainz also tells which country the artists of the listening history are
+  from (the statistics' world map; artist names / ids only, when the map is shown).
 - **SponsorBlock** — community-submitted non-music / sponsor segments (queried with k-anonymity hash prefixes).
 - **Last.fm**, **ListenBrainz**, **Discord** — only when the user connects them.
 - **GitHub** — update checks against this repository's releases; the AutoEq headphone index and the chosen

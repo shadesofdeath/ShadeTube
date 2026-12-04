@@ -89,6 +89,12 @@ struct ShelvesPage {
     std::string continuation;            // old-style (URL) continuation of the page: more shelves
 };
 
+struct Charts {                          // the charts page of one country (Explore › Charts, a country picked)
+    std::vector<catalog::CardItem> artists;     // "Top artists", in chart order
+    std::vector<catalog::CardItem> playlists;   // the chart playlists: "Top 100 Music Videos <country>", "Daily Top…"
+    bool global = false;                 // YouTube Music has no chart for the country asked: these are the global ones
+};
+
 // ---- Parsers -----------------------------------------------------------------------------------------------------
 // Any search answer (unfiltered, one filter, or a filter's continuation): every song / album / artist / playlist row
 // found, de-duplicated, in order. Videos, episodes, podcasts and profiles are left out. The unfiltered answer's top
@@ -111,6 +117,13 @@ WatchPage parseWatchContinuation(const Json& response);
 // YouTube Music shows it. Shelves with nothing usable are dropped.
 ShelvesPage parseShelves(const Json& response);
 ShelvesPage parseShelvesContinuation(const Json& response);
+// browse FEmusic_charts with a country (formData selectedValues): the artists and chart playlists of every shelf, and
+// whether the country picker shows Global (a country YouTube Music has no chart for answers with those), read from the
+// selected option's form key, so in any UI language.
+Charts parseCharts(const Json& response);
+// The country of a chart picker option's formItemEntityKey (URL-escaped base64 of "...country_menu_<n><CC>..."):
+// "TR", "ZZ" (Global); "" when it is not such a key.
+std::string chartMenuCountry(std::string_view key);
 std::vector<Mood> parseMoods(const Json& response);
 
 // ---- Pieces (exposed for the tests) -------------------------------------------------------------------------------

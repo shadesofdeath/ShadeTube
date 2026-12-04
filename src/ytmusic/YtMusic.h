@@ -72,6 +72,10 @@ std::vector<catalog::Track> playlistTracks(const std::string& id, size_t maxTrac
 // Home: YouTube Music's home feed (two more pages of it), "New albums & singles" / trending of explore and the charts'
 // playlists and top artists, titled in the UI language. Shelves that failed are left out; all failing throws.
 std::vector<catalog::Shelf> home(const CT& ct = {});
+// The charts of a country (ISO 3166-1 alpha-2, "TR"): its top artists and chart playlists (the statistics' world map,
+// "Bu ülkeden keşfet"). Charts::global when YouTube Music has none for it (only its picker's countries have one).
+// Kept 1 hour.
+Charts charts(const std::string& countryCode, const CT& ct = {});
 // "Moods & genres" tiles (UI language) and the playlists of one of them.
 std::vector<Mood> moods(const CT& ct = {});
 std::vector<catalog::Shelf> moodShelves(const std::string& params, const CT& ct = {});

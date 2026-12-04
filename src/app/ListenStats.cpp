@@ -1971,6 +1971,47 @@ StatsHeatmap ListenStats::heatmap(StatsPeriod period, int64_t unixNow, const Loc
     return h;
 }
 
+std::vector<StatsArtist> ListenStats::artistListening(StatsPeriod period, int64_t unixNow) const {
+    const int64_t start = period == StatsPeriod::Week    ? unixNow - 7 * 86400
+                          : period == StatsPeriod::Month ? unixNow - 30 * 86400
+                                                         : std::numeric_limits<int64_t>::min();
+    return artistListening(start, std::numeric_limits<int64_t>::max(), {});
+}
+
+std::vector<StatsArtist> ListenStats::artistListening(int year, const LocalClock& clock) const {
+    // As summarizeYear: a UTC range that surely holds the local year, then the clock decides.
+    const int64_t lo = listen::daysFromCivil(year, 1, 1) * 86400 - 14 * 3600;
+    const int64_t hi = listen::daysFromCivil(year + 1, 1, 1) * 86400 + 14 * 3600;
+    return artistListening(lo, hi, [&clock, year](int64_t at) { return localYear(clock, at) == year; });
+}
+
+std::vector<StatsArtist> ListenStats::artistListening(int64_t from, int64_t to, const std::function<bool(int64_t)>& keep) const {
+    std::vector<Acc> acc(idx_.artists.size());
+    auto take = [&](const Play& p) {
+        if (p.startedAt < from || p.startedAt >= to || (keep && !keep(p.startedAt))) return;
+        const auto& artists = idx_.trackArtists[p.track];
+        if (artists.empty()) return;
+        Acc& a = acc[artists.front()];
+        a.ms += p.listenedMs;
+        if (listen::counts(p.listenedMs, idx_.tracks[p.track].durationMs)) ++a.streams;
+        a.last = std::max(a.last, p.startedAt);
+    };
+    const auto first = std::lower_bound(plays_.begin(), plays_.end(), from, [](const Play& q, int64_t v) { return q.startedAt < v; });
+    for (auto it = first; it != plays_.end() && it->startedAt < to; ++it) take(*it);
+    if (currentCounts()) take(currentPlay());
+    std::vector<uint32_t> idx;
+    for (uint32_t i = 0; i < acc.size(); ++i)
+        if (acc[i].ms > 0) idx.push_back(i);
+    std::sort(idx.begin(), idx.end(), [&acc](uint32_t a, uint32_t b) {
+        if (acc[a].ms != acc[b].ms) return acc[a].ms > acc[b].ms;
+        return acc[a].last > acc[b].last;
+    });
+    std::vector<StatsArtist> out;
+    out.reserve(idx.size());
+    for (uint32_t i : idx) out.push_back({{idx_.artists[i].id, idx_.artists[i].name}, acc[i].streams, acc[i].ms});
+    return out;
+}
+
 // --- notifications ---------------------------------------------------------------------------------------------------
 
 void ListenStats::subscribe(Lifetime::Ref owner, std::function<void()> fn) {

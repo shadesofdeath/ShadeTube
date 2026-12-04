@@ -7,6 +7,8 @@
 #include <nlohmann/json.hpp>
 
 #include <cstdint>
+#include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -123,6 +125,31 @@ WorkRecordings parseWorkRecordings(const json& work, const std::string& exceptAr
 // The Spotify artist MusicBrainz links an artist to (url-rels to open.spotify.com/artist/<id>): "spotify:artist:<id>"
 // or "".
 std::string spotifyArtistId(const json& artistLookup);
+
+// ---- Countries (the statistics' world map, app/ArtistCountries) ---------------------------------------------------
+// The ISO 3166-1 alpha-2 country an area stands for by its own codes: "iso-3166-1-codes" (a country: "GB"), else the
+// country part of "iso-3166-2-codes" (a subdivision: "GB-ENG" -> "GB"). Upper case; "" when it has neither (a city;
+// search hits carry no codes at all).
+std::string areaCountryCode(const json& area);
+// The area an area lookup (inc=area-rels) is part of: its "part of" relationship in the backward direction (a country
+// or subdivision above it), or a null json.
+const json& parentArea(const json& areaLookup);
+// An artist's country from an artist lookup or search hit: "country", else its area's own codes; "" when the area must
+// be looked up (or there is none).
+std::string artistCountryCode(const json& artist);
+// The artist search hit that is `name` for the world map: an exact (folded) name with score >= 90; of several, the
+// one with the most tag votes (pickArtistByName's rule), but a lone exact-name hit counts without votes too. A null
+// json when none (or several without votes: a guess between namesakes).
+const json& pickArtistHit(const json& searchRoot, const std::string& name);
+// Walks an area up to its country: its own codes, else the area lookup of each "part of" step (`lookupArea` answers an
+// area id with its inc=area-rels lookup; nullopt = it failed), at most `maxSteps` lookups. A city is usually one lookup
+// (its subdivision carries an ISO 3166-2 code). "" when nothing leads to a country.
+std::string resolveAreaCountry(const json& area, const std::function<std::optional<json>(const std::string& areaId)>& lookupArea,
+                               int maxSteps = 4);
+// The hits of a country's artist search ("country:XX") that are from `country`, ranked for the world map's "Bu ülkeden
+// keşfet" where YouTube Music has no chart: those with tag votes, the most votes first (the artists listeners know get
+// tagged most; MusicBrainz has no play counts), ties in search order; at most `limit`. id = the MBID.
+std::vector<ArtistRef> rankCountryArtists(const json& searchRoot, const std::string& country, size_t limit);
 
 // Representative release of a release group lookup (inc=releases+media). "" if none.
 std::string pickRepresentativeRelease(const json& rgLookup);

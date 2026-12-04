@@ -1100,6 +1100,75 @@ ShelvesPage parseShelvesContinuation(const Json& response) {
     return out;
 }
 
+Charts parseCharts(const Json& response) {
+    Charts out;
+    for (auto& shelf : parseShelves(response).shelves)
+        for (auto& item : shelf.items) {
+            if (item.kind == catalog::CardItem::Kind::Artist) out.artists.push_back(std::move(item));
+            else if (item.kind == catalog::CardItem::Kind::Playlist) out.playlists.push_back(std::move(item));
+        }
+    // The country picker: the option shown is the one without a "selectedCommand"; its form key (URL-escaped base64 of
+    // "...country_menu_<n><CC> ...") names the country, "ZZ" = Global (YouTube Music has no chart for the one asked).
+    // In any UI language; without such a key, the English button title.
+    const Json* button = findFirst(response, "musicSortFilterButtonRenderer");
+    const Json* options = dig(button, "menu", "musicMultiSelectMenuRenderer", "options");
+    bool known = false;
+    if (options && options->is_array())
+        for (const auto& o : *options) {
+            const Json* item = step(&o, "musicMultiSelectMenuItemRenderer");
+            if (!item || !item->is_object() || item->contains("selectedCommand")) continue;
+            const std::string code = chartMenuCountry(str(step(item, "formItemEntityKey")));
+            if (code.empty()) continue;
+            out.global = code == "ZZ";
+            known = true;
+            break;
+        }
+    if (!known && button) out.global = trim(text(step(button, "title"))) == "Global";
+    return out;
+}
+
+std::string chartMenuCountry(std::string_view key) {
+    // %3D -> '=' (the only escape these keys carry), then base64.
+    std::string b64;
+    for (size_t i = 0; i < key.size(); ++i) {
+        if (key[i] == '%' && i + 2 < key.size() && key.substr(i + 1, 2) == "3D") {
+            b64 += '=';
+            i += 2;
+        } else {
+            b64 += key[i];
+        }
+    }
+    auto val = [](char c) -> int {
+        if (c >= 'A' && c <= 'Z') return c - 'A';
+        if (c >= 'a' && c <= 'z') return c - 'a' + 26;
+        if (c >= '0' && c <= '9') return c - '0' + 52;
+        if (c == '+' || c == '-') return 62;
+        if (c == '/' || c == '_') return 63;
+        return -1;
+    };
+    std::string raw;
+    uint32_t acc = 0;
+    int bits = 0;
+    for (char c : b64) {
+        const int v = val(c);
+        if (v < 0) break;   // '=' padding
+        acc = (acc << 6) | static_cast<uint32_t>(v);
+        bits += 6;
+        if (bits >= 8) {
+            bits -= 8;
+            raw += static_cast<char>((acc >> bits) & 0xFF);
+        }
+    }
+    static constexpr std::string_view kMenu = "country_menu_";
+    const size_t at = raw.find(kMenu);
+    if (at == std::string::npos) return {};
+    size_t i = at + kMenu.size();
+    while (i < raw.size() && raw[i] >= '0' && raw[i] <= '9') ++i;
+    if (i + 2 > raw.size() || !std::isupper(static_cast<unsigned char>(raw[i])) || !std::isupper(static_cast<unsigned char>(raw[i + 1])))
+        return {};
+    return raw.substr(i, 2);
+}
+
 std::vector<Mood> parseMoods(const Json& response) {
     std::vector<Mood> out;
     for (const Json* grid : findAll(response, "gridRenderer")) {

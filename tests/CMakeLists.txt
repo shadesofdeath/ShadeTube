@@ -71,6 +71,7 @@ set(_linux_tests
     userdata
     video
     visualizer
+    worldmap
     ytmhistory
     ytmusic
 )

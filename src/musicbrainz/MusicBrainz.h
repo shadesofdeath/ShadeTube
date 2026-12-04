@@ -114,4 +114,21 @@ struct ArtistGenres {
 };
 ArtistGenres artistGenres(const std::string& mbid, const std::string& name, const CT& ct = {});
 
+// An artist's country for the statistics' world map (app/ArtistCountries): of `mbid` (the artist page's lookup, shared
+// cache), else of the artist found by `name` (an exact-name artist search, detail::pickArtistHit). MusicBrainz'
+// "country", else the artist's area walked up to its country (detail::resolveAreaCountry: area lookups with
+// inc=area-rels; an area's answer is kept 180 days and serves every artist from there). One request for most artists,
+// two or three for an artist known only by its city. `country`: ISO 3166-1 alpha-2, "" = unknown; `mbid`: the artist
+// it is of ("" = not found). Throws ApiError / transport errors (also of an area lookup: nothing is kept then).
+struct ArtistCountry {
+    std::string mbid;
+    std::string country;
+};
+ArtistCountry artistCountry(const std::string& mbid, const std::string& name, const CT& ct = {});
+
+// Well-known artists of a country (ISO 3166-1 alpha-2) for the world map's "Bu ülkeden keşfet" where YouTube Music
+// has no chart: one artist search "country:XX" (100 hits), ranked by tag votes (detail::rankCountryArtists). id = the
+// MBID. Kept like every search.
+std::vector<ArtistRef> countryArtists(const std::string& country, size_t limit, const CT& ct = {});
+
 } // namespace st::mb

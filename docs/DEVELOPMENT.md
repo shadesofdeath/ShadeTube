@@ -122,6 +122,7 @@ ShadeTube/
 │   remote/       the phone remote's web page (index.html, app.js, app.css; served by the app, see 3.23)
 │   icons/12|14|16|18|20|24 (the thin outline set, written by tools/icons.py, 3.43), logo/, placeholders/, animations/ (SVG frames),
 │   textures/, tokens/ (dark/light), themes/ (preset color themes, 3.35), app.ico
+│   maps/         world.bin + countries.tsv: Natural Earth's countries and their names (tools/worldmap.py, 3.94)
 ├─ docs/                         DEVELOPMENT.md
 ├─ packaging/winget/             winget-pkgs manifest of the current release (tools/update_manifests.py)
 ├─ packaging/linux/              desktop file, AppStream metainfo, hicolor icons, Flatpak manifest (3.87)
@@ -141,6 +142,7 @@ ShadeTube/
 │   i18n_check.py                translation checker (see 3.13)
 │   icons.py                     the icon set: draws assets/icons/<grid>/*.svg (and the design package's copy), 3.43
 │   import_design.py             regenerates assets/ from the design package
+│   worldmap.py                  assets/maps/ from Natural Earth's admin-0 countries (3.94)
 ├─ src/
 │   core/        st_core         ThreadPool, Dispatcher, Async (Lifetime, Result), Http, Proxy + ProxyProtocol (3.68),
 │                                Settings, Paths, Log, Resources, Utf, I18n, CrashHandler, SafeFile (user files, 3.14),
@@ -217,6 +219,7 @@ ShadeTube/
 │                                SongInfo + SongInfoUi (Şarkı hakkında, 3.76),
 │                                ContentFilter + ContentFilterUi (İçerik filtreleri), Genres + GenreLookup (genres; 3.79),
 │                                SmartOrder + SmartReorder (Akıllı sırala, 3.82),
+│                                WorldMap + WorldMapView + ArtistCountries (Sanatçı dünya haritası, 3.94),
 │                                MemDemo (SHADETUBE_MEM_DEMO) + MemProfile (ST_MEMPROFILE builds): memory measurements
 │                st_install      Installer + Updater + Autostart (defined in app/CMakeLists.txt, sources in app/): the
 │                                app and the setup link it
@@ -230,8 +233,8 @@ ShadeTube/
                                  playback, podcasts, popups, preview, proxy, queues, queueundo, radio, recognize,
                                  remote, review, rules, scrobble, scroll, services, setup, shortcuts, smartlists,
                                  smartshuffle, smtc, songnotify, sponsorblock, spotify, stations, stats, sync, tags,
-                                 tempo, textedit, theme, updater, userdata, video, visualizer, winshell, ytmusic,
-                                 ytstreams
+                                 tempo, textedit, theme, updater, userdata, video, visualizer, winshell, worldmap,
+                                 ytmusic, ytstreams
 ```
 
 The original design package (`ShadeTube-Design/`: specs, tokens, screens) is **not part of the repository**.
@@ -5912,6 +5915,85 @@ in `app/YtmHistoryUi.cpp`.
   local page. `ytmhistory_test` (5.2) runs the service against a fake music.youtube.com; `login_test` checks the
   whole-jar capture on both platforms.
 
+### 3.94 Sanatçı dünya haritası
+
+İstatistikler › "Sanatçı dünya haritası", between the top albums and "Dinleme saatleri" in every view (7 / 30 days,
+all time, a year's summary): a world map whose countries are colored by how long the user listened to artists from
+there in that period, and per country a panel to discover its music. `app/WorldMap` (standalone: core, catalog and
+`ListenStats`; the map, the names, the store, the aggregation), `app/ArtistCountries` (the lookups and the charts),
+`app/WorldMapView` (the widget); the section and the panel are in `app/StatsPage.cpp`.
+
+- **The map**: `assets/maps/world.bin` (27 KB) — Natural Earth's 1:110m admin-0 countries (public domain,
+  THIRD_PARTY_NOTICES), quantized to 0.01°, delta + varint coded, Antarctica left out; the 62 countries too small for
+  1:110m (Malta, Singapore, the Caribbean...) are points from the 1:50m set's label points; two shapes without an ISO
+  code (Northern Cyprus, Somaliland) are drawn as neutral land. `tools/worldmap.py` writes it (format in its header).
+  Projected with Equal Earth (equal-area, Robinson-like; `worldmap::project`, y down) once when parsed; hit testing is
+  even-odd point-in-polygon over the shapes (bounding boxes first), the shown dots first within 7 DIP.
+- **Drawing**: `gfx::Path` (rings in map units, holes by even-odd) with `Canvas::fillPath` / `strokePath` at an offset
+  and a uniform scale: Direct2D keeps one `ID2D1PathGeometry` per country (shared factory: it survives device losses),
+  cairo replays the points. Land without plays is the raised surface a step towards the text color; a country with
+  plays gets the heatmap's accent scale (`accent.base` at 16 % + 84 % · √(time / top country's time)) over it, so both
+  themes and any accent work; borders are one path stroked in the page color. Hover: the country outlined and a card
+  (name, time · plays, "En çok: <artist>") beside the pointer, kept on the map; a click selects (outline in the text
+  color), again or the sea clears. Keyboard: ← / → step through the countries with plays, Enter selects, Esc clears.
+  Under the map the readout (top country, or the selected one) with the Az / Çok legend, and a note: "Ülkesi bilinen
+  sanatçılar: n / m" and how many are still being looked up.
+- **Names**: `assets/maps/countries.tsv` (35 KB): Natural Earth's `NAME_XX` in the 11 UI languages (a few formal names
+  shortened in the tool: Çin...), in the app's UI language (`i18n::code()`); English when a cell is empty.
+- **Listening per country**: `ListenStats::artistListening` (a period like `summarize`, or a local calendar year)
+  credits each play's time and stream to its track's **first** artist only, so the countries add up to the period's
+  total; the play in progress counts provisionally, a private session's plays never exist. `worldmap::aggregate`
+  groups that by the artists' countries: per country the time, streams and artists (most time first), the total and
+  how much of it is placed, artists unknown (asked, none) and not known yet.
+- **Countries of artists** (`mb::artistCountry`): an artist with an MBID is the artist page's lookup
+  (`artist/<id>?inc=tags+url-rels`, cached as that page's); else an exact-name search (`artist?query=artist:"<name>"
+  &limit=5`, `detail::pickArtistHit`: score ≥ 90 and the same folded name; of several namesakes the most tag votes,
+  never a guess between namesakes without votes). The country is MusicBrainz' `country`, else the artist's area's
+  ISO 3166-1 code, else its ISO 3166-2 code's country (England `GB-ENG` → GB), else the area walked up its "part of"
+  relations (`area/<id>?inc=area-rels`, at most 4 steps; a city is usually one lookup: its subdivision has a 3166-2
+  code). An area's answer is kept 180 days in the net cache (`area-country:<id>`) and serves every artist from there.
+  Historical codes: East Germany → DE; the Soviet Union, Yugoslavia, Czechoslovakia, Serbia and Montenegro,
+  worldwide / Europe / unknown → none (`worldmap::mapCode`).
+- **When it asks**: only artists of the history, only once the map is shown — each build of the section queues the
+  period's artists, most listened first (`countries::want`); never during a private session (what is queued waits).
+  One artist at a time through the MusicBrainz client (its User-Agent and 1 request/s for all of ShadeTube's
+  MusicBrainz traffic): back to back while a map is on screen, one every 20 s otherwise, 5 minutes after a failure.
+  Answers recolor the map in place (no page rebuild), coalesced per housekeeping tick.
+- **Storage**: `artist-countries.json` in the profile (per PC, not per account): `{"version":1,"artists":{key:{"c":
+  "TR","m":"<mbid>","t":<unix s>}}}`, keyed by the artist's id and by `n:<folded name>` (a name's answer serves every
+  catalog's credit of it; an id's answer fills a name only while the name has none: namesakes). A country is asked
+  again after a year, "unknown" (`"c":""`) after two months; at most 20 000 entries (the newest). Written through
+  `core/SafeFile` at most once a minute and at exit.
+- **The country panel** (under the map; the selection is kept while the app runs): "Buradan dinlediklerin" — the
+  user's artists from there (cards: the artist page and its songs, or a search for a credit without a page),
+  "Bu ülkeden keşfet" — YouTube Music's charts of the country (`ytm::charts`: the "Top artists" shelf and the chart
+  playlists; titles in the UI language) or, where YouTube Music has none (it answers with the
+  global charts: the picker's selected option's form key decodes to `ZZ`, `ytm::chartMenuCountry`), MusicBrainz' artists
+  of the country ranked by tag votes (`mb::countryArtists`: one search `country:XX`, 100 hits; MusicBrainz has no
+  play counts, and the artists people know are the ones tagged most). Answers are kept for the session.
+  "Radyo başlat" saves a station (3.78's radio builder: up to 5 seeds) of the chart's first artists (else the user's
+  own from there) named "<Ülke> radyosu" and starts it; the same seeds again start that station instead of a copy.
+  With 50 stations the builder opens with the first seed.
+- **Network** (nothing personal is sent; all of it anonymous):
+
+  | Host | What is sent | When |
+  |---|---|---|
+  | musicbrainz.org | `artist/<mbid>?inc=tags+url-rels`, or `artist?query=artist:"<name>"&limit=5`; `area/<id>?inc=area-rels` (0–4) | per artist of the history not known yet / due, while the map has been shown |
+  | music.youtube.com | `youtubei/v1/browse` `FEmusic_charts` with `formData.selectedValues=["<CC>"]` (anonymous, kept 1 h) | a country selected |
+  | musicbrainz.org | `artist?query=country:<CC>&limit=100` (cached like every search) | a country YouTube Music has no chart for |
+
+- **Dev**: `SHADETUBE_STATS_COUNTRY=<CC>` opens with a country selected, `SHADETUBE_STATS_HOVER=<CC>` draws one hovered
+  (5.4); a profile with `listening.json` and a seeded `artist-countries.json` shows the map without network.
+- **Tests**: `worldmap_test` (5.2; offline, Windows and Linux): area → country on real answers (London's chain,
+  Erzurum's subdivision) and synthetic chains (three steps, too far, a loop, a failed lookup), the search hit picked
+  (Coldplay, Tarkan, votes, namesakes), `mapCode`; the embedded files (every country a shape or a point, unique codes,
+  a name in all 11 languages, damaged files refused, < 150 KB); Equal Earth's known values and equal area; hit tests
+  (Ankara and Erzurum → TR, Paris, New York, Lesotho inside South Africa, Malta only as a point, three oceans → none);
+  aggregation for 7 / 30 days / all time / a local year with first-artist credit, unknown and pending artists, a code
+  off the map and the current play; the store's keys, namesakes, freshness, JSON and file round trip; the charts of
+  Turkey and the global answer, with the picker relabelled as another UI language would; MusicBrainz' artists of
+  Mongolia by votes (real answers, trimmed).
+
 ## 4. Coding conventions
 
 - C++20, MSVC `/W4 /permissive- /utf-8`. Namespace `st::<module>`. Files `PascalCase.h/.cpp`.
@@ -5994,6 +6076,7 @@ Console programs under `build\<Config>\tests\<module>\`; they print each check a
 | `artistinfo_test` | concerts, upcoming releases and "Şarkı hakkında" (3.75, 3.76) on captured answers: Spotify's overview concerts + pre-release (and the older `preRelease` shape), `ArtistConcerts`, a concert's offers, Genius' search pick + song page (description cleaning, relation groups, translations out, caps), MusicBrainz recording / work relations (samples / remixes by direction, covers and originals), the Spotify url-rel, future release groups; `app/ArtistEvents` (ISO times with offsets, countdowns, city folding and parsing, the cache round trip, the nearby filter, "Yakında" merging and `dateAhead`, `upcomingOf`) and `app/SongInfo` (the Genius → MusicBrainz chain, merging, caching rules, JSON round trip, keys) | offline (fixtures); `live` (read-only: the logged-out Spotify token, ten artists' overviews with their concerts and announced releases, `ArtistConcerts`, one concert's offers, six songs on Genius and MusicBrainz, MusicBrainz' future release groups and a Spotify url-rel; prints the coverage) |
 | `automix_test` | AutoMix (3.80) on synthetic music: beat grids at 90-174 BPM after silent / spoken / pad intros and before beatless outros / fade-outs (tempo, beat phase in ms against the truth, downbeats, the steady span, phrase starts; no beat for a pad, speech, silence), plans (mix points on true downbeats, bars, tempo factor, half / double tempo, every refusal), the crossover and the mixer's gains (flat sum, continuity per sample, equal power, the bass swap, release, the tempo ramp), offline renders as the engine does them (heard beat alignment of the two songs' markers, with and without anchors, the bass swap, levels, no step at the start); `engine`: the real `AudioEngine` on generated WAVs at volume 0 read back through the waveform tap (an AutoMix: switch, positions, clock rate, heard alignment; mixes cut short by a speed change, a seek, an open; a crossfade into a song shorter than the fade and into one with no audio: the regressions of 3.4) | default = offline sections (`grids plans mixer render`); `engine` (needs an audio device); `--out <dir>` writes the renders as WAVs; `songs <dir>` writes the app's listen-test songs |
 | `smartlists_test` | smart lists on synthetic histories: each list's rules and minimums, streams only, podcast / radio ids out, session-based mixes, day seeds, year lists, fresh-song blending, trim, timing with 300 000 plays | offline |
+| `worldmap_test` | the statistics' world map (3.94): an area's country (ISO 3166-1, a subdivision's 3166-2, a city up its "part of" chain on real answers, loops, failed lookups), the artist search hit picked for a name, MusicBrainz' codes on today's map; the embedded map and names (every country a non-empty shape or a point, unique codes, names in all 11 languages, damaged files refused, < 150 KB); Equal Earth's known values and equal area; hit testing at known places (Ankara, Paris, Lesotho inside South Africa, Malta as a point) and the sea; listening per country for 7 / 30 days / all time / a year (first artists, totals, unknown and pending artists, the current play); the artist → country store (keys, namesakes, freshness, JSON and file round trip); YouTube Music charts (a country, Global, read in any UI language) and MusicBrainz' artists of a country | offline |
 | `stats_test` | stream rule, recording, aggregation, persistence, local time (Windows' dynamic zones, DST), heatmap, year summary, Spotify history import (both formats, the ZIP, dedupe, the imported file), an account switch (`detach` / `attach`: stored plays to the old file, the play in progress carried over), timings with 300 000 imported plays | offline |
 | `userdata_test` | user files (`core/SafeFile`, 3.14): saves keep `.old`, power cuts simulated (a file cut short, zero-filled, only the `.tmp` of a save, a `.tmp` cut short), a damaged file set aside as `.corrupt` and never saved over, reported once, a locked file left alone, tickets (an older save never lands last; 16 threads racing), `keepOld = false`; `Settings` through it; download file names (`core/FileName`: an emoji across the limit, a space / dot at 80, device names, refused and control characters); `downloads.json` records (the user's queued songs kept, the sync's not, older files, shared files, a 0.12 name cut inside an emoji found again); the exit's wait (`ThreadPool::waitIdle`) with a slow fake download holding a service pointer: cancelled, waited for, then freed (no use after free, < 0.5 s), and a task that ignores the cancel timing the wait out | offline (per-process temp folder) |
 | `sync_test` | download sync: `sync.json` store, downloadable filter, plan (retries, blocked, storage cap), drops, progress, scheduling / backoff, excluded songs (store, filter, include again, old files), Spotify rules bound to their account (listable only with it, the `"acct"` round trip, old files) | offline |
@@ -6130,6 +6213,8 @@ change), `--installed` / `--updated` (notice after an install or update; the set
 | `SHADETUBE_LASTFM_KEY` | a Last.fm API key for `history_test live lastfm` (never printed) |
 | `SHADETUBE_STATS_VIEW` | the Stats page opens on `7d`, `30d`, `all`, `year` or `year:<YYYY>` (screenshots) |
 | `SHADETUBE_STATS_SCROLL` | the Stats page opens scrolled down this many DIPs (screenshots of the lower sections) |
+| `SHADETUBE_STATS_COUNTRY` | the Stats page's world map opens with this country (ISO code, `TR`) selected: its panel (3.94) |
+| `SHADETUBE_STATS_HOVER` | the world map draws this country (ISO code) hovered, its card at the country's label point (screenshots, 3.94) |
 | `SHADETUBE_LIBRARY_VIEW` | `<grid\|list>[:<recents\|added\|alpha\|creator>[:<filter>]]`: the Library page's view, sort and search (not saved) |
 | `SHADETUBE_LIBRARY_SCROLL` | the first Library page opens scrolled down this many DIPs |
 | `SHADETUBE_LIST_DEMO` | `<step>;<step>…` run 900 ms after the first track table of the run got rows (3.47): `select=1,3-5` (display rows), `sort=<title\|album\|added\|duration\|plays>[:desc]` (as a header click), `columns=<Settings::trackColumns>`, `next=<rows>` / `enqueue=<rows>`, `queue` (opens the queue panel), `scroll=<dips>`, `dragline=<row>` (the selection shown dragged in front of that row), `fakeplays`. E.g. `local:songs` with `SHADETUBE_PLAY_FILES` and `next=3,4;enqueue=10,11;queue` for the queue's sections |

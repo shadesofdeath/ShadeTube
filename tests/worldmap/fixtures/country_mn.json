@@ -1,0 +1,872 @@
+{
+ "created": "2026-12-04T22:18:12.254Z",
+ "count": 211,
+ "offset": 0,
+ "artists": [
+  {
+   "id": "8601a656-4830-457c-a3f1-f25b105d1629",
+   "type": "Group",
+   "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+   "score": 100,
+   "name": "The HU",
+   "sort-name": "HU, The",
+   "country": "MN",
+   "area": {
+    "id": "84360c54-1763-3146-ae38-a439c72fd4ea",
+    "type": "Country",
+    "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+    "name": "Mongolia",
+    "sort-name": "Mongolia",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "begin-area": {
+    "id": "0c220b8d-4eda-43be-96e9-5d1a180cadc5",
+    "type": "City",
+    "type-id": "6fd8f29a-3d0a-32fc-980d-ea697b69da78",
+    "name": "Ulaanbaatar",
+    "sort-name": "Ulaanbaatar",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "disambiguation": "Mongolian folk rock band",
+   "life-span": {
+    "begin": "2016",
+    "ended": null
+   },
+   "tags": [
+    {
+     "count": 1,
+     "name": "rock"
+    },
+    {
+     "count": 3,
+     "name": "heavy metal"
+    },
+    {
+     "count": 1,
+     "name": "metal"
+    },
+    {
+     "count": 3,
+     "name": "folk rock"
+    },
+    {
+     "count": 5,
+     "name": "folk metal"
+    },
+    {
+     "count": 1,
+     "name": "alternative metal"
+    },
+    {
+     "count": 3,
+     "name": "mongolian folk rock"
+    },
+    {
+     "count": 4,
+     "name": "central asian throat singing"
+    },
+    {
+     "count": 3,
+     "name": "mongolian rock"
+    },
+    {
+     "count": 3,
+     "name": "mongolian metal"
+    }
+   ]
+  },
+  {
+   "id": "1edf11d2-c1df-4547-8433-318772e34fb3",
+   "type": "Group",
+   "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+   "score": 95,
+   "name": "Хурд",
+   "sort-name": "Хурд",
+   "country": "MN",
+   "area": {
+    "id": "84360c54-1763-3146-ae38-a439c72fd4ea",
+    "type": "Country",
+    "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+    "name": "Mongolia",
+    "sort-name": "Mongolia",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "begin-area": {
+    "id": "0c220b8d-4eda-43be-96e9-5d1a180cadc5",
+    "type": "City",
+    "type-id": "6fd8f29a-3d0a-32fc-980d-ea697b69da78",
+    "name": "Ulaanbaatar",
+    "sort-name": "Ulaanbaatar",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "disambiguation": "Mongolian Heavy Metal / Hard Rock band",
+   "life-span": {
+    "begin": "1987",
+    "ended": null
+   },
+   "tags": [
+    {
+     "count": 1,
+     "name": "heavy metal"
+    },
+    {
+     "count": 1,
+     "name": "metal"
+    },
+    {
+     "count": 1,
+     "name": "hard rock"
+    },
+    {
+     "count": 1,
+     "name": "pop rock"
+    },
+    {
+     "count": 1,
+     "name": "aor"
+    },
+    {
+     "count": 1,
+     "name": "mongolia"
+    }
+   ]
+  },
+  {
+   "id": "19063f26-ad08-4473-a1a9-2ce8eca902c5",
+   "type": "Group",
+   "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+   "score": 93,
+   "name": "Altan Urag",
+   "sort-name": "Altan Urag",
+   "country": "MN",
+   "area": {
+    "id": "84360c54-1763-3146-ae38-a439c72fd4ea",
+    "type": "Country",
+    "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+    "name": "Mongolia",
+    "sort-name": "Mongolia",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "begin-area": {
+    "id": "0c220b8d-4eda-43be-96e9-5d1a180cadc5",
+    "type": "City",
+    "type-id": "6fd8f29a-3d0a-32fc-980d-ea697b69da78",
+    "name": "Ulaanbaatar",
+    "sort-name": "Ulaanbaatar",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "life-span": {
+    "begin": "2002-05",
+    "ended": null
+   },
+   "tags": [
+    {
+     "count": 1,
+     "name": "folk rock"
+    },
+    {
+     "count": 1,
+     "name": "mongolian folk rock"
+    }
+   ]
+  },
+  {
+   "id": "bfe66bc8-623d-495d-8dec-f79dff5d3a34",
+   "type": "Group",
+   "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+   "score": 91,
+   "name": "Egschiglen",
+   "sort-name": "Egschiglen",
+   "country": "MN",
+   "area": {
+    "id": "84360c54-1763-3146-ae38-a439c72fd4ea",
+    "type": "Country",
+    "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+    "name": "Mongolia",
+    "sort-name": "Mongolia",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "life-span": {
+    "ended": null
+   }
+  },
+  {
+   "id": "bce7d683-913c-4b67-8efb-fbdc9bd546ae",
+   "type": "Group",
+   "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+   "score": 89,
+   "name": "Sedaa",
+   "sort-name": "Sedaa",
+   "country": "MN",
+   "area": {
+    "id": "84360c54-1763-3146-ae38-a439c72fd4ea",
+    "type": "Country",
+    "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+    "name": "Mongolia",
+    "sort-name": "Mongolia",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "life-span": {
+    "ended": null
+   },
+   "tags": [
+    {
+     "count": 1,
+     "name": "world fusion"
+    }
+   ]
+  },
+  {
+   "id": "dc317b30-4252-4f73-87e2-7f37df87ed72",
+   "type": "Person",
+   "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+   "score": 89,
+   "gender-id": "93452b5a-a947-30c8-934f-6a4056b151c2",
+   "name": "Sarantuya",
+   "sort-name": "Sarantuya",
+   "gender": "female",
+   "country": "MN",
+   "area": {
+    "id": "84360c54-1763-3146-ae38-a439c72fd4ea",
+    "type": "Country",
+    "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+    "name": "Mongolia",
+    "sort-name": "Mongolia",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "begin-area": {
+    "id": "0c220b8d-4eda-43be-96e9-5d1a180cadc5",
+    "type": "City",
+    "type-id": "6fd8f29a-3d0a-32fc-980d-ea697b69da78",
+    "name": "Ulaanbaatar",
+    "sort-name": "Ulaanbaatar",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "life-span": {
+    "begin": "1970-04-20",
+    "ended": null
+   }
+  },
+  {
+   "id": "48a4c8e9-65d0-4809-8e94-a67342b8cd3e",
+   "type": "Person",
+   "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+   "score": 87,
+   "gender-id": "36d3d30a-839d-3eda-8cb3-29be4384e4a9",
+   "name": "Losol Boldbaatar",
+   "sort-name": "Boldbaatar Losol",
+   "gender": "male",
+   "country": "MN",
+   "area": {
+    "id": "84360c54-1763-3146-ae38-a439c72fd4ea",
+    "type": "Country",
+    "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+    "name": "Mongolia",
+    "sort-name": "Mongolia",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "life-span": {
+    "ended": null
+   }
+  },
+  {
+   "id": "6997b836-823c-4699-8960-f8e282ab5708",
+   "type": "Person",
+   "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+   "score": 87,
+   "gender-id": "93452b5a-a947-30c8-934f-6a4056b151c2",
+   "name": "Намжилын Норовбанзад",
+   "sort-name": "Norovbanzad, Namdziliin",
+   "gender": "female",
+   "country": "MN",
+   "area": {
+    "id": "84360c54-1763-3146-ae38-a439c72fd4ea",
+    "type": "Country",
+    "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+    "name": "Mongolia",
+    "sort-name": "Mongolia",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "begin-area": {
+    "id": "0f0f8fb8-b0e7-4cea-97af-2ee2f3d1de4b",
+    "type": "Subdivision",
+    "type-id": "fd3d44c5-80a1-3842-9745-2c4972d35afa",
+    "name": "Dundgovĭ",
+    "sort-name": "Dundgovĭ",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "life-span": {
+    "begin": "1931",
+    "end": "2002-12-21",
+    "ended": true
+   },
+   "tags": [
+    {
+     "count": 1,
+     "name": "n2"
+    }
+   ]
+  },
+  {
+   "id": "0bac491a-ab0e-404d-9bfc-8258f92bd0db",
+   "type": "Group",
+   "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+   "score": 87,
+   "name": "Хөсөгтөн хамтлаг",
+   "sort-name": "Khösögtön khamtlag",
+   "country": "MN",
+   "area": {
+    "id": "84360c54-1763-3146-ae38-a439c72fd4ea",
+    "type": "Country",
+    "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+    "name": "Mongolia",
+    "sort-name": "Mongolia",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "disambiguation": "Mongolian traditional music group; Khusugtun",
+   "life-span": {
+    "ended": null
+   }
+  },
+  {
+   "id": "06e30b6e-ac98-4c2d-88fb-3f7de6f847f8",
+   "type": "Person",
+   "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+   "score": 87,
+   "gender-id": "36d3d30a-839d-3eda-8cb3-29be4384e4a9",
+   "name": "Дашдоржийн Цэрэндаваа",
+   "sort-name": "Dashdorjiin Tserendavaa",
+   "gender": "male",
+   "country": "MN",
+   "area": {
+    "id": "84360c54-1763-3146-ae38-a439c72fd4ea",
+    "type": "Country",
+    "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+    "name": "Mongolia",
+    "sort-name": "Mongolia",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "life-span": {
+    "ended": null
+   }
+  },
+  {
+   "id": "04c09b3e-47b8-4ebe-a3fa-37c7d0148716",
+   "type": "Group",
+   "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+   "score": 87,
+   "name": "Nisvanis",
+   "sort-name": "Nisvanis",
+   "country": "MN",
+   "area": {
+    "id": "84360c54-1763-3146-ae38-a439c72fd4ea",
+    "type": "Country",
+    "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+    "name": "Mongolia",
+    "sort-name": "Mongolia",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "life-span": {
+    "begin": "1996",
+    "ended": null
+   },
+   "tags": [
+    {
+     "count": 1,
+     "name": "grunge"
+    },
+    {
+     "count": 1,
+     "name": "rock"
+    },
+    {
+     "count": 1,
+     "name": "alternativ rock"
+    }
+   ]
+  },
+  {
+   "id": "d8e95aae-37fa-4e41-92ea-44742ac1851e",
+   "type": "Person",
+   "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+   "score": 86,
+   "gender-id": "36d3d30a-839d-3eda-8cb3-29be4384e4a9",
+   "name": "Wondha Mountain",
+   "sort-name": "Wondha Mountain",
+   "gender": "male",
+   "country": "MN",
+   "area": {
+    "id": "84360c54-1763-3146-ae38-a439c72fd4ea",
+    "type": "Country",
+    "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+    "name": "Mongolia",
+    "sort-name": "Mongolia",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "life-span": {
+    "ended": null
+   }
+  },
+  {
+   "id": "ffbe8d3c-a8aa-4b92-9a42-b21ccd927ccd",
+   "type": "Person",
+   "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+   "score": 86,
+   "gender-id": "36d3d30a-839d-3eda-8cb3-29be4384e4a9",
+   "name": "Hosoo",
+   "sort-name": "Hosoo",
+   "gender": "male",
+   "country": "MN",
+   "area": {
+    "id": "84360c54-1763-3146-ae38-a439c72fd4ea",
+    "type": "Country",
+    "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+    "name": "Mongolia",
+    "sort-name": "Mongolia",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "begin-area": {
+    "id": "84360c54-1763-3146-ae38-a439c72fd4ea",
+    "type": "Country",
+    "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+    "name": "Mongolia",
+    "sort-name": "Mongolia",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "life-span": {
+    "begin": "1971",
+    "ended": null
+   },
+   "tags": [
+    {
+     "count": 1,
+     "name": "folk"
+    }
+   ]
+  },
+  {
+   "id": "29441734-0624-4b4d-9248-9b369ed1be03",
+   "type": "Group",
+   "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+   "score": 86,
+   "name": "Соёл Эрдэнэ",
+   "sort-name": "Soyol Erdene",
+   "country": "MN",
+   "area": {
+    "id": "84360c54-1763-3146-ae38-a439c72fd4ea",
+    "type": "Country",
+    "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+    "name": "Mongolia",
+    "sort-name": "Mongolia",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "disambiguation": "Mongolian rock group",
+   "life-span": {
+    "begin": "1971",
+    "ended": null
+   },
+   "tags": [
+    {
+     "count": 1,
+     "name": "rock"
+    }
+   ]
+  },
+  {
+   "id": "b7b1e69d-a802-4369-8eb5-2ab9253cf508",
+   "type": "Group",
+   "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+   "score": 86,
+   "name": "Uuhai",
+   "sort-name": "Uuhai",
+   "country": "MN",
+   "area": {
+    "id": "84360c54-1763-3146-ae38-a439c72fd4ea",
+    "type": "Country",
+    "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+    "name": "Mongolia",
+    "sort-name": "Mongolia",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "disambiguation": "Mongolian folk metal band",
+   "life-span": {
+    "ended": null
+   },
+   "tags": [
+    {
+     "count": 1,
+     "name": "heavy metal"
+    },
+    {
+     "count": 1,
+     "name": "metal"
+    },
+    {
+     "count": 3,
+     "name": "folk metal"
+    }
+   ]
+  },
+  {
+   "id": "eea39605-c680-41f4-b1a8-bb12735c2608",
+   "type": "Person",
+   "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+   "score": 86,
+   "gender-id": "36d3d30a-839d-3eda-8cb3-29be4384e4a9",
+   "name": "Batzorig Vaanchig",
+   "sort-name": "Vaanchig, Batzorig",
+   "gender": "male",
+   "country": "MN",
+   "area": {
+    "id": "84360c54-1763-3146-ae38-a439c72fd4ea",
+    "type": "Country",
+    "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+    "name": "Mongolia",
+    "sort-name": "Mongolia",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "begin-area": {
+    "id": "8f2b0832-41f5-4ec2-9c3f-6966da8fac3d",
+    "type": "Subdivision",
+    "type-id": "fd3d44c5-80a1-3842-9745-2c4972d35afa",
+    "name": "Bayanhongor",
+    "sort-name": "Bayanhongor",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "life-span": {
+    "begin": "1977-08-03",
+    "ended": null
+   }
+  },
+  {
+   "id": "bbc7ed4c-a688-434a-a17f-2a253681f9df",
+   "type": "Person",
+   "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+   "score": 86,
+   "gender-id": "36d3d30a-839d-3eda-8cb3-29be4384e4a9",
+   "name": "Гэндэнпилийн Явгаан",
+   "sort-name": "Yavgaan, Gündenbiliin",
+   "gender": "male",
+   "country": "MN",
+   "area": {
+    "id": "84360c54-1763-3146-ae38-a439c72fd4ea",
+    "type": "Country",
+    "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+    "name": "Mongolia",
+    "sort-name": "Mongolia",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "begin-area": {
+    "id": "7318d447-7dc4-499f-ab9b-d1285f8db41c",
+    "type": "Subdivision",
+    "type-id": "fd3d44c5-80a1-3842-9745-2c4972d35afa",
+    "name": "Dzavhan",
+    "sort-name": "Dzavhan",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "life-span": {
+    "begin": "1947-07-02",
+    "ended": null
+   }
+  },
+  {
+   "id": "821a932a-df57-4101-9fdb-3eef81c19c03",
+   "type": "Group",
+   "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+   "score": 86,
+   "name": "Tsagaan Sar",
+   "sort-name": "Tsagaan Sar",
+   "country": "MN",
+   "area": {
+    "id": "84360c54-1763-3146-ae38-a439c72fd4ea",
+    "type": "Country",
+    "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+    "name": "Mongolia",
+    "sort-name": "Mongolia",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "disambiguation": "aka \"White Moon\"",
+   "life-span": {
+    "ended": null
+   }
+  },
+  {
+   "id": "327f6fcc-f81c-4446-8bd0-70bf6295cc9d",
+   "type": "Group",
+   "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+   "score": 86,
+   "name": "Melodies of the Steppes",
+   "sort-name": "Melodies of the Steppes",
+   "country": "MN",
+   "area": {
+    "id": "84360c54-1763-3146-ae38-a439c72fd4ea",
+    "type": "Country",
+    "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+    "name": "Mongolia",
+    "sort-name": "Mongolia",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "life-span": {
+    "ended": null
+   }
+  },
+  {
+   "id": "f90ac2c1-c0d7-4114-b587-1bc784fed828",
+   "type": "Group",
+   "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+   "score": 86,
+   "name": "Mohanik",
+   "sort-name": "Mohanik",
+   "country": "MN",
+   "area": {
+    "id": "84360c54-1763-3146-ae38-a439c72fd4ea",
+    "type": "Country",
+    "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+    "name": "Mongolia",
+    "sort-name": "Mongolia",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "life-span": {
+    "ended": null
+   }
+  },
+  {
+   "id": "c9e26fe8-5fb6-4fc4-b919-639912081302",
+   "type": "Group",
+   "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+   "score": 86,
+   "name": "Lumino",
+   "sort-name": "Lumino",
+   "country": "MN",
+   "area": {
+    "id": "84360c54-1763-3146-ae38-a439c72fd4ea",
+    "type": "Country",
+    "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+    "name": "Mongolia",
+    "sort-name": "Mongolia",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "begin-area": {
+    "id": "84360c54-1763-3146-ae38-a439c72fd4ea",
+    "type": "Country",
+    "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+    "name": "Mongolia",
+    "sort-name": "Mongolia",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "disambiguation": "hip-hop/rap band from Mongolia",
+   "life-span": {
+    "begin": "1996",
+    "ended": null
+   }
+  },
+  {
+   "id": "c8a55bd5-c702-481b-9a71-f93bce3ffba0",
+   "type": "Group",
+   "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+   "score": 85,
+   "name": "Growl of Clown",
+   "sort-name": "Clown, Growl of",
+   "country": "MN",
+   "area": {
+    "id": "84360c54-1763-3146-ae38-a439c72fd4ea",
+    "type": "Country",
+    "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+    "name": "Mongolia",
+    "sort-name": "Mongolia",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "begin-area": {
+    "id": "84360c54-1763-3146-ae38-a439c72fd4ea",
+    "type": "Country",
+    "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+    "name": "Mongolia",
+    "sort-name": "Mongolia",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "disambiguation": "Deathcore Band",
+   "life-span": {
+    "begin": "2014",
+    "ended": null
+   },
+   "tags": [
+    {
+     "count": 1,
+     "name": "rock"
+    },
+    {
+     "count": 1,
+     "name": "metal"
+    },
+    {
+     "count": 1,
+     "name": "deathcore"
+    },
+    {
+     "count": 1,
+     "name": "metalcore"
+    },
+    {
+     "count": 1,
+     "name": "deathrock"
+    },
+    {
+     "count": 1,
+     "name": "death metal"
+    }
+   ]
+  },
+  {
+   "id": "ced36013-bb72-480e-a9f0-d6776c420388",
+   "type": "Group",
+   "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+   "score": 85,
+   "name": "Аравт",
+   "sort-name": "Aravt",
+   "country": "MN",
+   "area": {
+    "id": "84360c54-1763-3146-ae38-a439c72fd4ea",
+    "type": "Country",
+    "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+    "name": "Mongolia",
+    "sort-name": "Mongolia",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "begin-area": {
+    "id": "0c220b8d-4eda-43be-96e9-5d1a180cadc5",
+    "type": "City",
+    "type-id": "6fd8f29a-3d0a-32fc-980d-ea697b69da78",
+    "name": "Ulaanbaatar",
+    "sort-name": "Ulaanbaatar",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "disambiguation": "Mongolian Melodic Death/Folk Metal",
+   "life-span": {
+    "begin": "2014",
+    "ended": null
+   },
+   "tags": [
+    {
+     "count": 1,
+     "name": "melodic death metal"
+    },
+    {
+     "count": 1,
+     "name": "folk metal"
+    }
+   ]
+  },
+  {
+   "id": "22a59c52-b48f-4bc4-a561-95acda46d23f",
+   "score": 85,
+   "name": "okkulte",
+   "sort-name": "okkulte",
+   "country": "MN",
+   "area": {
+    "id": "84360c54-1763-3146-ae38-a439c72fd4ea",
+    "type": "Country",
+    "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+    "name": "Mongolia",
+    "sort-name": "Mongolia",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "disambiguation": "industrial/drone/dark ambient/experimental",
+   "life-span": {
+    "ended": null
+   }
+  },
+  {
+   "id": "99340a3a-3c43-4e8c-883f-575863eca6d4",
+   "type": "Group",
+   "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+   "score": 85,
+   "name": "Talyn Duulal",
+   "sort-name": "Talyn Duulal",
+   "country": "MN",
+   "area": {
+    "id": "84360c54-1763-3146-ae38-a439c72fd4ea",
+    "type": "Country",
+    "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+    "name": "Mongolia",
+    "sort-name": "Mongolia",
+    "life-span": {
+     "ended": null
+    }
+   },
+   "disambiguation": "An ensemble of acclaimed Mongolian musicians",
+   "life-span": {
+    "ended": null
+   }
+  }
+ ]
+}
