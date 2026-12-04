@@ -3223,5 +3223,12 @@
   "Çerez Spotify'a sorularak doğrulanır, sonra bu bilgisayarda şifrelenmiş olarak saklanır. Hesabına erişim verir: kimseyle paylaşma.": "Le cookie est vérifié auprès de Spotify, puis enregistré chiffré sur cet ordinateur. Il donne accès à ton compte : ne le partage avec personne.",
   "Çerezle giriş yap": "Connexion par cookie",
   "Giriş penceresi Spotify'a ulaşamıyorsa: tarayıcıdaki sp_dc çerezini yapıştır": "Si la fenêtre de connexion n'atteint pas Spotify : colle le cookie sp_dc de ton navigateur",
-  "Dinlediklerin bu kanalın geçmişine eklenir (Google hesabında birden çok kanal varsa, girişte seçilen kanalın).": "Tes écoutes vont dans l'historique de cette chaîne (avec plusieurs chaînes sur le compte Google, celle choisie à la connexion)."
+  "Dinlediklerin bu kanalın geçmişine eklenir (Google hesabında birden çok kanal varsa, girişte seçilen kanalın).": "Tes écoutes vont dans l'historique de cette chaîne (avec plusieurs chaînes sur le compte Google, celle choisie à la connexion).",
+  "Yedek kaynak · {}": "Source de secours · {}",
+  "Ses kalitesi: {}": "Qualité audio : {}",
+  "Sonraki şarkıdan itibaren geçerli": "S'applique à partir du titre suivant",
+  "Bu şarkının daha yüksek kalitesi yok": "Ce titre n'existe pas en meilleure qualité",
+  "YouTube'da çalınamadı: SoundCloud'dan daha düşük kalitede çalıyor": "Lecture impossible sur YouTube : lu depuis SoundCloud en qualité inférieure",
+  "YÜKSEK": "HIGH",
+  "TASARRUF": "SAVER"
 }

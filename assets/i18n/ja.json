@@ -2918,5 +2918,12 @@
   "Çerez Spotify'a sorularak doğrulanır, sonra bu bilgisayarda şifrelenmiş olarak saklanır. Hesabına erişim verir: kimseyle paylaşma.": "クッキーは Spotify で確認されたあと、このコンピューターに暗号化して保存されます。アカウントにアクセスできるため、誰とも共有しないでください。",
   "Çerezle giriş yap": "クッキーでログイン",
   "Giriş penceresi Spotify'a ulaşamıyorsa: tarayıcıdaki sp_dc çerezini yapıştır": "ログインウィンドウから Spotify に接続できない場合：ブラウザーの sp_dc クッキーを貼り付け",
-  "Dinlediklerin bu kanalın geçmişine eklenir (Google hesabında birden çok kanal varsa, girişte seçilen kanalın).": "再生した曲はこのチャンネルの履歴に追加されます（Google アカウントに複数のチャンネルがある場合は、ログイン時に選んだチャンネル）。"
+  "Dinlediklerin bu kanalın geçmişine eklenir (Google hesabında birden çok kanal varsa, girişte seçilen kanalın).": "再生した曲はこのチャンネルの履歴に追加されます（Google アカウントに複数のチャンネルがある場合は、ログイン時に選んだチャンネル）。",
+  "Yedek kaynak · {}": "予備ソース · {}",
+  "Ses kalitesi: {}": "音質: {}",
+  "Sonraki şarkıdan itibaren geçerli": "次の曲から適用されます",
+  "Bu şarkının daha yüksek kalitesi yok": "この曲にはこれ以上の音質がありません",
+  "YouTube'da çalınamadı: SoundCloud'dan daha düşük kalitede çalıyor": "YouTube で再生できませんでした: SoundCloud から低い音質で再生中",
+  "YÜKSEK": "HIGH",
+  "TASARRUF": "SAVER"
 }

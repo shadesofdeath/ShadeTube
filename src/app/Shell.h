@@ -146,6 +146,17 @@ private:
     ui::Button *shuffle_, *prev_, *next_, *repeat_, *heart_;
     ui::PlayButton* play_;
     ui::Button *lyrics_, *queue_, *mini_, *expand_, *sleep_, *speed_;
+    ui::Button* quality_ = nullptr;   // the playing song's codec and bitrate ("OPUS · 160", app/StreamQuality): the quality menu
+    bool qualityShort_ = false;       // the stream is less than the chosen quality gives (the badge says it with an icon)
+    bool qualityWanted_ = false;      // a song's stream is known (layout shows the badge where it fits)
+    // The badge's room in the center column's sizing (like the visualizer's button): kept for a song, also while it
+    // resolves (the column doesn't jump between songs); a local file, a station or nothing playing frees it.
+    bool qualityReserve_ = false;
+    float qualityW_ = 0;              // the badge's last width (the room reserved while the next song resolves)
+    // The badge's compact form where the full one doesn't fit: the level as a short tag ("HIGH", "SAVER") in the track
+    // lists' badge style, same tooltip and menu.
+    ui::Widget* qualityTag_ = nullptr;
+    bool qualityCompact_ = false;     // layout: the room went to the tag
     ui::Button *jam_, *jamLabel_;   // "Birlikte dinle": the icon, or the session pill ("Birlikte dinleniyor · Ayşe")
     ui::Button *cast_, *castLabel_; // cast to device (app/Casting): the picker, and the device's name while one plays
     ui::Button* video_ = nullptr;   // "Video modu" (app/VideoMode): songs only

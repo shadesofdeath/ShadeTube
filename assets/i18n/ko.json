@@ -2918,5 +2918,12 @@
   "Çerez Spotify'a sorularak doğrulanır, sonra bu bilgisayarda şifrelenmiş olarak saklanır. Hesabına erişim verir: kimseyle paylaşma.": "쿠키는 Spotify에 확인한 뒤 이 컴퓨터에 암호화되어 저장됩니다. 계정에 접근할 수 있으니 아무와도 공유하지 마세요.",
   "Çerezle giriş yap": "쿠키로 로그인",
   "Giriş penceresi Spotify'a ulaşamıyorsa: tarayıcıdaki sp_dc çerezini yapıştır": "로그인 창이 Spotify에 연결되지 않으면: 브라우저의 sp_dc 쿠키를 붙여 넣기",
-  "Dinlediklerin bu kanalın geçmişine eklenir (Google hesabında birden çok kanal varsa, girişte seçilen kanalın).": "들은 곡은 이 채널의 기록에 추가됩니다(Google 계정에 채널이 여러 개라면 로그인할 때 선택한 채널)."
+  "Dinlediklerin bu kanalın geçmişine eklenir (Google hesabında birden çok kanal varsa, girişte seçilen kanalın).": "들은 곡은 이 채널의 기록에 추가됩니다(Google 계정에 채널이 여러 개라면 로그인할 때 선택한 채널).",
+  "Yedek kaynak · {}": "예비 소스 · {}",
+  "Ses kalitesi: {}": "음질: {}",
+  "Sonraki şarkıdan itibaren geçerli": "다음 곡부터 적용됩니다",
+  "Bu şarkının daha yüksek kalitesi yok": "이 곡은 더 높은 음질이 없습니다",
+  "YouTube'da çalınamadı: SoundCloud'dan daha düşük kalitede çalıyor": "YouTube에서 재생할 수 없음: SoundCloud에서 더 낮은 음질로 재생 중",
+  "YÜKSEK": "HIGH",
+  "TASARRUF": "SAVER"
 }

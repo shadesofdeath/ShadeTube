@@ -107,6 +107,7 @@ add_executable(ShadeTube WIN32
     $<IF:$<BOOL:${WIN32}>,AudioFocus_win.cpp,$<IF:$<BOOL:${ST_MAC}>,AudioFocus_mac.cpp,AudioFocus_linux.cpp>>   # the watcher (COM / PulseAudio / Core Audio)
     AudioFocusUi.cpp
     Snooze.cpp Snooze.h             # 30 gün ertele (standalone)
+    StreamQuality.cpp StreamQuality.h   # the player bar's quality badge (standalone)
     PrivateSession.cpp PrivateSession.h   # Gizli oturum (standalone)
     PrivateSessionUi.cpp
     LibrarySort.cpp LibrarySort.h
