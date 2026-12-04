@@ -5710,6 +5710,13 @@ FFmpeg, libcurl, OpenSSL, libsecret, ICU) build it. Windows and Linux build exac
 - **Packaging**: `packaging/macos/make-app.sh` wraps a build into `ShadeTube.app` (Info.plist with the bundle id
   `io.github.shadesofdeath.ShadeTube`, the icon from the Linux 512 px PNG, an ad-hoc signature). Not yet: bundling the
   Homebrew libraries, a Developer ID signature, notarization, a `.dmg`.
+- **Start at login** ("Oturum açınca başlat", `app/Autostart_linux.cpp` + `Autostart_mac.mm`): a launchd agent,
+  `~/Library/LaunchAgents/io.github.shadesofdeath.ShadeTube.plist` with ProgramArguments `["<exe>", "--autostart"]` and
+  RunAtLoad, in place of the XDG entry (the parsing and `sync()` are Linux's). The exe is `paths::executable()`
+  (`_NSGetExecutablePath`: macOS has no `/proc/self/exe`, which `Updater`, `Installer_linux`, `WinShell_linux` and
+  `Commands`' `autostartExe()` read before). System Settings › General › Login Items can turn the agent off and leaves
+  the file: `disabledByWindows()` asks Service Management (`SMAppService statusForLegacyURL:`, RequiresApproval), and
+  Ayarlar then says to allow it there, since only the user can turn it back on.
 - **Checked**: on macOS 27 (Apple Silicon, Apple clang 21, Homebrew GTK 4.24), Debug and Release: Spotify login and
   library, YouTube and internet radio playback through Core Audio, Now Playing read back from the system, F8 pause /
   play, the traffic lights and the title bar / visualizer layout next to them, ⌘Q and the menu items, the menu bar

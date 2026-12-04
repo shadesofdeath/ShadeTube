@@ -2869,6 +2869,7 @@
   "C++ ile yazılmış yerel Linux uygulaması. Katalog: MusicBrainz, Cover Art Archive, ListenBrainz ve Wikimedia Commons (açık veri). Ses: YouTube (YoutubeExplode C++). Sözler: LRCLIB.": "C++로 만든 네이티브 Linux 앱이에요. 카탈로그: MusicBrainz, Cover Art Archive, ListenBrainz, Wikimedia Commons(오픈 데이터). 오디오: YouTube(YoutubeExplode C++). 가사: LRCLIB.",
   "Oturum açınca ShadeTube kendiliğinden açılır.": "로그인하면 ShadeTube가 자동으로 열려요.",
   "Şu an masaüstünün başlangıç uygulamaları ayarında kapalı; kapatıp açarsan yeniden etkinleşir.": "현재 데스크톱의 자동 시작 앱 설정에서 꺼져 있어요. 껐다가 다시 켜면 다시 활성화돼요.",
+  "Şu an Sistem Ayarları › Genel › Giriş Öğeleri'nde kapalı; ShadeTube'a orada izin ver.": "현재 시스템 설정 › 일반 › 로그인 항목에서 꺼져 있습니다. 그곳에서 ShadeTube를 허용하세요.",
   "Oturum açınca başlat": "로그인 시 실행",
   "Oturum açılırken pencere gösterilmez: ShadeTube sistem tepsisinde bekler, kaldığın sıra yüklü ama duraklatılmış olur.": "로그인할 때 시작하면 창이 열리지 않아요. ShadeTube는 대기열을 불러온 채 일시정지 상태로 시스템 트레이에서 기다려요.",
   "Sistem tepsisi, mini oynatıcı, oturum açınca başlat": "시스템 트레이, 미니 플레이어, 로그인 시 실행",

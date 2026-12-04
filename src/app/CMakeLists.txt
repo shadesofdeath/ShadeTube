@@ -49,6 +49,12 @@ else()
     )
     target_link_libraries(st_install PUBLIC st_core PRIVATE PkgConfig::ST_GLIB)
     target_compile_definitions(st_install PRIVATE ST_APP_VERSION="${PROJECT_VERSION}")
+    if(ST_MAC)
+        # macOS: the autostart entry is a launchd agent; Service Management says whether Login Items turned it off.
+        target_sources(st_install PRIVATE Autostart_mac.mm)
+        set_source_files_properties(Autostart_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+        target_link_libraries(st_install PRIVATE "-framework Foundation" "-framework ServiceManagement")
+    endif()
 endif()
 
 add_executable(ShadeTube WIN32
