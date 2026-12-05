@@ -117,6 +117,14 @@ by vcpkg (`android/vcpkg.json`, `android/triplets`); the activity around them is
 `app/Features.h` (what a phone does not offer). Below 600 DIPs the layout is the phone's (`gfx::metrics::compact()`:
 the bottom navigation, the stacked page headers).
 
+Frames are drawn by Skia on the GPU (`gfx/Canvas_skia.cpp` behind the same `gfx::Canvas`, built with `ST_SKIA`; OpenGL
+ES on the activity's surface, `ui/Window_android.cpp`): cairo on the CPU cost a phone most of a core for the playing
+wave alone. Bitmaps, Pango's text layout and the librsvg icons stay Linux's; Skia draws Pango's shaped glyphs from the
+same font files. A frame of nothing but `invalidateAfterShown` areas repaints only those (and what the buffer it draws
+into missed: EGL's buffer age), and names them as the damage. Without EGL, Skia draws on the CPU into an image copied
+onto the surface. Vulkan was tried (Skia's Vulkan backend): on a Mali-G52 its driver cost more CPU per frame than
+OpenGL ES, so it is not used.
+
 ```sh
 # once: the SDK (ANDROID_HOME, default ~/Android/Sdk) with ndk;27.2.12479018, platforms;android-35, build-tools;35.0.0;
 # vcpkg (VCPKG_ROOT, default ~/vcpkg); a JDK 17+

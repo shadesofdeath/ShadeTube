@@ -13,7 +13,10 @@ namespace st::gfx {
 Bitmap::Bitmap(cairo_surface_t* surface)
     : surface_(surface), w_(cairo_image_surface_get_width(surface)), h_(cairo_image_surface_get_height(surface)) {}
 
-Bitmap::~Bitmap() { cairo_surface_destroy(surface_); }
+Bitmap::~Bitmap() {
+    if (destroyed) destroyed(this);
+    cairo_surface_destroy(surface_);
+}
 
 uint8_t* Bitmap::data() {
     cairo_surface_flush(surface_);
@@ -22,7 +25,10 @@ uint8_t* Bitmap::data() {
 
 int Bitmap::stride() const { return cairo_image_surface_get_stride(surface_); }
 
-void Bitmap::markDirty() { cairo_surface_mark_dirty(surface_); }
+void Bitmap::markDirty() {
+    cairo_surface_mark_dirty(surface_);
+    ++generation_;
+}
 
 BitmapPtr createBitmap(const uint8_t* bgra, int width, int height, int stride) {
     if (width <= 0 || height <= 0) return nullptr;

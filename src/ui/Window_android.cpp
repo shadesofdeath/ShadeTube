@@ -1,14 +1,16 @@
 #include "ui/AndroidWindow.h"
 #include "ui/Window.h"
 
-// ui::Window on Android: frames are painted with cairo into the window's own image (device pixels), as on Linux
-// (Window_gtk.cpp), and copied onto the activity's SurfaceView (ANativeWindow, RGBA: the copy swaps red and blue).
-// The widgets, layout and painting are the same code as everywhere (Window.cpp).
+// ui::Window on Android: frames are drawn by Skia on the GPU (gfx/Canvas_skia.cpp, on the activity's SurfaceView
+// through EGL / OpenGL ES) into a render target kept between frames, so a frame of nothing but invalidateAfterShown
+// areas repaints only those; a blit shows it. cairo on the CPU cost most of a phone's core for the playing wave alone.
+// Where EGL does not start, Skia draws on the CPU into the window's own image, copied onto the surface (RGBA: the copy
+// swaps red and blue). The widgets, layout and painting are the same code as everywhere (Window.cpp).
 //
 // - One surface (ui/AndroidWindow.h): the first shown window draws on it, full screen inside the system bars (the
 //   activity pads the SurfaceView by the bars' insets). One DIP is one Android dp (DisplayMetrics.density).
 // - Frames on demand: the same GLib frame pump as on Linux renders a window that needsFrame() before the loop sleeps;
-//   ANativeWindow_unlockAndPost paces frames to the display (its buffer queue blocks when it is full).
+//   eglSwapBuffers (the fallback: ANativeWindow_unlockAndPost) paces frames to the display.
 // - Touch is turned into the mouse input the widgets know:
 //     tap                      left press + release where the finger was, both on the lift (two quick taps: a double
 //                              click)
@@ -35,6 +37,19 @@
 #include "ui/Anim.h"
 #include "ui/Layout.h"
 
+#include <EGL/egl.h>
+#include <EGL/eglext.h>
+#include <GLES3/gl3.h>
+
+#include "include/core/SkCanvas.h"
+#include "include/core/SkColorSpace.h"
+#include "include/core/SkSurface.h"
+#include "include/gpu/ganesh/GrBackendSurface.h"
+#include "include/gpu/ganesh/GrDirectContext.h"
+#include "include/gpu/ganesh/SkSurfaceGanesh.h"
+#include "include/gpu/ganesh/gl/GrGLBackendSurface.h"
+#include "include/gpu/ganesh/gl/GrGLDirectContext.h"
+#include "include/gpu/ganesh/gl/GrGLInterface.h"
 #include <android/native_window.h>
 #include <cairo.h>
 #include <glib.h>
@@ -87,6 +102,136 @@ ANativeWindow* g_surface = nullptr;
 int g_surfW = 0, g_surfH = 0;
 bool g_foreground = true;
 Window* g_bound = nullptr;
+
+// ---- OpenGL ES (UI thread): Skia draws the frames on the GPU (gfx/Canvas_skia.cpp) straight into the window's buffer.
+// A buffer comes back with what it showed `age` frames ago (EGL_KHR_partial_update), so a frame repaints only what
+// changed since then (a frame of nothing but invalidateAfterShown areas: those, plus the ones of the frames this buffer
+// missed) and names it as the damage: the driver loads only those tiles, the compositor updates only those pixels.
+namespace gl {
+
+EGLDisplay g_display = EGL_NO_DISPLAY;
+EGLConfig g_config = nullptr;
+EGLContext g_context = EGL_NO_CONTEXT;
+EGLSurface g_eglSurface = EGL_NO_SURFACE;
+ANativeWindow* g_window = nullptr;   // the surface g_eglSurface draws on
+bool g_failed = false;               // no GPU drawing here: Skia on the CPU and a copy instead (for this process)
+sk_sp<GrDirectContext> g_gr;
+sk_sp<SkSurface> g_target;           // the window's buffer (framebuffer 0) as Skia's surface
+PFNEGLSETDAMAGEREGIONKHRPROC g_setDamage = nullptr;
+PFNEGLSWAPBUFFERSWITHDAMAGEKHRPROC g_swapWithDamage = nullptr;
+std::vector<EGLint> g_damage;        // this frame's damage (x, y, w, h from the bottom left); empty: all of it
+
+void releaseSurface() {
+    if (g_eglSurface == EGL_NO_SURFACE) return;
+    g_target.reset();
+    eglMakeCurrent(g_display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+    eglDestroySurface(g_display, g_eglSurface);
+    g_eglSurface = EGL_NO_SURFACE;
+    g_window = nullptr;
+}
+
+void fail(const char* what) {
+    ST_LOG_WARN("ui", "{} ({:#x}): frames are drawn by the CPU", what, eglGetError());
+    releaseSurface();
+    g_gr.reset();
+    g_failed = true;
+}
+
+// The context current on `window`, Skia's GPU context on it. False: no GPU drawing (the CPU path).
+bool begin(ANativeWindow* window) {
+    if (g_failed || !window) return false;
+    if (g_context == EGL_NO_CONTEXT) {
+        g_display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+        const EGLint attrs[] = {EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT, EGL_SURFACE_TYPE, EGL_WINDOW_BIT, EGL_RED_SIZE, 8,
+                                EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8, EGL_STENCIL_SIZE, 8, EGL_NONE};
+        EGLint n = 0;
+        const EGLint ctxAttrs[] = {EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE};
+        if (g_display == EGL_NO_DISPLAY || !eglInitialize(g_display, nullptr, nullptr) ||
+            !eglChooseConfig(g_display, attrs, &g_config, 1, &n) || n < 1 ||
+            (g_context = eglCreateContext(g_display, g_config, EGL_NO_CONTEXT, ctxAttrs)) == EGL_NO_CONTEXT) {
+            fail("EGL did not start");
+            return false;
+        }
+        const char* ext = eglQueryString(g_display, EGL_EXTENSIONS);
+        if (ext && std::strstr(ext, "EGL_KHR_partial_update"))
+            g_setDamage = reinterpret_cast<PFNEGLSETDAMAGEREGIONKHRPROC>(eglGetProcAddress("eglSetDamageRegionKHR"));
+        if (ext && std::strstr(ext, "EGL_KHR_swap_buffers_with_damage"))
+            g_swapWithDamage = reinterpret_cast<PFNEGLSWAPBUFFERSWITHDAMAGEKHRPROC>(eglGetProcAddress("eglSwapBuffersWithDamageKHR"));
+    }
+    if (g_window != window) {
+        releaseSurface();
+        g_eglSurface = eglCreateWindowSurface(g_display, g_config, window, nullptr);
+        if (g_eglSurface == EGL_NO_SURFACE) {
+            fail("EGL surface");
+            return false;
+        }
+        g_window = window;
+    }
+    if (eglGetCurrentSurface(EGL_DRAW) != g_eglSurface &&
+        !eglMakeCurrent(g_display, g_eglSurface, g_eglSurface, g_context)) {
+        fail("eglMakeCurrent");
+        return false;
+    }
+    eglSwapInterval(g_display, 1);
+    if (!g_gr) {
+        g_gr = GrDirectContexts::MakeGL(GrGLMakeNativeInterface());
+        if (!g_gr) {
+            fail("Skia's GPU context");
+            return false;
+        }
+        g_gr->setResourceCacheLimit(96u << 20);   // covers, glyphs, layers
+    }
+    return true;
+}
+
+// How many frames ago the buffer about to be drawn showed (0: unknown, all of it to paint).
+int age() {
+    EGLint a = 0;
+    const bool q = g_setDamage && eglQuerySurface(g_display, g_eglSurface, EGL_BUFFER_AGE_KHR, &a);
+    if (!q) return 0;
+    return a;
+}
+
+// The window's buffer as Skia's canvas.
+SkCanvas* frame(int w, int h) {   // the surface's size (setSurface's)
+    if (!g_target || g_target->width() != w || g_target->height() != h) {
+        GrGLFramebufferInfo fb{0, GL_RGBA8};
+        g_target = SkSurfaces::WrapBackendRenderTarget(g_gr.get(), GrBackendRenderTargets::MakeGL(w, h, 0, 8, fb),
+                                                       kBottomLeft_GrSurfaceOrigin, kRGBA_8888_SkColorType, nullptr, nullptr);
+        if (!g_target) {
+            fail("the window's render target");
+            return nullptr;
+        }
+    }
+    return g_target->getCanvas();
+}
+
+// What this frame paints (device pixels from the top left; empty: all of it): set before drawing, given at the swap.
+void damage(const std::vector<Rect>& areas) {
+    g_damage.clear();
+    if (areas.empty() || !g_target) return;
+    const int h = g_target->height();
+    for (const Rect& a : areas) {
+        g_damage.insert(g_damage.end(), {static_cast<EGLint>(a.x), static_cast<EGLint>(h - a.bottom()),
+                                         static_cast<EGLint>(a.w), static_cast<EGLint>(a.h)});
+    }
+    if (g_setDamage) g_setDamage(g_display, g_eglSurface, g_damage.data(), static_cast<EGLint>(g_damage.size() / 4));
+}
+
+// Draws what the frame recorded and swaps (paced by the display).
+void show() {
+    if (!g_target || g_eglSurface == EGL_NO_SURFACE) return;
+    g_gr->flushAndSubmit(g_target.get(), GrSyncCpu::kNo);
+    const bool ok = g_swapWithDamage && !g_damage.empty()
+                        ? g_swapWithDamage(g_display, g_eglSurface, g_damage.data(), static_cast<EGLint>(g_damage.size() / 4))
+                        : eglSwapBuffers(g_display, g_eglSurface);
+    if (!ok) {
+        ST_LOG_WARN("ui", "eglSwapBuffers ({:#x}): the surface again next frame", eglGetError());
+        releaseSurface();
+    }
+}
+
+} // namespace gl
 
 int g_meta = 0;            // the meta state of the latest key event (sys::keyDown)
 bool g_fingerDown = false; // VK_LBUTTON
@@ -147,13 +292,19 @@ UINT vkFor(int keyCode) {
 // ---- the Android side of a Window (Window.h names it Gtk: the platform half) -------------------------------------------
 
 struct Window::Gtk {
-    cairo_surface_t* image = nullptr;   // the last frame, device pixels
-    int imageW = 0, imageH = 0;
+    bool gpu = false;                   // the last frame was drawn on the GPU (gl::g_target), not into `image`
+    std::deque<std::vector<Rect>> painted;   // GPU: what the last frames painted, newest first (empty: all of it)
+    cairo_surface_t* image = nullptr;   // without the GPU: the last frame, device pixels
+    sk_sp<SkSurface> raster;            // Skia on the CPU, drawing into `image`
+    int imageW = 0, imageH = 0;         // the last frame's size (0: none to draw only some areas over)
     bool shown = false;
     guint holdTimer = 0;
     std::set<UINT> keysDown;            // for KeyEvent::repeat
     bool keyboardShown = false;
-    bool revealFocus = false;   // the keyboard resized the window: the focused field back in view after the layout
+    bool revealFocus = false;
+    bool partial = false;   // the last frame painted only `clips` (device pixels; `areas`: their bounds)
+    Rect areas{};
+    std::vector<Rect> clips;   // the keyboard resized the window: the focused field back in view after the layout
     // Touch (see the top of the file).
     enum class Touch { None, Pending, Drag, Scroll, HScroll, LongPressed } touch = Touch::None;
     Point down{}, last{};
@@ -545,23 +696,34 @@ struct WindowGtkAccess {
         w.invalidate();
     }
 
-    // Copies the frame onto the surface: cairo's ARGB32 (B, G, R, A in memory) into RGBA_8888.
+    // Shows the frame: the GPU's by a blit, else the image copied onto the surface (cairo's ARGB32, which is B, G, R,
+    // A in memory, into RGBA_8888).
     static void present(Window& w) {
         auto& g = *w.gtk_;
-        if (&w != g_bound || !g_surface || !g.image) return;
+        if (&w != g_bound || !g_surface) return;
+        if (g.gpu) return gl::show();
+        if (!g.image) return;
         ANativeWindow_Buffer buf{};
-        if (ANativeWindow_lock(g_surface, &buf, nullptr) != 0) {
+        // After a partial frame only its bounds: the surface keeps the rest of the last buffer (it may widen the
+        // bounds, up to the whole buffer, when it cannot; the image has the whole frame either way).
+        ARect dirty{0, 0, g.imageW, g.imageH};
+        if (g.partial)
+            dirty = {static_cast<int32_t>(g.areas.x), static_cast<int32_t>(g.areas.y), static_cast<int32_t>(g.areas.right()),
+                     static_cast<int32_t>(g.areas.bottom())};
+        if (ANativeWindow_lock(g_surface, &buf, &dirty) != 0) {
             ST_LOG_WARN("ui", "the surface could not be locked");
             return;
         }
         const int h = std::min(buf.height, g.imageH), wd = std::min(buf.width, g.imageW);
+        const int x0 = std::clamp(dirty.left, 0, wd), x1 = std::clamp(dirty.right, x0, wd);
+        const int y0 = std::clamp(dirty.top, 0, h), y1 = std::clamp(dirty.bottom, y0, h);
         const int srcStride = cairo_image_surface_get_stride(g.image);
         const auto* src = cairo_image_surface_get_data(g.image);
         auto* dst = static_cast<uint8_t*>(buf.bits);
-        for (int y = 0; y < h; ++y) {
+        for (int y = y0; y < y1; ++y) {
             const auto* s = reinterpret_cast<const uint32_t*>(src + static_cast<size_t>(y) * srcStride);
             auto* d = reinterpret_cast<uint32_t*>(dst + static_cast<size_t>(y) * buf.stride * 4);
-            for (int x = 0; x < wd; ++x) {
+            for (int x = x0; x < x1; ++x) {
                 const uint32_t v = s[x];
                 d[x] = (v & 0xFF00FF00u) | ((v & 0xFFu) << 16) | ((v >> 16) & 0xFFu);
             }
@@ -570,11 +732,13 @@ struct WindowGtkAccess {
     }
 };
 
+
 // ---- the activity's events (ui/AndroidWindow.h) ------------------------------------------------------------------------
 
 namespace androidwin {
 
 void setSurface(ANativeWindow* surface, int widthPx, int heightPx) {
+    if (gl::g_window && gl::g_window != surface) gl::releaseSurface();   // before the surface itself goes
     if (g_surface && g_surface != surface) ANativeWindow_release(g_surface);
     if (surface && surface != g_surface) ANativeWindow_acquire(surface);
     g_surface = surface;
@@ -675,6 +839,7 @@ Window::~Window() {
         g.shown = false;
         WindowGtkAccess::rebind();
     }
+    g.raster.reset();
     if (g.image) cairo_surface_destroy(g.image);
 }
 
@@ -713,6 +878,7 @@ void Window::show(int cmd) {
     auto& g = *gtk_;
     if (cmd == SW_HIDE) {
         g.shown = false;
+        g.raster.reset();
         if (g.image) cairo_surface_destroy(std::exchange(g.image, nullptr));
         g.imageW = g.imageH = 0;
         WindowGtkAccess::rebind();
@@ -813,13 +979,17 @@ void Window::paintNow() {
     }
 }
 
-// ponytail: whole frames only (Linux paints just the areas of invalidateAfterShown(ms, area)); partial frames when the
-// playing wave's full repaints show up in battery use.
+// A frame for nothing but the areas of invalidateAfterShown(ms, area) (the playing wave, the time, the playing bars)
+// repaints just those into the image, which keeps the rest of the last frame, and present copies just their bounds:
+// a whole frame is a full-screen software paint, a few percent of the screen is most of what plays.
 void Window::paintFrame() {
     auto& g = *gtk_;
+    const double now = frame::realNow();
+    const bool areasOnly = !dirty_ && !animating_ && !layoutDirty_ && now < wakeAt_ && now >= areaWakeAt_;
+    const std::vector<Rect> dueAreas = now >= areaWakeAt_ ? wakeAreas_ : std::vector<Rect>{};
     frame::begin(frameTime());
-    if (frame::realNow() >= wakeAt_) wakeAt_ = 1e300;
-    if (frame::realNow() >= areaWakeAt_) {
+    if (now >= wakeAt_) wakeAt_ = 1e300;
+    if (now >= areaWakeAt_) {
         areaWakeAt_ = 1e300;
         wakeAreas_.clear();
     }
@@ -830,38 +1000,102 @@ void Window::paintFrame() {
     }
     const int pw = std::max(1, static_cast<int>(std::lround(widthDip_ * scale_)));
     const int ph = std::max(1, static_cast<int>(std::lround(heightDip_ * scale_)));
-    if (!g.image || g.imageW != pw || g.imageH != ph) {
-        if (g.image) cairo_surface_destroy(g.image);
-        g.image = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, pw, ph);
-        if (cairo_surface_status(g.image) != CAIRO_STATUS_SUCCESS) {
-            cairo_surface_destroy(g.image);
-            g.image = nullptr;
-            g.imageW = g.imageH = 0;
-            throw std::runtime_error("frame image could not be created");
-        }
-        g.imageW = pw;
-        g.imageH = ph;
+    // Partial: only areas are due and nothing else changed (no layout, no overlay whose acrylic shows what is below it,
+    // the image the last frame's). Device pixels, grown to whole ones plus a margin for antialiasing.
+    // The GPU's frame (Skia on the activity's EGL context), else Skia on the CPU into the image.
+    bool fresh = false;   // nothing of the last frame in the target
+    SkCanvas* canvas = nullptr;
+    int age = 0;          // GPU: the buffer's age (gl::age)
+    g.gpu = gl::begin(g_surface);
+    if (g.gpu) {
+        age = gl::age();
+        canvas = gl::frame(g_surfW, g_surfH);
+        g.gpu = canvas != nullptr;
+        if (age <= 0) fresh = true;
     }
+    if (!g.gpu) {
+        if (!g.image || cairo_image_surface_get_width(g.image) != pw || cairo_image_surface_get_height(g.image) != ph) {
+            g.raster.reset();
+            if (g.image) cairo_surface_destroy(g.image);
+            g.image = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, pw, ph);
+            if (cairo_surface_status(g.image) != CAIRO_STATUS_SUCCESS) {
+                cairo_surface_destroy(g.image);
+                g.image = nullptr;
+                g.imageW = g.imageH = 0;
+                throw std::runtime_error("frame image could not be created");
+            }
+            g.raster = SkSurfaces::WrapPixels(SkImageInfo::Make(pw, ph, kBGRA_8888_SkColorType, kPremul_SkAlphaType),
+                                              cairo_image_surface_get_data(g.image),
+                                              static_cast<size_t>(cairo_image_surface_get_stride(g.image)));
+            fresh = true;
+        }
+        if (!g.raster) throw std::runtime_error("frame surface could not be created");
+        canvas = g.raster->getCanvas();
+    }
+    if (fresh) g.imageW = g.imageH = 0;
+    std::vector<Rect> clips;
+    if (areasOnly && !dirty_ && !layoutDirty_ && overlays_.empty() && exiting_.empty() && g.imageW == pw &&
+        g.imageH == ph) {
+        for (const Rect& a : dueAreas) {
+            const int x0 = std::clamp(static_cast<int>(std::floor((a.x - 2) * scale_)), 0, pw);
+            const int y0 = std::clamp(static_cast<int>(std::floor((a.y - 2) * scale_)), 0, ph);
+            const int x1 = std::clamp(static_cast<int>(std::ceil((a.right() + 2) * scale_)), 0, pw);
+            const int y1 = std::clamp(static_cast<int>(std::ceil((a.bottom() + 2) * scale_)), 0, ph);
+            if (x1 > x0 && y1 > y0)
+                addDirtyArea(clips, {static_cast<float>(x0), static_cast<float>(y0), static_cast<float>(x1 - x0),
+                                     static_cast<float>(y1 - y0)});
+        }
+    }
+    // The GPU's buffer also misses what the frames since it last showed painted.
+    std::vector<Rect> changed = clips;   // what changed since the last frame (empty: all of it)
+    if (g.gpu && !clips.empty()) {
+        if (age - 1 > static_cast<int>(g.painted.size())) clips.clear();
+        for (int i = 0; i < age - 1 && !clips.empty(); ++i) {
+            if (g.painted[static_cast<size_t>(i)].empty()) clips.clear();
+            else for (const Rect& r : g.painted[static_cast<size_t>(i)]) addDirtyArea(clips, r);
+        }
+    }
+    const bool partial = !clips.empty();
+    // (a frame painted whole only because its buffer missed more keeps what really changed: else none after it could
+    // be partial again)
+    if (g.gpu) {
+        g.painted.push_front(changed);
+        if (g.painted.size() > 4) g.painted.pop_back();
+        gl::damage(clips);
+    }
+    g.partial = false;   // until this frame is painted: present copies it all
     gfx::ImageCache::get().beginFrame();
     const bool accentAnimating = gfx::Theme::get().tick(frame::now());
-    cairo_t* cr = cairo_create(g.image);
-    {
-        Canvas c(cr, scale_, {pw / scale_, ph / scale_});
-        c.setTranslucent(false);
-        c.clear(c.surface());
-        paintLayers(c);
-        paintFocusRing(c);
-        paintTooltip(c);
+    if (!partial) clips.assign(1, Rect{0, 0, static_cast<float>(pw), static_cast<float>(ph)});
+    Rect bounds = clips.front();
+    for (const Rect& clip : clips) {
+        const float l = std::min(bounds.x, clip.x), t = std::min(bounds.y, clip.y);
+        bounds = {l, t, std::max(bounds.right(), clip.right()) - l, std::max(bounds.bottom(), clip.bottom()) - t};
+        canvas->save();
+        if (partial) canvas->clipRect(SkRect::MakeXYWH(clip.x, clip.y, clip.w, clip.h));
+        {
+            Canvas c(canvas, scale_, {pw / scale_, ph / scale_});
+            c.setTranslucent(false);
+            if (partial) c.pushClip({clip.x / scale_, clip.y / scale_, clip.w / scale_, clip.h / scale_});   // widgets outside are skipped
+            c.clear(c.surface());
+            paintLayers(c);
+            paintFocusRing(c);
+            paintTooltip(c);
+            if (partial) c.popClip();
+        }
+        canvas->restore();
     }
-    const cairo_status_t status = cairo_status(cr);
-    cairo_destroy(cr);
-    cairo_surface_flush(g.image);
+    if (!g.gpu) cairo_surface_mark_dirty(g.image);
+    g.imageW = pw;
+    g.imageH = ph;
+    g.partial = partial;
+    g.areas = bounds;
+    g.clips = partial ? clips : std::vector<Rect>{};
     const bool more = frame::consumeRequest() || accentAnimating;
     dirty_ = false;
     animating_ = more;
     if (layoutDirty_) dirty_ = true;
     WindowGtkAccess::syncKeyboard(*this);
-    if (status != CAIRO_STATUS_SUCCESS) throw std::runtime_error(cairo_status_to_string(status));
 }
 
 bool Window::renderToPng(const std::wstring& path) {
@@ -875,18 +1109,19 @@ bool Window::renderToPng(const std::wstring& path) {
     }
     frame::begin();
     runLayout();
-    cairo_t* cr = cairo_create(surface);
-    {
-        Canvas c(cr, s, {w / s, h / s});
+    sk_sp<SkSurface> target =
+        SkSurfaces::WrapPixels(SkImageInfo::Make(w, h, kBGRA_8888_SkColorType, kPremul_SkAlphaType),
+                               cairo_image_surface_get_data(surface), static_cast<size_t>(cairo_image_surface_get_stride(surface)));
+    const bool drawn = target != nullptr;
+    if (drawn) {
+        Canvas c(target->getCanvas(), s, {w / s, h / s});
         c.setTranslucent(false);
         c.clear(c.surface());
         paintLayers(c);
         paintFocusRing(c);
         paintTooltip(c);
     }
-    const bool drawn = cairo_status(cr) == CAIRO_STATUS_SUCCESS;
-    cairo_destroy(cr);
-    cairo_surface_flush(surface);
+    target.reset();
     bool ok = false;
     if (drawn) {
         gfx::Pixels px;
