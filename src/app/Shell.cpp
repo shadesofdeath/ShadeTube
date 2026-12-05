@@ -2647,16 +2647,16 @@ const std::array<NavItem, 4>& navItems() {
     return items;
 }
 
-// The pages behind "Daha fazla" (the sidebar's group, then Ayarlar).
-bool inMore(RouteKind k) {
-    switch (k) {
-    case RouteKind::Downloads: case RouteKind::LocalFiles: case RouteKind::Radio: case RouteKind::Podcasts:
-    case RouteKind::Stats: case RouteKind::Settings: case RouteKind::NewReleases: return true;
-    default: return false;
-    }
-}
-
 } // namespace
+
+// The pages behind "Daha fazla": the sidebar's own entries (its folding group as available now, then Ayarlar), so a
+// page the sidebar gains shows here too.
+std::vector<ui::Button*> BottomNav::moreButtons() const {
+    const Sidebar* sb = static_cast<Shell*>(parent())->sidebar();
+    auto out = sb->groupButtons();
+    out.push_back(sb->settings_);
+    return out;
+}
 
 int BottomNav::itemAt(float x) const {
     const Rect r = rect();
@@ -2670,11 +2670,13 @@ void BottomNav::paint(Canvas& c) {
     c.fillSurface(r);
     c.hline(r.x, r.right(), r.y, col.hairSubtle);
     const RouteKind cur = ctx().router ? ctx().router->current().kind : RouteKind::Home;
+    const auto more = moreButtons();
+    const bool inMore = std::any_of(more.begin(), more.end(), [](const ui::Button* b) { return b->active(); });
     const auto& items = navItems();
     const float w = r.w / static_cast<float>(items.size());
     for (size_t i = 0; i < items.size(); ++i) {
         const auto& it = items[i];
-        const bool active = it.kind == RouteKind::Settings ? inMore(cur) : cur == it.kind;
+        const bool active = it.kind == RouteKind::Settings ? inMore : cur == it.kind;
         const Rect cell{r.x + w * static_cast<float>(i), r.y, w, r.h};
         const Color fg = active ? col.fgPrimary : col.fgTertiary;
         if (active) c.fillRounded({cell.cx() - 28, r.y + 8, 56, 28}, 14, accent().tint12);
@@ -2702,16 +2704,15 @@ void BottomNav::onMouseUp(const ui::MouseEvent& e) {
         ctx().router->navigate({it.kind});
         return;
     }
-    auto go = [](RouteKind k) { return [k] { ctx().router->navigate({k}); }; };
-    std::vector<ui::MenuItem> menu{
-        {tr(L"İndirilenler"), "download", L"", go(RouteKind::Downloads)},
-        {tr(L"Yerel dosyalar"), "music-note", L"", go(RouteKind::LocalFiles)},
-        {tr(L"Radyo"), "radio", L"", go(RouteKind::Radio)},
-        {tr(L"Podcastler"), "podcast", L"", go(RouteKind::Podcasts)},
-        {tr(L"İstatistikler"), "stats", L"", go(RouteKind::Stats)},
-        ui::MenuItem::sep(),
-        {tr(L"Ayarlar"), "settings", L"", go(RouteKind::Settings)},
-    };
+    const Sidebar* sb = static_cast<Shell*>(parent())->sidebar();
+    std::vector<ui::MenuItem> menu;
+    for (ui::Button* b : moreButtons()) {
+        if (b == sb->settings_) menu.push_back(ui::MenuItem::sep());
+        const auto named = std::find_if(sb->navNames_.begin(), sb->navNames_.end(), [b](const auto& n) { return n.first == b; });
+        menu.push_back({named != sb->navNames_.end() ? named->second : std::wstring(), b->icon(), L"", [b] {
+                            if (b->onClick) b->onClick();
+                        }});
+    }
     const Rect r = rect();
     if (auto* w = window()) ui::Menu::open(w, {r.right() - 8, r.y - 4}, std::move(menu));
 }

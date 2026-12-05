@@ -1556,9 +1556,10 @@ bool TrackTable::onMouseDown(const ui::MouseEvent& e) {
         break;
     default: break;
     }
-    if (gfx::metrics::compact() && !e.ctrl && !e.shift) {   // a phone: no selection by touch, a tap plays on release
-        pressRow_ = i;
-        pressPos_ = e.windowPos;
+    if (gfx::metrics::compact() && !e.ctrl && !e.shift) {   // a phone: no selection by touch, a tap plays
+        const auto* cur = ctx().player->current();
+        if (cur && cur->id == t.id) ctx().player->togglePause();
+        else if (onPlay && t.playable) onPlay(i);
         return true;
     }
     if (e.clicks == 2 || hit == Hit::Number) {
@@ -1591,16 +1592,6 @@ bool TrackTable::onMouseDown(const ui::MouseEvent& e) {
 }
 
 void TrackTable::onMouseUp(const ui::MouseEvent& e) {
-    // A phone (the compact layout): a tap on a row plays it, on the release (a press withdrawn by scrolling is released
-    // far outside and plays nothing).
-    if (gfx::metrics::compact() && !dragging_ && pressRow_ >= 0 && e.button == ui::MouseButton::Left && !e.ctrl &&
-        !e.shift && rowAt(e.pos.y) == pressRow_ && pressRow_ < static_cast<int>(view_.size())) {
-        const int i = pressRow_;
-        const auto& t = tracks_[view_[i]];
-        const auto* cur = ctx().player->current();
-        if (cur && cur->id == t.id) ctx().player->togglePause();
-        else if (onPlay && t.playable) onPlay(i);
-    }
     if (dragging_) {
         dragging_ = false;
         dragdrop::finish(e.windowPos);

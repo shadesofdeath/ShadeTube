@@ -10,12 +10,15 @@
 // - Frames on demand: the same GLib frame pump as on Linux renders a window that needsFrame() before the loop sleeps;
 //   ANativeWindow_unlockAndPost paces frames to the display (its buffer queue blocks when it is full).
 // - Touch is turned into the mouse input the widgets know:
-//     tap                      left press + release where the finger was (two quick taps: a double click)
+//     tap                      left press + release where the finger was, both on the lift (two quick taps: a double
+//                              click)
 //     drag, mostly vertical    scrolling: wheel deltas in DIPs (ScrollView: notchDip 120 per notch) that follow the
-//                              finger, then a fling that slows down after release; the press is withdrawn
+//                              finger, then a fling that slows down after release; no press at all
 //     drag, mostly horizontal  a horizontal scroller under the finger takes it as horizontal wheel deltas; otherwise
-//                              the pressed widget is dragged (sliders, the seek bar)
+//                              a left press where the finger came down, then the drag (sliders, the seek bar)
 //     long press               a right click (the context menu), with a haptic tick
+//   The left press waits until the gesture is known: the widgets act on mouse down, as a desktop's do, and a finger
+//   that comes down to scroll must not play a row or flip a switch. ponytail: no pressed look while the finger rests.
 //   There is no hover: the hovered widget is cleared after every touch.
 // - Keys of a hardware keyboard arrive as Android key codes (mapped to Windows' virtual-key codes, as Window_gtk.cpp
 //   maps GDK's); the soft keyboard's text arrives as committed text. The soft keyboard is shown while a text field has
@@ -296,12 +299,7 @@ struct WindowGtkAccess {
                 g.touch = Gtk::Touch::Scroll;
                 return;
             }
-            g.touch = Gtk::Touch::Pending;
-            const bool dbl = now - g.lastTapAt <= kDoubleTapMs && std::abs(p.x - g.lastTap.x) <= kDoubleTapDip &&
-                             std::abs(p.y - g.lastTap.y) <= kDoubleTapDip;
-            press(w, p, MouseButton::Left, dbl ? 2 : 1);
-            g.lastTapAt = dbl ? -1e9 : now;
-            g.lastTap = p;
+            g.touch = Gtk::Touch::Pending;   // the left press waits for the gesture (the top of the file)
             g.longPress = g_timeout_add(static_cast<guint>(kLongPressMs), &WindowGtkAccess::longPressFired, &w);
             return;
         }
@@ -312,14 +310,13 @@ struct WindowGtkAccess {
                 stopLongPress(w);
                 g.lastTapAt = -1e9;
                 if (std::abs(dy) >= std::abs(dx)) {
-                    w.releasePressed();   // the press is withdrawn: no click
                     g.touch = Gtk::Touch::Scroll;
                 } else if (wheel(w, g.down, 0, -dx / kNotchDip, 0)) {
-                    w.releasePressed();
                     g.touch = Gtk::Touch::HScroll;
                     g.last = p;
                     return;
                 } else {
+                    press(w, g.down, MouseButton::Left, 1);   // a slider / the seek bar: pressed where the finger came down
                     g.touch = Gtk::Touch::Drag;
                 }
             }
@@ -340,8 +337,15 @@ struct WindowGtkAccess {
             stopLongPress(w);
             const auto kind = g.touch;
             g.touch = Gtk::Touch::None;
+            if (kind == Gtk::Touch::Pending) {   // a tap: the press now, where the finger came down
+                const bool dbl = now - g.lastTapAt <= kDoubleTapMs && std::abs(g.down.x - g.lastTap.x) <= kDoubleTapDip &&
+                                 std::abs(g.down.y - g.lastTap.y) <= kDoubleTapDip;
+                press(w, g.down, MouseButton::Left, dbl ? 2 : 1);
+                g.lastTapAt = dbl ? -1e9 : now;
+                g.lastTap = g.down;
+            }
             if (kind == Gtk::Touch::Pending || kind == Gtk::Touch::Drag) {
-                release(w, p, MouseButton::Left);
+                release(w, kind == Gtk::Touch::Pending ? g.down : p, MouseButton::Left);
                 w.updateHover(nullptr);   // no pointer stays behind a lifted finger
             } else if (kind == Gtk::Touch::Scroll || kind == Gtk::Touch::HScroll) {
                 g.samples.push_back({now, p});
@@ -380,7 +384,6 @@ struct WindowGtkAccess {
         g.touch = Gtk::Touch::LongPressed;
         g.lastTapAt = -1e9;
         try {
-            w.releasePressed();   // the left press is withdrawn; a right click instead
             press(w, g.down, MouseButton::Right, 1);
             release(w, g.down, MouseButton::Right);
             android::callVoid("haptic", "()V");

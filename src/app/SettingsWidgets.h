@@ -150,20 +150,13 @@ public:
         for (auto& t : texts_) w += std::ceil(t.measure().w) + 24;
         return w;
     }
-    // Chosen on release over the pressed segment, like a button: a touch that turns into a scroll (the window
-    // withdraws the press) changes nothing.
     bool onMouseDown(const ui::MouseEvent& e) override {
-        pressedSeg_ = segmentAt(e.pos.x);
-        return pressedSeg_ >= 0;
-    }
-    void onMouseUp(const ui::MouseEvent& e) override {
         const int i = segmentAt(e.pos.x);
-        const bool hit = i >= 0 && i == pressedSeg_ && e.pos.y >= rect().y && e.pos.y <= rect().bottom();
-        pressedSeg_ = -1;
-        if (!hit || i == selected_) return;
+        if (i < 0) return false;
         selected_ = i;
         if (onChange) onChange(i);
         invalidate();
+        return true;
     }
     void onMouseMove(const ui::MouseEvent& e) override {
         const int i = segmentAt(e.pos.x);
@@ -215,7 +208,6 @@ public:
     }
 
 private:
-    int pressedSeg_ = -1;
     int segmentAt(float px) const {
         const Rect r = rect().center(naturalWidth(), 32);
         float x = r.x + 2;

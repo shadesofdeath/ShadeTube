@@ -92,6 +92,7 @@ public:
 private:
     friend class NavBox;
     friend class NavGroup;
+    friend class BottomNav;   // the phone's "Daha fazla" menu: the same pages
     void setFolderOpen(const std::string& folderId, bool open);   // Settings::expandedFolders, then refresh()
     SidebarRow* rowAt(gfx::Point windowPos) const;
     std::vector<ui::Button*> navButtons() const;   // the page entries, top to bottom (Ayarlar last)
@@ -286,6 +287,7 @@ public:
 
 private:
     int itemAt(float x) const;
+    std::vector<ui::Button*> moreButtons() const;   // the sidebar's pages behind "Daha fazla" (Ayarlar last)
     int pressed_ = -1;
 };
 
