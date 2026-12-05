@@ -276,7 +276,11 @@ public:
         tintA_.snap(0);
         invalidate();
     }
-    float preferredHeight(float) override { return std::max(212.f, 4 * rowH()); }
+    // Four song rows high (the list beside it), taller when the title needs it: the artwork, the title (one or two
+    // lines) clear of the play button's top, then the kind's row level with the button.
+    float preferredHeight(float w) override {
+        return std::max(baseHeight(), 2 * paddingFor(w) + artSizeFor(w) + 16 + titleHeight(w) + kPlayRise);
+    }
 
     void paint(Canvas& c) override {
         const Rect r = rect();
@@ -302,19 +306,18 @@ public:
         }
         const float pad = padding();
         const float tw = r.w - 2 * pad;
-        title_.setStyle(type::displayS.withSize(r.w >= 400 ? 32.f : 26.f));
-        const float th = std::ceil(title_.measure(tw).h);
-        float y = art.bottom() + 16;
-        c.text(title_, {r.x + pad - 1, y, tw, th + 4}, col.fgPrimary);
-        y += th + 10;
-        // What it is (a hairline pill) and its line, beside the play button.
+        const float th = titleHeight(r.w);
+        c.text(title_, {r.x + pad - 1, art.bottom() + 16, tw, th + 4}, col.fgPrimary);
+        // What it is (a hairline pill) and its line, level with the play button at the bottom (preferredHeight keeps
+        // the title above both, #22).
+        const float y = r.bottom() - pad - 30;
         const float kw = std::ceil(kind_.measure().w) + 16;
         const Rect pill{r.x + pad, y, kw, 20};
         c.strokePill(pill.inset(0.5f), col.hairStrong);
         c.text(kind_, pill.inset(8, 0), col.fgSecondary, gfx::VAlign::Center);
         float sx = pill.right() + 10;
         if (e_.ai) sx += badge::draw(c, sx, pill.cy(), badge::aiLabel(), badge::Tone::Neutral) + 10;   // İçerik filtreleri
-        const float sw = r.right() - pad - 48 - 12 - sx;
+        const float sw = (e_.play ? playRect().x - 12 : r.right() - pad) - sx;
         if (!sub_.empty() && sw > 24) c.text(sub_, {sx, y, sw, 20}, col.fgSecondary, gfx::VAlign::Center);
         if (e_.play)
             ui::card::paintPlay(c, playRect(), {h, playHot_.value(), playPress_.value()}, accent().base, accent().hover,
@@ -385,11 +388,21 @@ public:
     }
 
 private:
-    float padding() const { return rect().w >= 360 ? 24.f : 18.f; }
+    // The play button's top above the card's bottom padding (it sits 4 DIP into it, 48 high), plus 4 DIP of air.
+    static constexpr float kPlayRise = 48;
+    static float baseHeight() { return std::max(212.f, 4 * rowH()); }
+    static float paddingFor(float w) { return w >= 360 ? 24.f : 18.f; }
+    // The artwork's side, from the base height (a taller card for a long title keeps it).
+    static float artSizeFor(float w) { return std::clamp(baseHeight() - 2 * paddingFor(w) - 80, 64.f, 112.f); }
+    float padding() const { return paddingFor(rect().w); }
+    // The title (two lines at most) in the card's width: its style for that width and its height.
+    float titleHeight(float w) {
+        title_.setStyle(type::displayS.withSize(w >= 400 ? 32.f : 26.f));
+        return std::ceil(title_.measure(std::max(0.f, w - 2 * paddingFor(w))).h);
+    }
     Rect artRect() const {
         const Rect r = rect();
-        const float pad = padding();
-        const float s = std::clamp(r.h - 2 * pad - 80, 64.f, 112.f);
+        const float pad = padding(), s = artSizeFor(r.w);
         return {r.x + pad, r.y + pad, s, s};
     }
     Rect playRect() const {
