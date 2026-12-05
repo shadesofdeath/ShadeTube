@@ -167,7 +167,7 @@ double CoverBackdrop::paint(Canvas& c, const Rect& r, const catalog::Track* t, b
     const double next = drifting ? std::max(1.0, kDriftStepMs - (now - lastRender_)) : 0.0;
     const bool grain = Settings::get().grain;
     if (grain) ensureGrain(c);
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(ST_SKIA)
     if (field_ && paintPlate(c, r, grain)) return next;
 #endif
     if (field_) {
@@ -182,7 +182,7 @@ double CoverBackdrop::paint(Canvas& c, const Rect& r, const catalog::Track* t, b
     return next;
 }
 
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(ST_SKIA)
 bool CoverBackdrop::paintPlate(Canvas& c, const Rect& r, bool grain) {
     const float s = c.scale();
     const int pw = static_cast<int>(std::lround(r.w * s)), ph = static_cast<int>(std::lround(r.h * s));
@@ -223,7 +223,7 @@ void CoverBackdrop::release() {
     life_.renew();
     field_.Reset();
     grainTile_.Reset();
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(ST_SKIA)
     plate_.reset();
 #endif
     texels_.clear();
