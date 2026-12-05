@@ -10,13 +10,21 @@
 //              base, unreadable text, a file too large, a keys-only file, a guessed base, names
 //   store      the custom theme folder: save / reload / duplicate names / remove, import good and broken files (nothing
 //              written for a refused one), a broken file next to good ones, slugs
-//   theme_test
+//   corners    "Köşe yuvarlaklığı" (gfx/Corners.h): the value -> the radii (0 square, 2 the tokens, 8 the old Yuvarlak,
+//              the proportions from 8 up, steady growth, clamping), the value -> Windows' corner preference / radius,
+//              the old "cornerStyle" in settings.json read as 0 / 2 / 8 and written back as "cornerRadius"
+//   theme_test (Windows and Linux)
 #include "app/ThemeStore.h"
+#include "core/Settings.h"
+#include "gfx/Corners.h"
 #include "gfx/ThemeSpec.h"
 #include "core/Utf.h"
 
-#include <windows.h>
+#include "../TestEnv.h"
 
+#include <nlohmann/json.hpp>
+
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -359,17 +367,102 @@ void testStore() {
     CHECK(ThemeStore::slug(std::string(100, 'a')).size() == 40);
 }
 
+bool same(const Radii& a, const Radii& b, float eps = 1e-4f) {
+    const float Radii::*all[] = {&Radii::surface, &Radii::art,   &Radii::badge, &Radii::tooltip,       &Radii::menu,
+                                 &Radii::dialog,  &Radii::toast, &Radii::field, &Radii::scrollbarThumb};
+    for (const auto f : all)
+        if (std::abs(a.*f - b.*f) > eps) return false;
+    return true;
+}
+
+// A settings.json loaded and saved again (the profile is this test's folder): the value read, -100 when the saved file
+// does not hold it as "cornerRadius". Before loading the value is 7 (what load() leaves alone stays).
+int loadCorners(const std::string& json, bool* wroteOld = nullptr) {
+    auto& s = Settings::get();
+    s.cornerRadius = 7;
+    writeFile(g_dir / L"profile" / L"settings.json", json);
+    s.load();
+    const int v = s.cornerRadius;
+    s.save();
+    std::string text;
+    readSmallFile(g_dir / L"profile" / L"settings.json", text, 1 << 20);
+    const auto saved = nlohmann::json::parse(text, nullptr, false);
+    const bool ok = saved.is_object() && saved.value("cornerRadius", -100) == v;
+    if (wroteOld) *wroteOld = saved.is_object() && saved.contains("cornerStyle");
+    return ok ? v : -100;
+}
+
+void testCorners() {
+    using namespace corners;
+    // The tokens (Radii's defaults are tokens.dark.json's radius.*) and odd ones: 2 gives them exactly.
+    const Radii tokens{};
+    const Radii odd{3, 5, 7, 1, 2, 4, 6, 8, 0.5f};
+    CHECK(same(radiiFor(kDefault, tokens), tokens));
+    CHECK(same(radiiFor(kDefault, odd), odd));
+    CHECK(same(radiiFor(kSharp, tokens), {0, 0, 0, 0, 0, 0, 0, 0, 0}));
+    // 8 = the old Yuvarlak, 16 twice that (the proportions of 8 from there on).
+    const Radii round{8, 6, 4, 6, 8, 12, 8, 6, 3};
+    CHECK(same(radiiFor(kRound, tokens), round));
+    CHECK(same(radiiFor(16, tokens), {16, 12, 8, 12, 16, 24, 16, 12, 6}));
+    CHECK(same(radiiFor(12, tokens), {12, 9, 6, 9, 12, 18, 12, 9, 4.5f}));
+    // In between: from 0 to the tokens at 2, from the tokens to Yuvarlak at 8 (straight lines).
+    CHECK(same(radiiFor(1, tokens), {1, 1, 1, 1, 1, 1, 1, 1, 0.5f}));
+    CHECK(same(radiiFor(5, tokens), {5, 4, 3, 4, 5, 7, 5, 4, 2}));
+    // Surface, menu and toast are the value itself, all the way; nothing ever shrinks as the value grows.
+    bool exact = true, growing = true;
+    for (int v = kMin; v <= kMax; ++v) {
+        const Radii r = radiiFor(v, tokens);
+        exact = exact && r.surface == static_cast<float>(v) && r.menu == r.surface && r.toast == r.surface;
+        if (v > kMin) {
+            const Radii p = radiiFor(v - 1, tokens);
+            growing = growing && r.art >= p.art && r.badge >= p.badge && r.tooltip >= p.tooltip &&
+                      r.dialog >= p.dialog && r.field >= p.field && r.scrollbarThumb >= p.scrollbarThumb &&
+                      r.surface > p.surface;
+        }
+    }
+    CHECK(exact);
+    CHECK(growing);
+    // Outside 0..16: clamped.
+    CHECK(same(radiiFor(-3, tokens), radiiFor(0, tokens)) && same(radiiFor(40, tokens), radiiFor(16, tokens)));
+    CHECK(clamp(-1) == 0 && clamp(7) == 7 && clamp(17) == 16);
+
+    // Windows' three window radii: 0 square (DWMWCP_DONOTROUND 1), 1..5 small (DWMWCP_ROUNDSMALL 3, 4 px), 6 and up
+    // the largest (DWMWCP_ROUND 2, 8 px).
+    CHECK(dwmPreference(0) == 1 && dwmRadius(0) == 0);
+    bool fourPx = true, eightPx = true;
+    for (int v = 1; v <= 5; ++v) fourPx = fourPx && dwmPreference(v) == 3 && dwmRadius(v) == 4;
+    for (int v = 6; v <= 16; ++v) eightPx = eightPx && dwmPreference(v) == 2 && dwmRadius(v) == 8;
+    CHECK(fourPx);
+    CHECK(eightPx);
+    CHECK(dwmPreference(-4) == 1 && dwmPreference(99) == 2);
+
+    // Settings: the old three names, the new key, its range; written back as "cornerRadius" only.
+    CHECK(Settings::cornerRadiusFromStyle("sharp") == 0 && Settings::cornerRadiusFromStyle("default") == 2 &&
+          Settings::cornerRadiusFromStyle("round") == 8 && Settings::cornerRadiusFromStyle("") == 2 &&
+          Settings::cornerRadiusFromStyle("Round") == 2);
+    bool old = true;
+    CHECK(loadCorners(R"({"cornerStyle": "sharp"})", &old) == 0 && !old);
+    CHECK(loadCorners(R"({"cornerStyle": "default"})", &old) == 2 && !old);
+    CHECK(loadCorners(R"({"cornerStyle": "round"})", &old) == 8 && !old);
+    CHECK(loadCorners(R"({"cornerStyle": "round", "cornerRadius": 12})") == 12);   // the new key wins
+    CHECK(loadCorners(R"({"cornerRadius": 5})") == 5);
+    CHECK(loadCorners(R"({"cornerRadius": 40})") == 16);
+    CHECK(loadCorners(R"({"cornerRadius": -3})") == 0);
+    CHECK(loadCorners(R"({"volume": 0.5})") == 7);   // neither key: the value stays (the default 2 in a real run)
+    CHECK(loadCorners(R"({"cornerStyle": "bogus"})") == 2);
+}
+
 } // namespace
 
 int main() {
-    SetConsoleOutputCP(CP_UTF8);
+    testenv::utf8Console();
     // Per process: two checkouts running their tests at the same time must not share (and wipe) one folder.
-    wchar_t tmp[MAX_PATH];
-    GetTempPathW(MAX_PATH, tmp);
-    g_dir = fs::path(tmp) / (L"shadetube-theme-test-" + std::to_wstring(GetCurrentProcessId()));
+    g_dir = testenv::tempDir() / ("shadetube-theme-test-" + std::to_string(testenv::pid()));
     std::error_code ec;
     fs::remove_all(g_dir, ec);
-    fs::create_directories(g_dir, ec);
+    fs::create_directories(g_dir / L"profile", ec);
+    // Settings (the corners' migration) read and write this run's own profile, never the user's.
+    testenv::setEnv("SHADETUBE_DATA_DIR", g_dir / L"profile");
 
     testColors();
     testTokens();
@@ -379,6 +472,7 @@ int main() {
     testAccent();
     testImport(store);
     testStore();
+    testCorners();
 
     fs::remove_all(g_dir, ec);
     if (g_failures) {

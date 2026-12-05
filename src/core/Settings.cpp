@@ -19,6 +19,10 @@ Settings& Settings::get() {
     return instance;
 }
 
+int Settings::cornerRadiusFromStyle(const std::string& style) {
+    return style == "sharp" ? 0 : style == "round" ? 8 : 2;
+}
+
 template <class T>
 static void read(const json& j, const char* key, T& out) {
     if (auto it = j.find(key); it != j.end() && !it->is_null()) {
@@ -65,7 +69,13 @@ void Settings::load() {
     read(j, "micaBackdrop", micaBackdrop);
     read(j, "themeDark", themeDark);
     read(j, "themeLight", themeLight);
-    read(j, "cornerStyle", cornerStyle);
+    // "Köşe yuvarlaklığı": older files have the three-way "cornerStyle" (read as 0 / 2 / 8, then no longer written).
+    if (auto c = j.find("cornerRadius"); c != j.end() && c->is_number()) {
+        read(j, "cornerRadius", cornerRadius);
+    } else if (auto old = j.find("cornerStyle"); old != j.end() && old->is_string()) {
+        cornerRadius = cornerRadiusFromStyle(old->get<std::string>());
+    }
+    cornerRadius = std::clamp(cornerRadius, 0, 16);
     read(j, "uiFont", uiFont);
     read(j, "downloadsDir", downloadsDir);
     read(j, "downloadMp3Kbps", downloadMp3Kbps);
@@ -223,7 +233,7 @@ void Settings::save() const {
         {"micaBackdrop", micaBackdrop},
         {"themeDark", themeDark},
         {"themeLight", themeLight},
-        {"cornerStyle", cornerStyle},
+        {"cornerRadius", cornerRadius},
         {"uiFont", uiFont},
         {"downloadsDir", downloadsDir},
         {"downloadMp3Kbps", downloadMp3Kbps},

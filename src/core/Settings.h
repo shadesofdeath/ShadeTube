@@ -66,7 +66,9 @@ struct Settings {
     // Theme studio (app/ThemeStudio): the theme each mode uses (a preset id or "user:<file>"), corners, the UI font.
     std::string themeDark = "dark";
     std::string themeLight = "light";
-    std::string cornerStyle = "default"; // "sharp" | "default" | "round"
+    // "Köşe yuvarlaklığı", 0..16 px (gfx/Corners.h). Files from before it hold "cornerStyle" sharp / default / round:
+    // read as 0 / 2 / 8 (cornerRadiusFromStyle), written back as "cornerRadius".
+    int cornerRadius = 2;
     std::string uiFont;                  // "" = the bundled Bricolage Grotesque, else an installed family name
 
     // Misc
@@ -217,6 +219,8 @@ struct Settings {
     bool genreLookup = true;
 
     static Settings& get();
+    // The old corner styles as a "Köşe yuvarlaklığı" value: sharp 0, round 8, anything else (default) 2.
+    static int cornerRadiusFromStyle(const std::string& style);
     void load();
     void save() const;
     void markDirty();

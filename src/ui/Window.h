@@ -33,6 +33,9 @@ struct WindowOptions {
     bool maximized = false;
     float zoom = 1.f;            // user zoom on top of the monitor DPI (see Window::setZoom)
     bool backdrop = false;       // Windows 11 Mica behind a translucent client area (Window::setBackdrop)
+    // The window's own corners follow Ayarlar › Görünüm › Köşe yuvarlaklığı (gfx::Theme::cornerRadius(); the main
+    // window, the mini player, the video window): Window::applyCorners. Without it they are the system's default.
+    bool themeCorners = false;
 };
 
 class Overlay;
@@ -198,11 +201,18 @@ public:
     // again when it leaves; the saved placement (GetWindowPlacement) is only right again after it left.
     void setFullscreen(bool on);
     bool isFullscreen() const { return fullscreen_; }
-    // The radius (DIPs) the system rounds the window's corners with now; 0 = square. Windows 11 rounds a normal window
-    // by 8 px at 96 DPI (DWMWCP_DEFAULT), not a maximized or full-screen one; Windows 10 never. Linux: GTK's client-side
-    // window (its own theme rounds by 8 px; at the top corners, the bottom ones are square), not when maximized, tiled,
-    // full screen or without a compositor (solid-csd). The edge light (app/EdgeLight) turns its corners with it.
+    // The radius (DIPs) the system rounds the window's corners with now; 0 = square. Never a maximized or full-screen
+    // window. Windows 11: a themeCorners window by DWM's radius for "Köşe yuvarlaklığı" (0 / 4 / 8 px at 96 DPI:
+    // gfx::corners::dwmRadius), another one by DWM's default 8 px; Windows 10 never. Linux: GTK's client-side window
+    // (window.csd), a themeCorners one by the value itself (all four corners), another one by GTK's own 8 px (its top
+    // corners), not when tiled or without a compositor (solid-csd). The edge light (app/EdgeLight) turns with it.
     float cornerRadius() const;
+    // A themeCorners window: its corners to the current "Köşe yuvarlaklığı" (Windows: DWMWA_WINDOW_CORNER_PREFERENCE,
+    // gfx::corners::dwmPreference; Linux: the CSS border-radius of its window.csd), repainted. Nothing for another one
+    // or in full screen (square there; leaving it calls this again).
+    void applyCorners();
+    // The value changed (app/ThemeStudio): applyCorners() on every window.
+    static void cornersChanged();
     bool isActive() const { return active_; }
     void minimize();
     void toggleMaximize();
@@ -379,6 +389,7 @@ private:
     float scale_ = 1.f;                // pixels per DIP (the surface scale times the zoom)
     double areaWakeAt_ = 1e300;        // invalidateAfterShown(ms, area): when, and the areas (addDirtyArea)
     std::vector<Rect> wakeAreas_;
+    void loadCss();                    // the window's style sheet: its background, "Köşe yuvarlaklığı" (applyCorners)
     friend struct WindowGtkAccess;
 #endif
     WindowOptions options_;
@@ -412,6 +423,7 @@ private:
     bool backdropOn_ = false;       // wanted, available and live: DWM Mica + translucent base surface
     bool dwmOffPending_ = false;    // DWM backdrop goes off once the next (opaque) frame is up
     bool fullscreen_ = false;       // setFullscreen(): what to go back to
+    bool themeCorners_ = false;     // WindowOptions::themeCorners (applyCorners)
 #ifdef __APPLE__
     bool macTrafficLights_ = false; // leadingCaptionWidth()
 #endif

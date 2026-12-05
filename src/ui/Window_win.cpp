@@ -209,6 +209,8 @@ Window::Window(const WindowOptions& options) : options_(options) {
     }
 
     applyTheme();
+    themeCorners_ = options.themeCorners;
+    applyCorners();
 
     zoom_ = std::clamp(options.zoom, 0.5f, 3.f);
     tipMaterial_ = std::make_unique<Acrylic>();
@@ -598,8 +600,10 @@ void Window::setFullscreen(bool on) {
     } else {
         fullscreen_ = false;
         SetWindowLongW(hwnd_, GWL_STYLE, savedStyle_);
-        const DWORD standard = 0;   // DWMWCP_DEFAULT
-        DwmSetWindowAttribute(hwnd_, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &standard, sizeof standard);
+        // Back to its corners: "Köşe yuvarlaklığı"'s for a themeCorners window, else DWM's default.
+        const DWORD corners = themeCorners_ ? static_cast<DWORD>(gfx::corners::dwmPreference(gfx::Theme::get().cornerRadius()))
+                                            : 0 /* DWMWCP_DEFAULT */;
+        DwmSetWindowAttribute(hwnd_, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &corners, sizeof corners);
         SetWindowPos(hwnd_, nullptr, savedRect_.left, savedRect_.top, savedRect_.right - savedRect_.left,
                      savedRect_.bottom - savedRect_.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
         if (savedMaximized_) SendMessageW(hwnd_, WM_SYSCOMMAND, SC_MAXIMIZE, 0);
@@ -608,12 +612,26 @@ void Window::setFullscreen(bool on) {
     invalidate();
 }
 
-// Windows 11 (build 22000+) rounds top-level windows (DWMWCP_DEFAULT: 8 px at 96 DPI, scaled with the monitor's DPI;
-// the user zoom is ours, so fewer / more DIPs); a maximized window and the full screen (DWMWCP_DONOTROUND) are square,
-// and Windows 10 never rounds.
+// Windows 11 (build 22000+) rounds top-level windows by the radius of their DWMWA_WINDOW_CORNER_PREFERENCE (scaled with
+// the monitor's DPI; the user zoom is ours, so fewer / more DIPs): a themeCorners window's follows "Köşe yuvarlaklığı"
+// (0 / 4 / 8 px), another one has DWM's default (8 px). A maximized window and the full screen (DWMWCP_DONOTROUND) are
+// square, and Windows 10 never rounds.
 float Window::cornerRadius() const {
     if (!hwnd_ || windowsBuild() < 22000 || fullscreen_ || isMaximized()) return 0.f;
-    return 8.f * dpiScale() / scale();
+    const float px = themeCorners_ ? gfx::corners::dwmRadius(gfx::Theme::get().cornerRadius()) : 8.f;
+    return px * dpiScale() / scale();
+}
+
+// With its custom chrome (WM_NCCALCSIZE) Windows 11 leaves the main window square unless it is asked for a radius.
+void Window::applyCorners() {
+    if (!hwnd_ || !themeCorners_ || fullscreen_) return;
+    const DWORD pref = static_cast<DWORD>(gfx::corners::dwmPreference(gfx::Theme::get().cornerRadius()));
+    DwmSetWindowAttribute(hwnd_, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &pref, sizeof pref);
+    invalidate();
+}
+
+void Window::cornersChanged() {
+    for (Window* w : allWindows()) w->applyCorners();
 }
 
 // Animation time of the frame about to be drawn: the vblank it is shown at, on DWM's refresh grid. Frames start

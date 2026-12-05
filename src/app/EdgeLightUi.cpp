@@ -66,6 +66,7 @@ void paintCorner(gfx::Canvas& c, const Perimeter& edge, const Piece& piece, floa
     if (a <= 0.002f) return;
     c.pushClip(edge.cornerBox(piece.segment));
     for (const edgelight::Band& band : edgelight::kBands) {
+        if (edge.squareBand(band.inset1)) continue;   // a corner tighter than the band: the edges' bands meet there
         const edgelight::CornerArc arc = edge.arc(piece.segment, (band.inset0 + band.inset1) * 0.5f);
         c.arc(arc.center, arc.radius, arc.startDeg + 90.f * piece.t0, 90.f * (piece.t1 - piece.t0),
               edgelight::beamColor(accent, a * band.alpha), band.inset1 - band.inset0);
@@ -88,7 +89,8 @@ void EdgeLightView::paint(gfx::Canvas& c, ui::Window& window) {
     light_.step(ui::frame::now(), edgelight::decide(in));
     if (!light_.visible() && !light_.animating()) return;
 
-    const Perimeter edge(window.clientRect(), std::max(window.cornerRadius(), edgelight::kMinRadius));
+    // The window's real corners ("Köşe yuvarlaklığı" on both platforms: DWM's 0 / 4 / 8 px, GTK's any radius).
+    const Perimeter edge(window.clientRect(), window.cornerRadius());
     const float length = edge.length(), beam = edgelight::beamLength(length);
     if (!(beam > 0)) return;
     const float head = static_cast<float>(light_.phase()) * length;

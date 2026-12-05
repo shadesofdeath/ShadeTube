@@ -1919,13 +1919,43 @@ under three rows. `app/Shell` (`Sidebar::layout`) now budgets the height, top to
   writes the theme on screen with its display name. **A broken file never bricks the UI**: files in `themes\` that fail
   the strict parse are left out (logged); a chosen theme that is gone or broken falls back to the mode's default (saved)
   with a toast once the window is up; built-in presets parse leniently.
-- **Corners** (`Settings.cornerStyle`: `sharp` / `default` / `round`): `gfx::radii()` (`Theme::setCornerStyle`, bumps the
-  generation). Default = the tokens' `radius.*` (`surface`, `art`, `badge`, `tooltip`, `menu`, `dialog`, `toast`, `field`,
-  `scrollbarThumb`; `art` and `field` are new tokens), Sharp = 0, Round = 8 / 6 / 4 / 6 / 8 / 12 / 8 / 6 / 3. Pills and
-  circles never change. `metrics::radiusSurface` is now a reference to the live `radii().surface`. The shared widgets and
-  pages (cards, rows, covers, skeletons, badges, menus, dialogs, toasts, tooltips, fields, the scrollbar, the focus ring of
-  a Rect) read `gfx::radii()`, and so does Now Playing (covers `art`, skeleton bars `badge`, the time tip `tooltip`); the
+- **Corners** (*Köşe yuvarlaklığı*: a slider 0..16 px in whole steps with its value, live; `Settings.cornerRadius`,
+  default 2): `gfx::radii()` (`Theme::setCornerRadius`, bumps the generation; `gfx/Corners.h`, pure). It replaced the
+  three-way *Köşeler* (Keskin / Varsayılan / Yuvarlak): 0 is Keskin (all 0), 2 Varsayılan (exactly the tokens'
+  `radius.*`: `surface`, `art`, `badge`, `tooltip`, `menu`, `dialog`, `toast`, `field`, `scrollbarThumb`; `art` and
+  `field` are new tokens), 8 Yuvarlak (8 / 6 / 4 / 6 / 8 / 12 / 8 / 6 / 3). Every field keeps the proportion Yuvarlak
+  gives it at 8 (surface, menu, toast v; dialog 1.5 v; art, tooltip, field 0.75 v; badge 0.5 v; the scrollbar thumb
+  3/8 v): exactly so from 8 up (16: 16 / 12 / 8 / 12 / 16 / 24 / 16 / 12 / 6), from 0 to 2 the tokens grow from 0,
+  from 2 to 8 each field goes in a straight line from its token to its Yuvarlak value (so surface, menu and toast are v
+  all the way, and nothing shrinks as v grows). Pills and circles (buttons, switches, chips) never change.
+  `metrics::radiusSurface` is a reference to the live `radii().surface`. The shared widgets and pages (cards, rows,
+  covers, skeletons, badges, menus, dialogs, toasts, tooltips, fields, the scrollbar, the focus ring of a Rect) read
+  `gfx::radii()`, and so does Now Playing (covers `art`, skeleton bars `badge`, the time tip `tooltip`); the
   full-screen lyrics, the mini player and Home keep their own literals.
+  - *The windows' own corners* follow the value live on the main window, the mini player and the video window
+    (`WindowOptions::themeCorners`, `Window::applyCorners`, `Window::cornersChanged()` from `themes::setCornerRadius`).
+    Windows 11 rounds a window by one of three radii only (`DWMWA_WINDOW_CORNER_PREFERENCE`,
+    `gfx::corners::dwmPreference`): 0 → `DWMWCP_DONOTROUND`, 1-5 → `DWMWCP_ROUNDSMALL` (4 px at 96 DPI), 6 and up →
+    `DWMWCP_ROUND` (8 px, its largest), which the slider's description says ("up to the most the system allows"). With
+    its custom chrome (`WM_NCCALCSIZE`) the main window used to ask for nothing and stayed square while everything in it
+    was rounded (the owner saw "rounded, but the sharp corner shows behind it"); the mini player and the video window
+    asked for `DWMWCP_ROUNDSMALL` always. Leaving full screen restores this preference (no longer `DWMWCP_DEFAULT`). On
+    Linux GTK draws the client-side window's corners from the CSS `border-radius` of `window.csd` and clips the content
+    to it (its own theme: 8 px, top corners only), so `Window::loadCss` gives a `themeCorners` window (class
+    `shadetube-corners`) the value itself in logical px on all four corners, and 0 where GTK squares them too
+    (maximized, full screen, tiled, `solid-csd`: no compositor). `Window::cornerRadius()` reports the radius the system
+    really draws (0 / 4 / 8 px · DPI on Windows, the value on Linux), which the edge light (3.96) turns with.
+  - *Older files*: `settings.json`'s `cornerStyle` sharp / default / round is read as 0 / 2 / 8 when there is no
+    `cornerRadius` (`Settings::cornerRadiusFromStyle`) and no longer written. Theme files (import / export, the custom
+    themes) never carried a corner style, so there is nothing to map there. `SHADETUBE_THEME_DEMO`'s step is
+    `corners:<0..16>` (the old names still work).
+  - *Tests*: `theme_test` (now built and run on Linux too): the value → radii (0, the tokens at 2, Yuvarlak at 8, 12,
+    16, the straight lines between, surface = v and nothing shrinking at every step, clamping), the value → DWM
+    preference / radius at every value, and the migration through a real `settings.json` load and save in the test's
+    own profile (each old name, the new key winning, its range, written back as `cornerRadius` only). Real windows
+    captured on Windows 11 in front of a white form at 0 / 2 / 8 / 16 (175 % DPI): square, 7 px, 14 px, 14 px on all
+    four corners, `DWMWA_WINDOW_CORNER_PREFERENCE` reading back 1 / 3 / 2 / 2; on Linux an xvfb capture with a small
+    compositing manager (so GTK rounds at all) at 16.
 - **UI font** (`Settings.uiFont`: "" = the bundled Bricolage Grotesque): the font dialog lists the bundled font, Segoe UI
   Variable (Segoe UI on Windows 10) and every installed family usable for text (`Fonts::installedFamilies()`: no symbol
   fonts, Latin letters present; enumerated once when the dialog first opens: 74 of 80 families in 16 ms on the development
@@ -4006,8 +4036,8 @@ and `app/RecognizeUi` (`Recognize.h`).
   pointer hides with it.
 - **Full screen** (F, F11, double click, the button): `Window::setFullscreen` as browsers do it: a maximized window is
   restored first, `WS_CAPTION | WS_THICKFRAME` go, the window covers its monitor (`DWMWCP_DONOTROUND`), the NC hit test
-  answers `HTCLIENT` (no resize borders, caption drag or snap layouts); leaving restores style, rect and maximized
-  state. `App::saveMainPlacement` leaves it first, so the saved placement is never the monitor.
+  answers `HTCLIENT` (no resize borders, caption drag or snap layouts); leaving restores style, rect, maximized state
+  and the corners (*Köşe yuvarlaklığı*'s preference, 3.35). `App::saveMainPlacement` leaves it first, so the saved placement is never the monitor.
 - **The tap** (`audio/Spectrum`): the engine already pushed the mono mix of every device block (after the crossfade and
   the equalizer, before the volume; shared and exclusive output, any source: songs, files, stations, episodes) for the
   spectrum strip. Its history is now 4096 samples in a seqlock (an odd sequence while a push writes; atomics with relaxed
@@ -6361,11 +6391,14 @@ faint glow a few DIPs inward.
   window have their own roots and never paint it. Same code on Windows (Direct2D) and Linux (cairo).
 - **The edge** (`edgelight::Perimeter`): the client rectangle as a rounded rectangle walked clockwise from the top
   edge's left end, eight segments (four edges, four quarter-circle corners), a position being DIPs along it. Its
-  corners are the window's (`ui::Window::cornerRadius()`): Windows 11 rounds a normal window by 8 px at 96 DPI (DWM's
-  default, scaled with the monitor's DPI; in DIPs divided by the user zoom), not a maximized or full-screen one, and
-  Windows 10 never; on Linux GTK's own theme rounds a client-side window (`window.csd`, 8 px) unless it is maximized,
-  tiled, full screen or `solid-csd` (no compositor), read from the window's style classes. Where the window is square
-  the path still turns with 6 DIPs (the glow needs a positive radius; the corner's outermost pixels stay dark).
+  corners are the window's real ones (`ui::Window::cornerRadius()`, *Köşe yuvarlaklığı*, 3.35): on Windows 11 DWM's
+  radius for the value, 0 / 4 / 8 px at 96 DPI (scaled with the monitor's DPI; in DIPs divided by the user zoom), none
+  for a maximized or full-screen window or on Windows 10; on Linux the value itself, GTK rounding the client-side window
+  with it unless it is maximized, tiled, full screen or `solid-csd` (no compositor), read from the window's style
+  classes. A band deeper than the corner is round (`Perimeter::squareBand`: a square window, Windows' 4 px for the
+  outer glow) turns square: no arc, the four edges' bands meeting as a pinwheel, each from its inset into the corner
+  it comes from (holding that corner's square) to its depth before the next, so the light fills the corner without an
+  overlap or a gap.
 - **The beam**: 12 % of the perimeter, 160-480 DIPs (never more than 40 %); brightness along it (`tailAlpha`) rises
   smoothly over its first 8 % (no hard tip), then falls as (1 − x)² to 0. Three bands from the edge inward: the line
   (1.75 DIP) and a glow at 28 % then 9 % of it, 5.5 DIPs deep in all. At the head the line is the accent at 55 % (dark
@@ -6422,7 +6455,9 @@ faint glow a few DIPs inward.
 - **Tests**: `edgelight_test` (5.2; offline, Windows and Linux): the path (lengths, every point on the outline, unit
   tangents, continuity at the eight seams and everywhere, the inset bands, square corners, a clamped radius); pieces
   of an interval across the lap's end, corner arcs in `Canvas::arc`'s terms meeting the edges, corner boxes and edge
-  bands; the areas hold every band of the beam and the step ahead; the beam's length and tail; the 600 ms colour
+  bands; the areas hold every band of the beam and the step ahead; square and 4 px corners (which bands turn square,
+  their pinwheel covering each corner's ring exactly once and nothing outside it, all in the areas); the beam's length
+  and tail; the 600 ms colour
   cross-fade at 30 fps (no step back, at most a quarter per frame, the new colour at the end); the decision for
   playing / paused / stopped / minimized / hidden / animations off / reduce motion / full screen / setting off; the
   fades, the lap time (where the head is after 6 s, 2 s and 24 s, in 50 ms and 25 ms frames), late frames and gaps.
@@ -6443,8 +6478,8 @@ faint glow a few DIPs inward.
   to every `assets/i18n/*.json`.
 - Design values come from the tokens (`assets/tokens`) and the existing components. **Don't invent new radii or
   colors**: surfaces 2 px, controls pill/circle, hairlines instead of shadows (menus, toasts and dialogs use the
-  `shadow*` / `scrim` tokens). Both themes must work. Corner radii are read at paint time from `gfx::radii()` (the
-  corner style changes them live, 3.35), never written as literals; colors only from the palette (every
+  `shadow*` / `scrim` tokens). Both themes must work. Corner radii are read at paint time from `gfx::radii()` (*Köşe
+  yuvarlaklığı* changes them live, 3.35), never written as literals; colors only from the palette (every
   preset and custom theme must work, not just the default dark / light).
 - Keyboard: interactive widgets set `focusable = true`, return `activatable() = true` and implement `onActivate()`
   (Enter/Space); give `focusShape()` / `focusRect()` when the default (rect, radius 2) is wrong. Never paint focus
@@ -6548,7 +6583,7 @@ Console programs under `build\<Config>\tests\<module>\`; they print each check a
 | `library_test` | Library views (`app/LibrarySort`): settings values, every sort key and its fallbacks, pinned items, stable ties, Turkish collation, folders (in place / first, nesting, expanded, broken chains), the filter (Turkish İ / ı, accents, short queries, creator matches), `library-recents.json` (and its newest entries, Home's hero), history recency, timing with 10 000 items | offline |
 | `browse_test` | Search and Artist page logic (`app/BrowseModel`, 3.44): recent searches (queries and items, equality by case / Turkish İ / spacing or kind + id, order, the cap, remove / clear, persistence, the v1 file, broken files, unknown kinds), the top result (exact / prefix / word matches, the top songs' artist, MusicBrainz homonyms, ranks, folding), the discography (groups, date and name orders, the newest release, release kinds, MBIDs) | offline (own temp folder) |
 | `preview_test` | song preview: the press-and-hold gesture (`ui/HoldGesture`: due time, slop, early release, swallowed release, Esc), `preview::startPoint` (short / unknown songs, 35 %, SponsorBlock segments, the end), `preview::Session` with a fake player and clock (modes, release before the audio, the limit, Esc, the key's toggle, the song that plays, collections + cache, failures, timeouts, rapid repeated holds, stale ids), a real `Player` on generated WAVs (the current track holds its position and state and resumes from it, paused stays paused, nothing playing stays so, stopped before its audio = never held, rapid previews, a command ends it first, its own end hands back, `keepMainRunning`, 1.5x speed, stations refused, queue untouched) | offline; needs an audio device |
-| `theme_test` | theme studio core (`gfx/ThemeSpec`, `app/ThemeStore`): strict color syntax, the tokens files as themes, every bundled preset (no warnings, strict parse, keys match the palette, write / read round trip, the full contrast table), key-color derivation and `setKey`, accent adaptation and ink / paper, import validation (every refusal kind, too large, keys-only files, base guessing, names), the theme folder (save / reload / numbered names / remove / import / export / broken files left out), slugs | offline (own temp folder; reads the source tree's `assets/`) |
+| `theme_test` | theme studio core (`gfx/ThemeSpec`, `app/ThemeStore`): strict color syntax, the tokens files as themes, every bundled preset (no warnings, strict parse, keys match the palette, write / read round trip, the full contrast table), key-color derivation and `setKey`, accent adaptation and ink / paper, import validation (every refusal kind, too large, keys-only files, base guessing, names), the theme folder (save / reload / numbered names / remove / import / export / broken files left out), slugs; *Köşe yuvarlaklığı* (`gfx/Corners.h`: the value → radii and → Windows' corner preference, the old `cornerStyle` migrated through a real `settings.json`) | offline (own temp folder and profile; reads the source tree's `assets/`); Windows and Linux |
 | `header_collapse_test` | collapsing page headers (`app/HeaderCollapse`) on real header geometries (album, two-line playlist with a description, podcast, artist): at offset 0 everything is where the expanded header draws it, no element jumps between offsets 1/4 DIP apart, scrolling down only collapses, content never shows through the cover / title (it has dissolved where it passes under them), the docked frame (thumbnail, compact title on the bar's line, buttons, inset, hairline), the settling function, the tint's contrast on dark and light paper | offline |
 | `miniplayer_test` | the mini player's geometry (`app/MiniLayout`): mode ids and sizes, the anchor (corners, edges, thirds, negative monitors), anchored resizes and exact round trips, snapping (margin, threshold, nearer side, corners, far away untouched), fitting into a work area, the default place, square resizing from every corner / edge (opposite corner fixed, limits, always square), the switch animation's rects, saved places | offline |
 | `scroll_test` | smooth scrolling (`ui/ScrollPhysics`) stepped with explicit times: a notch glides monotonically without overshoot (95 % in 120-250 ms), retargeting keeps position and velocity, slow notches add up exactly and fast ones accelerate gently (capped), reversing starts from the current position, spinning into the end never passes it, overshoot after a change of feel stops hard at the bound, shrinking bounds clamp, touchpad deltas move 1:1 with ~1 frame of lag, the same input at 60 / 144 Hz / uneven frames gives the same positions, key repeat, feel order, reduce motion, `SmoothScroll` requests frames only while moving, `wheel::step` follows the system setting | offline |

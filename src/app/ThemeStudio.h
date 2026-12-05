@@ -48,8 +48,9 @@ void previewAccent(gfx::Color c);
 void restoreAccent();   // back to what the settings say (after a cancelled pick)
 gfx::Color fixedAccent();
 
-gfx::CornerStyle cornerStyle();
-void setCornerStyle(gfx::CornerStyle style);
+// "Köşe yuvarlaklığı", 0..16 (gfx/Corners.h): live, saved; the radii and the windows' own corners follow.
+int cornerRadius();
+void setCornerRadius(int value);
 // "" = the bundled font. A family that cannot be used keeps the bundled one (false).
 bool setUiFont(const std::wstring& family);
 std::wstring uiFontLabel();   // "Bricolage Grotesque (ShadeTube)" / the family

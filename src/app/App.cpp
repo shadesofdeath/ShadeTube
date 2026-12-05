@@ -253,6 +253,9 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
     wo.maximized = s.window.maximized;
     wo.zoom = static_cast<float>(display::snapZoom(s.uiZoom)) / 100.f;   // "Arayüz ölçeği" (app/Display)
     wo.backdrop = s.micaBackdrop;   // Ayarlar › Görünüm › Mica arka plan (Windows 11)
+    // Its own corners follow Ayarlar › Görünüm › Köşe yuvarlaklığı (with the custom chrome Windows 11 would leave them
+    // square otherwise).
+    wo.themeCorners = true;
     window_ = std::make_unique<ui::Window>(wo);
     c.window = window_.get();
 #ifdef _WIN32

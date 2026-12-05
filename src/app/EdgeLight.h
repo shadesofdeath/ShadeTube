@@ -22,7 +22,6 @@ inline constexpr double kFadeMs = 500;     // fading in (playing starts) and out
 inline constexpr double kFrameMs = 50;
 inline constexpr double kMaxStepMs = 100;  // the most one frame moves it on (a late frame does not make it jump)
 inline constexpr double kGapMs = 250;      // longer without a frame (hidden, minimized, covered): no fade, settled at once
-inline constexpr float kMinRadius = 6;     // the path's corner radius where the window's corners are square
 inline constexpr float kHeadFrac = 0.08f;  // the share of the beam over which its head rises from 0 to full
 
 // ---- the edge ----------------------------------------------------------------------------------------------------
@@ -72,6 +71,11 @@ public:
     // centre that holds it (every band of the beam turns there: a clip that cuts the round caps off at the edges).
     CornerArc arc(int segment, float inset) const;
     gfx::Rect cornerBox(int segment) const;
+    // A band between `inset0` and `inset1` from the edge turns round the corners as arcs where the corners are at least
+    // that round (radius >= inset1); in a tighter corner (a square window, Windows' 4 px) its corners are square: no
+    // arc, and the four edges' bands meet as a pinwheel instead, each running from inset0 into the corner it comes from
+    // (holding that corner's square) to inset1 before the next one, so they neither overlap nor leave a gap.
+    bool squareBand(float inset1) const { return radius_ < inset1; }
     // An edge piece's band between `inset0` and `inset1` from the edge (the rectangle its gradient fills).
     gfx::Rect band(const Piece& piece, float inset0, float inset1) const;
     // What drawing [from, to] covers, `depth` DIPs deep: an edge piece's band, a corner's whole box; neighbours joined
@@ -79,6 +83,7 @@ public:
     std::vector<gfx::Rect> areas(float from, float to, float depth) const;
 
 private:
+    gfx::Rect plainBand(const Piece& piece, float inset0, float inset1) const;   // the piece's own stretch of the edge
     gfx::Rect r_;
     float radius_ = 0, length_ = 0;
     float start_[8] = {}, len_[8] = {};

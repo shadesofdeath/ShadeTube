@@ -28,7 +28,7 @@ void Theme::apply(const ThemeSpec& spec) {
     palette_ = spec.palette;
     defaultAccent_ = spec.accent;
     ++generation_;
-    if (generation_ == 1) setCornerStyle(corners_);   // the tokens' radii (Default) once they can be read
+    if (generation_ == 1) setCornerRadius(corners_);   // the tokens' radii once they can be read
     rederive();
     if (switching) ST_LOG_INFO("theme", "palette switched to {} ({})", id_.empty() ? "?" : id_, light_ ? "light" : "dark");
 }
@@ -41,17 +41,19 @@ void Theme::rederive() {
     fading_ = false;
 }
 
-Radii Theme::radiiFor(CornerStyle style) {
-    Radii r;   // the defaults equal the tokens' radius.* (read below)
-    if (style == CornerStyle::Sharp) return {0, 0, 0, 0, 0, 0, 0, 0, 0};
-    if (style == CornerStyle::Round) {
-        r.surface = 8, r.art = 6, r.badge = 4, r.tooltip = 6, r.menu = 8, r.dialog = 12, r.toast = 8, r.field = 6;
-        r.scrollbarThumb = 3;
-        return r;
-    }
+namespace {
+
+// The tokens' radius.* (the radii at the default value 2), read once the resources can be (kept from then on: the
+// slider asks for them at every step).
+Radii tokenRadii() {
+    static Radii cached;
+    static bool known = false;
+    if (known) return cached;
+    Radii r;   // the defaults equal the tokens' radius.*
     const auto text = res::load(L"tokens/tokens.dark.json");
     const json j = json::parse(text.begin(), text.end(), nullptr, false);
-    const json radius = j.is_object() ? j.value("radius", json::object()) : json::object();
+    if (!j.is_object()) return r;
+    const json radius = j.value("radius", json::object());
     auto read = [&radius](const char* name, float& out) {
         if (const auto it = radius.find(name); it != radius.end() && it->is_number())
             out = std::clamp(it->get<float>(), 0.f, 64.f);
@@ -65,16 +67,23 @@ Radii Theme::radiiFor(CornerStyle style) {
     read("toast", r.toast);
     read("field", r.field);
     read("scrollbarThumb", r.scrollbarThumb);
+    cached = r;
+    known = true;
     return r;
 }
 
-void Theme::setCornerStyle(CornerStyle style) {
-    const bool changed = style != corners_;
-    corners_ = style;
-    detail::g_radii = radiiFor(style);
+} // namespace
+
+Radii Theme::radiiFor(int value) { return corners::radiiFor(value, tokenRadii()); }
+
+void Theme::setCornerRadius(int value) {
+    value = corners::clamp(value);
+    const bool changed = value != corners_;
+    corners_ = value;
+    detail::g_radii = radiiFor(value);
     if (changed) {
         ++generation_;
-        ST_LOG_INFO("theme", "corners {}", style == CornerStyle::Sharp ? "sharp" : style == CornerStyle::Round ? "round" : "default");
+        ST_LOG_INFO("theme", "corners {} px", value);
     }
 }
 

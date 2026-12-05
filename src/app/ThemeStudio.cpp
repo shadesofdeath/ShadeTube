@@ -58,10 +58,6 @@ std::wstring env(const wchar_t* name) {
     return n > 0 && n < 256 ? std::wstring(buf, n) : std::wstring{};
 }
 
-gfx::CornerStyle parseCorners(const std::string& s) {
-    return s == "sharp" ? gfx::CornerStyle::Sharp : s == "round" ? gfx::CornerStyle::Round : gfx::CornerStyle::Default;
-}
-
 std::string& slot(bool light) {
     auto& s = Settings::get();
     return light ? s.themeLight : s.themeDark;
@@ -128,8 +124,8 @@ std::wstring safeFileName(std::wstring w) {
 }
 
 // Dev: SHADETUBE_THEME_DEMO = "<ms>:<step>,<step>..." runs live changes the way the Ayarlar rows make them, the first
-// after <ms>, then every 700 ms: a theme id ("nord", "user:x"), "mode:dark|light|system", "corners:sharp|default|round",
-// "font:<family>" ("font:" = the bundled one), "accent:dynamic|theme|#RRGGBB".
+// after <ms>, then every 700 ms: a theme id ("nord", "user:x"), "mode:dark|light|system", "corners:<0..16>" (or the old
+// sharp|default|round), "font:<family>" ("font:" = the bundled one), "accent:dynamic|theme|#RRGGBB".
 std::vector<std::string> g_demoSteps;
 size_t g_demoNext = 0;
 
@@ -139,7 +135,9 @@ void runDemoStep(const std::string& step) {
         const std::string m = step.substr(5);
         setThemeMode(m == "light" ? ThemeMode::Light : m == "system" ? ThemeMode::System : ThemeMode::Dark);
     } else if (step.starts_with("corners:")) {
-        setCornerStyle(parseCorners(step.substr(8)));
+        const std::string v = step.substr(8);
+        setCornerRadius(!v.empty() && std::isdigit(static_cast<unsigned char>(v[0])) ? std::atoi(v.c_str())
+                                                                                      : Settings::cornerRadiusFromStyle(v));
     } else if (step.starts_with("font:")) {
         setUiFont(toWide(step.substr(5)));
     } else if (step.starts_with("accent:")) {
@@ -229,7 +227,7 @@ void startup(bool light) {
     // UI font first: the windows are laid out with it.
     if (!s.uiFont.empty() && !gfx::Fonts::setUiFamily(toWide(s.uiFont)))
         g_pendingToasts.push_back(i18n::format(tr(L"Yazı tipi bulunamadı: {}"), {toWide(s.uiFont)}));
-    gfx::Theme::get().setCornerStyle(parseCorners(s.cornerStyle));
+    gfx::Theme::get().setCornerRadius(s.cornerRadius);
     // A chosen theme that is gone or broken: back to the default (saved), once with a toast.
     for (const bool mode : {false, true}) {
         std::string& id = slot(mode);
@@ -244,8 +242,8 @@ void startup(bool light) {
     }
     applyFor(g_devPreset.empty() ? light : st.find(g_devPreset)->light);
     if (s.accentMode == AccentMode::Fixed) gfx::Theme::get().setAccent(fixedAccent(), false);
-    ST_LOG_INFO("theme", "{} theme {} ({} custom), corners {}, font {}", light ? "light" : "dark",
-                gfx::Theme::get().themeId(), st.custom().size(), s.cornerStyle,
+    ST_LOG_INFO("theme", "{} theme {} ({} custom), corners {} px, font {}", light ? "light" : "dark",
+                gfx::Theme::get().themeId(), st.custom().size(), gfx::Theme::get().cornerRadius(),
                 s.uiFont.empty() ? std::string("bundled") : s.uiFont);
     if (!g_pendingToasts.empty())
         ctx().housekeepingHooks.push_back([] {
@@ -352,16 +350,19 @@ void previewAccent(gfx::Color c) {
     invalidateWindows();
 }
 
-gfx::CornerStyle cornerStyle() { return gfx::Theme::get().cornerStyle(); }
+int cornerRadius() { return gfx::Theme::get().cornerRadius(); }
 
-void setCornerStyle(gfx::CornerStyle style) {
+void setCornerRadius(int value) {
+    value = gfx::corners::clamp(value);
     auto& s = Settings::get();
-    const std::string v = style == gfx::CornerStyle::Sharp ? "sharp" : style == gfx::CornerStyle::Round ? "round" : "default";
-    if (s.cornerStyle != v) {
-        s.cornerStyle = v;
+    if (s.cornerRadius != value) {
+        s.cornerRadius = value;
         s.markDirty();
     }
-    gfx::Theme::get().setCornerStyle(style);
+    if (value == gfx::Theme::get().cornerRadius()) return;
+    gfx::Theme::get().setCornerRadius(value);
+    // The windows' own corners too (the main window, the mini player, the video window: WindowOptions::themeCorners).
+    ui::Window::cornersChanged();
     refresh();
 }
 

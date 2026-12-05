@@ -110,7 +110,7 @@ gfx::Rect Perimeter::cornerBox(int segment) const {
     }
 }
 
-gfx::Rect Perimeter::band(const Piece& piece, float inset0, float inset1) const {
+gfx::Rect Perimeter::plainBand(const Piece& piece, float inset0, float inset1) const {
     const gfx::Point a = at(piece.s0).point, b = at(piece.s1).point;
     // A piece that ends where its segment ends comes back from at() as the next segment's start: the same point.
     const float x0 = std::min(a.x, b.x), x1 = std::max(a.x, b.x), y0 = std::min(a.y, b.y), y1 = std::max(a.y, b.y);
@@ -121,6 +121,35 @@ gfx::Rect Perimeter::band(const Piece& piece, float inset0, float inset1) const 
     case 4: return {x0, r_.bottom() - inset1, x1 - x0, d};
     case 6: return {r_.x + inset0, y0, d, y1 - y0};
     default: return {};
+    }
+}
+
+gfx::Rect Perimeter::band(const Piece& piece, float inset0, float inset1) const {
+    gfx::Rect r = plainBand(piece, inset0, inset1);
+    if (!squareBand(inset1) || r.empty()) return r;
+    // Square: the pinwheel. Along its edge the band runs from inset0 into the corner it comes from (that corner's
+    // square is its own, also where the piece starts at the edge's start, round a corner tighter than inset0) to
+    // inset1 before the next corner (whose square the next edge's band holds).
+    const bool fromStart = piece.t0 <= 1e-4f;
+    const float L = r_.x, T = r_.y, Rt = r_.right(), B = r_.bottom();
+    float lo = 0, hi = 0;
+    switch (piece.segment) {
+    case 0:   // left to right
+        lo = fromStart ? L + inset0 : std::max(r.x, L + inset0);
+        hi = std::min(r.right(), Rt - inset1);
+        return hi > lo ? gfx::Rect{lo, r.y, hi - lo, r.h} : gfx::Rect{};
+    case 2:   // top to bottom
+        lo = fromStart ? T + inset0 : std::max(r.y, T + inset0);
+        hi = std::min(r.bottom(), B - inset1);
+        return hi > lo ? gfx::Rect{r.x, lo, r.w, hi - lo} : gfx::Rect{};
+    case 4:   // right to left
+        hi = fromStart ? Rt - inset0 : std::min(r.right(), Rt - inset0);
+        lo = std::max(r.x, L + inset1);
+        return hi > lo ? gfx::Rect{lo, r.y, hi - lo, r.h} : gfx::Rect{};
+    default:   // 6: bottom to top
+        hi = fromStart ? B - inset0 : std::min(r.bottom(), B - inset0);
+        lo = std::max(r.y, T + inset1);
+        return hi > lo ? gfx::Rect{r.x, lo, r.w, hi - lo} : gfx::Rect{};
     }
 }
 
@@ -135,7 +164,16 @@ std::vector<gfx::Rect> Perimeter::areas(float from, float to, float depth) const
             const int k = (p.segment - 1) / 2;
             r = {box.x - (k == 2 || k == 3 ? 0.f : g), box.y - (k == 1 || k == 2 ? g : 0.f), box.w + g, box.h + g};
         } else {
-            r = band(p, 0, depth);
+            // Every band's rectangle (square ones end sooner but may start back in the corner they come from).
+            r = plainBand(p, 0, depth);
+            if (squareBand(depth) && p.t0 <= 1e-4f && !r.empty()) {
+                switch (p.segment) {
+                case 0: r = {r_.x, r.y, r.right() - r_.x, r.h}; break;
+                case 2: r = {r.x, r_.y, r.w, r.bottom() - r_.y}; break;
+                case 4: r = {r.x, r.y, r_.right() - r.x, r.h}; break;
+                default: r = {r.x, r.y, r.w, r_.bottom() - r.y}; break;
+                }
+            }
         }
         if (r.empty()) continue;
         // Joined with the piece before when their bounding box is not much more than the two (a corner and the edge

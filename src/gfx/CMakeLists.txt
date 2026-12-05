@@ -2,6 +2,7 @@
     Bitmap.h
     Canvas.h
     ComPtr.h
+    Corners.h
     Device.h
     IconGrid.h
     Icons.h

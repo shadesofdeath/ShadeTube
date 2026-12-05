@@ -5,6 +5,9 @@
 //   2. Pieces of an interval: contiguous, exactly covering it, in the order of travel, across the lap's end; corner arcs
 //      in ui::Canvas::arc's terms meet the edges; the corner boxes hold every band's arc; edge bands.
 //   3. The areas a frame repaints hold every band of the beam and the step ahead, as one to three thin rectangles.
+//      Corners tighter than a band (a square window, Windows' 4 px): that band turns square, the edges' bands meeting
+//      as a pinwheel (every point of its ring near each corner covered exactly once, nothing outside it, all of it in
+//      the areas).
 //   4. The beam: its length, the brightness along its tail (a soft head, falling to 0, continuous), its colour.
 //   5. The colour cross-fade: the beam takes gfx::accent(), which fades over 600 ms from the old cover's colour to the
 //      new one (gfx::Theme::tick): no jump between 30 fps frames, the new colour at the end.
@@ -239,6 +242,69 @@ void testAreas() {
     CHECK(across.size() == 2);
 }
 
+// Corners tighter than the beam's bands ("Köşe yuvarlaklığı" 0: a square window; Windows' small 4 px): the bands that
+// do not fit turn square, the edges' bands meeting as a pinwheel.
+void testSquareCorners() {
+    std::printf("square corners\n");
+    const gfx::Rect r{0, 0, 1440, 900};
+    const auto contains = [](const gfx::Rect& a, float x, float y) {   // half-open: a shared side counts once
+        return x >= a.x && x < a.right() && y >= a.y && y < a.bottom();
+    };
+    for (const float R : {0.f, 4.f}) {
+        const Perimeter p(r, R);
+        // Which bands are square: those deeper than the corner is round.
+        bool which = true;
+        for (const Band& b : kBands) which = which && p.squareBand(b.inset1) == (R < b.inset1);
+        CHECK(which);
+        bool exactlyOnce = true, held = true;
+        for (int k = 0; k < 4; ++k) {
+            // A beam round corner k: the edge before it, the corner, the edge after it.
+            const int corner = 2 * k + 1;
+            const float from = p.segmentStart(corner) - 60, to = p.segmentStart((corner + 1) % 8) + 60 +
+                                                               (corner == 7 ? p.length() : 0.f);
+            const auto pieces = p.pieces(from, to);
+            const auto areas = p.areas(from, to, kDepth);
+            for (const Band& b : kBands) {
+                if (!p.squareBand(b.inset1)) continue;
+                std::vector<gfx::Rect> rects;
+                for (const Piece& piece : pieces)
+                    if (!Perimeter::isCorner(piece.segment))
+                        if (const gfx::Rect br = p.band(piece, b.inset0, b.inset1); !br.empty()) rects.push_back(br);
+                // Within 12 DIPs of the corner: every point of the band's square ring is covered exactly once,
+                // nothing outside it at all.
+                const float cx = k == 0 || k == 1 ? r.right() - 12 : r.x, cy = k == 1 || k == 2 ? r.bottom() - 12 : r.y;
+                for (float x = cx + 0.125f; x < cx + 12; x += 0.25f) {
+                    for (float y = cy + 0.125f; y < cy + 12; y += 0.25f) {
+                        const float inset = std::min({x - r.x, r.right() - x, y - r.y, r.bottom() - y});
+                        const bool ring = inset >= b.inset0 && inset < b.inset1;
+                        const auto n = std::count_if(rects.begin(), rects.end(),
+                                                     [&](const gfx::Rect& a) { return contains(a, x, y); });
+                        exactlyOnce = exactlyOnce && (ring ? n == 1 : n == 0);
+                        if (n > 0)
+                            held = held && std::any_of(areas.begin(), areas.end(), [&](const gfx::Rect& a) {
+                                       return inside(a, {x, y});
+                                   });
+                    }
+                }
+            }
+        }
+        CHECK(exactlyOnce);
+        CHECK(held);
+    }
+    // Square: no arcs at all (zero-long corners); 4 px: the line and the first glow still turn as arcs.
+    const Perimeter sq(r, 0), small4(r, 4);
+    CHECK(sq.squareBand(kBands[0].inset1) && !small4.squareBand(kBands[0].inset1) &&
+          !small4.squareBand(kBands[1].inset1) && small4.squareBand(kBands[2].inset1));
+    // The top edge's band from the top-left corner to the top-right one: from inset0 in to inset1 before the end.
+    const Piece top{0, 0, sq.segmentLength(0), 0, 1};
+    const gfx::Rect tb = sq.band(top, 1.75f, 3.5f);
+    CHECK(approx(tb.x, 1.75f) && approx(tb.right(), 1440 - 3.5f) && approx(tb.y, 1.75f) && approx(tb.h, 1.75f));
+    // The right edge's, starting round a 4 px corner: back to inset0 from the top (into the corner's square).
+    const Piece right{2, small4.segmentStart(2), small4.segmentStart(2) + 50, 0, 50 / small4.segmentLength(2)};
+    const gfx::Rect rb = small4.band(right, 3.5f, 5.5f);
+    CHECK(approx(rb.y, 3.5f) && approx(rb.bottom(), 54) && approx(rb.x, 1440 - 5.5f) && approx(rb.w, 2));
+}
+
 void testBeam() {
     std::printf("beam\n");
     CHECK(approx(beamLength(4000), 480) && approx(beamLength(2000), 240) && approx(beamLength(1000), 160) &&
@@ -264,7 +330,7 @@ void testBeam() {
     for (size_t i = 1; i < std::size(kBands); ++i)
         bandsOk = bandsOk && approx(kBands[i].inset0, kBands[i - 1].inset1) && kBands[i].alpha < kBands[i - 1].alpha;
     CHECK(bandsOk);
-    CHECK(kBands[0].inset1 >= 1.5f && kBands[0].inset1 <= 2.f && kDepth <= 6.f && kMinRadius > kDepth);
+    CHECK(kBands[0].inset1 >= 1.5f && kBands[0].inset1 <= 2.f && kDepth <= 6.f);
     CHECK(peakAlpha(false) <= 0.6f && peakAlpha(true) <= 0.65f);
     // The colour: the accent's channels, the opacity asked for (clamped).
     const gfx::Color acc = gfx::Color::rgb(0x5BC0EB);
@@ -476,6 +542,7 @@ int main() {
     testPath();
     testPieces();
     testAreas();
+    testSquareCorners();
     testBeam();
     testColorFade();
     testDecision();

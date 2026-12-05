@@ -72,6 +72,7 @@ set(_linux_tests
     streamquality
     tags
     tempo
+    theme
     uiport
     userdata
     video

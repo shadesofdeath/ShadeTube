@@ -717,6 +717,39 @@ public:
     }
 };
 
+// ---- Köşe yuvarlaklığı -------------------------------------------------------------------------------------------------
+
+// A slider over 0..16 px in whole steps (arrow keys one step) with its value; every step applies live (the radii, the
+// windows' own corners) and is saved (themes::setCornerRadius).
+class CornerRadiusControl : public ui::Widget {
+public:
+    CornerRadiusControl() {
+        slider_ = add<ui::Slider>(ui::Slider::Look::Plain);
+        slider_->keyStep = 1.f / gfx::corners::kMax;
+        slider_->setValue(static_cast<float>(themes::cornerRadius()) / gfx::corners::kMax);
+        slider_->onScrub = [this](float v) { set(v); };
+        slider_->onCommit = [this](float v) { set(v); };
+        label_ = add<ui::Label>(text(themes::cornerRadius()), type::monoMeta, ui::Tone::Secondary);
+        label_->setAlign(gfx::TextAlign::Trailing);
+    }
+    void layout() override {
+        const Rect r = rect();
+        slider_->setRect({0, r.h * 0.5f - 10, r.w - 64, 20});
+        label_->setRect({r.w - 56, 0, 56, r.h});
+    }
+
+private:
+    static std::wstring text(int px) { return i18n::format(tr(L"{} px"), {std::to_wstring(px)}); }
+    void set(float v) {
+        const int px = static_cast<int>(std::lround(std::clamp(v, 0.f, 1.f) * gfx::corners::kMax));
+        if (px == themes::cornerRadius()) return;
+        label_->setText(text(px));
+        themes::setCornerRadius(px);
+    }
+    ui::Slider* slider_;
+    ui::Label* label_;
+};
+
 // ---- Font picker -------------------------------------------------------------------------------------------------------
 
 // The rows of the font list: the bundled font, Segoe UI Variable, then every installed family, each name in its own
@@ -1170,15 +1203,11 @@ void buildThemeStudioRows(ui::Column* c, const std::function<void()>& rebuild) {
     fixedRow->control<AccentSwatches>(240.f);
 
     auto* cornerRow = c->add<SettingRow>(
-        tr(L"Köşeler"), tr(L"Kartların, kapakların, menülerin ve pencerelerin köşeleri. Düğmeler ve anahtarlar hap biçiminde "
-                           L"kalır."));
-    const gfx::CornerStyle cs = themes::cornerStyle();
-    auto* corners = cornerRow->control<Segmented>(
-        300.f, std::vector<std::wstring>{tr(L"Keskin"), tr(L"Varsayılan"), tr(L"Yuvarlak")},
-        cs == gfx::CornerStyle::Sharp ? 0 : cs == gfx::CornerStyle::Round ? 2 : 1);
-    corners->onChange = [](int i) {
-        themes::setCornerStyle(i == 0 ? gfx::CornerStyle::Sharp : i == 2 ? gfx::CornerStyle::Round : gfx::CornerStyle::Default);
-    };
+        tr(L"Köşe yuvarlaklığı"),
+        tr(L"Kartların, kapakların, menülerin ve pencerelerin köşeleri: 0 keskin, 2 varsayılan, 8 yuvarlak. Düğmeler ve "
+           L"anahtarlar hap biçiminde kalır. Pencerenin kendi köşeleri sistemin izin verdiği en büyük yuvarlaklığa kadar "
+           L"çıkar."));
+    cornerRow->control<CornerRadiusControl>(240.f);
 
     auto* fontRow = c->add<SettingRow>(
         tr(L"Yazı tipi"), tr(L"Arayüzün yazı tipi: ShadeTube'un kendi yazı tipi, Segoe UI Variable ya da bilgisayarında "

@@ -312,14 +312,13 @@ VideoWindow::VideoWindow(HWND anchor) {
     const POINT pos = initialPosition(anchor, wo.width, wo.height);
     wo.x = pos.x;
     wo.y = pos.y;
+    wo.themeCorners = true;   // DWM's radius closest to "Köşe yuvarlaklığı" (the small one at the default 2 px)
     auto frame = std::make_unique<VideoFrame>(wo);
     frame->onCaptionDoubleClick = [this] { toggleFullscreen(); };
     frame->onCaptionMove = [this] {
         if (view_) view_->showControls();
     };
     window_ = std::move(frame);
-    const DWM_WINDOW_CORNER_PREFERENCE corner = DWMWCP_ROUNDSMALL;
-    DwmSetWindowAttribute(hwnd(), DWMWA_WINDOW_CORNER_PREFERENCE, &corner, sizeof corner);
     auto view = std::make_unique<VideoWindowView>(*this);
     view_ = view.get();
     window_->setRoot(std::move(view));
@@ -428,6 +427,7 @@ VideoWindow::VideoWindow() {
     wo.height = std::max(kMinH, st.videoH);
     wo.minWidth = kMinW;
     wo.minHeight = kMinH;
+    wo.themeCorners = true;   // GTK's rounding follows "Köşe yuvarlaklığı"
     window_ = std::make_unique<ui::Window>(wo);
     window_->onDragRegionDoubleClick = [this] { toggleFullscreen(); };
     window_->onPointerInside = [this](bool inside) {

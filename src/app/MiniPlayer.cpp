@@ -1076,11 +1076,10 @@ MiniPlayer::MiniPlayer(HWND anchor) {
     const POINT pos = initialPosition(anchor, mode_, squareSide_, zoom);
     wo.x = pos.x;
     wo.y = pos.y;
+    wo.themeCorners = true;   // DWM's radius closest to "Köşe yuvarlaklığı" (the small one at the default 2 px)
     window_ = std::make_unique<MiniWindow>(wo, *this);
 
-    // DWM: the small corner radius is the closest to the 2 px surface radius, plus the hairline border.
-    const DWM_WINDOW_CORNER_PREFERENCE corner = DWMWCP_ROUNDSMALL;
-    DwmSetWindowAttribute(hwnd(), DWMWA_WINDOW_CORNER_PREFERENCE, &corner, sizeof corner);
+    // DWM: the hairline border.
     applyBorder(hwnd());
 
     auto view = std::make_unique<MiniView>(*this);
@@ -1541,6 +1540,7 @@ MiniPlayer::MiniPlayer(ui::Window* anchor) {
     wo.resizable = false;   // exactly the mode's size; the square resizes through its own grips
     wo.toolWindow = true;
     wo.zoom = zoom;
+    wo.themeCorners = true;   // GTK's rounding follows "Köşe yuvarlaklığı"
     window_ = std::make_unique<MiniWindow>(wo, *this);
 
     auto view = std::make_unique<MiniView>(*this);

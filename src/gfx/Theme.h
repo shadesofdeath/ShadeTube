@@ -3,8 +3,9 @@
 // dynamic accent. Metrics (sizes) are compile-time constants from components/spec.md.
 //
 // The theme can be switched live: load(light) / apply(spec) swap the palette (a preset or a custom theme, see
-// gfx/ThemeSpec.h), re-derive the current accent for it and bump generation(); so do the corner style and the UI font
+// gfx/ThemeSpec.h), re-derive the current accent for it and bump generation(); so do the corner radius and the UI font
 // (gfx::Fonts). Nothing may cache a palette color across frames without comparing generation().
+#include "gfx/Corners.h"
 #include "gfx/Types.h"
 
 #include <cstdint>
@@ -15,24 +16,8 @@ namespace st::gfx {
 
 struct ThemeSpec;   // gfx/ThemeSpec.h
 
-// Ayarlar › Görünüm › Köşeler: how round surfaces are. Pills and circles (buttons, toggles, chips) never change.
-enum class CornerStyle { Sharp, Default, Round };
-
-// Corner radii in DIPs: the tokens' radius.* (Default), all 0 (Sharp) or larger (Round). Read them at paint time
-// (gfx::radii()); they change live with the corner style.
-struct Radii {
-    float surface = 2;          // radius.surface: cards, panels, tiles, row highlights, the focus ring of a Rect
-    float art = 2;              // radius.art: cover art, artwork placeholders and their skeletons
-    float badge = 2;            // radius.badge: small tags, counts, text skeleton bars
-    float tooltip = 2;          // radius.tooltip
-    float menu = 2;             // radius.menu
-    float dialog = 2;           // radius.dialog (also the command palette)
-    float toast = 2;            // radius.toast (and other small floating notes: zoom badge, drag label)
-    float field = 2;            // radius.field: text fields (TextBox Look::Field)
-    float scrollbarThumb = 1;   // radius.scrollbarThumb
-};
 namespace detail {
-inline Radii g_radii{};   // written by Theme::setCornerStyle(); metrics::radiusSurface refers to it
+inline Radii g_radii{};   // written by Theme::setCornerRadius(); metrics::radiusSurface refers to it
 }
 
 struct Accent {
@@ -78,17 +63,18 @@ public:
     const std::string& themeId() const { return id_; }
     bool isLight() const { return light_; }
     const Palette& c() const { return palette_; }
-    // Incremented by every load() / apply(), corner style and UI font change: caches that bake palette colors
+    // Incremented by every load() / apply(), corner radius and UI font change: caches that bake palette colors
     // (offscreen bitmaps) or depend on the font compare it.
     uint64_t generation() const { return generation_; }
     // Something outside the palette that baked output depends on changed (the UI font): bumps generation().
     void touch() { ++generation_; }
 
-    // Corner radii (gfx::radii()) for a style; bumps generation() when it changes. The Default radii are the tokens'.
-    void setCornerStyle(CornerStyle style);
-    CornerStyle cornerStyle() const { return corners_; }
+    // Ayarlar' "Köşe yuvarlaklığı" (0..16, gfx/Corners.h) and the corner radii for it (gfx::radii()); bumps
+    // generation() when it changes. At 2 (the default) the radii are the tokens' radius.*.
+    void setCornerRadius(int value);
+    int cornerRadius() const { return corners_; }
     const Radii& radii() const { return detail::g_radii; }
-    static Radii radiiFor(CornerStyle style);
+    static Radii radiiFor(int value);
 
     // Accent with a 600 ms cross-fade (tokens: motion.duration.accentCrossfade).
     const Accent& accent() const { return current_; }
@@ -121,7 +107,7 @@ private:
     Palette palette_{};
     bool light_ = false;
     std::string id_;
-    CornerStyle corners_ = CornerStyle::Default;
+    int corners_ = corners::kDefault;
     uint64_t generation_ = 0;
     Color defaultAccent_{};      // tokens accent.base of the loaded mode
     Color requested_{};          // last setAccent() color, before adaptation
@@ -144,7 +130,7 @@ inline constexpr float navItemH = 36, navIcon = 18, playlistItemH = 30;
 inline constexpr float trackRowH = 56, trackArt = 40, numCol = 40, albumCol = 260, dateCol = 140, durCol = 88;
 inline constexpr float colGap = 16, rowPadX = 12;
 inline constexpr float queueW = 320, nowPlayingArt = 440;
-// radius.surface of the current corner style (gfx::radii().surface; 2 by default): a live value, not a constant.
+// radius.surface at the current corner radius (gfx::radii().surface; 2 by default): a live value, not a constant.
 inline const float& radiusSurface = detail::g_radii.surface;
 inline constexpr float pillH = 40, pillPadX = 18, ghostH = 36;
 inline constexpr float searchH = 48, inputH = 40;

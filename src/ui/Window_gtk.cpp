@@ -1117,6 +1117,8 @@ Window::Window(const WindowOptions& options) : gtk_(std::make_unique<Gtk>()), op
     gtk_window_set_title(GTK_WINDOW(g.window), toUtf8(options.title).c_str());
     gtk_widget_set_name(g.window, toUtf8(classNameStorage()).c_str());
     gtk_widget_add_css_class(g.window, "shadetube");
+    themeCorners_ = options.themeCorners;
+    if (themeCorners_) gtk_widget_add_css_class(g.window, "shadetube-corners");   // applyCorners()
     gtk_window_set_resizable(GTK_WINDOW(g.window), options.resizable);
     if (options.customChrome) {
         // Client-side decorations without a title bar: GTK keeps the shadow and the resize edges outside the content.
@@ -1353,25 +1355,50 @@ void Window::close() {
 }
 
 void Window::applyTheme() {
-    auto& g = *gtk_;
     const bool light = gfx::Theme::get().isLight();
     if (GtkSettings* s = gtk_settings_get_default())
         g_object_set(s, "gtk-application-prefer-dark-theme", light ? FALSE : TRUE, nullptr);
-    if (g.css) {
-        // The window's own background (what shows while a resize waits for its frame) is the base surface.
-        const auto bg = gfx::colors().bgBase;
-        char css[160];
-        std::snprintf(css, sizeof css, "window.shadetube { background-color: rgb(%d,%d,%d); }",
-                      static_cast<int>(bg.r * 255), static_cast<int>(bg.g * 255), static_cast<int>(bg.b * 255));
-#if GTK_CHECK_VERSION(4, 12, 0)
-        gtk_css_provider_load_from_string(g.css, css);
-#else
-        gtk_css_provider_load_from_data(g.css, css, -1);
-#endif
-    }
+    loadCss();
     noteChange(clientRect());
     scheduleLayout();
     invalidate();
+}
+
+// The window's style sheet (a provider for the display: every window's holds the same rules).
+// - The window's own background (what shows while a resize waits for its frame) is the base surface.
+// - "Köşe yuvarlaklığı" on a themeCorners window (class shadetube-corners): GTK's client-side window is rounded by the
+//   CSS border-radius of window.csd and clips its content to it, so the value itself, in logical px, on all four
+//   corners (GTK's own theme rounds only the top two, by 8 px); square where GTK's are too (maximized, full screen,
+//   tiled, solid-csd: no compositor). The rules are ours (application priority), so they say the square states too.
+void Window::loadCss() {
+    auto& g = *gtk_;
+    if (!g.css) return;
+    const auto bg = gfx::colors().bgBase;
+    char css[1024];
+    std::snprintf(css, sizeof css,
+                  "window.shadetube { background-color: rgb(%d,%d,%d); }\n"
+                  "window.shadetube-corners.csd { border-radius: %dpx; }\n"
+                  "window.shadetube-corners.csd.maximized, window.shadetube-corners.csd.fullscreen, "
+                  "window.shadetube-corners.csd.tiled, window.shadetube-corners.csd.tiled-top, "
+                  "window.shadetube-corners.csd.tiled-right, window.shadetube-corners.csd.tiled-bottom, "
+                  "window.shadetube-corners.csd.tiled-left, window.shadetube-corners.solid-csd { border-radius: 0; }\n",
+                  static_cast<int>(bg.r * 255), static_cast<int>(bg.g * 255), static_cast<int>(bg.b * 255),
+                  gfx::Theme::get().cornerRadius());
+#if GTK_CHECK_VERSION(4, 12, 0)
+    gtk_css_provider_load_from_string(g.css, css);
+#else
+    gtk_css_provider_load_from_data(g.css, css, -1);
+#endif
+}
+
+void Window::applyCorners() {
+    if (!themeCorners_) return;
+    loadCss();
+    invalidate();
+}
+
+void Window::cornersChanged() {
+    for (Window* w : allWindows()) w->applyCorners();
 }
 
 // No system backdrop on Linux (Mica is Windows 11's): the setting is offered only on Windows.
@@ -1436,16 +1463,16 @@ void Window::setFullscreen(bool on) {
     invalidate();
 }
 
-// GTK's own theme rounds a client-side window (window.csd: border-radius 8px 8px 0 0) and clips the content to it; the
-// window's style classes say when it is square: maximized, full screen, tiled, or solid-csd (no compositor: no
-// rounding, no shadow). A theme of the desktop's may round by more: the edge light then loses a little at the corners.
+// GTK rounds a client-side window (window.csd's border-radius: ours on a themeCorners window, loadCss; else GTK's own
+// theme's, 8px 8px 0 0, which a desktop theme may change) and clips the content to it; the window's style classes say
+// when it is square: maximized, full screen, tiled, or solid-csd (no compositor: no rounding, no shadow).
 float Window::cornerRadius() const {
     const auto& g = *gtk_;
     if (!g.window || fullscreen_ || isMaximized() || !gtk_widget_has_css_class(g.window, "csd")) return 0.f;
     for (const char* square :
          {"solid-csd", "maximized", "fullscreen", "tiled", "tiled-top", "tiled-right", "tiled-bottom", "tiled-left"})
         if (gtk_widget_has_css_class(g.window, square)) return 0.f;
-    return 8.f / zoom_;
+    return (themeCorners_ ? static_cast<float>(gfx::Theme::get().cornerRadius()) : 8.f) / zoom_;
 }
 
 // Animation time of the frame about to be drawn: when GTK's frame clock expects it on screen (its refresh grid), so a
