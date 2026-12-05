@@ -10,6 +10,7 @@
 #include "ui/Controls.h"
 #include "ui/Layout.h"
 
+#include <array>
 #include <memory>
 
 namespace st::app {
@@ -289,6 +290,7 @@ private:
     int itemAt(float x) const;
     std::vector<ui::Button*> moreButtons() const;   // the sidebar's pages behind "Daha fazla" (Ayarlar last)
     int pressed_ = -1;
+    std::array<gfx::Text, 4> labels_;               // kept: a frame along the bar's edge repaints them (edge light)
 };
 
 class PageHost : public ui::Widget {

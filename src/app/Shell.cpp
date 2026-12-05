@@ -1717,9 +1717,13 @@ void PlayerBar::paint(Canvas& c) {
     if (p && p->isPlaying()) {
         const bool flowing = seek_->waveMoving() && !LyricsFullscreen::isOpen();
         if (auto* w = window()) {   // the flowing wave: paced by presentation (~30 fps at any refresh rate)
-            // Only the bar changes (the wave, the times): Linux repaints just its area (Windows: whole frames).
-            if (flowing) w->invalidateAfterShown(ui::kWaveFrameMs, toWindow(r));
-            else w->invalidateAfter(nowPlaying_ ? 33 : 250);
+            // Only the wave and the times change (Now Playing: the spectrum strip too): Linux and Android repaint just
+            // those (Windows: whole frames). Not the whole bar: its cover glow and titles are most of a phone's frame.
+            if (flowing) {
+                // (the bar's rects are its own: from its origin; the wave's head reaches a few DIPs past the wave)
+                for (const Rect& a : {seek_->rect().inset(-6, -8), elapsedRect_, totalRect_, nowPlaying_ ? stripRect_ : Rect{}})
+                    if (!a.empty()) w->invalidateAfterShown(ui::kWaveFrameMs, toWindow(a.offset(r.x, r.y)));
+            } else w->invalidateAfter(nowPlaying_ ? 33 : 250);
         }
     }
 }
@@ -2672,11 +2676,15 @@ void BottomNav::paint(Canvas& c) {
         const bool active = it.kind == RouteKind::Settings ? inMore : cur == it.kind;
         const Rect cell{r.x + w * static_cast<float>(i), r.y, w, r.h};
         const Color fg = active ? col.fgPrimary : col.fgTertiary;
+        if (!Rect{cell.x, r.y + 8, cell.w, 46}.intersects(c.clip())) continue;   // a partial frame along its top edge
         if (active) c.fillRounded({cell.cx() - 28, r.y + 8, 56, 28}, 14, accent().tint12);
         if (static_cast<int>(i) == pressed_) c.fillRounded({cell.cx() - 28, r.y + 8, 56, 28}, 14, col.fgPrimary.withAlpha(0.08f));
         c.icon(it.icon, {cell.cx() - 11, r.y + 11, 22, 22}, active ? accent().base : fg);
-        c.text(tr(it.name), type::caption.withSize(11).withWeight(active ? 600 : 500), {cell.x, r.y + 38, cell.w, 16}, fg,
-               gfx::TextAlign::Center, gfx::VAlign::Center);
+        gfx::Text& label = labels_[i];
+        label.setText(tr(it.name));
+        label.setStyle(type::caption.withSize(11).withWeight(active ? 600.f : 500.f));
+        label.setOptions({.align = gfx::TextAlign::Center});
+        c.text(label, {cell.x, r.y + 38, cell.w, 16}, fg, gfx::VAlign::Center);
     }
 }
 
@@ -2788,6 +2796,7 @@ void Shell::paint(Canvas& c) {
              child.get() == friends_ || child.get() == jam_ || child.get() == bottomNav_) &&
             t > 0.999f)
             continue;
+        if (!child->rect().intersects(c.clip())) continue;   // a partial frame: as Widget::paintChildren
         child->paint(c);
     }
     // Kenar ışığı: the light round the window's edge, over everything of the tree (app/EdgeLightUi).
