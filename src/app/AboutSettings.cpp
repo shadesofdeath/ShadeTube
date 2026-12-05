@@ -164,21 +164,48 @@ public:
         progress_ = p;
         invalidate();
     }
-    // A phone: the texts at full width, the buttons on a row of their own under them.
+    // A phone: the texts at full width, the buttons under them, right-aligned, wrapping onto more rows when they do not
+    // fit one (the last button, the main one, ends the first row).
     static bool stacked() { return gfx::metrics::compact(); }
     float textWidth(float w) const { return stacked() || buttons_.empty() ? w : w - controlsWidth() - 48; }
+    // Stacked: each button's place (x, row) for width w, right to left.
+    std::vector<std::pair<float, int>> places(float w) const {
+        std::vector<std::pair<float, int>> out(buttons_.size());
+        float x = w;
+        int row = 0;
+        for (size_t i = buttons_.size(); i-- > 0;) {
+            const float bw = std::ceil(buttons_[i]->naturalWidth());
+            if (x - bw < 0 && x < w) {
+                ++row;
+                x = w;
+            }
+            x -= bw;
+            out[i] = {x, row};
+            x -= 8;
+        }
+        return out;
+    }
+    int rows(float w) const { return buttons_.empty() ? 0 : places(w).front().second + 1; }
     float preferredHeight(float w) override {
         const float text = 22 + 20 + desc_.measure(textWidth(w)).h + 18;
-        return stacked() && !buttons_.empty() ? text + 40 + 16 : std::max(64.f, text);
+        return stacked() && !buttons_.empty() ? text + static_cast<float>(rows(w)) * 48.f + 8 : std::max(64.f, text);
     }
     void layout() override {
         const Rect r = rect();
+        if (stacked()) {
+            const auto p = places(r.w);
+            for (size_t i = 0; i < buttons_.size(); ++i) {
+                const float bw = std::ceil(buttons_[i]->naturalWidth());
+                // row 0 is the bottom one
+                buttons_[i]->setRect({p[i].first, r.h - 16 - 40 - static_cast<float>(p[i].second) * 48.f, bw, 40});
+            }
+            return;
+        }
         float x = r.w;
-        const float y = stacked() ? r.h - 16 - 40 : r.h * 0.5f - 20;
         for (auto it = buttons_.rbegin(); it != buttons_.rend(); ++it) {
             const float bw = std::ceil((*it)->naturalWidth());
             x -= bw;
-            (*it)->setRect({x, y, bw, 40});
+            (*it)->setRect({x, r.h * 0.5f - 20, bw, 40});
             x -= 8;
         }
     }
@@ -187,7 +214,7 @@ public:
         const auto& col = gfx::colors();
         const float tw = textWidth(r.w);
         c.text(title_, {r.x, r.y + 18, tw, 20}, col.fgPrimary);
-        c.text(desc_, {r.x, r.y + 40, tw, std::max(20.f, r.h - 52 - (stacked() && !buttons_.empty() ? 56 : 0))}, col.fgSecondary);
+        c.text(desc_, {r.x, r.y + 40, tw, std::max(20.f, r.h - 52 - (stacked() ? static_cast<float>(rows(r.w)) * 48.f + 8.f : 0.f))}, col.fgSecondary);
         c.hline(r.x, r.right(), r.bottom() - 1, col.hairSubtle);
         if (progress_ >= 0) c.fillRect({r.x, r.bottom() - 2, r.w * std::clamp(progress_, 0.f, 1.f), 2}, gfx::accent().base);
         paintChildren(c);
