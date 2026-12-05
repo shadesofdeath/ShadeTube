@@ -270,9 +270,16 @@ private:
             if (!search_->text().empty()) search_->setText({}, true);
             else if (auto* w = window()) w->setFocus(nullptr);
         };
-        top->onPreferredHeight = [](float) { return 72.f; };
+        top->onPreferredHeight = [](float) { return gfx::metrics::compact() ? 116.f : 72.f; };
         top->onLayout = [this, title](ui::Box& b) {
             const float w = b.rect().w, h = b.rect().h;
+            if (gfx::metrics::compact()) {   // a phone: the title and "Tümünü aç" above a full-width search box
+                const float lw = all_->visible() ? std::ceil(all_->naturalWidth()) : 0.f;
+                if (all_->visible()) all_->setRect({w - lw, 28 - 16, lw, 32});
+                title->setRect({0, 0, std::max(0.f, w - lw - 16), 56});
+                search_->setRect({0, h - gfx::metrics::searchH, w, gfx::metrics::searchH});
+                return;
+            }
             const float bw = std::clamp(w * 0.4f, 240.f, 380.f);
             search_->setRect({w - bw, h * 0.5f - gfx::metrics::searchH * 0.5f, bw, gfx::metrics::searchH});
             float x = w - bw;
@@ -327,6 +334,7 @@ private:
                 out->onClick = [] {
                     if (ctx().logoutSpotify) ctx().logoutSpotify();
                 };
+#ifndef __ANDROID__   // desktop notifications (Android: none sent yet)
                 toggle(c, tr(L"Yeni çıkan bildirimleri"),
 #ifdef _WIN32
                        tr(L"Takip ettiğin bir sanatçı yeni bir albüm, tekli ya da EP yayımladığında Windows bildirimi "
@@ -336,6 +344,7 @@ private:
                           L"gösterilir. Yeni çıkanlar birkaç saatte bir denetlenir."),
 #endif
                        s.newReleaseNotifications, [](bool v) { Settings::get().newReleaseNotifications = v; });
+#endif
             } else if (sess && sess->state() == spotify::SessionState::Connecting && sess->offline()) {
                 // A saved account that couldn't connect (no network at startup): tried again, the cookie stays.
                 auto* row = c->add<SettingRow>(L"Spotify", tr(L"Spotify'a şu an ulaşılamıyor. Bağlantı gelince kendiliğinden yeniden denenir; oturumun açık kalır."));
@@ -526,6 +535,7 @@ private:
 #endif
         }
 
+#ifndef __ANDROID__   // a phone has no windows, tray, login start or global shortcuts
 #ifdef _WIN32
         c = card("window", "mini-player", tr(L"Pencere ve sistem"),
                  tr(L"Sistem tepsisi, mini oynatıcı, Windows ile başlat"));
@@ -588,6 +598,7 @@ private:
                                                     : tr(L"Uygulama içi kısayollar"));
 #endif
         buildShortcutRows(c, rebuilder());
+#endif
 
         c = card("downloads", "download", tr(L"İndirme ve çevrimdışı"), tr(L"İndirme kalitesi, klasör, çevrimdışı senkron"));
         {
@@ -616,6 +627,7 @@ private:
                    tr(L"Şarkı sözleri MP3 dosyasının etiketine yazılır; senkronize sözler ayrıca dosyanın yanına aynı "
                       L"adla bir .lrc dosyası olarak kaydedilir."),
                    s.lyricsInDownloads, [](bool v) { Settings::get().lyricsInDownloads = v; });
+#ifndef __ANDROID__   // the app's own Music folder (a file manager shows it under Android/data): no row
 #ifdef _WIN32
             auto* row2 = c->add<SettingRow>(
                 tr(L"İndirme klasörü"), tr(L"Varsayılan: Müzik\\ShadeTube. Dosyalar Sanatçı/Albüm alt klasörlerine, "
@@ -634,12 +646,15 @@ private:
                 std::filesystem::create_directories(p, ec);
                 openPath(p.wstring());
             };
+#endif
             buildDownloadSyncRows(c, rebuilder());
         }
 
+#ifndef __ANDROID__   // ponytail: music folders need Android's folder picker (ui/Platform_android.cpp: no file dialogs yet)
         c = card("local", "folder", tr(L"Yerel müzik"), tr(L"Müzik klasörleri ve tarama"));
         buildLocalFilesSection(c, rebuilder());
         bpm::buildSettingsRows(c, rebuilder());   // Tempo (BPM) analizi (app/Bpm)
+#endif
 
         c = card("storage", "cache", tr(L"Kitaplık ve depolama"), tr(L"Kitaplık dosyası, önbellek, çökme raporları"));
         {
@@ -653,8 +668,10 @@ private:
                               i18n::plural(L"{} çalma listesi", count(lib.playlists().size())),
                               i18n::plural(L"{} albüm", count(lib.albums().size())),
                               i18n::plural(L"{} sanatçı", count(lib.artists().size()))}));
+#ifndef __ANDROID__   // the app's private storage: no file manager opens it
             auto* open = row->control<Button>(140.f, ButtonKind::Secondary, tr(L"Klasörü aç"), "folder");
             open->onClick = [] { openPath(paths::appData().wstring()); };
+#endif
 
             const auto images = folderSize(paths::imageCacheDir());
             const auto catalogCache = folderSize(paths::cacheDir() / L"mb") + ytm::diskCacheBytes();   // + YouTube Music's pages
@@ -677,8 +694,12 @@ private:
 #endif
                              {dumps == 0 ? std::wstring(tr(L"Kayıtlı rapor yok."))
                                          : i18n::plural(L"{} rapor.", dumps)}));
+#ifndef __ANDROID__
             auto* crashes = row3->control<Button>(140.f, ButtonKind::Secondary, tr(L"Klasörü aç"), "folder");
             crashes->onClick = [] { openPath(crash::dumpDir().wstring()); };
+#else
+            (void)row3;
+#endif
 
             auto* clr = row2->control<Button>(120.f, ButtonKind::Secondary, tr(L"Temizle"), "trash");
             clr->onClick = [this] {
@@ -695,8 +716,10 @@ private:
             buildSongCacheRows(c);
         }
 
+#ifndef __ANDROID__   // the app is already on the phone
         c = card("remote", "wifi", tr(L"Telefondan kumanda"), tr(L"Aynı ağdaki telefonundan ShadeTube'u yönet"));
         buildRemoteSection(c, rebuilder());
+#endif
 
         c = card("jam", "users", tr(L"Birlikte dinle"), tr(L"Görünen ad, MQTT sunucusu, gizlilik"));
         buildJamRows(c, rebuilder());
@@ -957,6 +980,7 @@ private:
         buildYtmHistoryRows(c, rebuilder());   // the YouTube Music history (app/YtmHistoryUi.cpp)
         buildYtmSyncRows(c, rebuilder());      // its sync of likes and playlists (app/YtmSyncUi.cpp)
 
+#ifndef __ANDROID__   // Discord Rich Presence talks to the desktop client over its local IPC socket
         settingsSubheading(c, L"Discord");
         toggle(c, tr(L"Discord'da göster"),
                tr(L"Çalan şarkı Discord profilinde \"dinliyor\" olarak görünür. Discord kapalıysa hiçbir şey "
@@ -992,6 +1016,7 @@ private:
         };
         appId->onChange = [apply](const std::wstring& v) { apply(v, false); };
         appId->onSubmit = [apply](const std::wstring& v) { apply(v, true); };
+#endif
 
         buildProxyRows(c, rebuilder());
     }

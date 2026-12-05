@@ -67,28 +67,42 @@ public:
         requestLayout();
         invalidate();
     }
-    float preferredHeight(float w) override { return std::max(64.f, 22 + 20 + desc_.measure(w - controlWidth() - 48).h + 18); }
+    float preferredHeight(float w) override {
+        if (stacked(w)) return 22 + 20 + desc_.measure(w).h + 12 + controlH() + 18;
+        return std::max(64.f, 22 + 20 + desc_.measure(w - controlWidth() - 48).h + 18);
+    }
     void layout() override {
         if (!control_) return;
         const Rect r = rect();
-        const float h = dynamic_cast<ui::Toggle*>(control_) ? 22.f : 40.f;
+        const float h = controlH();
         // A segmented control paints at its natural width centered in its rect: give it exactly that width, so its
         // right end is the row's (the text column keeps the designed width either way).
-        const float cw = hug_ && natural_ ? std::ceil(natural_()) : controlWidth();
+        const float cw = std::min(r.w, hug_ && natural_ ? std::ceil(natural_()) : controlWidth());
+        if (stacked(r.w)) {   // under the text, from its left edge
+            control_->setRect({0, r.h - 18 - h, cw, h});
+            return;
+        }
         control_->setRect({r.w - cw, r.h * 0.5f - h * 0.5f, cw, h});
     }
     void paint(Canvas& c) override {
         const Rect r = rect();
         const auto& col = gfx::colors();
-        const float tw = r.w - controlWidth() - 48;
+        const float tw = stacked(r.w) ? r.w : r.w - controlWidth() - 48;
         c.text(title_, {r.x, r.y + 18, tw, 20}, col.fgPrimary);
-        c.text(desc_, {r.x, r.y + 40, tw, 60}, col.fgSecondary);
+        c.text(desc_, {r.x, r.y + 40, tw, stacked(r.w) ? std::ceil(desc_.measure(tw).h) + 2 : 60.f}, col.fgSecondary);
         c.hline(r.x, r.right(), r.bottom() - 1, col.hairSubtle);
         paintChildren(c);
     }
     std::wstring searchText() const override { return title_.text() + L"\n" + desc_.text(); }
 
 private:
+    float controlH() const { return dynamic_cast<ui::Toggle*>(control_) ? 22.f : 40.f; }
+    // A phone (gfx::metrics::compact()): a control that would leave the text under 60 % of the row goes under it
+    // (a toggle stays beside it, like Android's own settings).
+    bool stacked(float w) const {
+        return gfx::metrics::compact() && control_ && !dynamic_cast<ui::Toggle*>(control_) &&
+               w - controlWidth() - 48 < w * 0.6f;
+    }
     gfx::Text title_, desc_;
     float controlW_ = 0;
     ui::Widget* control_ = nullptr;
@@ -136,13 +150,20 @@ public:
         for (auto& t : texts_) w += std::ceil(t.measure().w) + 24;
         return w;
     }
+    // Chosen on release over the pressed segment, like a button: a touch that turns into a scroll (the window
+    // withdraws the press) changes nothing.
     bool onMouseDown(const ui::MouseEvent& e) override {
+        pressedSeg_ = segmentAt(e.pos.x);
+        return pressedSeg_ >= 0;
+    }
+    void onMouseUp(const ui::MouseEvent& e) override {
         const int i = segmentAt(e.pos.x);
-        if (i < 0) return false;
+        const bool hit = i >= 0 && i == pressedSeg_ && e.pos.y >= rect().y && e.pos.y <= rect().bottom();
+        pressedSeg_ = -1;
+        if (!hit || i == selected_) return;
         selected_ = i;
         if (onChange) onChange(i);
         invalidate();
-        return true;
     }
     void onMouseMove(const ui::MouseEvent& e) override {
         const int i = segmentAt(e.pos.x);
@@ -194,6 +215,7 @@ public:
     }
 
 private:
+    int pressedSeg_ = -1;
     int segmentAt(float px) const {
         const Rect r = rect().center(naturalWidth(), 32);
         float x = r.x + 2;

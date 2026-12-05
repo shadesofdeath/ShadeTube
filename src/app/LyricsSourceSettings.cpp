@@ -73,9 +73,10 @@ public:
 
     void layout() override {
         const Rect r = rect();
-        toggle_->setRect({r.w - 40, r.h * 0.5f - 11, 40, 22});
-        down_->setRect({r.w - 40 - 16 - 32, r.h * 0.5f - 16, 32, 32});
-        up_->setRect({r.w - 40 - 16 - 32 - 4 - 32, r.h * 0.5f - 16, 32, 32});
+        const float cy = gfx::metrics::compact() ? 28.f : r.h * 0.5f;   // a phone: on the name's line
+        toggle_->setRect({r.w - 40, cy - 11, 40, 22});
+        down_->setRect({r.w - 40 - 16 - 32, cy - 16, 32, 32});
+        up_->setRect({r.w - 40 - 16 - 32 - 4 - 32, cy - 16, 32, 32});
     }
 
     void paint(Canvas& c) override {
@@ -84,13 +85,19 @@ public:
         const bool on = list_->order[slot_].on;
         const float tw = textWidth(r.w);
         c.text(num_, {r.x, r.y + 19, kNumW, 20}, col.fgTertiary);
-        const float nameW = std::min(std::ceil(name_.measure().w), std::max(0.f, tw - 110));
-        c.text(name_, {r.x + kNumW, r.y + 18, nameW, 20}, on ? col.fgPrimary : col.fgSecondary);
-        // The kind of timing it brings: a hairline tag after the name.
+        // The name's line: beside the controls on a phone (the description then has the whole width below).
+        const float lineW = gfx::metrics::compact() ? std::max(0.f, r.w - kControlsW - 16 - kNumW) : tw;
+        const float fullName = std::ceil(name_.measure().w);
+        // The kind of timing it brings: a hairline tag after the name (left out when the name wouldn't fit beside it).
         const float tagW = std::ceil(tag_.measure().w) + 12;
-        const Rect tag{r.x + kNumW + nameW + 10, r.y + 19, tagW, 17};
-        c.strokeRounded(tag, gfx::radii().badge, col.hairDefault);
-        c.text(tag_, tag.inset(6, 0), on ? col.fgSecondary : col.fgTertiary, gfx::VAlign::Center);
+        const bool showTag = gfx::metrics::compact() ? fullName + 10 + tagW <= lineW : true;
+        const float nameW = std::min(fullName, std::max(0.f, gfx::metrics::compact() ? lineW - (showTag ? tagW + 10 : 0) : tw - 110));
+        c.text(name_, {r.x + kNumW, r.y + 18, nameW, 20}, on ? col.fgPrimary : col.fgSecondary);
+        if (showTag) {
+            const Rect tag{r.x + kNumW + nameW + 10, r.y + 19, tagW, 17};
+            c.strokeRounded(tag, gfx::radii().badge, col.hairDefault);
+            c.text(tag_, tag.inset(6, 0), on ? col.fgSecondary : col.fgTertiary, gfx::VAlign::Center);
+        }
         c.text(desc_, {r.x + kNumW, r.y + 40, tw, 60}, on ? col.fgSecondary : col.fgTertiary);
         c.hline(r.x, r.right(), r.bottom() - 1, col.hairSubtle);
         paintChildren(c);
@@ -126,7 +133,7 @@ public:
 private:
     static constexpr float kNumW = 28;
     static constexpr float kControlsW = 40 + 16 + 32 + 4 + 32;
-    float textWidth(float w) const { return std::max(0.f, w - kControlsW - 48 - kNumW); }
+    float textWidth(float w) const { return std::max(0.f, w - (gfx::metrics::compact() ? 0 : kControlsW + 48) - kNumW); }
 
     std::shared_ptr<SourceList> list_;
     size_t slot_;

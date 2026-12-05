@@ -18,6 +18,12 @@ struct ThemeSpec;   // gfx/ThemeSpec.h
 
 namespace detail {
 inline Radii g_radii{};   // written by Theme::setCornerRadius(); metrics::radiusSurface refers to it
+// The page margins, narrower in the compact (phone) layout: metrics::pageX / pageTop refer to them (setCompact).
+struct PageMargins {
+    float x = 48, top = 36;
+};
+inline PageMargins g_page{};
+inline bool g_compact = false;
 }
 
 struct Accent {
@@ -125,7 +131,17 @@ inline const Radii& radii() { return detail::g_radii; }
 // ---- Metrics (DIPs) from ShadeTube-Design/components/spec.md & tokens.sizes ------------------------
 namespace metrics {
 inline constexpr float titleBarH = 40, captionW = 40, sidebarW = 240, playerBarH = 88;
-inline constexpr float pageX = 48, pageTop = 36, sectionGap = 32, cardGap = 16, gridGap = 12;
+inline constexpr float sectionGap = 32, cardGap = 16, gridGap = 12;
+// The page's side and top margins: 48 / 36, 16 / 16 in the compact layout. Live values (setCompact), not constants.
+inline const float& pageX = detail::g_page.x;
+inline const float& pageTop = detail::g_page.top;
+// The compact layout: a phone-sized window (Shell, under 600 DIPs wide; Android phones). No sidebar, a bottom
+// navigation bar, a one-row player bar, full-width panels, narrow page margins. Pages built after a change use it.
+inline bool compact() { return detail::g_compact; }
+inline void setCompact(bool on) {
+    detail::g_compact = on;
+    detail::g_page = on ? detail::PageMargins{16, 16} : detail::PageMargins{};
+}
 inline constexpr float navItemH = 36, navIcon = 18, playlistItemH = 30;
 inline constexpr float trackRowH = 56, trackArt = 40, numCol = 40, albumCol = 260, dateCol = 140, durCol = 88;
 inline constexpr float colGap = 16, rowPadX = 12;

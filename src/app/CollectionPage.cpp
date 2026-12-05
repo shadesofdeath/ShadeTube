@@ -162,10 +162,23 @@ public:
         invalidate();
     }
 
-    float preferredHeight(float) override { return 232 + 28 + 56 + 24; }
+    float preferredHeight(float w) override { return gfx::metrics::compact() ? compactRowY(w) + 56 + 24 : 232 + 28 + 56 + 24; }
+
+    // A phone: the cover centered on top, the texts under it at full width, then the buttons.
+    Rect coverSlot() const override {
+        return gfx::metrics::compact() ? Rect{std::floor((rect().w - kCoverSize) * 0.5f), 0, kCoverSize, kCoverSize}
+                                       : HeroHeader::coverSlot();
+    }
 
     void layout() override {
         const Rect r = rect();
+        if (gfx::metrics::compact()) {
+            layoutCompact();
+            return;
+        }
+        shuffle_->setLabel(tr(L"Karıştır"));
+        enhance_->setLabel(tr(L"Geliştir"));
+        textX_ = kCoverSize + 32;
         const float y = 232 + 28;
         play_->setRect({0, y, 56, 56});
         const float sw = shuffle_->naturalWidth();
@@ -186,6 +199,7 @@ public:
         sort_->setRect({r.w - 32 - 8 - sortW, y + 10, sortW, 36});
         filterBox_->setRect({r.w - 32 - 8 - 240, y + 8, 240, 40});
         sortLabelX_ = r.w - 32 - 8 - sortW - 8;
+        rowY_ = y;
         // Texts (header-local): the title fitted beside the cover, the description wrapping to at most two lines (its
         // measured height is reserved, so the owner / count line below never overlaps it), the owner line.
         const float tx = kCoverSize + 32, tw = std::max(0.f, r.w - tx);
@@ -200,6 +214,44 @@ public:
         descY_ = ty;
         if (!desc_.empty()) ty += descH_ + 6;
         ownerY_ = ty;
+    }
+
+    // The compact texts below the cover (fits the title as a side effect); returns the button row's top.
+    float compactRowY(float w) {
+        const float th = fitTitle(w, {44.f, 36.f, 32.f, 28.f}, 32.f, type::displayXL);
+        descW_ = w;
+        descH_ = desc_.empty() ? 0.f : std::ceil(desc_.measure(descW_).h);
+        float ty = kCoverSize + 24;
+        labelY_ = ty;
+        ty += 14 + 8;
+        titleBox_ = {-titleSize_ * 0.04f, ty, w, th};
+        ty += th + 10;
+        descY_ = ty;
+        if (!desc_.empty()) ty += descH_ + 6;
+        ownerY_ = ty;
+        return ty + 22 + 20;
+    }
+
+    void layoutCompact() {
+        const Rect r = rect();
+        textX_ = 0;
+        const float y = compactRowY(r.w);
+        contentTop_ = labelY_;
+        rowY_ = y;
+        play_->setRect({0, y, 56, 56});
+        shuffle_->setLabel(L"");   // the icons alone: the row has to fit a phone (the tooltips name them)
+        enhance_->setLabel(L"");
+        float x = 56 + 16;
+        for (auto* b : {shuffle_, enhance_, save_, static_cast<Button*>(offline_), add_, more_}) {
+            if (!b->visible()) continue;
+            b->setRect({x, y + 8, 40, 40});
+            x += 40 + 12;
+        }
+        // The list's search at the end when it fits; the sort stays in the column header's own menu.
+        sort_->setRect({});
+        sortLabelX_ = -1;
+        filter_->setRect(x + 32 <= r.w ? Rect{r.w - 32, y + 12, 32, 32} : Rect{});
+        filterBox_->setRect({0, y + 8, r.w, 40});
     }
 
     // Liked Songs: the accent tile with the heart; the others: the cover. Drawn by the bar (CollapseBar).
@@ -240,7 +292,7 @@ protected:
     void paintContent(Canvas& c) override {
         const Rect r = rect();
         const auto& col = colors();
-        const float tx = r.x + kCoverSize + 32, tw = std::max(0.f, r.right() - tx);
+        const float tx = r.x + textX_, tw = std::max(0.f, r.right() - tx);
         // The texts are laid out once per change (texts()), not on every frame of a scroll: a DirectWrite layout per
         // frame each was most of this header's paint.
         Texts& t = texts();
@@ -256,8 +308,8 @@ protected:
         c.text(t.count, {x, y + 3, 300, 18}, col.fgSecondary, gfx::VAlign::Top);
         x += t.countW + 8;
         if (!t.dur.empty()) c.text(t.dur, {x, y + 4, 200, 16}, col.fgSecondary, gfx::VAlign::Top);
-        if (!filterBox_->visible())
-            c.text(t.sort, {r.x + sortLabelX_ - t.sortW - 1, r.y + 232 + 28, t.sortW + 1, 56}, col.fgTertiary, gfx::VAlign::Center);
+        if (!filterBox_->visible() && sortLabelX_ >= 0)
+            c.text(t.sort, {r.x + sortLabelX_ - t.sortW - 1, r.y + rowY_, t.sortW + 1, 56}, col.fgTertiary, gfx::VAlign::Center);
     }
 
 private:
@@ -313,7 +365,7 @@ private:
     gfx::Text desc_;
     Rect ownerRect_{};
     bool ownerHover_ = false;
-    float sortLabelX_ = 0;
+    float sortLabelX_ = 0, textX_ = HeroHeader::kCoverSize + 32, rowY_ = 232 + 28;
     float labelY_ = 0, descY_ = 0, descW_ = 0, descH_ = 0, ownerY_ = 0;
     int64_t totalMs_ = 0;
 };

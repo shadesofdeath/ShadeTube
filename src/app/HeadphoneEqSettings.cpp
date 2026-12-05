@@ -2,6 +2,7 @@
 
 #include "app/AppContext.h"
 #include "app/AutoEq.h"
+#include "app/Features.h"
 #include "app/PageWidgets.h"
 #include "app/SettingsWidgets.h"
 #include "app/SystemOpen.h"
@@ -394,6 +395,7 @@ public:
         import_ = add<ui::Button>(ui::ButtonKind::Secondary, tr(L"Dosyadan içe aktar…"), "folder");
         import_->setTooltip(tr(L"AutoEq'in ParametricEQ.txt dosyası ya da bir Equalizer APO ayar dosyası"));
         import_->onClick = [this] { importFile(dev_); };
+        import_->setVisible(features::fileDialogs);
         source_ = add<ui::Button>(ui::ButtonKind::Ghost, tr(L"Ölçüm sayfası"), "external-link");
         source_->setTooltip(tr(L"Bu profilin AutoEq'teki sayfası (ölçüm ve hedef eğri)"));
         source_->onClick = [this] {

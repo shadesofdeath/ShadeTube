@@ -3,6 +3,7 @@
 // UI-thread state, the startup check and the rows. Installing is the setup's job (src/setup, ShadeTubeSetup.exe): a
 // portable copy offers no install here. Linux: the check and the version only; a package manager, Flathub or a new
 // AppImage updates the app, so a found release links to its page instead of "İndir ve kur" (no install rows either).
+#include "app/Features.h"
 #include "app/HomeCustomize.h"
 #include "app/Installer.h"
 #include "app/SettingsWidgets.h"
@@ -521,6 +522,7 @@ void initUpdater() {
     ctx().persistHooks.push_back([] {
         if (const auto& cancel = state().cancel) cancel->cancel();
     });
+    if (!features::updater) return;
     // Automatic check: once, ~20 s after startup (off the startup path), at most once a day.
     ctx().housekeepingHooks.push_back([] {
         auto& s = state();
@@ -540,6 +542,10 @@ void buildAboutSection(ui::Column* c, const std::function<void()>& rebuild) {
     c->add<SettingRow>(L"ShadeTube " + toWide(version),
                        tr(L"Direct2D + DirectWrite ile yazılmış yerel Windows uygulaması. Katalog: MusicBrainz, Cover Art Archive, "
                           L"ListenBrainz ve Wikimedia Commons (açık veri). Ses: YouTube (YoutubeExplode C++). Sözler: LRCLIB."));
+#elif defined(__ANDROID__)
+    c->add<SettingRow>(L"ShadeTube " + toWide(version),
+                       tr(L"C++ ile yazılmış yerel Android uygulaması. Katalog: MusicBrainz, Cover Art Archive, ListenBrainz ve "
+                          L"Wikimedia Commons (açık veri). Ses: YouTube (YoutubeExplode C++). Sözler: LRCLIB."));
 #else
     c->add<SettingRow>(L"ShadeTube " + toWide(version),
                        tr(L"C++ ile yazılmış yerel Linux uygulaması. Katalog: MusicBrainz, Cover Art Archive, ListenBrainz ve "
@@ -550,6 +556,7 @@ void buildAboutSection(ui::Column* c, const std::function<void()>& rebuild) {
                      tr(L"ShadeTube reklamsız, ücretsiz ve tek bir geliştiricinin emeği. Gelişmeye devam etmesi için bir kahve "
                         L"ısmarlayabilirsin."))
         ->button(ButtonKind::Secondary, tr(L"Destek ol"), "coffee", [] { home::openSupportPage(); });
+    if (!features::updater) return;   // ponytail: an APK update would go through the package installer
     settingsToggle(c, tr(L"Güncellemeleri otomatik denetle"),
                    tr(L"Açılışta, günde en fazla bir kez GitHub'daki yeni sürümlere bakılır. Yalnızca sürüm bilgisi istenir."),
                    Settings::get().updateCheck, [](bool v) { Settings::get().updateCheck = v; });
