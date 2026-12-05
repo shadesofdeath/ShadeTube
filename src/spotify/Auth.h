@@ -1,5 +1,5 @@
 #pragma once
-// Spotube-style Spotify web-player token acquisition.
+// Spotify web-player token acquisition.
 // Given the user's `sp_dc` cookie (captured by the WebView login), mint a short-lived Bearer access token
 // that authorizes the internal Pathfinder GraphQL API. The request is signed with a TOTP whose secret
 // ("nuance") is fetched at runtime (Spotify rotates it) with a baked-in fallback. See Totp.h.

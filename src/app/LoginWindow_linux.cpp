@@ -1,4 +1,4 @@
-// LoginWindow on Linux: the same Spotube-style flow as the WebView2 window (LoginWindow.cpp), in a GTK window with a
+// LoginWindow on Linux: the same flow as the WebView2 window (LoginWindow.cpp), in a GTK window with a
 // WebKitGTK 6.0 web view. accounts.spotify.com opens in a network session of its own, kept in the login's folder
 // (Session::beginLogin: one per login, so a second account starts with an empty cookie jar); after every finished load
 // and every cookie change the cookie manager is asked for open.spotify.com's cookies, and the sp_dc cookie closes the

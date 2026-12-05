@@ -36,7 +36,7 @@ SCHEMA = "https://aka.ms/winget-manifest.{kind}.{version}.schema.json"
 
 SHORT_EN = "Your Spotify library, played from YouTube, in a fast native Windows app."
 DESCRIPTION_EN = (
-    "ShadeTube is a native Windows music player inspired by Spotube. Sign in with your Spotify account to get your "
+    "ShadeTube is a native Windows music player. Sign in with your Spotify account to get your "
     "library, playlists and personal home; every song plays from its matching YouTube recording, without ads or "
     "Premium. It also plays internet radio, local files and offline MP3 downloads, shows synced lyrics and listening "
     "stats, and scrobbles to Last.fm and ListenBrainz. Without a Spotify account it browses the open MusicBrainz "
@@ -44,14 +44,14 @@ DESCRIPTION_EN = (
 )
 SHORT_TR = "Spotify kitaplığın, YouTube'dan çalan sesle — hızlı, yerel bir Windows uygulamasında."
 DESCRIPTION_TR = (
-    "ShadeTube, Spotube'dan ilham alan yerel bir Windows müzik çalar. Spotify hesabınla giriş yaparsın; kitaplığın, "
+    "ShadeTube yerel bir Windows müzik çalardır. Spotify hesabınla giriş yaparsın; kitaplığın, "
     "çalma listelerin ve sana özel ana sayfan gelir, her şarkı eşleşen YouTube kaydından reklamsız ve Premium'suz "
     "çalar. İnternet radyosu, yerel dosyalar ve çevrimdışı MP3 indirmeleri, senkron şarkı sözleri, dinleme "
     "istatistikleri ve Last.fm / ListenBrainz scrobble da var. Spotify hesabı olmadan açık MusicBrainz kataloğunu "
     "gezer. Direct2D ile çizilen tek bir exe; Electron yok, telemetri yok."
 )
 TAGS = ["music", "music-player", "spotify", "youtube", "youtube-music", "lyrics", "internet-radio", "mp3",
-        "scrobbler", "last-fm", "listenbrainz", "musicbrainz", "spotube", "native"]
+        "scrobbler", "last-fm", "listenbrainz", "musicbrainz", "native"]
 SCOOP_NOTES = [
     "Settings, library and caches live in %LOCALAPPDATA%\\ShadeTube (kept across updates and uninstall).",
     "Downloads go to Music\\ShadeTube. Update with 'scoop update shadetube'.",

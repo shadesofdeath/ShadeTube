@@ -1,6 +1,6 @@
 #pragma once
 // SponsorBlock: skips the non-music / sponsor parts of the YouTube video that plays the current track,
-// using the community database at sponsor.ajay.app (the same data Spotube uses).
+// using the community database at sponsor.ajay.app.
 //
 // Standalone (depends on st_core only). UI-thread object: setVideo()/check() are called on the UI thread,
 // the lookup runs on the worker pool and its result is applied on the UI thread (st::async continuation,

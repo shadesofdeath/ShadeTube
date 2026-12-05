@@ -1,5 +1,5 @@
 #pragma once
-// Sign-in windows that hand back cookies. Spotube-style Spotify login: a WebView2 window shows accounts.spotify.com;
+// Sign-in windows that hand back cookies. Spotify login: a WebView2 window shows accounts.spotify.com;
 // when the user signs in, Spotify sets the long-lived `sp_dc` cookie on .spotify.com. We watch for it and hand it back
 // — that cookie is all Auth needs to mint web-player tokens. No credentials ever pass through ShadeTube.
 // The same window serves other sign-ins through a LoginSpec (the YouTube Music history: app/YtmHistory, a Google

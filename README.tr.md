@@ -29,10 +29,9 @@ Reklam yok. Premium yok. Electron yok. Sıfırdan C++ ile yazılmış, yaklaşı
 
 ---
 
-ShadeTube, [Spotube](https://github.com/KRTirtho/spotube)'dan ilham alan bir Windows müzik çalar. Spotify hesabınla
-giriş yaparsın; kitaplığın, çalma listelerin ve sana özel ana sayfan gelir, her şarkı eşleşen YouTube kaydından
-çalar. Bir pencereye gömülmüş web sayfası değildir: arayüzün tamamı Direct2D ile çizilir, anında açılır ve hafif
-kalır.
+ShadeTube bir Windows müzik çalardır. Spotify hesabınla giriş yaparsın; kitaplığın, çalma listelerin ve sana özel
+ana sayfan gelir, her şarkı eşleşen YouTube kaydından çalar. Bir pencereye gömülmüş web sayfası değildir: arayüzün
+tamamı Direct2D ile çizilir, anında açılır ve hafif kalır.
 
 ## ✨ Özellikler
 

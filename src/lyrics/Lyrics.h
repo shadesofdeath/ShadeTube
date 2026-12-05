@@ -1,7 +1,7 @@
 #pragma once
 // Song lyrics: the online sources in the user's order (Ayarlar › Şarkı sözleri; lyrics/WordSources): Apple Music's
-// word-by-word lyrics through BetterLyrics' cache and the Paxsenix proxy, LRCLIB (https://lrclib.net, free, no key -
-// the same source Spotube uses), an optional provider the app layer plugs in (Spotify's own lyrics when logged in),
+// word-by-word lyrics through BetterLyrics' cache and the Paxsenix proxy, LRCLIB (https://lrclib.net, free, no key),
+// an optional provider the app layer plugs in (Spotify's own lyrics when logged in),
 // KuGou (KRC) and NetEase (YRC); plus the user's own files for items that play from disk (a sidecar "<same name>.lrc",
 // else lyrics embedded in the file's tags).
 //

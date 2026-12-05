@@ -2,7 +2,7 @@
 // Last-resort audio source: the same song on SoundCloud, when neither YouTube nor a backup server plays it.
 //
 // Used by MatchService only while the backup source is on and Settings::altSoundCloud is set. No API key: like other
-// players (yt-dlp, NewPipe, Spotube plugins) it reads the public web client's client_id from soundcloud.com's
+// players (yt-dlp, NewPipe) it reads the public web client's client_id from soundcloud.com's
 // scripts (kept for 12 hours; fetched again once when the API answers 401 / 403).
 //
 //   GET https://api-v2.soundcloud.com/search/tracks?q=<artist title>&limit=20&client_id=<id>

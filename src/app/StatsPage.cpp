@@ -1,4 +1,4 @@
-// İstatistikler (Spotube's Stats): what the user really listened to over the last 7 / 30 days, all time or one year
+// İstatistikler: what the user really listened to over the last 7 / 30 days, all time or one year
 // ("Yıl özeti") — total time, streams, distinct songs / artists, top songs / artists / albums, recent plays and when
 // in the week they listen (hour x weekday heatmap). The data comes from app/ListenStats, which initListenStats()
 // feeds from the player through the AppContext hooks (every source: Spotify, MusicBrainz, downloads, local files; not

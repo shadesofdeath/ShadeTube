@@ -100,7 +100,7 @@ window.ST_I18N.fr = {
  "ft.releases": "Versions",
  "ft.changelog": "Journal des modifications",
  "ft.issues": "Signaler un problème",
- "ft.fine": "ShadeTube est un projet indépendant, sans lien avec Spotify, YouTube ou Google. Inspiré par Spotube.",
+ "ft.fine": "ShadeTube est un projet indépendant, sans lien avec Spotify, YouTube ou Google.",
  "_title": "ShadeTube · lecteur de musique natif pour Windows",
  "_desc": "ShadeTube est un lecteur de musique gratuit et open source pour Windows : ta bibliothèque Spotify ou le catalogue YouTube Music, sans pub, sans Premium, avec paroles synchronisées, téléchargements et écoute partagée, dans un seul exe de 20 Mo.",
  "i.copied": "Copié",

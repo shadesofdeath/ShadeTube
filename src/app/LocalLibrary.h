@@ -1,5 +1,5 @@
 #pragma once
-// Yerel dosyalar: the user's own music folders (Settings::localFolders), Spotube's local library.
+// Yerel dosyalar: the user's own music folders (Settings::localFolders), played like any other song.
 //
 // local::scan() walks the folders recursively on worker threads (never the UI thread), reads the tags of new or
 // changed files through the Windows property system (System.Title, Music.Artist, Music.AlbumArtist,

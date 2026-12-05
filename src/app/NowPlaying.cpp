@@ -1946,7 +1946,7 @@ void NowPlayingView::paintTrack(Canvas& c) {
         c.text(meta_, metaRect_, label, gfx::VAlign::Center);
         matchRect_ = {};
     } else {
-        // Like Spotube, no stream / source wording: the duration and how sure the match is, next to "Yanlış eşleşme?".
+        // No stream / source wording: the duration and how sure the match is, next to "Yanlış eşleşme?".
         // A smart shuffle / "Geliştir" recommendation says so first.
         const float mx = t->recommended ? metaRect_.x + smartshuffle::drawBadge(c, metaRect_.x, metaRect_.cy()) + 10 : metaRect_.x;
         std::wstring meta = ui::formatDuration(p->durationMs());

@@ -575,7 +575,7 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
     };
     syncAccentIcons();   // a fixed accent: the window and tray icons in it before the window shows
 
-    // Spotify session (Spotube-style sp_dc login). The local library lives on this PC and MusicBrainz is the
+    // Spotify session (sp_dc cookie login). The local library lives on this PC and MusicBrainz is the
     // open-catalog fallback, so the app is fully usable logged out too.
     session_ = std::make_unique<spotify::Session>();
     c.session = session_.get();

@@ -1,5 +1,5 @@
 #pragma once
-// Per-user install / uninstall (no admin rights), the way Spotube's per-user Windows installer lays things out. Shared
+// Per-user install / uninstall (no admin rights), laid out like other per-user Windows installers. Shared
 // by the app (st_install: the installed copy's registration refresh and "Uygulamayı kaldır", `--uninstall`) and the
 // setup (src/setup, ShadeTubeSetup.exe), which carries the app and installs it with install().
 //   install    copy the exe to %LOCALAPPDATA%\Programs\ShadeTube\ShadeTube.exe (or another folder), a Start menu

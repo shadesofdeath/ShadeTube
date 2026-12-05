@@ -30,10 +30,9 @@ No ads. No Premium. No Electron. One ~20 MB exe, written from scratch in C++.
 
 ---
 
-ShadeTube is a music player for Windows inspired by [Spotube](https://github.com/KRTirtho/spotube). Sign in with
-your Spotify account and your library, playlists and personal home feed are right there; every song plays from
-its matching YouTube recording. It is not a web page in a window: the whole UI is drawn with Direct2D, so it
-starts instantly and stays light.
+ShadeTube is a music player for Windows. Sign in with your Spotify account and your library, playlists and personal
+home feed are right there; every song plays from its matching YouTube recording. It is not a web page in a window:
+the whole UI is drawn with Direct2D, so it starts instantly and stays light.
 
 ## ✨ Features
 

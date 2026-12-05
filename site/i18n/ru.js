@@ -100,7 +100,7 @@ window.ST_I18N.ru = {
  "ft.releases": "Релизы",
  "ft.changelog": "Список изменений",
  "ft.issues": "Сообщить о проблеме",
- "ft.fine": "ShadeTube создаётся независимо и никак не связан со Spotify, YouTube или Google. Вдохновлён проектом Spotube.",
+ "ft.fine": "ShadeTube создаётся независимо и никак не связан со Spotify, YouTube или Google.",
  "_title": "ShadeTube · нативный музыкальный плеер для Windows",
  "_desc": "ShadeTube: бесплатный музыкальный плеер с открытым кодом для Windows. Твоя медиатека Spotify или каталог YouTube Music, без рекламы и без Premium, с синхронизированными текстами, загрузками и совместным прослушиванием, в одном exe на 20 МБ.",
  "i.copied": "Скопировано",

@@ -1,5 +1,5 @@
 #pragma once
-// Backup audio source: Piped / Invidious instances (Spotube's "Piped / Invidious" audio source options).
+// Backup audio source: Piped / Invidious instances.
 //
 // Used by MatchService only when the user enabled it (Settings::altSource != "off") and our YoutubeExplode path
 // failed. The servers see which videos are played, so it is off by default, and a change of the setting takes effect

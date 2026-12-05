@@ -100,7 +100,7 @@ window.ST_I18N.id = {
  "ft.releases": "Rilis",
  "ft.changelog": "Catatan perubahan",
  "ft.issues": "Laporkan masalah",
- "ft.fine": "ShadeTube adalah proyek independen dan tidak berafiliasi dengan Spotify, YouTube, atau Google. Terinspirasi oleh Spotube.",
+ "ft.fine": "ShadeTube adalah proyek independen dan tidak berafiliasi dengan Spotify, YouTube, atau Google.",
  "_title": "ShadeTube · pemutar musik native untuk Windows",
  "_desc": "ShadeTube adalah pemutar musik gratis dan open source untuk Windows: koleksi Spotify-mu atau katalog YouTube Music, tanpa iklan, tanpa Premium, dengan lirik tersinkron, unduhan, dan dengar bersama, dalam satu exe 20 MB.",
  "i.copied": "Tersalin",

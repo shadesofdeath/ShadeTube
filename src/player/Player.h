@@ -1,5 +1,5 @@
 #pragma once
-// Playback orchestration ("the Spotube logic"): queue, shuffle, repeat, YouTube resolution, prefetch of
+// Playback orchestration: queue, shuffle, repeat, YouTube resolution, prefetch of
 // the next track, gapless handoff and error recovery. Lives on the UI thread; all heavy work (matching,
 // manifest fetches) runs on the pool and is cancelled/ignored when superseded.
 #include "audio/AudioEngine.h"

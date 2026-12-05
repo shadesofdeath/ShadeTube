@@ -100,7 +100,7 @@ window.ST_I18N.ko = {
  "ft.releases": "릴리스",
  "ft.changelog": "변경 내역",
  "ft.issues": "문제 신고",
- "ft.fine": "ShadeTube는 독립 프로젝트이며 Spotify, YouTube, Google과 제휴 관계가 없습니다. Spotube에서 영감을 받았습니다.",
+ "ft.fine": "ShadeTube는 독립 프로젝트이며 Spotify, YouTube, Google과 제휴 관계가 없습니다.",
  "_title": "ShadeTube · Windows 네이티브 음악 플레이어",
  "_desc": "ShadeTube는 Windows용 무료 오픈 소스 음악 플레이어예요. Spotify 라이브러리나 YouTube Music 카탈로그를 광고 없이, Premium 없이 즐기고, 실시간 싱크 가사, 다운로드, 함께 듣기까지 20 MB exe 하나에 담았어요.",
  "i.copied": "복사됨",

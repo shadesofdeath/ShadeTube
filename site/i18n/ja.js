@@ -100,7 +100,7 @@ window.ST_I18N.ja = {
  "ft.releases": "リリース",
  "ft.changelog": "変更履歴",
  "ft.issues": "問題を報告",
- "ft.fine": "ShadeTube は独立したプロジェクトであり、Spotify、YouTube、Google とは一切関係ありません。Spotube に影響を受けています。",
+ "ft.fine": "ShadeTube は独立したプロジェクトであり、Spotify、YouTube、Google とは一切関係ありません。",
  "_title": "ShadeTube · Windows ネイティブの音楽プレーヤー",
  "_desc": "ShadeTube は Windows 向けの無料・オープンソースの音楽プレーヤー。Spotify ライブラリや YouTube Music のカタログを、広告なし、Premium なしで。同期歌詞、ダウンロード、一緒に聴く機能まで、20 MB の exe ひとつに。",
  "i.copied": "コピー済み",

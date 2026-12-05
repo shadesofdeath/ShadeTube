@@ -101,7 +101,7 @@ window.ST_I18N.tr = {
  "ft.releases": "Sürümler",
  "ft.changelog": "Değişiklikler",
  "ft.issues": "Sorun bildir",
- "ft.fine": "ShadeTube bağımsız bir projedir; Spotify, YouTube ya da Google ile bir bağlantısı yoktur. Spotube'dan ilham almıştır.",
+ "ft.fine": "ShadeTube bağımsız bir projedir; Spotify, YouTube ya da Google ile bir bağlantısı yoktur.",
  "_title": "ShadeTube — Windows için yerel müzik çalar",
  "_desc": "ShadeTube, Windows için ücretsiz ve açık kaynak bir müzik çalar: Spotify kitaplığın ya da YouTube Music kataloğu, reklamsız, Premium'suz; senkron sözler, indirme ve birlikte dinleme, 20 MB'lık tek bir exe içinde.",
  "nav.gallery": "Galeri",
