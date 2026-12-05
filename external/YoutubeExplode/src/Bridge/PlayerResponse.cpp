@@ -80,6 +80,11 @@ bool PlayerResponse::isAvailable() const {
     return !(status && iequals(*status, "error")) && details() != nullptr;
 }
 
+bool PlayerResponse::isLoggedOut() const {
+    const auto* v = dig(content_, {"responseContext", "mainAppWebResponseContext", "loggedOut"});
+    return v && v->is_boolean() && v->get<bool>();
+}
+
 bool PlayerResponse::isPlayable() const {
     auto status = playabilityStatus();
     return status && iequals(*status, "ok");

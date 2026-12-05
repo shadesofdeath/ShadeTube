@@ -110,6 +110,8 @@ add_executable(ShadeTube WIN32
     AudioFocusUi.cpp
     Snooze.cpp Snooze.h             # 30 gün ertele (standalone)
     StreamQuality.cpp StreamQuality.h   # the player bar's quality badge (standalone)
+    MaxTracks.cpp MaxTracks.h       # songs known to have a Maksimum version: the lists' MAX badge (standalone)
+    MaxCheck.cpp MaxCheck.h         # "Maksimum'u kontrol et": a list's songs checked for a Maksimum version
     PrivateSession.cpp PrivateSession.h   # Gizli oturum (standalone)
     PrivateSessionUi.cpp
     LibrarySort.cpp LibrarySort.h

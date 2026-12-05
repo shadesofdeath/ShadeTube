@@ -70,7 +70,8 @@ public:
 
     const std::filesystem::path& dir() const { return dir_; }
     // "w"/"m" + "h"/"l", the stream choice of MatchService::stream(allowWebm, lowQuality).
-    static std::string profile(bool allowWebm, bool lowQuality);
+    // premium: Max quality with the signed-in session (youtube/PremiumSession) asked the manifest ("p" appended).
+    static std::string profile(bool allowWebm, bool lowQuality, bool premium = false);
     // What a store of this resolution would keep (nullopt: not cacheable, e.g. a SoundCloud stand-in, no itag).
     static std::optional<CachedSong> songFor(const youtube::Resolved& r, const std::string& profile, const std::string& trackId);
 

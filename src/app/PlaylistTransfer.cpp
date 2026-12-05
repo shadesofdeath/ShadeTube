@@ -868,23 +868,24 @@ void openServiceLinkImpl(const links::Link& link, bool fromImportDialog) {
 
 // ---- Public API -----------------------------------------------------------------------------------------------------
 
-void exportList(What what, const std::string& id, const std::string& name) {
+void listTracks(What what, const std::string& id, const std::string& name,
+                std::function<void(const std::string& name, std::vector<Track> tracks)> use) {
     auto& lib = ctx().library;
     switch (what) {
     case What::Queue: {
         std::vector<Track> tracks;
         if (auto* p = ctx().player)
             for (const int i : p->order()) tracks.push_back(p->items()[static_cast<size_t>(i)]);
-        return saveRows(name.empty() ? toUtf8(tr(L"Çalma sırası")) : name, std::move(tracks));
+        return use(name.empty() ? toUtf8(tr(L"Çalma sırası")) : name, std::move(tracks));
     }
     case What::Liked:
         if (id != sync::kSpotifyLikedId && (id == sync::kLocalLikedId || !source::loggedIn()))
-            return saveRows(name, lib.liked());
+            return use(name, lib.liked());
         break;
     case What::Playlist:
         if (id.rfind("spotify:", 0) != 0 && !source::isYtmId(id)) {
             const auto* tracks = lib.playlistTracks(id);
-            return saveRows(name, tracks ? *tracks : std::vector<Track>{});
+            return use(name, tracks ? *tracks : std::vector<Track>{});
         }
         break;
     case What::Album: break;
@@ -910,14 +911,18 @@ void exportList(What what, const std::string& id, const std::string& name) {
             }
             return spotifyTracks(api, uri, ct);
         },
-        [name](Result<std::vector<Track>> r) {
+        [name, use = std::move(use)](Result<std::vector<Track>> r) {
             if (!r) {
                 ST_LOG_WARN("transfer", "export listing failed: {}", r.errorMessage());
                 toast(tr(L"Liste alınamadı"), true);
                 return;
             }
-            saveRows(name, std::move(*r));
+            use(name, std::move(*r));
         });
+}
+
+void exportList(What what, const std::string& id, const std::string& name) {
+    listTracks(what, id, name, [](const std::string& n, std::vector<Track> tracks) { saveRows(n, std::move(tracks)); });
 }
 
 ui::MenuItem exportMenuItem(What what, const std::string& id, const std::string& name) {

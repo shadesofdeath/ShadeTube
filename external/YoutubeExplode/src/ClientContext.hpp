@@ -36,6 +36,12 @@ public:
     std::string postJson(const std::string& url, const std::string& json, const CancellationToken& cancellationToken,
                          const Http::Headers& headers = {});
 
+    /// postJson() for a request that carries the caller's own session (Cookie / Authorization headers, a signed-in
+    /// user): the answer's Set-Cookie headers are not stored, so the account's cookies never join this client's
+    /// anonymous session.
+    std::string postJsonPrivate(const std::string& url, const std::string& json, const CancellationToken& cancellationToken,
+                                const Http::Headers& headers);
+
     /// Visitor data identifier (cached for the lifetime of the client).
     std::optional<std::string> visitorData(const CancellationToken& cancellationToken);
 

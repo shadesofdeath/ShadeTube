@@ -23,6 +23,7 @@
 #include "catalog/Models.h"
 #include "ui/Popups.h"
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -36,6 +37,10 @@ inline constexpr int kMaxLookups = 300;     // id-only songs named through the n
 // spotify:playlist: URI; Album -> a Spotify URI or an MBID; Queue -> unused. `name` is the default file name.
 void exportList(What what, const std::string& id, const std::string& name);
 ui::MenuItem exportMenuItem(What what, const std::string& id, const std::string& name);
+// The whole list's songs (as export takes them: a Spotify / YouTube Music list fetched in full on a worker, the local ones
+// at once), handed to `use` on the UI thread under the list's `name`. A failure is toasted and `use` is not called.
+void listTracks(What what, const std::string& id, const std::string& name,
+                std::function<void(const std::string& name, std::vector<catalog::Track> tracks)> use);
 // Songs the caller already holds (a Yerel dosyalar folder), under the default file name `name`.
 void exportTracks(const std::string& name, std::vector<catalog::Track> tracks);
 

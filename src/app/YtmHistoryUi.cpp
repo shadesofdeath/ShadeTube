@@ -126,6 +126,12 @@ void buildYtmHistoryRows(ui::Column* c, const std::function<void()>&) {
         box->onSubmit = [submit](const std::wstring&) { submit(); };
     }
 
+    // Maksimum (youtube/PremiumSession): the same session signs the playback requests; said next to the sign-in.
+    c->add<SettingRow>(tr(L"Maksimum ses kalitesi"),
+                       tr(L"Ses kalitesi Maksimum iken ShadeTube, çaldığı her şarkının oynatma isteğini (YouTube Music'in "
+                          L"player isteği) bu Google oturumuyla gönderir: YouTube Premium'un 256 kbps sesi yalnızca böyle "
+                          L"gelir. Yüksek ve Veri tasarrufu oturumsuz kalır."));
+
     c->add<SettingRow>(tr(L"Sınırlar"),
                        tr(L"Google, Recap'e neyin sayıldığını açıklamıyor: şarkılar geçmişinde görünür, ama Recap'te "
                           L"(özellikle dinleme süresinde) nasıl sayılacakları garanti değil. Resmî olmayan bir arayüz "

@@ -292,6 +292,27 @@ std::optional<std::string> ClientContext::visitorData(const CancellationToken& c
     return value;
 }
 
+std::string ClientContext::postJsonPrivate(const std::string& url, const std::string& json,
+                                           const CancellationToken& cancellationToken, const Http::Headers& headers) {
+    Http::HttpRequest request;
+    request.method = "POST";
+    request.url = url;
+    request.headers = headers;
+    request.headers.emplace_back("Content-Type", "application/json");
+    request.body = json;
+    prepare(request);   // the caller's Cookie header stays: the jar is not added
+    for (int retriesRemaining = 5;; --retriesRemaining) {
+        cancellationToken.throwIfCancellationRequested();
+        auto response = http_->send(request, cancellationToken);
+        if (response.statusCode == 429)
+            throw Exceptions::RequestLimitExceededException("Exceeded request rate limit (signed-in request).");
+        if (response.statusCode >= 500 && retriesRemaining > 0)
+            continue;
+        ensureSuccess(response, url);
+        return std::move(response.body);
+    }
+}
+
 std::shared_ptr<const PlayerSource> ClientContext::playerSource(const CancellationToken& cancellationToken) {
     {
         std::lock_guard<std::mutex> lock(cacheMutex_);

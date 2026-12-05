@@ -20,7 +20,9 @@
 #include "app/SmartReorder.h"
 #include "app/QueueSwitcher.h"
 #include "app/SmartShuffle.h"
+#include "app/MaxCheck.h"
 #include "app/StreamQuality.h"
+#include "app/YtmHistory.h"
 #include "app/Social.h"
 #include "app/Source.h"
 #include "app/Together.h"
@@ -1036,21 +1038,23 @@ namespace {
 constexpr float kBarMidY = 44, kTransportY = 33, kSeekY = 69, kTimeW = 46, kTimeGap = 12;
 }
 
-// The quality badge's compact form (PlayerBar): a short tag in the track lists' badge style ("HIGH", "SAVER"), with the
-// warning glyph when the stream is less than the chosen level gives; a click opens the quality menu like the badge.
+// The quality badge's tag (PlayerBar): the level as a short tag in the track lists' badge style ("MAX" in the accent,
+// "HIGH", "SAVER"), with the warning glyph when the stream is less than the chosen level gives; before the label, or
+// alone where it doesn't fit. A click opens the quality menu like the badge.
 class QualityTag : public ui::Widget {
 public:
     QualityTag() : text_({}, type::monoBadge) {}
     std::function<void()> onClick;
-    void set(const std::wstring& label, bool warn) {
+    void set(const std::wstring& label, bool warn, bool accent) {
         if (label != text_.text()) text_.setText(label);
         warn_ = warn;
+        accent_ = accent;
         invalidate();
     }
     float tagWidth() { return badge::width(text_, warn_); }
     void paint(Canvas& c) override {
         const Rect r = rect();
-        badge::draw(c, r.x, r.cy(), text_, badge::Tone::Neutral, warn_ ? "warning" : "");
+        badge::draw(c, r.x, r.cy(), text_, accent_ ? badge::Tone::Accent : badge::Tone::Neutral, warn_ ? "warning" : "");
     }
     bool onMouseDown(const ui::MouseEvent& e) override {
         if (e.button != ui::MouseButton::Left) return false;
@@ -1062,7 +1066,17 @@ public:
 private:
     gfx::Text text_;
     bool warn_ = false;
+    bool accent_ = false;
 };
+
+// Maksimum's signed-in session as the badge reports it: none (not signed in to YouTube Music), in use, or refused.
+static streamquality::Session premiumSession() {
+    if (ctx().ytmHistory && ctx().ytmHistory->needsSignIn()) return streamquality::Session::Refused;
+    const auto* premium = ctx().matcher ? ctx().matcher->premium() : nullptr;
+    if (!premium || !premium->active()) return streamquality::Session::None;
+    if (premium->refused()) return streamquality::Session::Refused;
+    return premium->lacksPremium() ? streamquality::Session::NoPremium : streamquality::Session::Active;
+}
 
 PlayerBar::PlayerBar()
     : title_({}, type::body), artist_({}, type::caption), elapsed_({}, type::monoMeta), total_({}, type::monoMeta),
@@ -1105,39 +1119,10 @@ PlayerBar::PlayerBar()
     // Ayarlar › Oynatma, applied from the next song on).
     quality_ = add<Button>(ButtonKind::Ghost, L"");
     quality_->setVisible(false);
+    quality_->onClick = [this] { openQualityMenu(); };
     qualityTag_ = add<QualityTag>();
     qualityTag_->setVisible(false);
-    static_cast<QualityTag*>(qualityTag_)->onClick = [this] {
-        if (auto open = quality_->onClick) open();
-    };
-    quality_->onClick = [this] {
-        auto* p = ctx().player;
-        if (!p || !p->current()) return;
-        const auto& st = p->currentStream();
-        const streamquality::Stream s{st.codec, st.bitrateKbps, st.source};
-        const AudioQuality chosen = Settings::get().quality;
-        std::vector<ui::MenuItem> items;
-        ui::MenuItem now{streamquality::describe(s), qualityShort_ ? "warning" : "music-note", {}, {}};
-        now.enabled = false;
-        if (const std::wstring why = streamquality::shortfall(s, chosen); !why.empty()) now.tooltip = why;
-        items.push_back(std::move(now));
-        items.push_back(ui::MenuItem::sep());
-        for (const AudioQuality q : {AudioQuality::High, AudioQuality::Normal}) {
-            ui::MenuItem it{streamquality::levelName(q), "",
-                            q == AudioQuality::High ? std::wstring(L"Opus 160 / AAC 128") : std::wstring(L"AAC ≤ 128"), [this, q] {
-                                if (Settings::get().quality == q) return;
-                                Settings::get().quality = q;
-                                Settings::get().markDirty();
-                                sync();
-                            }};
-            it.checked = chosen == q;
-            it.tooltip = tr(L"Sonraki şarkıdan itibaren geçerli");
-            items.push_back(std::move(it));
-        }
-        ui::Widget* anchor = quality_->visible() ? static_cast<ui::Widget*>(quality_) : qualityTag_;
-        const Rect br = anchor->toWindow(anchor->rect());
-        ui::Menu::open(ctx().window, {br.x, br.y - 6}, std::move(items));
-    };
+    static_cast<QualityTag*>(qualityTag_)->onClick = [this] { openQualityMenu(); };
     // "Birlikte dinle" (app/Together): the panel's button; during a session a pill that names it.
     jam_ = add<Button>(ButtonKind::Icon, L"", "users");
     jam_->setTooltip(tr(L"Birlikte dinle"));
@@ -1212,6 +1197,48 @@ PlayerBar::PlayerBar()
     sync();
 }
 
+void PlayerBar::openQualityMenu() {
+    auto* p = ctx().player;
+    if (!p || !p->current()) return;
+    const auto& st = p->currentStream();
+    const streamquality::Stream s{st.codec, st.bitrateKbps, st.source, st.itag};
+    const AudioQuality chosen = Settings::get().quality;
+    const auto session = premiumSession();
+    std::vector<ui::MenuItem> items;
+    ui::MenuItem now{streamquality::describe(s), qualityShort_ ? "warning" : "music-note", {}, {}};
+    now.enabled = false;
+    if (const std::wstring why = streamquality::shortfall(s, chosen, session); !why.empty()) now.tooltip = why;
+    items.push_back(std::move(now));
+    items.push_back(ui::MenuItem::sep());
+    for (const AudioQuality q : {AudioQuality::Max, AudioQuality::High, AudioQuality::Normal}) {
+        ui::MenuItem it{streamquality::levelName(q), "", streamquality::levelHint(q), [this, q] {
+                            if (Settings::get().quality == q) return;
+                            Settings::get().quality = q;
+                            Settings::get().markDirty();
+                            if (ctx().applyQuality) ctx().applyQuality();
+                            sync();
+                        }};
+        it.checked = chosen == q;
+        it.tooltip = q == AudioQuality::Max && session == streamquality::Session::None
+                         ? std::wstring(tr(L"YouTube Premium gerekir: Ayarlar › Bağlantılar › YouTube Music ile giriş yap"))
+                         : std::wstring(tr(L"Sonraki şarkıdan itibaren geçerli"));
+        items.push_back(std::move(it));
+    }
+    // A running "Maksimum'u kontrol et" (app/MaxCheck): its progress, and its stop.
+    if (const auto run = maxcheck::progress()) {
+        items.push_back(ui::MenuItem::sep());
+        ui::MenuItem state{i18n::format(tr(L"Maksimum kontrolü: {} / {} · MAX: {}"),
+                                        {std::to_wstring(run->done), std::to_wstring(run->total), std::to_wstring(run->found)}),
+                           "sparkle", {}, {}};
+        state.enabled = false;
+        items.push_back(std::move(state));
+        items.push_back(maxcheck::stopMenuItem());
+    }
+    ui::Widget* anchor = quality_->visible() ? static_cast<ui::Widget*>(quality_) : qualityTag_;
+    const Rect br = anchor->toWindow(anchor->rect());
+    ui::Menu::open(ctx().window, {br.x, br.y - 6}, std::move(items));
+}
+
 void PlayerBar::setNowPlayingMode(bool on) {
     nowPlaying_ = on;
     heart_->setVisible(!on);
@@ -1274,16 +1301,17 @@ void PlayerBar::sync() {
     {
         const bool song = t && !live_ && p->status() != player::Status::Resolving;
         const auto& st = p ? p->currentStream() : youtube::StreamInfo{};
-        const streamquality::Stream s{st.codec, st.bitrateKbps, st.source};
+        const streamquality::Stream s{st.codec, st.bitrateKbps, st.source, st.itag};
         const std::wstring label = song ? streamquality::badgeLabel(s) : std::wstring();
         const AudioQuality chosen = Settings::get().quality;
-        qualityShort_ = !label.empty() && !streamquality::shortfall(s, chosen).empty();
+        const auto session = premiumSession();
+        qualityShort_ = !label.empty() && !streamquality::shortfall(s, chosen, session).empty();
         quality_->setLabel(label);
         quality_->setIcon(qualityShort_ ? "warning" : "");
         quality_->setTooltip(label.empty() ? std::wstring()
-                                           : streamquality::tooltip(s, chosen) + L" · " +
+                                           : streamquality::tooltip(s, chosen, session) + L" · " +
                                                  i18n::format(tr(L"Ses kalitesi: {}"), {streamquality::levelName(chosen)}));
-        static_cast<QualityTag*>(qualityTag_)->set(streamquality::tierTag(chosen), qualityShort_);
+        static_cast<QualityTag*>(qualityTag_)->set(streamquality::tierTag(s, chosen), qualityShort_, streamquality::isPremium(s));
         qualityTag_->setTooltip(quality_->tooltip());
         qualityWanted_ = !label.empty();
         if (qualityWanted_) qualityW_ = std::max(40.f, std::ceil(quality_->naturalWidth()));

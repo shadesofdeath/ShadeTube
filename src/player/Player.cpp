@@ -889,7 +889,7 @@ std::string Player::localMimeType(const std::wstring& path) {
 Player::Resolution Player::resolveSong(youtube::MatchService& matcher, AudioCache* cache, const Track& track, bool webm,
                                        bool low, bool refresh, bool canWebm, const YoutubeExplode::CancellationToken& ct) {
     Resolution res;
-    res.profile = AudioCache::profile(webm, low);
+    res.profile = AudioCache::profile(webm, low, matcher.premiumActive());
     res.trackId = track.id;
     std::optional<youtube::Match> known = matcher.cachedMatch(track.id);   // listen together, manual or persisted
     // A song that names its video (YouTube Music, a pasted link: "yt:<videoId>", also when a copy lost Track::videoId).
@@ -911,7 +911,11 @@ Player::Resolution Player::resolveSong(youtube::MatchService& matcher, AudioCach
         return res;
     };
     if (cache && !refresh && known)
-        if (auto hit = cache->find(known->videoId, res.profile, track.id)) return fromCache(*hit, *known);
+        if (auto hit = cache->find(known->videoId, res.profile, track.id)) {
+            // Maksimum: a cached stream without Premium audio while the song's other candidates are due a look
+            // (MatchService::preferPremium) is resolved instead.
+            if (youtube::isPremiumItag(hit->song.itag) || !matcher.premiumSearchDue(*known)) return fromCache(*hit, *known);
+        }
     try {
         res.r = matcher.resolveForPlayback(track, webm, low, refresh, ct);
     } catch (const YoutubeExplode::Exceptions::OperationCanceledException&) {
@@ -1034,7 +1038,7 @@ void Player::startResolve(int orderIndex, int64_t startMs, bool autoplay, bool b
         return;
     }
 
-    const bool webm = webmAllowed() && Settings::get().quality == AudioQuality::High;
+    const bool webm = webmAllowed() && Settings::get().quality != AudioQuality::Normal;
     const bool low = Settings::get().quality == AudioQuality::Normal;
     auto token = resolveCts_->token();
     auto* matcher = &matcher_;
@@ -1109,7 +1113,7 @@ void Player::maybePrefetch() {
     if (prefetchCts_) prefetchCts_->cancel();
     prefetchCts_ = std::make_shared<YoutubeExplode::CancellationTokenSource>();
     auto token = prefetchCts_->token();
-    const bool webm = webmAllowed() && Settings::get().quality == AudioQuality::High;
+    const bool webm = webmAllowed() && Settings::get().quality != AudioQuality::Normal;
     const bool low = Settings::get().quality == AudioQuality::Normal;
     auto* matcher = &matcher_;
     // Tied to the track it was issued for: any track change or slot move meanwhile rejects the result.
@@ -1640,7 +1644,7 @@ uint64_t Player::startPreview(const Track& track, int64_t startMs, bool keepMain
     }
     previewCts_ = std::make_shared<YoutubeExplode::CancellationTokenSource>();
     auto token = previewCts_->token();
-    const bool webm = allowWebm_ && Settings::get().quality == AudioQuality::High;
+    const bool webm = allowWebm_ && Settings::get().quality != AudioQuality::Normal;
     const bool low = Settings::get().quality == AudioQuality::Normal;
     auto* matcher = &matcher_;
     // A sample reads the song cache like any play, but never adds to it.
