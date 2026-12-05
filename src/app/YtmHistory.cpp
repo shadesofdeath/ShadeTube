@@ -59,11 +59,6 @@ void wipe(std::string& s) {
     s.clear();
 }
 
-void wipe(ytmh::Cookies& jar) {
-    for (auto& [n, v] : jar) wipe(v);
-    jar.clear();
-}
-
 std::string trim(std::string_view s) {
     const auto ws = [](unsigned char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
     while (!s.empty() && ws(static_cast<unsigned char>(s.front()))) s.remove_prefix(1);
@@ -176,21 +171,6 @@ json innertubeContext() {
               {"gl", "US"}}}};
 }
 
-// POST <base>/youtubei/v1/<endpoint> as WEB_REMIX with the session.
-YoutubeExplode::Http::HttpResponse innertube(const std::string& base, const std::string& endpoint, json body,
-                                             const ytmh::Cookies& jar, int64_t now) {
-    body["context"] = innertubeContext();
-    YoutubeExplode::Http::HttpRequest r;
-    r.method = "POST";
-    r.url = base + "/youtubei/v1/" + endpoint + "?prettyPrint=false";
-    r.headers = authHeaders(jar, now);
-    r.headers.emplace_back("Content-Type", "application/json");
-    r.headers.emplace_back("X-YouTube-Client-Name", "67");
-    r.headers.emplace_back("X-YouTube-Client-Version", YoutubeExplode::Music::MusicClient::clientVersion());
-    r.body = body.dump();
-    return http::send(std::move(r));
-}
-
 void collectSetCookies(const YoutubeExplode::Http::HttpResponse& r, std::vector<std::string>& out) {
     for (auto& v : r.headerValues("Set-Cookie")) out.push_back(std::move(v));
 }
@@ -208,7 +188,7 @@ struct SendAnswer {
 SendAnswer sendPlay(const std::string& base, const ytmh::Cookies& jar, const std::string& videoId, int64_t now) {
     SendAnswer a;
     try {
-        const auto player = innertube(base, "player",
+        const auto player = ytmh::post(base, "player",
                                       {{"videoId", videoId}, {"racyCheckOk", true}, {"contentCheckOk", true}}, jar, now);
         collectSetCookies(player, a.setCookies);
         if (player.statusCode == 401) return {Outcome::SignedOut, "player: 401", std::move(a.setCookies)};
@@ -253,7 +233,7 @@ struct CheckAnswer {
 CheckAnswer checkSession(const std::string& base, const ytmh::Cookies& jar, int64_t now) {
     CheckAnswer a;
     try {
-        const auto r = innertube(base, "account/account_menu", json::object(), jar, now);
+        const auto r = ytmh::post(base, "account/account_menu", json::object(), jar, now);
         collectSetCookies(r, a.setCookies);
         if (r.statusCode == 401 || r.statusCode == 403) {
             a.refused = true;
@@ -283,13 +263,6 @@ CheckAnswer checkSession(const std::string& base, const ytmh::Cookies& jar, int6
         a.detail = e.what();
     }
     return a;
-}
-
-std::string defaultBase() {
-    std::string b = envVar("SHADETUBE_YTM_BASE");
-    if (b.empty()) return ytmh::kOrigin;
-    while (!b.empty() && b.back() == '/') b.pop_back();
-    return b;
 }
 
 } // namespace
@@ -448,15 +421,41 @@ std::optional<Account> accountFrom(const json& menu) {
     return a;
 }
 
+http::HttpResponse post(const std::string& base, const std::string& endpoint, json body, const Cookies& jar,
+                        int64_t unixSeconds, const std::string& query, const http::CancellationToken& ct) {
+    body["context"] = innertubeContext();
+    YoutubeExplode::Http::HttpRequest r;
+    r.method = "POST";
+    r.url = base + "/youtubei/v1/" + endpoint + "?prettyPrint=false" + (query.empty() ? std::string{} : "&" + query);
+    r.headers = authHeaders(jar, unixSeconds);
+    r.headers.emplace_back("Content-Type", "application/json");
+    r.headers.emplace_back("X-YouTube-Client-Name", "67");
+    r.headers.emplace_back("X-YouTube-Client-Version", YoutubeExplode::Music::MusicClient::clientVersion());
+    r.body = body.dump();
+    return http::send(std::move(r), ct);
+}
+
+std::string defaultBase() {
+    std::string b = envVar("SHADETUBE_YTM_BASE");
+    if (b.empty()) return kOrigin;
+    while (!b.empty() && b.back() == '/') b.pop_back();
+    return b;
+}
+
+void wipe(Cookies& jar) {
+    for (auto& [n, v] : jar) st::app::wipe(v);
+    jar.clear();
+}
+
 } // namespace ytmh
 
 // ---- the service -----------------------------------------------------------------------------------------------------
 
-YtmHistory::YtmHistory(std::filesystem::path storeFile) : base(defaultBase()), file_(std::move(storeFile)) {
+YtmHistory::YtmHistory(std::filesystem::path storeFile) : base(ytmh::defaultBase()), file_(std::move(storeFile)) {
     if (file_.empty()) file_ = paths::appData() / L"ytmusic.dat";
 }
 
-YtmHistory::~YtmHistory() { wipe(jar_); }
+YtmHistory::~YtmHistory() { ytmh::wipe(jar_); }
 
 LoginSpec YtmHistory::loginSpec() {
     LoginSpec s;
@@ -549,7 +548,7 @@ void YtmHistory::connect(std::string cookieText, std::function<void(bool, std::w
     ytmh::Cookies jar = ytmh::parseCookies(cookieText);
     wipe(cookieText);
     if (!ytmh::looksSignedIn(jar)) {
-        wipe(jar);
+        ytmh::wipe(jar);
         if (done)
             done(false, tr(L"Bunda bir YouTube Music oturumu bulunamadı. music.youtube.com'a giriş yapmış bir tarayıcıdan "
                            L"Cookie başlığını kopyala."));
@@ -562,21 +561,21 @@ void YtmHistory::connect(std::string cookieText, std::function<void(bool, std::w
     async(
         Priority::Normal, life_.ref(), [b, asked = std::move(asked), now] { return checkSession(b, asked, now); },
         [this, gen, jar = std::move(jar), done = std::move(done)](Result<CheckAnswer> r) mutable {
-            if (gen != gen_) return wipe(jar);   // another connect / a disconnect came after
+            if (gen != gen_) return ytmh::wipe(jar);   // another connect / a disconnect came after
             if (!r || r->network) {
                 ST_LOG_WARN(kTag, "session check failed: {}", r ? r->detail : r.errorMessage());
-                wipe(jar);
+                ytmh::wipe(jar);
                 if (done) done(false, tr(L"YouTube Music'e ulaşılamadı. Bağlantını kontrol edip yeniden dene."));
                 return;
             }
             if (r->refused) {
                 ST_LOG_INFO(kTag, "session refused: {}", r->detail);
-                wipe(jar);
+                ytmh::wipe(jar);
                 if (done) done(false, tr(L"Google bu oturumu kabul etmedi. Yeniden giriş yapıp tekrar dene."));
                 return;
             }
             ytmh::refreshCookies(jar, r->setCookies);
-            wipe(jar_);
+            ytmh::wipe(jar_);
             jar_ = std::move(jar);
             account_ = r->account;
             refused_ = false;
@@ -591,7 +590,7 @@ void YtmHistory::connect(std::string cookieText, std::function<void(bool, std::w
 
 void YtmHistory::disconnect() {
     ++gen_;
-    wipe(jar_);
+    ytmh::wipe(jar_);
     account_ = {};
     refused_ = false;
     queue_.clear();
@@ -599,6 +598,19 @@ void YtmHistory::disconnect() {
     save();
     ST_LOG_INFO(kTag, "disconnected");
     changed();
+}
+
+void YtmHistory::sessionAnswered(const std::vector<std::string>& setCookies, bool refused) {
+    if (!connected()) return;
+    bool dirty = ytmh::refreshCookies(jar_, setCookies);
+    if (refused && !refused_) {
+        ST_LOG_WARN(kTag, "the session was refused (another feature's request): waiting for a new sign-in");
+        refused_ = true;
+        dirty = true;
+    }
+    if (!dirty) return;
+    save();
+    if (refused) changed();
 }
 
 void YtmHistory::report(std::string videoId, std::string title) {

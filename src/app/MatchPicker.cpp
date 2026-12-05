@@ -186,6 +186,7 @@ private:
         const auto* playing = ctx().player ? ctx().player->current() : nullptr;
         if (playing && playing->id == track_.id) ctx().player->useMatch(m);
         else ctx().matcher->pin(track_.id, m);
+        ytmSyncMatchChanged(track_);   // a synced like / playlist row moves to the new video
         toast(i18n::format(tr(L"Kaynak güncellendi: {}"), {toWide(m.channel)}));
         dialog_->close();
     }

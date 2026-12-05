@@ -3292,5 +3292,93 @@
   "hüzünlü": "melancholy",
   "neşeli": "cheerful",
   "dans": "danceable",
-  "odak": "focus"
+  "odak": "focus",
+  "ShadeTube'daki listeyle senkronize edilir.": "Kept in sync with the playlist in ShadeTube.",
+  "Sen durdurdun.": "You stopped it.",
+  "Google oturumu artık kabul etmiyor. Yeniden giriş yapınca kaldığı yerden sürer.": "Google no longer accepts the session. It picks up where it left off once you sign in again.",
+  "YouTube Music bu değişikliğe izin vermedi.": "YouTube Music did not allow this change.",
+  "YouTube Music şimdilik daha fazla değişiklik kabul etmiyor. ShadeTube'un bir sonraki açılışında ya da Sürdür ile kaldığı yerden sürer.": "YouTube Music is not accepting more changes for now. It picks up where it left off the next time ShadeTube starts, or with Resume.",
+  "YouTube Music'e ulaşılamadı.": "Couldn't reach YouTube Music.",
+  "YouTube Music beklenmeyen bir yanıt verdi.": "YouTube Music gave an unexpected answer.",
+  "YouTube Music hesabında ({}):": "On the YouTube Music account ({}):",
+  "{} şarkı beğenilecek": {
+    "one": "{} song will be liked",
+    "other": "{} songs will be liked"
+  },
+  "{} liste oluşturulacak": {
+    "one": "{} playlist will be created",
+    "other": "{} playlists will be created"
+  },
+  "{} şarkı listelere eklenecek": {
+    "one": "{} song will be added to playlists",
+    "other": "{} songs will be added to playlists"
+  },
+  "{} beğeni geri alınacak": {
+    "one": "{} like will be undone",
+    "other": "{} likes will be undone"
+  },
+  "{} şarkı listelerden çıkarılacak": {
+    "one": "{} song will be removed from playlists",
+    "other": "{} songs will be removed from playlists"
+  },
+  "{} şarkı zaten beğenilmiş: olduğu gibi kalır": {
+    "one": "{} song is liked already: left as it is",
+    "other": "{} songs are liked already: left as they are"
+  },
+  "{} şarkının eşleşmesi yok: atlanır": {
+    "one": "{} song has no match: skipped",
+    "other": "{} songs have no match: skipped"
+  },
+  "{} şarkı şimdilik aranamadı: sonra denenir": {
+    "one": "{} song couldn't be looked up for now: tried again later",
+    "other": "{} songs couldn't be looked up for now: tried again later"
+  },
+  "Geri alınan ve çıkarılan yalnızca ShadeTube'un daha önce eklediğidir; YouTube Music'te kendin yaptıklarına dokunulmaz. Değişiklikler saniyede bir gönderilir; Ayarlar'dan istediğin an durdurabilirsin.": "Only what ShadeTube added earlier is ever undone or removed; what you did yourself on YouTube Music is never touched. Changes go out one per second; you can stop them any time in Settings.",
+  "YouTube Music senkronu": "YouTube Music sync",
+  "Senkronize et": "Sync",
+  "YouTube Music senkronu onayını bekliyor: {} değişiklik": {
+    "one": "YouTube Music sync is waiting for your OK: {} change",
+    "other": "YouTube Music sync is waiting for your OK: {} changes"
+  },
+  "Gözden geçir": "Review",
+  "Kapalı.": "Off.",
+  "Gizli oturum açık: bitince sürer.": "A private session is on: it continues when the session ends.",
+  "Google hesabınla giriş yapınca başlar.": "Starts once you sign in with your Google account.",
+  "Şarkılar eşleştiriliyor: {} / {}": "Matching songs: {} / {}",
+  "Kitaplığın listeleniyor…": "Listing your library…",
+  "YouTube Music'teki beğenilerin okunuyor…": "Reading your likes on YouTube Music…",
+  "Onayını bekliyor: {} değişiklik": {
+    "one": "Waiting for your OK: {} change",
+    "other": "Waiting for your OK: {} changes"
+  },
+  "Senkron: {} / {}": "Syncing: {} / {}",
+  "Durdu.": "Stopped.",
+  "{} değişiklik bekliyor.": {
+    "one": "{} change is waiting.",
+    "other": "{} changes are waiting."
+  },
+  "Güncel. Son senkron: {}.": "Up to date. Last sync: {}.",
+  "Henüz senkronize edilmedi.": "Not synced yet.",
+  "{} şarkının eşleşmesi yok.": {
+    "one": "{} song has no match.",
+    "other": "{} songs have no match."
+  },
+  "ShadeTube'un ekledikleri: {}, {}.": "Added by ShadeTube: {}, {}.",
+  "{} liste": {
+    "one": "{} playlist",
+    "other": "{} playlists"
+  },
+  "Senkron durumu": "Sync status",
+  "Seçtiğin her çalma listesi için YouTube Music'te gizli bir liste oluşturulur ve güncel tutulur.": "For every playlist you pick, a private playlist is created on YouTube Music and kept up to date.",
+  "Seçili {} liste:": {
+    "one": "{} playlist picked:",
+    "other": "{} playlists picked:"
+  },
+  "Bu liste şu an yok (silinmiş ya da başka bir Spotify hesabının). Seçimi kaldırabilirsin.": "This playlist isn't here right now (deleted, or another Spotify account's). You can unpick it.",
+  "Beğenilen Şarkılar'ı senkronize et": "Sync Liked Songs",
+  "Beğendiğin şarkılar YouTube Music'te de beğenilir, her biri ShadeTube'un eşleştirdiği video olarak. Bir şarkının beğenisini kaldırırsan ShadeTube'un yaptığı beğeni de geri alınır.": "Songs you like are liked on YouTube Music too, each as the video ShadeTube matched it to. Unlike a song and the like ShadeTube made is undone as well.",
+  "Senkronize edilen listeler": "Synced playlists",
+  "Listeleri seç": "Pick playlists",
+  "Tek yönlüdür: ShadeTube'dan YouTube Music'e. Eşleşmesi olmayan şarkılar atlanır; bir şarkının eşleşmesini düzeltirsen (Yanlış eşleşme?) YouTube Music'te de değişir. ShadeTube yalnızca kendi eklediği beğenileri ve şarkıları geri alır: kendi yaptıklarına dokunulmaz, senkronu kapatmak hiçbir şey silmez. Büyük değişikliklerden önce onayın istenir; gizli oturumda hiçbir şey gönderilmez.": "One way: from ShadeTube to YouTube Music. Songs without a match are skipped; correct a song's match (Wrong match?) and it changes on YouTube Music too. ShadeTube only undoes the likes and songs it added itself: what you did yourself is never touched, and turning the sync off deletes nothing. Large changes ask for your OK first; nothing is sent during a private session.",
+  "YouTube Music senkronu durdu: {}": "YouTube Music sync stopped: {}"
 }

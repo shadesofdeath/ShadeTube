@@ -3292,5 +3292,93 @@
   "hüzünlü": "mélancolique",
   "neşeli": "joyeux",
   "dans": "dansant",
-  "odak": "concentration"
+  "odak": "concentration",
+  "ShadeTube'daki listeyle senkronize edilir.": "Synchronisée avec la playlist de ShadeTube.",
+  "Sen durdurdun.": "Tu l'as arrêtée.",
+  "Google oturumu artık kabul etmiyor. Yeniden giriş yapınca kaldığı yerden sürer.": "Google n'accepte plus la session. Elle reprend là où elle s'était arrêtée dès que tu te reconnectes.",
+  "YouTube Music bu değişikliğe izin vermedi.": "YouTube Music n'a pas autorisé cette modification.",
+  "YouTube Music şimdilik daha fazla değişiklik kabul etmiyor. ShadeTube'un bir sonraki açılışında ya da Sürdür ile kaldığı yerden sürer.": "YouTube Music n'accepte plus de modifications pour l'instant. Elle reprend là où elle s'était arrêtée au prochain lancement de ShadeTube, ou avec Reprendre.",
+  "YouTube Music'e ulaşılamadı.": "Impossible de joindre YouTube Music.",
+  "YouTube Music beklenmeyen bir yanıt verdi.": "YouTube Music a donné une réponse inattendue.",
+  "YouTube Music hesabında ({}):": "Sur le compte YouTube Music ({}) :",
+  "{} şarkı beğenilecek": {
+    "one": "{} titre sera liké",
+    "other": "{} titres seront likés"
+  },
+  "{} liste oluşturulacak": {
+    "one": "{} playlist sera créée",
+    "other": "{} playlists seront créées"
+  },
+  "{} şarkı listelere eklenecek": {
+    "one": "{} titre sera ajouté aux playlists",
+    "other": "{} titres seront ajoutés aux playlists"
+  },
+  "{} beğeni geri alınacak": {
+    "one": "{} like sera retiré",
+    "other": "{} likes seront retirés"
+  },
+  "{} şarkı listelerden çıkarılacak": {
+    "one": "{} titre sera retiré des playlists",
+    "other": "{} titres seront retirés des playlists"
+  },
+  "{} şarkı zaten beğenilmiş: olduğu gibi kalır": {
+    "one": "{} titre est déjà liké : il reste tel quel",
+    "other": "{} titres sont déjà likés : ils restent tels quels"
+  },
+  "{} şarkının eşleşmesi yok: atlanır": {
+    "one": "{} titre sans correspondance : ignoré",
+    "other": "{} titres sans correspondance : ignorés"
+  },
+  "{} şarkı şimdilik aranamadı: sonra denenir": {
+    "one": "{} titre n'a pas pu être cherché pour l'instant : nouvel essai plus tard",
+    "other": "{} titres n'ont pas pu être cherchés pour l'instant : nouvel essai plus tard"
+  },
+  "Geri alınan ve çıkarılan yalnızca ShadeTube'un daha önce eklediğidir; YouTube Music'te kendin yaptıklarına dokunulmaz. Değişiklikler saniyede bir gönderilir; Ayarlar'dan istediğin an durdurabilirsin.": "Seul ce que ShadeTube a ajouté auparavant est retiré ; ce que tu as fait toi-même sur YouTube Music n'est jamais touché. Les modifications partent une par seconde ; tu peux les arrêter à tout moment dans les Paramètres.",
+  "YouTube Music senkronu": "Synchronisation YouTube Music",
+  "Senkronize et": "Synchroniser",
+  "YouTube Music senkronu onayını bekliyor: {} değişiklik": {
+    "one": "La synchronisation YouTube Music attend ton accord : {} modification",
+    "other": "La synchronisation YouTube Music attend ton accord : {} modifications"
+  },
+  "Gözden geçir": "Vérifier",
+  "Kapalı.": "Désactivée.",
+  "Gizli oturum açık: bitince sürer.": "Une session privée est en cours : la synchro reprend quand elle se termine.",
+  "Google hesabınla giriş yapınca başlar.": "Commence dès que tu te connectes avec ton compte Google.",
+  "Şarkılar eşleştiriliyor: {} / {}": "Correspondance des titres : {} / {}",
+  "Kitaplığın listeleniyor…": "Lecture de ta bibliothèque…",
+  "YouTube Music'teki beğenilerin okunuyor…": "Lecture de tes likes sur YouTube Music…",
+  "Onayını bekliyor: {} değişiklik": {
+    "one": "En attente de ton accord : {} modification",
+    "other": "En attente de ton accord : {} modifications"
+  },
+  "Senkron: {} / {}": "Synchronisation : {} / {}",
+  "Durdu.": "Arrêtée.",
+  "{} değişiklik bekliyor.": {
+    "one": "{} modification en attente.",
+    "other": "{} modifications en attente."
+  },
+  "Güncel. Son senkron: {}.": "À jour. Dernière synchronisation : {}.",
+  "Henüz senkronize edilmedi.": "Pas encore synchronisée.",
+  "{} şarkının eşleşmesi yok.": {
+    "one": "{} titre sans correspondance.",
+    "other": "{} titres sans correspondance."
+  },
+  "ShadeTube'un ekledikleri: {}, {}.": "Ajouté par ShadeTube : {}, {}.",
+  "{} liste": {
+    "one": "{} playlist",
+    "other": "{} playlists"
+  },
+  "Senkron durumu": "État de la synchronisation",
+  "Seçtiğin her çalma listesi için YouTube Music'te gizli bir liste oluşturulur ve güncel tutulur.": "Pour chaque playlist choisie, une playlist privée est créée sur YouTube Music et tenue à jour.",
+  "Seçili {} liste:": {
+    "one": "{} playlist choisie :",
+    "other": "{} playlists choisies :"
+  },
+  "Bu liste şu an yok (silinmiş ya da başka bir Spotify hesabının). Seçimi kaldırabilirsin.": "Cette playlist n'est pas là pour l'instant (supprimée, ou d'un autre compte Spotify). Tu peux la décocher.",
+  "Beğenilen Şarkılar'ı senkronize et": "Synchroniser les titres likés",
+  "Beğendiğin şarkılar YouTube Music'te de beğenilir, her biri ShadeTube'un eşleştirdiği video olarak. Bir şarkının beğenisini kaldırırsan ShadeTube'un yaptığı beğeni de geri alınır.": "Les titres que tu likes sont aussi likés sur YouTube Music, chacun sous la forme de la vidéo associée par ShadeTube. Si tu retires un like, celui mis par ShadeTube est retiré aussi.",
+  "Senkronize edilen listeler": "Playlists synchronisées",
+  "Listeleri seç": "Choisir des playlists",
+  "Tek yönlüdür: ShadeTube'dan YouTube Music'e. Eşleşmesi olmayan şarkılar atlanır; bir şarkının eşleşmesini düzeltirsen (Yanlış eşleşme?) YouTube Music'te de değişir. ShadeTube yalnızca kendi eklediği beğenileri ve şarkıları geri alır: kendi yaptıklarına dokunulmaz, senkronu kapatmak hiçbir şey silmez. Büyük değişikliklerden önce onayın istenir; gizli oturumda hiçbir şey gönderilmez.": "À sens unique : de ShadeTube vers YouTube Music. Les titres sans correspondance sont ignorés ; si tu corriges la vidéo d'un titre (Mauvaise vidéo ?), elle change aussi sur YouTube Music. ShadeTube ne retire que les likes et titres qu'il a ajoutés lui-même : ce que tu as fait toi-même n'est jamais touché, et désactiver la synchro ne supprime rien. Les grosses modifications demandent ton accord ; rien n'est envoyé pendant une session privée.",
+  "YouTube Music senkronu durdu: {}": "Synchronisation YouTube Music arrêtée : {}"
 }

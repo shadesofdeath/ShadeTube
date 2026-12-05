@@ -3558,5 +3558,121 @@
   "hüzünlü": "меланхолійно",
   "neşeli": "весело",
   "dans": "танцювально",
-  "odak": "фокус"
+  "odak": "фокус",
+  "ShadeTube'daki listeyle senkronize edilir.": "Синхронізується з плейлистом у ShadeTube.",
+  "Sen durdurdun.": "Ви її зупинили.",
+  "Google oturumu artık kabul etmiyor. Yeniden giriş yapınca kaldığı yerden sürer.": "Google більше не приймає сеанс. Після повторного входу синхронізація продовжиться з того ж місця.",
+  "YouTube Music bu değişikliğe izin vermedi.": "YouTube Music не дозволив цю зміну.",
+  "YouTube Music şimdilik daha fazla değişiklik kabul etmiyor. ShadeTube'un bir sonraki açılışında ya da Sürdür ile kaldığı yerden sürer.": "YouTube Music поки не приймає нових змін. Синхронізація продовжиться з того ж місця під час наступного запуску ShadeTube або кнопкою «Продовжити».",
+  "YouTube Music'e ulaşılamadı.": "Не вдалося зв'язатися з YouTube Music.",
+  "YouTube Music beklenmeyen bir yanıt verdi.": "YouTube Music відповів неочікувано.",
+  "YouTube Music hesabında ({}):": "В обліковому записі YouTube Music ({}):",
+  "{} şarkı beğenilecek": {
+    "one": "{} трек буде вподобано",
+    "few": "{} треки буде вподобано",
+    "many": "{} треків буде вподобано",
+    "other": "{} треків буде вподобано"
+  },
+  "{} liste oluşturulacak": {
+    "one": "Буде створено {} плейлист",
+    "few": "Буде створено {} плейлисти",
+    "many": "Буде створено {} плейлистів",
+    "other": "Буде створено {} плейлистів"
+  },
+  "{} şarkı listelere eklenecek": {
+    "one": "{} трек буде додано до плейлистів",
+    "few": "{} треки буде додано до плейлистів",
+    "many": "{} треків буде додано до плейлистів",
+    "other": "{} треків буде додано до плейлистів"
+  },
+  "{} beğeni geri alınacak": {
+    "one": "{} вподобання буде скасовано",
+    "few": "{} вподобання буде скасовано",
+    "many": "{} вподобань буде скасовано",
+    "other": "{} вподобань буде скасовано"
+  },
+  "{} şarkı listelerden çıkarılacak": {
+    "one": "{} трек буде вилучено з плейлистів",
+    "few": "{} треки буде вилучено з плейлистів",
+    "many": "{} треків буде вилучено з плейлистів",
+    "other": "{} треків буде вилучено з плейлистів"
+  },
+  "{} şarkı zaten beğenilmiş: olduğu gibi kalır": {
+    "one": "{} трек уже вподобано: лишається як є",
+    "few": "{} треки вже вподобано: лишаються як є",
+    "many": "{} треків уже вподобано: лишаються як є",
+    "other": "{} треків уже вподобано: лишаються як є"
+  },
+  "{} şarkının eşleşmesi yok: atlanır": {
+    "one": "{} трек без збігу: пропускається",
+    "few": "{} треки без збігу: пропускаються",
+    "many": "{} треків без збігу: пропускаються",
+    "other": "{} треків без збігу: пропускаються"
+  },
+  "{} şarkı şimdilik aranamadı: sonra denenir": {
+    "one": "{} трек поки не вдалося знайти: спробуємо пізніше",
+    "few": "{} треки поки не вдалося знайти: спробуємо пізніше",
+    "many": "{} треків поки не вдалося знайти: спробуємо пізніше",
+    "other": "{} треків поки не вдалося знайти: спробуємо пізніше"
+  },
+  "Geri alınan ve çıkarılan yalnızca ShadeTube'un daha önce eklediğidir; YouTube Music'te kendin yaptıklarına dokunulmaz. Değişiklikler saniyede bir gönderilir; Ayarlar'dan istediğin an durdurabilirsin.": "Скасовується й вилучається лише те, що раніше додав ShadeTube; те, що ви зробили в YouTube Music самі, не змінюється. Зміни надсилаються по одній на секунду; зупинити їх можна будь-коли в налаштуваннях.",
+  "YouTube Music senkronu": "Синхронізація з YouTube Music",
+  "Senkronize et": "Синхронізувати",
+  "YouTube Music senkronu onayını bekliyor: {} değişiklik": {
+    "one": "Синхронізація з YouTube Music чекає на підтвердження: {} зміна",
+    "few": "Синхронізація з YouTube Music чекає на підтвердження: {} зміни",
+    "many": "Синхронізація з YouTube Music чекає на підтвердження: {} змін",
+    "other": "Синхронізація з YouTube Music чекає на підтвердження: {} змін"
+  },
+  "Gözden geçir": "Переглянути",
+  "Kapalı.": "Вимкнено.",
+  "Gizli oturum açık: bitince sürer.": "Увімкнено приватний сеанс: синхронізація продовжиться після його завершення.",
+  "Google hesabınla giriş yapınca başlar.": "Почнеться після входу в обліковий запис Google.",
+  "Şarkılar eşleştiriliyor: {} / {}": "Пошук збігів: {} / {}",
+  "Kitaplığın listeleniyor…": "Читання медіатеки…",
+  "YouTube Music'teki beğenilerin okunuyor…": "Читання ваших вподобань у YouTube Music…",
+  "Onayını bekliyor: {} değişiklik": {
+    "one": "Чекає на підтвердження: {} зміна",
+    "few": "Чекає на підтвердження: {} зміни",
+    "many": "Чекає на підтвердження: {} змін",
+    "other": "Чекає на підтвердження: {} змін"
+  },
+  "Senkron: {} / {}": "Синхронізація: {} / {}",
+  "Durdu.": "Зупинено.",
+  "{} değişiklik bekliyor.": {
+    "one": "Очікує {} зміна.",
+    "few": "Очікують {} зміни.",
+    "many": "Очікують {} змін.",
+    "other": "Очікують {} змін."
+  },
+  "Güncel. Son senkron: {}.": "Усе актуально. Остання синхронізація: {}.",
+  "Henüz senkronize edilmedi.": "Ще не синхронізовано.",
+  "{} şarkının eşleşmesi yok.": {
+    "one": "{} трек без збігу.",
+    "few": "{} треки без збігу.",
+    "many": "{} треків без збігу.",
+    "other": "{} треків без збігу."
+  },
+  "ShadeTube'un ekledikleri: {}, {}.": "Додано ShadeTube: {}, {}.",
+  "{} liste": {
+    "one": "{} плейлист",
+    "few": "{} плейлисти",
+    "many": "{} плейлистів",
+    "other": "{} плейлистів"
+  },
+  "Senkron durumu": "Стан синхронізації",
+  "Seçtiğin her çalma listesi için YouTube Music'te gizli bir liste oluşturulur ve güncel tutulur.": "Для кожного вибраного плейлиста в YouTube Music створюється приватний плейлист, який підтримується в актуальному стані.",
+  "Seçili {} liste:": {
+    "one": "Вибрано {} плейлист:",
+    "few": "Вибрано {} плейлисти:",
+    "many": "Вибрано {} плейлистів:",
+    "other": "Вибрано {} плейлистів:"
+  },
+  "Bu liste şu an yok (silinmiş ya da başka bir Spotify hesabının). Seçimi kaldırabilirsin.": "Цього плейлиста зараз немає (видалений або належить іншому обліковому запису Spotify). Вибір можна зняти.",
+  "Beğenilen Şarkılar'ı senkronize et": "Синхронізувати улюблені треки",
+  "Beğendiğin şarkılar YouTube Music'te de beğenilir, her biri ShadeTube'un eşleştirdiği video olarak. Bir şarkının beğenisini kaldırırsan ShadeTube'un yaptığı beğeni de geri alınır.": "Треки, які ви вподобали, вподобуються і в YouTube Music — кожен як відео, підібране ShadeTube. Якщо скасувати вподобання треку, вподобання від ShadeTube теж скасується.",
+  "Senkronize edilen listeler": "Синхронізовані плейлисти",
+  "Listeleri seç": "Вибрати плейлисти",
+  "Tek yönlüdür: ShadeTube'dan YouTube Music'e. Eşleşmesi olmayan şarkılar atlanır; bir şarkının eşleşmesini düzeltirsen (Yanlış eşleşme?) YouTube Music'te de değişir. ShadeTube yalnızca kendi eklediği beğenileri ve şarkıları geri alır: kendi yaptıklarına dokunulmaz, senkronu kapatmak hiçbir şey silmez. Büyük değişikliklerden önce onayın istenir; gizli oturumda hiçbir şey gönderilmez.": "В один бік: із ShadeTube до YouTube Music. Треки без збігу пропускаються; якщо виправити збіг треку («Не той запис?»), він зміниться і в YouTube Music. ShadeTube скасовує лише ті вподобання й треки, які додав сам: те, що ви зробили самі, не змінюється, а вимкнення синхронізації нічого не видаляє. Перед великими змінами запитується підтвердження; під час приватного сеансу нічого не надсилається.",
+  "YouTube Music senkronu durdu: {}": "Синхронізацію з YouTube Music зупинено: {}"
 }

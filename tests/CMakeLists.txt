@@ -75,6 +75,7 @@ set(_linux_tests
     visualizer
     worldmap
     ytmhistory
+    ytmsync
     ytmusic
 )
 foreach(_dir ${_linux_tests})
