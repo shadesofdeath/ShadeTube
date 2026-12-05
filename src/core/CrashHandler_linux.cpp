@@ -10,7 +10,11 @@
 #include "core/Log.h"
 #include "core/Paths.h"
 
+// Android has backtrace() from API 33 (older: the system's tombstone in logcat has the stack).
+#if !defined(__ANDROID__) || __ANDROID_API__ >= 33
 #include <execinfo.h>
+#define ST_HAS_BACKTRACE 1
+#endif
 #include <fcntl.h>
 #include <signal.h>
 #include <unistd.h>
@@ -128,9 +132,11 @@ void writeReport(int sig, const siginfo_t* info) {
         put(fd, buf);
     }
     put(fd, "\nbacktrace (addr2line -e <the executable> -f -C <offset> resolves the +0x... offsets):\n");
+#ifdef ST_HAS_BACKTRACE
     void* frames[128];
     const int n = ::backtrace(frames, 128);
     ::backtrace_symbols_fd(frames, n, fd);
+#endif
     put(fd, "maps:\n");
     // The load addresses, so the frames can be resolved later (the executable is position-independent).
     if (const int maps = ::open("/proc/self/maps", O_RDONLY | O_CLOEXEC); maps >= 0) {
@@ -204,8 +210,10 @@ void install() {
     localtime_r(&t, &local);
     g.utcOffset = local.tm_gmtoff;
     // backtrace() loads libgcc on its first call (it allocates): do that now, not while crashing.
+#ifdef ST_HAS_BACKTRACE
     void* warm[4];
     ::backtrace(warm, 4);
+#endif
     // An alternate stack for the handler: a stack overflow still gets its report.
     g.altStack.resize(std::max<size_t>(SIGSTKSZ, 64 * 1024));
     stack_t ss{};

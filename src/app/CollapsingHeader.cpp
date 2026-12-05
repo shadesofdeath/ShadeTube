@@ -55,6 +55,7 @@ void HeroHeader::setTitleStyle(const gfx::TextStyle& style, bool wrap) {
 float HeroHeader::fitTitle(float width, std::initializer_list<float> sizes, float oneLineAbove, const gfx::TextStyle& base) {
     float size = sizes.size() ? *sizes.begin() : base.size;
     for (float s : sizes) {
+        if (stacked() && s > 44 && s != *(sizes.end() - 1)) continue;   // a phone: 44 at most
         size = s;
         title_.setStyle(base.withSize(s));
         const float h = title_.measure(width).h;

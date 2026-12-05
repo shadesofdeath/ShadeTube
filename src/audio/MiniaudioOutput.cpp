@@ -67,6 +67,8 @@ Context& context() {
         else if (want == "alsa") backends = {ma_backend_alsa};
 #ifdef __APPLE__
         else backends = {ma_backend_coreaudio};
+#elif defined(__ANDROID__)
+        else backends = {ma_backend_aaudio};
 #else
         else backends = {ma_backend_pulseaudio, ma_backend_alsa};
 #endif
@@ -87,6 +89,7 @@ std::string idToString(const ma_device_id& id) {
     case ma_backend_alsa: return std::string(id.alsa, strnlen(id.alsa, sizeof id.alsa));
     case ma_backend_null: return std::to_string(id.nullbackend);
     case ma_backend_coreaudio: return std::string(id.coreaudio, strnlen(id.coreaudio, sizeof id.coreaudio));
+    case ma_backend_aaudio: return std::to_string(id.aaudio);
     default: return {};
     }
 }

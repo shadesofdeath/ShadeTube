@@ -119,7 +119,11 @@ int lookupLocal(const std::string& host, bool numeric) {
     addrinfo hints{};
     hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
-    hints.ai_flags = numeric ? AI_NUMERICHOST : AI_IDN;   // names as the resolver of curl looks them up (IDN encoded)
+#ifdef AI_IDN
+    hints.ai_flags = numeric ? AI_NUMERICHOST : AI_IDN;
+#else
+    hints.ai_flags = numeric ? AI_NUMERICHOST : 0;   // Android's resolver has no IDN flag
+#endif   // names as the resolver of curl looks them up (IDN encoded)
     addrinfo* res = nullptr;
     if (getaddrinfo(host.c_str(), nullptr, &hints, &res) != 0 || !res) return -1;
     bool local = false;

@@ -1,0 +1,96 @@
+# Android (arm64, Android 10+): the app built against every change to the code (tools/build-android.sh: the vcpkg
+# libraries, libshadetube.so, the APK); the release APK on version tags or by hand (Actions > Android > Run workflow),
+# uploaded as a workflow artifact (ShadeTube-<ver>-android.apk + .sha256) that docs/DEVELOPMENT.md 6 attaches to the
+# GitHub release, where the app's updater finds it (app/Updater, pickAsset).
+#
+# Signing: Android installs an update only when it is signed with the key the app was first installed with. With the
+# repository secrets ANDROID_KEYSTORE (the .jks, base64) and ANDROID_KEY_PASS the APK is signed with that key; without
+# them (forks, pull requests) with a throwaway debug key: it builds, but it is not a release.
+name: Android
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths: &code-paths
+      - "src/**"
+      - "external/**"
+      - "assets/**"
+      - "android/**"
+      - "cmake/**"
+      - "packaging/linux/icons/**"
+      - "CMakeLists.txt"
+      - "tools/build-android.sh"
+      - ".github/workflows/android.yml"
+  pull_request:
+    paths: *code-paths
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  NDK_VERSION: 27.2.12479018
+  # vcpkg's ports at this commit build the libraries (android/vcpkg.json); a new commit rebuilds them (~1 h).
+  VCPKG_COMMIT: e847a87ca2cf996c461f2c9d58f7ed0c53872649
+  # Host tools the vcpkg ports run (autotools, meson's python, gperf, bison / flex, nasm).
+  APT_DEPS: >-
+    build-essential cmake ninja-build pkg-config nasm autoconf autoconf-archive automake libtool
+    bison flex gperf python3-venv zip unzip curl
+
+jobs:
+  apk:
+    name: APK (arm64-v8a)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencies
+        run: |
+          sudo apt-get update -q
+          # shellcheck disable=SC2086  # APT_DEPS is a list of words
+          sudo apt-get install -y -q --no-install-recommends $APT_DEPS
+      - name: NDK, platform, build tools
+        run: |
+          # (`yes` ends on SIGPIPE when sdkmanager stops reading: not a failure under bash -e -o pipefail)
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            "ndk;$NDK_VERSION" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+      - name: vcpkg
+        run: |
+          git clone -q https://github.com/microsoft/vcpkg "$RUNNER_TEMP/vcpkg"
+          git -C "$RUNNER_TEMP/vcpkg" checkout -q "$VCPKG_COMMIT"
+          "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
+          echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
+      # The libraries take ~1 h to build: kept between runs, rebuilt when the list, the triplet, vcpkg or the NDK change.
+      - uses: actions/cache@v4
+        with:
+          path: build/android/vcpkg
+          key: android-deps-${{ env.VCPKG_COMMIT }}-${{ env.NDK_VERSION }}-${{ hashFiles('android/vcpkg.json', 'android/triplets/**') }}
+      - name: Libraries (vcpkg)
+        run: tools/build-android.sh deps Release
+      - name: libshadetube.so
+        run: tools/build-android.sh lib Release
+      - name: APK
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          ST_ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE" ] && [ -n "$ST_ANDROID_KEY_PASS" ]; then
+            export ST_ANDROID_KEYSTORE="$RUNNER_TEMP/release.jks"
+            base64 -d <<< "$ANDROID_KEYSTORE" > "$ST_ANDROID_KEYSTORE"
+          else
+            unset ST_ANDROID_KEY_PASS
+            echo "::warning::no ANDROID_KEYSTORE / ANDROID_KEY_PASS secrets: the APK is signed with a debug key (not a release)"
+          fi
+          tools/build-android.sh apk Release
+          rm -f "$RUNNER_TEMP/release.jks"
+          version="$(sed -n 's/^project(ShadeTube VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)"
+          mkdir dist
+          mv build/android/ShadeTube-release.apk "dist/ShadeTube-$version-android.apk"
+          (cd dist && sha256sum "ShadeTube-$version-android.apk" > "ShadeTube-$version-android.apk.sha256")
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+        with:
+          name: shadetube-android
+          path: dist/*
+          if-no-files-found: error

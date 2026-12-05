@@ -22,6 +22,10 @@ target_link_libraries(st_ui PUBLIC st_gfx)
 if(WIN32)
     # Win32 + Direct2D window, the clipboard.
     target_sources(st_ui PRIVATE Clipboard_win.cpp Window_win.cpp)
+elseif(ST_ANDROID)
+    # Android: the activity's surface showing cairo frames, touch as mouse input, the clipboard through Java
+    # (Window_android.cpp, Platform_android.cpp).
+    target_sources(st_ui PRIVATE AndroidWindow.h Platform_android.cpp Window_android.cpp)
 else()
     # GTK 4: the window (GtkDrawingArea showing cairo frames), the clipboard, file dialogs, the desktop's settings.
     find_package(PkgConfig REQUIRED)

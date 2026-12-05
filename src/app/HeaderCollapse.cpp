@@ -18,6 +18,9 @@ float smoothstep(float t) {
     return t * t * (3.f - 2.f * t);
 }
 
+// The title under the cover, not beside it.
+static bool stacked(const Spec& sp) { return !sp.cover.empty() && sp.title.x < sp.cover.right(); }
+
 Frame compute(const Spec& sp, float s) {
     Frame f;
     s = std::max(0.f, s);
@@ -33,8 +36,10 @@ Frame compute(const Spec& sp, float s) {
         const float top = kBarCoverY + soft(sp.cover.y - s - kBarCoverY);
         const float bottom = kBarCoverY + kBarCover + soft(sp.cover.bottom() - s - (kBarCoverY + kBarCover));
         const float size = std::clamp(bottom - top, kBarCover, std::max(kBarCover, sp.cover.h));
-        f.cover = {sp.cover.x, top, size, size};
         f.coverProgress = sp.cover.h > kBarCover ? clamp01((sp.cover.h - size) / (sp.cover.h - kBarCover)) : 1.f;
+        // A cover above the title (a phone's stacked header, centered): it moves to the bar's left as it shrinks.
+        const float x = stacked(sp) ? sp.cover.x + (sp.left - sp.cover.x) * f.coverProgress : sp.cover.x;
+        f.cover = {x, top, size, size};
     } else {
         f.cover = {sp.left, kBarCoverY, kBarCover, kBarCover};
     }
@@ -52,13 +57,14 @@ Frame compute(const Spec& sp, float s) {
     // one-line layout never shows much wider than the bar has room for.
     const float remaining = f.titleScale / std::max(0.01f, sp.titleScale) - 1.f;
     f.titleMix = 1.f - smoothstep(remaining / 0.35f);
-    if (hasCover) {
+    if (hasCover && !stacked(sp)) {
         // Next to the cover, the gap narrowing as the cover shrinks.
         const float gap0 = sp.title.x - sp.cover.right();
         f.titleAnchor.x = f.cover.right() + gap0 + (kBarTitleGap - gap0) * f.coverProgress;
     } else {
-        // No cover (artist): the title makes room for the avatar that fades in.
-        f.avatar = smoothstep((q - 0.35f) / 0.65f);
+        // No cover (artist): the title makes room for the avatar that fades in. A cover above the title: the title
+        // moves to the bar's place for it the same way.
+        if (!hasCover) f.avatar = smoothstep((q - 0.35f) / 0.65f);
         f.titleAnchor.x = sp.title.x + (compactX - sp.title.x) * e;
     }
 

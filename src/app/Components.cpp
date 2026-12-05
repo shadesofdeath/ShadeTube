@@ -1237,7 +1237,9 @@ void TrackTable::paintRow(Canvas& c, int i, const Rect& r, const Layout& cl) {
     // Index cell: the number; the playing song's bars (moving while it plays, frozen while paused); on hover a cross-fade
     // to the play / pause glyph (120 ms). Several rows selected: the selected ones show a checked box instead.
     const Rect numR{cl.num, r.y, cl.numW, r.h};
-    if (multiSelect() && selected) {
+    if (cl.numW <= 0) {
+        // No index cell (the compact layout): the playing song's title is in the accent instead.
+    } else if (multiSelect() && selected) {
         const Rect box{numR.x, numR.cy() - 7, 14, 14};
         c.fillRounded(box, gfx::radii().badge, acc.base);
         c.icon("check", box.center(10, 10), acc.onAccent);
@@ -1553,6 +1555,12 @@ bool TrackTable::onMouseDown(const ui::MouseEvent& e) {
         }
         break;
     default: break;
+    }
+    if (gfx::metrics::compact() && !e.ctrl && !e.shift) {   // a phone: no selection by touch, a tap plays
+        const auto* cur = ctx().player->current();
+        if (cur && cur->id == t.id) ctx().player->togglePause();
+        else if (onPlay && t.playable) onPlay(i);
+        return true;
     }
     if (e.clicks == 2 || hit == Hit::Number) {
         const auto* cur = ctx().player->current();

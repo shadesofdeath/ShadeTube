@@ -1,5 +1,7 @@
 #include "app/TrackColumns.h"
 
+#include "gfx/Theme.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -49,8 +51,9 @@ Layout layout(const Spec& spec) {
     l.dur = l.more - 4 - kDurW;
     l.heart = l.dur - 8 - kActionW;
     l.num = spec.x + kPadX;
-    l.numW = kNumW;
-    l.title = l.num + kNumW + kGap;
+    // A phone (the compact layout) has no number column: the title gets the room.
+    l.numW = gfx::metrics::compact() ? 0.f : kNumW;
+    l.title = l.num + (l.numW > 0 ? l.numW + kGap : 0.f);
     const float tmin = titleMin(spec.compact);
 
     // The optional columns that fit, dropping plays, key, BPM, year, added, album in that order; then the queue action.

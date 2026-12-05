@@ -446,7 +446,11 @@ void NowPlayingView::buildToolbar() {
         {offset_, Tab::Lyrics, synced, 2},
         {later_, Tab::Lyrics, synced, 12},
         {fullscreen_, Tab::Lyrics, hasText, 6},
+#ifdef __ANDROID__   // ponytail: its PNG / image copy need a file picker and an image clipboard; an Android share sheet would do
+        {share_, Tab::Lyrics, [] { return false; }, 0},
+#else
         {share_, Tab::Lyrics, hasText, 0},
+#endif
     };
 }
 
@@ -619,7 +623,11 @@ void NowPlayingView::syncControls() {
     sleep_->setActive(sleepTimerActive());
     sleep_->setTooltip(sleepTimerActive() ? i18n::format(tr(L"Uyku zamanlayıcı · {}"), {sleepTimerLabel()})
                                           : std::wstring(tr(L"Uyku zamanlayıcı")));
+#ifdef __ANDROID__   // video mode plays in a window of its own; a phone has the one
+    videoBtn_->setVisible(false);
+#else
     videoBtn_->setVisible(videomode::offered());   // songs only, as in the player bar
+#endif
     videoBtn_->setEnabled(videomode::enabled());
     videoBtn_->setActive(videomode::on());
     videoBtn_->setTooltip(!videomode::enabled() ? std::wstring(tr(L"Bu şarkı için video yok"))
@@ -873,12 +881,18 @@ void NowPlayingView::layout() {
     {
         const float cy = utilRow.cy();
         float rx = utilRow.right();
+#ifdef __ANDROID__
+        // A phone: no mini player window, no volume of its own (the system's media volume), no casting (its
+        // discovery needs Android's multicast lock; ponytail). Shell's player bar: the same.
+        for (Widget* wd : std::initializer_list<Widget*>{mini_, knob_, cast_, castLabel_}) wd->setVisible(false);
+#else
         mini_->setRect({rx - 32, cy - 16, 32, 32});
         rx -= 32 + 8;
         knob_->setRect({rx - 36, cy - 18, 36, 36});
         rx -= 36 + 6;
         cast_->setRect({rx - 32, cy - 16, 32, 32});
         rx -= 32 + 16;
+#endif
         float lx = wide_ ? utilRow.x - 4 : utilRow.x;
         sleep_->setRect({lx, cy - 16, 32, 32});
         lx += 32 + 6;
@@ -902,8 +916,12 @@ void NowPlayingView::layout() {
         lx += (pill ? pillW : 32) + 6;
         // The cast device's name after them, where it fits (a long name trimmed with "…").
         const float castW = std::min({200.f, std::ceil(castLabel_->naturalWidth()), rx - lx});
+#ifdef __ANDROID__
+        const bool castPill = false;
+#else
         const bool castPill = cast::active() && castW >= 96;
         castLabel_->setVisible(castPill);
+#endif
         if (castPill) castLabel_->setRect({lx, cy - 16, castW, 32});
     }
     // The tab column: the tab row, its toolbar, the content below.

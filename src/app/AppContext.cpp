@@ -1205,8 +1205,8 @@ void showTrackMenu(const std::vector<Track>& picked, gfx::Point windowPos, const
 // Formatting
 
 std::wstring greeting() {
-#ifdef __APPLE__
-    // libc++ on macOS has no time zone database (current_zone): the C library's local time.
+#ifdef _LIBCPP_VERSION
+    // libc++ (macOS, Android) has no time zone database (current_zone): the C library's local time.
     const std::time_t secs = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
     std::tm local{};
     localtime_r(&secs, &local);
