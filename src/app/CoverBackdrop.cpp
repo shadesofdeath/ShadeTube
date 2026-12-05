@@ -132,7 +132,13 @@ double CoverBackdrop::paint(Canvas& c, const Rect& r, const catalog::Track* t, b
     // Drift clock: advances only while drifting, by the frame time since the last paint (capped, so a pause in
     // painting never jumps the blobs).
     const double now = ui::frame::now();
+#ifdef __ANDROID__
+    // A phone keeps it still: every drift step is a whole frame of Now Playing, most of what it cost a phone's CPU.
+    const bool drifting = false;
+    (void)drift;
+#else
     const bool drifting = drift && animationsAllowed();
+#endif
     if (drifting && lastPaint_ > 0) driftT_ += std::clamp(now - lastPaint_, 0.0, 150.0) / 1000.0;
     lastPaint_ = now;
     const bool fading = mix_.running();   // (reading it keeps frames coming while it runs)

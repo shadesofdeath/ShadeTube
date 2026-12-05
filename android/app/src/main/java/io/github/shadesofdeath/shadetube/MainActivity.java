@@ -15,6 +15,7 @@ import android.content.Intent;
 import android.content.pm.PackageInstaller;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.hardware.display.DisplayManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -22,6 +23,7 @@ import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
+import android.view.Display;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
@@ -61,6 +63,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     native void nativeSurface(Object surface, int width, int height);
     native void nativeSurfaceDestroyed();
     native void nativeForeground(boolean on);
+    native void nativeRefreshRate(float hz);   // the display's refresh rate: frames are paced on it
     native void nativeTouch(int action, float x, float y);
     native void nativeKey(int keyCode, int unicodeChar, int meta, boolean down);
     native void nativeCommitText(String text);
@@ -124,7 +127,20 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         AudioRoute.start(getApplicationContext());   // before the app: its watcher reads the route when it starts
         nativeStart(getFilesDir().getAbsolutePath(), getCacheDir().getAbsolutePath(),
                 music != null ? music.getAbsolutePath() : "", locale, getResources().getDisplayMetrics().density);
+        // The refresh rate, now and whenever it changes (60 <-> 90 / 120 Hz on many phones): frames are paced on it.
+        reportRefreshRate();
+        getSystemService(DisplayManager.class).registerDisplayListener(new DisplayManager.DisplayListener() {
+            @Override public void onDisplayAdded(int id) {}
+            @Override public void onDisplayRemoved(int id) {}
+            @Override public void onDisplayChanged(int id) {
+                if (id == Display.DEFAULT_DISPLAY) reportRefreshRate();
+            }
+        }, ui);
         handleIntent(getIntent());
+    }
+
+    private void reportRefreshRate() {
+        nativeRefreshRate(getWindowManager().getDefaultDisplay().getRefreshRate());
     }
 
     @Override

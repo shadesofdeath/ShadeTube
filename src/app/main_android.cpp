@@ -196,6 +196,10 @@ ST_JNI(nativeSurfaceDestroyed)(JNIEnv*, jobject) {
     f.wait_for(std::chrono::seconds(2));
 }
 
+ST_JNI(nativeRefreshRate)(JNIEnv*, jobject, jfloat hz) {
+    if (hz > 0) st::ui::frame::setRefreshMs(1000.0 / hz);   // atomic: no hop to the app thread
+}
+
 ST_JNI(nativeForeground)(JNIEnv*, jobject, jboolean on) {
     post([on] { st::ui::androidwin::setForeground(on); });
 }
