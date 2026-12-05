@@ -141,7 +141,8 @@ jobs:
       - name: flatpak-builder and the GNOME SDK
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends flatpak flatpak-builder elfutils ccache
+          # librsvg2-common: gdk-pixbuf's SVG loader, which the host's appstreamcli compose needs for the icon
+          sudo apt-get install -y -q --no-install-recommends flatpak flatpak-builder elfutils ccache librsvg2-common
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user -y --noninteractive flathub org.gnome.Platform//51 org.gnome.Sdk//51
       - name: Bundle

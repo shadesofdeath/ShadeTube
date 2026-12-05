@@ -5677,9 +5677,11 @@ desktop file, the metainfo, the icons, the Flatpak, the GTK application id; the 
   `org.kde.StatusNotifierWatcher` (the tray icon), and
   Discord's IPC socket (`xdg-run/discord-ipc-0`, `xdg-run/app/com.discordapp.Discord` for Flatpak Discord) for the
   Discord status. Inside the sandbox the profile is `~/.var/app/io.github.shadesofdeath.ShadeTube/{data,config,
-  cache}/ShadeTube`. `--flatpak` builds with `flatpak-builder --user` (needs `org.gnome.Sdk//51` and `eu-strip` from
-  elfutils on the host) into a single-file bundle whose runtime repo is Flathub (`flatpak install --user ./….flatpak`
-  fetches the runtime).
+  cache}/ShadeTube`. `--flatpak` builds with `flatpak-builder --user` (needs `org.gnome.Sdk//51`, `eu-strip` from
+  elfutils and gdk-pixbuf's SVG loader `librsvg2-common` on the host: flatpak-builder runs the host's `appstreamcli
+  compose`, which reads the SVG icon and, without the loader, fails with only `file-read-error`; the script checks for
+  it first) into a single-file bundle whose runtime repo is Flathub (`flatpak install --user ./….flatpak` fetches the
+  runtime).
 - **CI** (`.github/workflows/linux.yml`; paths-filtered to code / packaging changes so site and docs commits don't run
   it): `build` on ubuntu-24.04 (Debug build, `tools/run-linux-tests.sh` under `xvfb-run` + `dbus-run-session`, the
   desktop file and metainfo validated, an install into a staging dir) and `build-resolute`, the same build and tests in

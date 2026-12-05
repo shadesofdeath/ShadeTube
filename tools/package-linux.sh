@@ -18,8 +18,8 @@
 #                     a derivative builds for its Ubuntu base with ST_DEB_RELEASE=1~ubuntu26.04)
 #
 # Needs: cmake, ninja, the build dependencies (docs/DEVELOPMENT.md 1), dpkg-dev (.deb), rpm (.rpm), nasm + patchelf + curl + gpg
-# (the AppImage), flatpak-builder + elfutils + org.gnome.Sdk//51 (.flatpak). Run on the oldest distro release the packages
-# should support: the CI builds the .deb on Ubuntu 24.04 and 26.04, the AppImage on 24.04.
+# (the AppImage), flatpak-builder + elfutils + librsvg2-common + org.gnome.Sdk//51 (.flatpak). Run on the oldest distro
+# release the packages should support: the CI builds the .deb on Ubuntu 24.04 and 26.04, the AppImage on 24.04.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -285,6 +285,15 @@ fi
 # ---- Flatpak -------------------------------------------------------------------------------------------------------
 if want flatpak; then
     log "Flatpak"
+    # flatpak-builder runs the host's appstreamcli compose, which loads the SVG icon through gdk-pixbuf: without the SVG
+    # loader (librsvg2-common, only a Recommends, so --no-install-recommends leaves it out) compose stops with a bare
+    # "file-read-error" (the CI's Flatpak job failed that way from 0.14.0 to 0.16.0).
+    if [ -n "${GDK_PIXBUF_MODULE_FILE:-}" ]; then pixbuf_caches=("$GDK_PIXBUF_MODULE_FILE")
+    else pixbuf_caches=(/usr/lib*/gdk-pixbuf-2.0/2.10.0/loaders.cache /usr/lib/*/gdk-pixbuf-2.0/2.10.0/loaders.cache); fi
+    if ! grep -qs svg "${pixbuf_caches[@]}"; then
+        echo "gdk-pixbuf has no SVG loader: install librsvg2-common (appstreamcli compose reads the SVG icon)" >&2
+        exit 1
+    fi
     FB="$BUILD-flatpak"
     mkdir -p "$FB"
     flatpak-builder --user --force-clean --disable-rofiles-fuse --ccache --jobs="$JOBS" --repo="$FB/repo" \
