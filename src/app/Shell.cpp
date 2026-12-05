@@ -2559,11 +2559,13 @@ void Shell::layout() {
             if (!ref.expired() && ctx().router) ctx().router->navigate(ctx().router->current(), true);
         });
     }
-    bottomNav_->setVisible(metrics::compact() && !connectMode_);
+    // Each widget's visibility set once per layout: setting it one way and then back requests another layout (a
+    // loop: Now Playing on a phone laid the window out every frame).
     if (metrics::compact() && !connectMode_) {
         layoutCompact();
         return;
     }
+    bottomNav_->setVisible(false);
     const float top = metrics::titleBarH, bottom = r.h - metrics::playerBarH;
     titleBar_->setRect({0, 0, r.w, top});
     if (connectMode_) {
@@ -2732,7 +2734,6 @@ void Shell::layoutCompact() {
     playerBar_->setRect({0, barY, r.w, PlayerBar::kCompactH});
     bottomNav_->setRect({0, navY, r.w, BottomNav::kHeight});
     pageHost_->setRect({0, top, r.w, barY - top});
-    pageHost_->setVisible(!nowPlaying_);
     // The side panels take the whole page area, one at a time, over the page.
     const bool jam = jamOpen_ && !nowPlaying_;
     const bool friends = friendsOpen_ && !nowPlaying_ && socialAvailable() && !jam;
