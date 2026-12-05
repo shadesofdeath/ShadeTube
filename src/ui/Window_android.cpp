@@ -46,6 +46,7 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace st::ui {
@@ -152,6 +153,7 @@ struct Window::Gtk {
     guint holdTimer = 0;
     std::set<UINT> keysDown;            // for KeyEvent::repeat
     bool keyboardShown = false;
+    bool revealFocus = false;   // the keyboard resized the window: the focused field back in view after the layout
     // Touch (see the top of the file).
     enum class Touch { None, Pending, Drag, Scroll, HScroll, LongPressed } touch = Touch::None;
     Point down{}, last{};
@@ -822,6 +824,10 @@ void Window::paintFrame() {
         wakeAreas_.clear();
     }
     runLayout();
+    if (std::exchange(g.revealFocus, false) && focus_ && inScope(focus_)) {
+        focus_->scrollIntoView();
+        runLayout();
+    }
     const int pw = std::max(1, static_cast<int>(std::lround(widthDip_ * scale_)));
     const int ph = std::max(1, static_cast<int>(std::lround(heightDip_ * scale_)));
     if (!g.image || g.imageW != pw || g.imageH != ph) {
@@ -965,6 +971,7 @@ void Window::resized() {
     }
     noteChange(clientRect());
     scheduleLayout();
+    if (gtk_ && gtk_->keyboardShown) gtk_->revealFocus = true;
 }
 
 void Window::refreshHover() {}

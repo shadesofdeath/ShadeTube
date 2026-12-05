@@ -1208,9 +1208,22 @@ public:
         requestLayout();
         invalidate();
     }
-    float preferredHeight(float) override { return 232 + 28 + 56 + 24; }
+    float preferredHeight(float w) override { return heightFor(w, 56 + 24); }
     void layout() override {
-        const float y = 232 + 28;
+        // Texts (header-local), as on the playlist page (a phone: under the cover); then the buttons.
+        const float tx = textX(), tw = std::max(0.f, rect().w - tx);
+        const float th = fitTitle(tw, {88.f, 72.f, 56.f, 44.f, 36.f}, 56.f, type::displayXL);
+        whyW_ = std::min(tw, 640.f);
+        whyH_ = why_.empty() ? 0.f : std::ceil(why_.measure(whyW_).h);
+        float ty = textTop(kCoverSize - th - 30 - (why_.empty() ? 0.f : whyH_ + 6));
+        labelY_ = ty - 26;
+        contentTop_ = labelY_;
+        titleBox_ = {tx - titleSize_ * 0.04f, ty, tw, th};
+        ty += th + 10;
+        whyY_ = ty;
+        if (!why_.empty()) ty += whyH_ + 6;
+        metaY_ = ty;
+        const float y = rowTop(metaY_ + 22);
         play_->setRect({0, y, 56, 56});
         const float sw = shuffle_->naturalWidth();
         shuffle_->setRect({56 + 16, y + 8, sw, 40});
@@ -1219,18 +1232,6 @@ public:
             b->setRect({x, y + 8, 40, 40});
             x += 40 + 14;
         }
-        const float tx = kCoverSize + 32, tw = std::max(0.f, rect().w - tx);
-        const float th = fitTitle(tw, {88.f, 72.f, 56.f, 44.f, 36.f}, 56.f, type::displayXL);
-        whyW_ = std::min(tw, 640.f);
-        whyH_ = why_.empty() ? 0.f : std::ceil(why_.measure(whyW_).h);
-        float ty = kCoverSize - th - 30 - (why_.empty() ? 0.f : whyH_ + 6);
-        labelY_ = ty - 26;
-        contentTop_ = labelY_;
-        titleBox_ = {tx - titleSize_ * 0.04f, ty, tw, th};
-        ty += th + 10;
-        whyY_ = ty;
-        if (!why_.empty()) ty += whyH_ + 6;
-        metaY_ = ty;
     }
     void drawCover(Canvas& c, const gfx::Rect& r, float radius) override { rulelists::drawCover(c, list_, r, radius); }
     SharedCover sharedCover(const ui::Widget& owner, const gfx::Rect& local) override {
@@ -1243,7 +1244,7 @@ protected:
     void paintContent(Canvas& c) override {
         const gfx::Rect r = rect();
         const auto& col = colors();
-        const float tx = r.x + kCoverSize + 32, tw = std::max(0.f, r.right() - tx);
+        const float tx = r.x + textX(), tw = std::max(0.f, r.right() - tx);
         c.text(toUpperTr(tr(L"Kurallı liste")) + L" · " + toUpperTr(i18n::plural(L"{} kural", static_cast<int64_t>(ruleCount(list_.def)))),
                type::monoLabel, {tx, r.y + labelY_, tw, 14}, col.fgSecondary);
         if (!why_.empty()) c.text(why_, {tx, r.y + whyY_, whyW_, whyH_}, col.fgSecondary);

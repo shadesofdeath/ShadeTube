@@ -12,7 +12,9 @@
 #include "app/Components.h"
 #include "app/HeaderCollapse.h"
 #include "app/PageTransition.h"
+#include "gfx/Theme.h"
 
+#include <cmath>
 #include <functional>
 #include <initializer_list>
 #include <optional>
@@ -37,7 +39,11 @@ public:
 
     // ---- read by the bar -----------------------------------------------------------------------------------------
     // The cover's slot (header-local, at scroll offset 0); empty = no cover (artist: an avatar comes in with the bar).
-    virtual Rect coverSlot() const { return {0, 0, kCoverSize, kCoverSize}; }
+    // On a phone (stacked()) it is centered above the texts.
+    virtual Rect coverSlot() const {
+        return stacked() ? Rect{std::floor((rect().w - kCoverSize) * 0.5f), 0, kCoverSize, kCoverSize}
+                         : Rect{0, 0, kCoverSize, kCoverSize};
+    }
     // Draws the cover into `r`, always the expanded slot's size (the bar scales the drawing down, so images keep the
     // bitmap they were loaded at); `radius` is in r's units.
     virtual void drawCover(Canvas& c, const Rect& r, float radius);
@@ -76,6 +82,21 @@ public:
 
 protected:
     virtual void paintContent(Canvas& c) { (void)c; }
+    // The layout the headers share. Wide: the cover on the left, the texts beside it (bottom-aligned to it), the button
+    // row under the cover. A phone (gfx::metrics::compact()): the cover centered on top, the texts under it at the
+    // full width, then the button row. A header lays out its texts first, then its buttons at rowTop().
+    static bool stacked() { return gfx::metrics::compact(); }
+    static float textX() { return stacked() ? 0.f : kCoverSize + 32; }   // the texts' left edge
+    // The top of the title: `wide` (the header's own, bottom-aligned to the cover), or under the cover and the label.
+    static float textTop(float wide) { return stacked() ? kCoverSize + 24 + 26 : wide; }
+    // The button row's top (kept in rowY_): under the cover, or after the texts, which end at `textBottom`.
+    float rowTop(float textBottom) { return rowY_ = stacked() ? textBottom + 20 : kCoverSize + 28; }
+    // preferredHeight() of a header whose button row is followed by `below` DIPs: on a phone the texts at width `w`
+    // decide where the row goes, so the header is laid out at that width first.
+    float heightFor(float w, float below) {
+        if (stacked()) setRect({rect().x, rect().y, w, rect().h});
+        return rowY_ + below;
+    }
     void setTitle(const std::wstring& text);
     void setTitleStyle(const gfx::TextStyle& style, bool wrap);
     // Picks the first of `sizes` at which the title fits `width` (sizes above `oneLineAbove` on one line, the others on
@@ -92,6 +113,7 @@ protected:
     Rect titleBox_{};
     float titleSize_ = 88;
     float contentTop_ = 0;
+    float rowY_ = kCoverSize + 28;   // the button row's top (rowTop())
 
 private:
     friend class CollapseBar;
