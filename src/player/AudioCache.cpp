@@ -312,8 +312,8 @@ AudioCache::~AudioCache() {
     }
 }
 
-std::string AudioCache::profile(bool allowWebm, bool lowQuality) {
-    return std::string(allowWebm ? "w" : "m") + (lowQuality ? "l" : "h");
+std::string AudioCache::profile(bool allowWebm, bool lowQuality, bool premium) {
+    return std::string(allowWebm ? "w" : "m") + (lowQuality ? "l" : "h") + (premium && !lowQuality ? "p" : "");
 }
 
 std::optional<CachedSong> AudioCache::songFor(const youtube::Resolved& r, const std::string& profile, const std::string& trackId) {

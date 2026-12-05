@@ -274,6 +274,7 @@ void MatchService::load() {
         m.score = v.value("s", 0.0);
         m.manual = v.value("m", false);
         m.thumbnailUrl = v.value("th", "");
+        m.premiumChecked = v.value("pc", int64_t{0});
         if (!m.videoId.empty()) matches_.emplace(id, std::move(m));
     }
     ST_LOG_INFO("youtube", "match cache: {} entries", matches_.size());
@@ -287,9 +288,11 @@ void MatchService::flush() {
         if (!dirty_) return;
         dirty_ = false;
         ticket = safefile::ticket();
-        for (const auto& [id, m] : matches_)
+        for (const auto& [id, m] : matches_) {
             j[id] = {{"v", m.videoId}, {"t", m.title}, {"c", m.channel}, {"d", m.durationSec},
                      {"s", m.score},   {"m", m.manual}, {"th", m.thumbnailUrl}};
+            if (m.premiumChecked > 0) j[id]["pc"] = m.premiumChecked;
+        }
     }
     if (!safefile::write(cacheFile(), j.dump(-1, ' ', false, json::error_handler_t::replace), {.ticket = ticket}))
         ST_LOG_WARN("youtube", "match cache not saved");
@@ -330,7 +333,9 @@ void MatchService::forgetStream(const std::string& videoId) {
 
 StreamInfo MatchService::stream(const std::string& videoId, bool allowWebm, bool lowQuality, bool bypassCache,
                                 const CT& ct) {
-    const std::string key = videoId + (allowWebm ? "|w" : "|m") + (lowQuality ? "l" : "h");
+    PremiumSession::resetThreadFallback();   // what this request's signed-in manifest does (premiumAvailable)
+    const std::string key = videoId + (allowWebm ? "|w" : "|m") + (lowQuality ? "l" : "h")
+                            + (premiumActive() && !lowQuality ? std::format("p{}", premium_->generation()) : std::string());
     const auto now = std::chrono::system_clock::now();
     const bool altOn = alt_.enabled();
     bool youtubeFailed = false;
@@ -393,7 +398,15 @@ StreamInfo MatchService::stream(const std::string& videoId, bool allowWebm, bool
     // purge in setAltSource runs after the generation bump, so a stale entry can't be stored behind its back either.)
     if (info.source != "youtube" && alt_.generation() != altGeneration) throw alt::AltSourceError("backup source changed");
     if (streams_.size() > 256) streams_.clear();   // bounded; entries are tiny and cheap to refetch
-    streams_[key] = info;
+    // Maksimum: an anonymous answer standing in for a signed-in one that failed is not kept under Max's key (the next
+    // request asks signed in again).
+    if (!(premiumActive() && PremiumSession::threadFellBack())) streams_[key] = info;
+    // A signed-in answer: whether the account gets Premium audio at all (PremiumSession::lacksPremium).
+    if (premiumActive() && !lowQuality && !PremiumSession::threadFellBack() && info.source == "youtube" &&
+        premium_->noteStream(isPremiumItag(info.itag)))
+        ST_LOG_INFO("youtube", "Max: {} signed-in manifests in a row without Premium audio: this account doesn't seem to "
+                               "have YouTube Premium, other candidates aren't asked in this session",
+                    PremiumSession::kNoPremiumAfter);
     return info;
 }
 
@@ -605,6 +618,7 @@ Resolved MatchService::resolveForPlayback(const catalog::Track& track, bool allo
     try {
         const auto cached = refresh ? cachedMatch(track.id) : std::nullopt;
         r = cached ? Resolved{*cached, stream(cached->videoId, allowWebm, lowQuality, true, ct)} : resolve(track, allowWebm, lowQuality, ct);
+        if (!lowQuality) r = preferPremium(track, std::move(r), allowWebm, ct);   // Maksimum: an official upload with it
     } catch (const yte::Exceptions::OperationCanceledException&) {
         throw;
     } catch (const std::exception& e) {
@@ -760,6 +774,78 @@ std::optional<Match> MatchService::findMatch(const catalog::Track& track, const 
     }
     ST_LOG_INFO("youtube", "matched \"{}\" -> {} ({:.0f}) without a stream", track.name, m.videoId, m.score);
     return m;
+}
+
+std::optional<MatchService::PremiumAnswer> MatchService::premiumAvailable(const catalog::Track& track, bool allowWebm,
+                                                                          const CT& ct) {
+    if (!premiumActive()) return std::nullopt;
+    PremiumSession::resetThreadFallback();
+    const Resolved r = preferPremium(track, resolve(track, allowWebm, false, ct), allowWebm, ct);
+    if (PremiumSession::threadFellBack() || r.stream.source != "youtube") return std::nullopt;
+    return PremiumAnswer{isPremiumItag(r.stream.itag), r.match.videoId};
+}
+
+std::optional<bool> MatchService::premiumOfVideo(const std::string& videoId, bool allowWebm, const CT& ct) {
+    if (!premiumActive() || videoId.empty()) return std::nullopt;
+    const StreamInfo s = stream(videoId, allowWebm, false, false, ct);
+    if (PremiumSession::threadFellBack() || s.source != "youtube") return std::nullopt;
+    return isPremiumItag(s.itag);
+}
+
+bool MatchService::premiumSearchDue(const Match& m) const {
+    if (!premiumActive() || m.manual || m.videoId.empty()) return false;
+    const int64_t now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    return now - m.premiumChecked >= kPremiumRecheckDays * 86400;
+}
+
+Resolved MatchService::preferPremium(const catalog::Track& track, Resolved r, bool allowWebm, const CT& ct) {
+    if (track.id.empty() || r.stream.source != "youtube" || isPremiumItag(r.stream.itag) || PremiumSession::threadFellBack() ||
+        (premium_ && premium_->lacksPremium()) || !premiumSearchDue(r.match))
+        return r;
+    try {
+        const yte::Music::TrackMatcherOptions options;
+        const auto found = find(toQuery(track), options, ct);
+        int asked = 0;
+        if (found)
+            for (const auto* candidate : playOrder(*found, r.match.videoId, kConfidentScore)) {
+                if (asked++ >= kPremiumCandidates) break;
+                Match m = toMatch(*candidate);
+                try {
+                    auto s = stream(m.videoId, allowWebm, false, false, ct);
+                    if (PremiumSession::threadFellBack()) return r;   // the session failed: nothing learnt
+                    if (s.source != "youtube" || !isPremiumItag(s.itag)) continue;
+                    ST_LOG_INFO("youtube", "Max: \"{}\" -> {} ({:.0f}, {}) has Premium audio, {} ({}) has not: matched to it",
+                                track.name, m.videoId, m.score, m.channel, r.match.videoId, r.match.channel);
+                    std::lock_guard lock(mutex_);
+                    matches_[track.id] = m;
+                    dirty_ = true;
+                    return {std::move(m), std::move(s)};
+                } catch (const yte::Exceptions::OperationCanceledException&) {
+                    throw;
+                } catch (const yte::Exceptions::RequestLimitExceededException&) {
+                    throw;
+                } catch (const std::exception& e) {
+                    ST_LOG_INFO("youtube", "Max: candidate {} for \"{}\" not asked: {}", m.videoId, track.name, e.what());
+                }
+            }
+    } catch (const yte::Exceptions::OperationCanceledException&) {
+        throw;
+    } catch (const yte::Exceptions::RequestLimitExceededException&) {
+        throw;
+    } catch (const std::exception& e) {
+        ST_LOG_WARN("youtube", "Max: other candidates of \"{}\" not searched: {}", track.name, e.what());
+        return r;   // tried again next time
+    }
+    // None of them has it: not searched again for a while.
+    const int64_t now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    r.match.premiumChecked = now;
+    std::lock_guard lock(mutex_);
+    if (auto it = matches_.find(track.id); it != matches_.end() && it->second.videoId == r.match.videoId) {
+        it->second.premiumChecked = now;
+        dirty_ = true;
+    }
+    ST_LOG_INFO("youtube", "Max: \"{}\" has no Premium audio on {} nor its other candidates", track.name, r.match.videoId);
+    return r;
 }
 
 std::vector<const yte::Music::TrackCandidate*> MatchService::playOrder(const yte::Music::TrackMatch& found,

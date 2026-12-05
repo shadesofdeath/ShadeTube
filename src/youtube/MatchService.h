@@ -24,6 +24,7 @@
 // Blocking and thread-safe: call from worker threads.
 #include "catalog/Models.h"
 #include "youtube/AltSource.h"
+#include "youtube/PremiumSession.h"
 #include "youtube/SoundCloud.h"
 #include "youtube/VideoStreams.h"
 
@@ -53,6 +54,9 @@ struct Match {
     double score = 0;          // TrackMatcher score (0..100); 100 for manual picks
     bool manual = false;       // pinned by the user via "Yanlış eşleşme?"
     std::string thumbnailUrl;
+    // Maksimum: when the other candidates were last searched for a Premium stream because this video has none (unix
+    // seconds; 0 = never). MatchService looks again after kPremiumRecheckDays.
+    int64_t premiumChecked = 0;
 };
 
 struct StreamInfo {
@@ -158,6 +162,28 @@ public:
     // Backup source: Settings::altSource ("off" | "piped" | "invidious") + altSourceInstance ("" = built-in list).
     // Any thread; the Settings page calls it on change. Cached streams served by a backup server are dropped.
     void setAltSource(const std::string& kind, const std::string& instance);
+    // Max quality (youtube/PremiumSession): while it is active, manifests are asked with the signed-in session and
+    // streams are cached apart from the anonymous ones. App owns the session object (the client's options call it).
+    void setPremium(std::shared_ptr<PremiumSession> premium) { premium_ = std::move(premium); }
+    bool premiumActive() const { return premium_ && premium_->active(); }
+    // Maksimum's check (app/MaxCheck): whether `track` has YouTube Premium's audio, asked like a play (resolve(): the
+    // match is kept, the stream cached for a play soon after; no audio is fetched). nullopt when it cannot tell: Max is
+    // not active, the signed-in manifest fell back to the anonymous one, a backup server answered. Throws like resolve().
+    struct PremiumAnswer {
+        bool has = false;
+        std::string videoId;   // the video the song is matched to now (the one with Premium's audio when `has`)
+    };
+    std::optional<PremiumAnswer> premiumAvailable(const catalog::Track& track, bool allowWebm, const CT& ct = {});
+    // Maksimum: a song whose video has no Premium stream gets its other good candidates searched for one (an official
+    // upload instead of a lyric video or a re-upload), at most every kPremiumRecheckDays per match (Match::premiumChecked).
+    // True when that search is due for `m` (Maksimum active, not a manual pick). Any thread.
+    bool premiumSearchDue(const Match& m) const;
+    // Maksimum: whether the video `videoId` has Premium's audio, asked with the signed-in session (the "Yanlış eşleşme?"
+    // dialog marks its candidates; the stream is cached for a play soon after). nullopt when it cannot tell.
+    std::optional<bool> premiumOfVideo(const std::string& videoId, bool allowWebm, const CT& ct = {});
+    static constexpr int64_t kPremiumRecheckDays = 30;
+    static constexpr int kPremiumCandidates = 2;   // the other candidates asked (a confident score each)
+    const PremiumSession* premium() const { return premium_.get(); }
     void setSoundCloud(bool on) { soundCloudOn_ = on; }   // Settings::altSoundCloud (only with the backup source on)
     alt::AltSource& altSource() { return alt_; }
     // Test switch (also env SHADETUBE_FORCE_ALT=1): skip YoutubeExplode entirely while a backup source is set, so the
@@ -189,6 +215,9 @@ private:
     // smallestOf (soundtrackStream): the lowest bit rate in that codec (else any) instead of the best stream.
     StreamInfo youtubeStream(const std::string& videoId, bool allowWebm, bool lowQuality, const CT& ct,
                              const std::string* smallestOf = nullptr);
+    // Maksimum: `r` has no Premium stream: tries the other confident candidates for one (preferPremium above); the
+    // one that has it becomes the song's match. Otherwise `r`, its match marked as checked.
+    Resolved preferPremium(const catalog::Track& track, Resolved r, bool allowWebm, const CT& ct);
     StreamInfo pickYoutubeStream(const std::string& videoId, bool allowWebm, bool lowQuality, const CT& ct,
                                  const std::string* smallestOf = nullptr);
     // Starts a new YouTube session unless one started after `failedAt` (that one is new enough) or in the last 20 s.
@@ -211,6 +240,7 @@ private:
     soundcloud::SoundCloud soundCloud_;
     std::atomic<bool> soundCloudOn_{true};
     std::atomic<bool> forceAlt_{false};
+    std::shared_ptr<PremiumSession> premium_;
     std::function<int(const std::string&, int64_t)> urlCheck_;
     std::mutex sessionMutex_;
     std::chrono::system_clock::time_point sessionStarted_{};   // last renewYoutubeSession (epoch = the first session)

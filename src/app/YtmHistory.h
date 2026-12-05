@@ -116,8 +116,9 @@ public:
     // about the account (app/YtmSync's ledger) belong to this one.
     std::string accountKey() const { return account_.handle.empty() ? account_.name : account_.handle; }
 
-    // The session for another feature's requests (app/YtmSync): a copy of the cookies, empty when not connected or
-    // refused (the caller wipes it with ytmh::wipe when done).
+    // The session for another feature's requests (app/YtmSync; Max quality's manifests: app/App,
+    // youtube/PremiumSession): a copy of the cookies, empty when not connected or refused; never logged (the caller
+    // wipes it with ytmh::wipe when done).
     ytmh::Cookies sessionCookies() const { return connected() && !refused_ ? jar_ : ytmh::Cookies{}; }
     // What Google answered that feature: Set-Cookie headers refresh the kept cookies; `refused` (a 401 or a "logged out"
     // answer) marks the session refused, as a play's answer would.

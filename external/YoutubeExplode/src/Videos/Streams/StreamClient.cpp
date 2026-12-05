@@ -38,11 +38,12 @@ public:
         const auto& engine = context_.options().jsEngine;
 
         if (engine && player.solverScript()) {
-            std::string script = *player.solverScript();
-            script += ";JSON.stringify({s:" + toJsArray(signatures) +
-                      ".map(function(x){try{return _yte_solve(x).sig}catch(e){return null}}),n:" + toJsArray(ns) +
-                      ".map(function(x){try{return _yte_solve(undefined,x).n}catch(e){return null}})})";
-            collect(evaluate(*engine, script), signatures, ns);
+            // The player is the setup (an engine may keep it between manifests), the challenges the expression.
+            const std::string expression = ";JSON.stringify({s:" + toJsArray(signatures) +
+                                           ".map(function(x){try{return _yte_solve(x).sig}catch(e){return null}}),n:" +
+                                           toJsArray(ns) +
+                                           ".map(function(x){try{return _yte_solve(undefined,x).n}catch(e){return null}})})";
+            collect(evaluate(*engine, *player.solverScript(), expression, ct_), signatures, ns);
         }
 
         std::vector<std::string> pendingSignatures, pendingNs;
@@ -70,7 +71,7 @@ public:
             }
             if (!script.empty()) {
                 script += ";JSON.stringify({s:" + sPart + ",n:" + nPart + "})";
-                collect(evaluate(*engine, script), sPart == "[]" ? std::vector<std::string>{} : pendingSignatures,
+                collect(evaluate(*engine, script, ct_), sPart == "[]" ? std::vector<std::string>{} : pendingSignatures,
                         nPart == "[]" ? std::vector<std::string>{} : pendingNs);
             }
         }
@@ -112,9 +113,18 @@ private:
         return out + "]";
     }
 
-    static std::string evaluate(JavaScript::IJsEngine& engine, const std::string& script) {
+    static std::string evaluate(JavaScript::IJsEngine& engine, const std::string& script, const CancellationToken& ct) {
         try {
-            return engine.evaluate(script);
+            return engine.evaluate(script, ct);
+        } catch (const std::exception&) {
+            return {};  // Treated as "unsolved"; fallbacks apply.
+        }
+    }
+
+    static std::string evaluate(JavaScript::IJsEngine& engine, const std::string& setup, const std::string& expression,
+                                const CancellationToken& ct) {
+        try {
+            return engine.evaluate(setup, expression, ct);
         } catch (const std::exception&) {
             return {};  // Treated as "unsolved"; fallbacks apply.
         }
@@ -156,6 +166,24 @@ public:
 
     std::vector<std::shared_ptr<const IStreamInfo>> getStreamInfos(const std::string& videoId,
                                                                    const CancellationToken& ct) {
+        // A signed-in session (YoutubeClientOptions::signedInHeaders) first: the account's formats (YouTube Premium
+        // audio). Anything that goes wrong there falls back to the anonymous clients below.
+        if (context_.options().signedInHeaders) {
+            try {
+                const auto player = context_.playerSource(ct);
+                if (player->signatureTimestamp())
+                    if (auto response = getPlayerResponseSignedIn(videoId, *player->signatureTimestamp(), ct))
+                        return getStreamInfos(videoId, *response, true, ct);
+            } catch (const Exceptions::OperationCanceledException&) {
+                throw;
+            } catch (const Exceptions::RequestLimitExceededException&) {
+                throw;
+            } catch (const std::exception& e) {
+                // Not accepted, unplayable for this account, or the cipher could not be solved: anonymous below.
+                if (context_.options().onSignedInFallback)
+                    context_.options().onSignedInFallback(videoId, e.what());
+            }
+        }
         try {
             // Try the cipher-less clients first: their URLs are directly playable.
             auto response = getPlayerResponse(videoId, ct);

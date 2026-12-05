@@ -518,7 +518,6 @@
   "Çıkış yap": "Sair",
   "Kitaplığını, çalma listelerini ve aramanı getirmek için Spotify hesabınla bağlan. Şifren ShadeTube'a değil, doğrudan Spotify'a gider.": "Conecte sua conta do Spotify para trazer sua biblioteca, suas playlists e suas buscas. Sua senha vai direto para o Spotify, não para o ShadeTube.",
   "Ses kalitesi": "Qualidade do áudio",
-  "Yüksek: en yüksek bit hızı (Opus 160 / AAC 128). Veri tasarrufu: en fazla 128 kbps AAC.": "Alta: a maior taxa de bits (Opus 160 / AAC 128). Economia de dados: AAC de no máximo 128 kbps.",
   "Yüksek": "Alta",
   "Veri tasarrufu": "Economia de dados",
   "Sonraki şarkıyı önceden hazırla": "Preparar a próxima música com antecedência",
@@ -3456,5 +3455,25 @@
   "{} indirilen bölüm silindi": {
     "one": "{} episódio baixado excluído",
     "other": "{} episódios baixados excluídos"
-  }
+  },
+  "Maksimum": "Máx.",
+  "Maksimum için YouTube Music'e giriş yap (Ayarlar › Bağlantılar)": "Entre no YouTube Music para Máx. (Configurações › Conexões)",
+  "YouTube Music oturumu kabul edilmedi: yeniden giriş yap": "O YouTube Music não aceitou a sessão: entre novamente",
+  "Yedek kaynaktan çalıyor: Maksimum kalite yok": "Tocando pela fonte reserva: sem qualidade Máx.",
+  "Bu şarkının Maksimum sürümü yok": "Esta música não tem versão Máx.",
+  "YouTube Premium gerekir: Ayarlar › Bağlantılar › YouTube Music ile giriş yap": "Requer YouTube Premium: entre em Configurações › Conexões › YouTube Music",
+  "Maksimum: YouTube Premium ile 256 kbps (AAC / Opus); Bağlantılar › YouTube Music girişi gerekir. Yüksek: en yüksek bit hızı (Opus 160 / AAC 128). Veri tasarrufu: en fazla 128 kbps AAC.": "Máx.: 256 kbps (AAC / Opus) com YouTube Premium; requer entrar no YouTube Music em Conexões. Alta: a maior taxa de bits (Opus 160 / AAC 128). Economia de dados: no máximo 128 kbps AAC.",
+  "MAKS": "MAX",
+  "Maksimum'u kontrol et": "Verificar Máx.",
+  "Maksimum kontrolünü durdur ({} / {})": "Parar a verificação Máx. ({} / {})",
+  "Maksimum kontrolü başladı · şarkı: {} · yaklaşık {} dk": "Verificação Máx. iniciada · músicas: {} · cerca de {} min",
+  "Maksimum kontrolü: {} / {} · MAX: {}": "Verificação Máx.: {} / {} · MÁX: {}",
+  "Maksimum kontrolü bitti · MAX: {} · yok: {}": "Verificação Máx. concluída · MÁX: {} · sem: {}",
+  "Maksimum kontrolü durduruldu": "Verificação Máx. interrompida",
+  "YouTube çok fazla istek bildirdi: Maksimum kontrolü durduruldu": "O YouTube informou pedidos demais: verificação Máx. interrompida",
+  "Bu şarkılar zaten kontrol edildi": "Estas músicas já foram verificadas",
+  "Maksimum kontrolü sürüyor · kalan şarkı: {} · yaklaşık {} dk": "A verificação Máx. continua · músicas restantes: {} · cerca de {} min",
+  "Maksimum ses kalitesi": "Qualidade de áudio Máx.",
+  "Ses kalitesi Maksimum iken ShadeTube, çaldığı her şarkının oynatma isteğini (YouTube Music'in player isteği) bu Google oturumuyla gönderir: YouTube Premium'un 256 kbps sesi yalnızca böyle gelir. Yüksek ve Veri tasarrufu oturumsuz kalır.": "Enquanto a qualidade de áudio está em Máx., o ShadeTube envia o pedido de reprodução de cada música tocada (o pedido player do YouTube Music) com esta sessão do Google: só assim chega o áudio de 256 kbps do YouTube Premium. Alta e Economia de dados ficam sem a sessão.",
+  "Bu hesapta YouTube Premium görünmüyor": "Esta conta parece não ter YouTube Premium"
 }

@@ -9,7 +9,9 @@
 namespace st {
 
 enum class RepeatMode { Off, All, One };
-enum class AudioQuality { High, Normal };   // High = best bitrate (opus/aac), Normal = <=128 kbps AAC
+// High = best bitrate (opus/aac), Normal = <=128 kbps AAC, Max = High asked with the YouTube Music sign-in: YouTube
+// Premium's 256 kbps audio where the song has it (youtube/PremiumSession). Max comes last: saved values stay valid.
+enum class AudioQuality { High, Normal, Max };
 // Kapaktan (the playing cover) / Sabit (fixedAccent) / Temadan (the theme's own accent; app/ThemeStudio).
 enum class AccentMode { Dynamic, Fixed, Theme };
 // Koyu / Açık / Sistem (Sistem follows Windows' app mode: Personalize\AppsUseLightTheme).

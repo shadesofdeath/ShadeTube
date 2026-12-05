@@ -1,9 +1,12 @@
 #include "app/MatchPicker.h"
 
 #include "app/AppContext.h"
+#include "app/Components.h"
 #include "app/InternetRadio.h"
 #include "app/Links.h"
+#include "app/MaxTracks.h"
 #include "app/PageWidgets.h"
+#include "audio/AudioEngine.h"
 #include "catalog/TrackKind.h"
 #include "core/Async.h"
 #include "core/Dispatcher.h"
@@ -22,6 +25,7 @@
 #include <YoutubeExplode/Exceptions.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <vector>
 
@@ -53,6 +57,13 @@ public:
         focusable = true;
     }
     std::function<void()> onPick;
+    // Maksimum: whether this video has YouTube Premium's audio, asked when the row is listed (MatchService::premiumOfVideo).
+    enum class Max { Unknown, Checking, Has, None };
+    void setMax(Max m) {
+        max_ = m;
+        invalidate();
+    }
+    Max max() const { return max_; }
     // Keyboard (Tab stop inside the dialog): Enter / Space choose this candidate.
     bool activatable() const override { return true; }
     bool onActivate() override {
@@ -84,7 +95,12 @@ public:
         else
             c.fillRounded(th, gfx::radii().art, col.bgOverlay);
         const float x = th.right() + 14;
-        c.text(title_, {x, r.y + 12, r.right() - x - 10, 20}, current_ ? accent().base : col.fgPrimary, gfx::VAlign::Center);
+        // Maksimum: the lists' MAX pill after the title for a video with Premium's audio.
+        const float pillW = max_ == Max::Has ? badge::width(badge::maxLabel()) + 8 : 0.f;
+        const float titleW = r.right() - x - 10 - pillW;
+        c.text(title_, {x, r.y + 12, titleW, 20}, current_ ? accent().base : col.fgPrimary, gfx::VAlign::Center);
+        if (max_ == Max::Has)
+            badge::draw(c, x + std::min(titleW, std::ceil(title_.measure().w)) + 8, r.y + 22, badge::maxLabel(), badge::Tone::Accent);
         c.text(channel_, {x, r.y + 32, r.right() - x - 10, 16}, col.fgSecondary, gfx::VAlign::Center);
         c.text(meta_, {x, r.y + 50, r.right() - x - 10, 14}, col.fgTertiary, gfx::VAlign::Center);
     }
@@ -92,6 +108,7 @@ public:
 private:
     youtube::Match match_;
     bool current_;
+    Max max_ = Max::Unknown;
     gfx::Text title_, channel_, meta_;
     ui::Anim hover_;
 };
@@ -165,12 +182,27 @@ private:
             noResultsState(list_, mode == Mode::Suggestions ? tr(L"Aday bulunamadı.")
                                                             : tr(L"Sonuç bulunamadı. Aramayı değiştirip tekrar dene."));
         } else {
-            const auto cur = ctx().matcher->cachedMatch(track_.id);
+            auto* matcher = ctx().matcher;
+            const auto cur = matcher->cachedMatch(track_.id);
             size_t n = 0;
             for (const auto& m : *r) {
-                if (mode == Mode::Suggestions && n++ >= kSuggestions) break;
+                if (mode == Mode::Suggestions && n >= kSuggestions) break;
                 auto* row = list_->add<CandidateRow>(m, cur && cur->videoId == m.videoId);
-                row->onPick = [this, m] { pick(m); };
+                // Maksimum: the first rows' manifests asked with the session (only while this dialog is open), so the
+                // one with YouTube Premium's audio shows the MAX pill before it is picked.
+                if (matcher->premiumActive() && n < kSuggestions) {
+                    row->setMax(CandidateRow::Max::Checking);
+                    async(Priority::Normal, life_.ref(),
+                          [matcher, id = m.videoId, webm = audio::AudioEngine::supportsWebm()] {
+                              return matcher->premiumOfVideo(id, webm);
+                          },
+                          [row](Result<std::optional<bool>> has) {
+                              row->setMax(has && has->has_value() ? (**has ? CandidateRow::Max::Has : CandidateRow::Max::None)
+                                                                  : CandidateRow::Max::Unknown);
+                          });
+                }
+                ++n;
+                row->onPick = [this, m, row] { pick(m, row->max()); };
             }
         }
         relist();
@@ -182,7 +214,14 @@ private:
         invalidate();
     }
 
-    void pick(const youtube::Match& m) {
+    void pick(const youtube::Match& m, CandidateRow::Max max) {
+        // What the dialog learnt about the picked video sets the lists' MAX mark right away.
+        if (max == CandidateRow::Max::Has) {
+            maxtracks::note(track_.id, m.videoId);
+        } else if (max == CandidateRow::Max::None && maxtracks::has(track_.id)) {
+            maxtracks::noteNone(track_.id, std::chrono::duration_cast<std::chrono::seconds>(
+                                               std::chrono::system_clock::now().time_since_epoch()).count());
+        }
         const auto* playing = ctx().player ? ctx().player->current() : nullptr;
         if (playing && playing->id == track_.id) ctx().player->useMatch(m);
         else ctx().matcher->pin(track_.id, m);

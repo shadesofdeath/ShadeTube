@@ -29,6 +29,8 @@ public:
     bool isAvailable() const;
     bool isPlayable() const;
     bool isAgeRestricted() const;
+    /// responseContext.mainAppWebResponseContext.loggedOut: a request made with a session YouTube did not accept.
+    bool isLoggedOut() const;
 
     std::optional<std::string> title() const;
     std::optional<std::string> channelId() const;

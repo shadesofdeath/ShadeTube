@@ -11,6 +11,8 @@
 #include "app/Tray.h"
 #include "app/WinShell.h"
 #include "ui/Widget.h"
+#include "youtube/JsEngine.h"
+#include "youtube/PremiumSession.h"
 
 #include <memory>
 #include <optional>
@@ -87,6 +89,9 @@ private:
     void wireSession();
     void startLogin();
     void reportYtmHistory(const ScrobbleTrack& t);   // Scrobbler::onListened -> app/YtmHistory
+    // Max quality: hands the YouTube Music sign-in to youtube/PremiumSession while Max is chosen and the session is
+    // usable, clears it otherwise. Cheap when nothing changed (startup, a quality change, housekeeping).
+    void syncPremium();
     void onAccountSwitched();    // the active Spotify account changed (app/Accounts)
     void spotifyExpired(const std::string& accountId);   // Spotify refused the account's cookie: "Tekrar bağlan" prompt
     void syncAccent(const catalog::Track& t);
@@ -122,6 +127,9 @@ private:
     void reportDamagedFiles();   // core/SafeFile found a damaged user file: one toast (housekeeping)
 
     LaunchOptions options_;
+    std::shared_ptr<youtube::PremiumSession> premium_;   // Max quality's signed-in manifests (the client calls it)
+    std::shared_ptr<youtube::QuickJsEngine> jsEngine_;    // their URL cipher
+    size_t premiumHash_ = 0;                            // the session syncPremium() handed over (0 = none)
     std::unique_ptr<youtube::MatchService> matcher_;
     std::unique_ptr<player::AudioCache> audioCache_;   // outlives player_ (its download threads store into it)
     std::unique_ptr<player::Player> player_;

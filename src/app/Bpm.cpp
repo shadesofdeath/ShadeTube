@@ -575,7 +575,7 @@ void pumpDemand() {
     DemandItem item = std::move(next);
     d.queue.pop_front();
     d.running = true;
-    const bool webm = audio::AudioEngine::supportsWebm() && Settings::get().quality == AudioQuality::High;
+    const bool webm = audio::AudioEngine::supportsWebm() && Settings::get().quality != AudioQuality::Normal;
     const bool low = Settings::get().quality == AudioQuality::Normal;
     const std::string id = item.track.id;
     async(
