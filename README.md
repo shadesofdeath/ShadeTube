@@ -4,13 +4,14 @@
 
 # ShadeTube
 
-**Your Spotify library, played from YouTube — in a fast, native app for Windows and Linux.**<br/>
+**Your Spotify library, played from YouTube — in a fast, native app for Windows, Linux and macOS.**<br/>
 No ads. No Premium. No Electron. One ~20 MB exe, written from scratch in C++.
 
 [![Release](https://img.shields.io/github/v/release/shadesofdeath/ShadeTube?style=flat-square&color=DDFF47&labelColor=0F0D0B)](https://github.com/shadesofdeath/ShadeTube/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/shadesofdeath/ShadeTube/total?style=flat-square&color=DDFF47&labelColor=0F0D0B)](https://github.com/shadesofdeath/ShadeTube/releases)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-DDFF47?style=flat-square&labelColor=0F0D0B)](#-download)
 [![Linux](https://img.shields.io/badge/Linux-x86__64-DDFF47?style=flat-square&labelColor=0F0D0B)](#linux)
+[![macOS](https://img.shields.io/badge/macOS-Apple%20Silicon-DDFF47?style=flat-square&labelColor=0F0D0B)](#macos)
 [![License](https://img.shields.io/badge/license-BSD--4--Clause-DDFF47?style=flat-square&labelColor=0F0D0B)](LICENSE)
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-support-DDFF47?style=flat-square&logo=buymeacoffee&logoColor=DDFF47&labelColor=0F0D0B)](https://buymeacoffee.com/berkayay)
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-DDFF47?style=flat-square&labelColor=0F0D0B)](docs/DEVELOPMENT.md)
@@ -80,11 +81,12 @@ starts instantly and stays light.
 - 🎚️ **Sound** — a 10-band equalizer with presets, smart crossfade between songs (albums stay gapless, silent endings
   are skipped), volume normalization so every song plays at the same level, playback speed without a pitch change and
   a choice of output device. YouTube's best audio (Opus) is decoded by ShadeTube itself, and an optional WASAPI
-  exclusive mode plays each song at its own sample rate.
+  exclusive mode plays each song at its own sample rate. A badge in the player bar shows the codec and bitrate.
 - 🔀 **AutoMix** — songs flow into each other like a DJ mix: beats, bars and phrases are found, the next song's
   tempo is matched without a pitch change, and the basslines swap on a downbeat.
 - 🎧 **Headphone correction** — pick your headphones from the AutoEq database (thousands of models) or import a
-  ParametricEQ / Equalizer APO file; each output device keeps its own profile.
+  ParametricEQ / Equalizer APO file; each output device keeps its own profile. Crossfeed makes stereo on headphones
+  sound more like loudspeakers.
 - ⛔ **Blocklist** — block songs or artists and they are never picked automatically.
 - 🧹 **Content filters & genres** — mark or hide AI-generated music (a community list of about 11 000 AI artists),
   skip explicit songs, snooze a song for 30 days, and filter any list by genre (`tür:rock`).
@@ -98,6 +100,8 @@ starts instantly and stays light.
 - 🎙️ **Podcasts** — search Apple's podcast directory or add any RSS feed; subscribe, get new episodes, continue
   where you left off, read the show notes and download episodes for offline listening. The shows you follow on
   Spotify can be imported through their public feeds.
+- 📚 **Audiobooks** — free public-domain audiobooks read by LibriVox's volunteers: search, browse by language and
+  genre, chapters with their readers, pick up where you left off and download them for offline listening.
 - 📑 **Chapters & transcripts** — podcast chapters on the seek bar and in their own tab, synced transcripts with
   speaker names, and "Trim silence" and "Voice boost" for talk shows, per show if you like.
 - 🎬 **Video mode** — watch the song's music video in Now Playing or in its own always-on-top window, in sync with
@@ -113,8 +117,9 @@ starts instantly and stays light.
   Apple Music, KuGou, NetEase, LRCLIB and Spotify, with duets and background vocals; put the sources in your order.
 - 📊 **Listening stats** — real listening time, top songs, artists and albums for 7 days, 30 days or all time,
   a Wrapped-style year in review story with shareable cards, a heatmap of your listening hours, and your history imported from Spotify's data
-  download, Last.fm or ListenBrainz.
-- ✨ **Made for you** — daily mixes of the artists you play together (with new songs mixed in), this month's
+  download, Last.fm or ListenBrainz. An artist world map shows where the music you play comes from, with each
+  country's charts to discover.
+- ✨ **Made for you** — a daylist for the part of the day you're in, daily mixes of the artists you play together (with new songs mixed in), this month's
   favorites, new discoveries, forgotten likes, all-time and yearly bests: playlists built on your PC from your own
   listening, refreshed every day.
 - ⏭️ **SponsorBlock** — skips spoken intros, sponsor and self-promo segments while playing.
@@ -127,8 +132,8 @@ starts instantly and stays light.
 - 🏠 **Customize Home** — reorder and hide Home's shelves and pin albums, playlists or artists to the top.
 - ⌨️ **Keyboard first** — a command palette (Ctrl+K) for everything, full keyboard navigation, shortcuts you can
   change and optional global hotkeys that work in the background.
-- 🔗 **Scrobbling & presence** — Last.fm, ListenBrainz, your YouTube Music history and Discord "Listening to"
-  (optional).
+- 🔗 **Scrobbling & presence** — Last.fm, ListenBrainz, your YouTube Music history and Discord "Listening to";
+  your likes and playlists can be synced to YouTube Music too (all optional).
 - 📋 **Paste a link** — a Spotify, YouTube or MusicBrainz link in Search (or Ctrl+V anywhere) opens the album,
   playlist or artist, or plays the song or video.
 - 🛟 **Backup audio source** — Piped / Invidious servers, then SoundCloud, when YouTube itself fails (off by default).
@@ -282,9 +287,10 @@ ShadeTube has no servers and collects nothing. It talks directly to Spotify (you
 lacks), YouTube (audio), LRCLIB (lyrics), SponsorBlock (segments, queried by hash prefix so the video is not
 revealed), MusicBrainz / Cover Art Archive / ListenBrainz (open catalog) and GitHub (update checks). Podcasts use
 Apple's podcast directory (search and charts) and each show's own feed and audio host, only when you open them;
-internet radio uses radio-browser.info and the stations themselves. YouTube Music (as a catalog, and your listening
-history if you sign in for it) and Wikipedia
-(artist biographies without Spotify) are contacted only in those modes; listen together and Blend use public MQTT
+internet radio uses radio-browser.info and the stations themselves; audiobooks use LibriVox and the Internet
+Archive. YouTube Music (as a catalog, for the world map's country charts, and your listening history, likes and
+playlists if you sign in and turn them on) and Wikipedia (artist biographies without Spotify) are contacted only in
+those modes; listen together and Blend use public MQTT
 servers with end-to-end encryption. Last.fm, ListenBrainz scrobbling, Discord and
 Piped / Invidious / SoundCloud are used only if you turn them on.
 
@@ -328,14 +334,16 @@ The app has the same link on Home (a small card you can close), in Settings › 
 [YoutubeExplode](https://github.com/Tyrrrz/YoutubeExplode) whose design the C++ stream library follows ·
 [LRCLIB](https://lrclib.net) · [Xiph.Org](https://xiph.org) (Opus, Vorbis, Ogg) · [SponsorBlock](https://sponsor.ajay.app) ·
 [MusicBrainz](https://musicbrainz.org) & [ListenBrainz](https://listenbrainz.org) ·
+[LibriVox](https://librivox.org) & the [Internet Archive](https://archive.org) · [Natural Earth](https://www.naturalearthdata.com) ·
 [nlohmann/json](https://github.com/nlohmann/json) ·
 [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) & [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) fonts.
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Thanks to everyone who contributed code: [@andrsrjld](https://github.com/andrsrjld) (the Linux sign-in fix),
-[@BlackSoul1337](https://github.com/BlackSoul1337) (the shuffle button fix, Spotify's own smart shuffle picks) and
-[@bastiman85](https://github.com/bastiman85) (the macOS port, the IPv4 / IPv6 retry on YouTube's bot check). Thanks to
-[@deDannyHH](https://github.com/deDannyHH) for checking the YouTube Music history on a real account. Thanks also to everyone who reports bugs and ideas in the
+[@BlackSoul1337](https://github.com/BlackSoul1337) (the shuffle button fix, Spotify's own smart shuffle picks),
+[@bastiman85](https://github.com/bastiman85) (the macOS port and its download, the IPv4 / IPv6 retries) and
+[@deDannyHH](https://github.com/deDannyHH) (the quality badge, the straight seek bar, and checking the YouTube Music
+history on a real account). Thanks also to everyone who reports bugs and ideas in the
 [issues](https://github.com/shadesofdeath/ShadeTube/issues). See all
 [contributors](https://github.com/shadesofdeath/ShadeTube/graphs/contributors).
 

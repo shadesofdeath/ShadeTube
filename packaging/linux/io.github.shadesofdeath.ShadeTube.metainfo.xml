@@ -96,6 +96,14 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.16.0" date="2026-12-05">
+      <url>https://github.com/shadesofdeath/ShadeTube/releases/tag/v0.16.0</url>
+      <description>
+        <p>A daylist for the part of the day; free LibriVox audiobooks; an artist world map in Stats; headphone
+          crossfeed; likes and playlists synced to YouTube Music; a quality badge in the player bar and a straight seek
+          bar.</p>
+      </description>
+    </release>
     <release version="0.15.0" date="2026-12-04">
       <url>https://github.com/shadesofdeath/ShadeTube/releases/tag/v0.15.0</url>
       <description>

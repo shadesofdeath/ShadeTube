@@ -4,13 +4,14 @@
 
 # ShadeTube
 
-**Spotify kitaplığın, YouTube'dan çalan sesle — Windows ve Linux için hızlı, yerel bir uygulamada.**<br/>
+**Spotify kitaplığın, YouTube'dan çalan sesle — Windows, Linux ve macOS için hızlı, yerel bir uygulamada.**<br/>
 Reklam yok. Premium yok. Electron yok. Sıfırdan C++ ile yazılmış, yaklaşık 20 MB'lık tek bir exe.
 
 [![Sürüm](https://img.shields.io/github/v/release/shadesofdeath/ShadeTube?style=flat-square&color=DDFF47&labelColor=0F0D0B&label=s%C3%BCr%C3%BCm)](https://github.com/shadesofdeath/ShadeTube/releases/latest)
 [![İndirme](https://img.shields.io/github/downloads/shadesofdeath/ShadeTube/total?style=flat-square&color=DDFF47&labelColor=0F0D0B&label=indirme)](https://github.com/shadesofdeath/ShadeTube/releases)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-DDFF47?style=flat-square&labelColor=0F0D0B)](#-indir)
 [![Linux](https://img.shields.io/badge/Linux-x86__64-DDFF47?style=flat-square&labelColor=0F0D0B)](#linux)
+[![macOS](https://img.shields.io/badge/macOS-Apple%20Silicon-DDFF47?style=flat-square&labelColor=0F0D0B)](#macos)
 [![Lisans](https://img.shields.io/badge/lisans-BSD--4--Clause-DDFF47?style=flat-square&labelColor=0F0D0B)](LICENSE)
 [![Bir kahve ısmarla](https://img.shields.io/badge/Bir%20kahve%20%C4%B1smarla-destek%20ol-DDFF47?style=flat-square&logo=buymeacoffee&logoColor=DDFF47&labelColor=0F0D0B)](https://buymeacoffee.com/berkayay)
 
@@ -79,11 +80,12 @@ kalır.
 - 🎚️ **Ses** — hazır ayarlı 10 bantlı ekolayzer, akıllı şarkı geçişi (albümler kesintisiz kalır, sessiz bitişler
   atlanır), her şarkıyı aynı seviyede çalan ses dengeleme, tonu bozmadan çalma hızı ve çıkış aygıtı seçimi.
   YouTube'un en iyi sesini (Opus) ShadeTube kendisi çözer; isteğe bağlı WASAPI özel modu her şarkıyı kendi örnekleme
-  hızında çalar.
+  hızında çalar. Oynatıcı çubuğundaki bir rozet çalanın kodek ve bit hızını gösterir.
 - 🔀 **AutoMix** — şarkılar bir DJ miksi gibi birbirine akar: vuruşlar, ölçüler ve cümleler bulunur, sonraki
   şarkının temposu perdesi değişmeden eşlenir, bas hatları güçlü vuruşta yer değiştirir.
 - 🎧 **Kulaklık düzeltmesi** — kulaklığını AutoEq veritabanından (binlerce model) seç ya da ParametricEQ / Equalizer
-  APO dosyası içe aktar; her çıkış cihazı kendi profilini tutar.
+  APO dosyası içe aktar; her çıkış cihazı kendi profilini tutar. Crossfeed, kulaklıktaki stereoyu hoparlöre
+  benzetir.
 - ⛔ **Kara liste** — engellediğin şarkı ve sanatçılar kendiliğinden hiç çalmaz.
 - 🧹 **İçerik filtreleri ve türler** — yapay zekâ müziğini işaretle ya da gizle (yaklaşık 11 000 yapay zekâ
   sanatçısından oluşan topluluk listesi), müstehcen şarkıları atla, bir şarkıyı 30 gün ertele, her listeyi türe göre
@@ -99,6 +101,8 @@ kalır.
 - 🎙️ **Podcastler** — Apple Podcasts dizininde ara ya da herhangi bir RSS beslemesini ekle; abone ol, yeni bölümleri
   gör, kaldığın yerden devam et, bölüm notlarını oku ve bölümleri çevrimdışı dinlemek için indir. Spotify'da takip ettiğin
   programlar açık beslemeleri üzerinden içe aktarılabilir.
+- 📚 **Sesli kitaplar** — LibriVox gönüllülerinin okuduğu, telifi kalkmış ücretsiz sesli kitaplar: ara, dile ve türe
+  göre gez, bölümleri okuyanlarıyla gör, kaldığın yerden devam et ve çevrimdışı dinlemek için indir.
 - 📑 **Bölümler ve dökümler** — podcast bölümleri ilerleme çubuğunda ve kendi sekmesinde, konuşmacı adlarıyla senkron
   dökümler; sohbet programları için "Sessizliği kısalt" ve "Ses netleştirme", istersen programa özel.
 - 🎬 **Video modu** — şarkının klibini Şimdi Çalıyor'da ya da her zaman üstte duran kendi penceresinde izle; görüntü
@@ -114,8 +118,9 @@ kalır.
   NetEase, LRCLIB ve Spotify'dan, düetler ve arka vokallerle; kaynakları istediğin sıraya koy.
 - 📊 **İstatistikler** — gerçek dinleme süren; son 7 gün, 30 gün ya da tüm zamanların en çok dinlenenleri,
   yıl özeti, dinleme saatlerin (ısı haritası) ve Spotify'ın veri indirmesinden, Last.fm'den
-  ya da ListenBrainz'den içe aktarılan geçmişin.
-- ✨ **Senin için listeler** — birlikte dinlediğin sanatçılardan günün karışımları (araya yeni şarkılar katılır), bu
+  ya da ListenBrainz'den içe aktarılan geçmişin. Sanatçı dünya haritası dinlediğin müziğin nereden geldiğini
+  gösterir; her ülkenin listelerinden yeni müzik keşfedebilirsin.
+- ✨ **Senin için listeler** — günün o saatine göre bir günün listesi, birlikte dinlediğin sanatçılardan günün karışımları (araya yeni şarkılar katılır), bu
   ayın favorileri, yeni keşiflerin, unutulan beğeniler, tüm zamanların ve her yılın en iyileri: kendi dinlediklerinden
   bilgisayarında oluşan, her gün yenilenen listeler.
 - ⏭️ **SponsorBlock** — çalarken konuşma, sponsor ve tanıtım bölümlerini atlar.
@@ -128,8 +133,8 @@ kalır.
 - 🏠 **Ana sayfayı düzenle** — Ana sayfanın raflarını sırala ve gizle; albüm, liste ya da sanatçıları en üste sabitle.
 - ⌨️ **Klavyeyle her şey** — her şeye ulaşan komut paleti (Ctrl+K), tam klavye desteği, değiştirilebilir kısayollar
   ve uygulama arka plandayken de çalışan isteğe bağlı genel kısayollar.
-- 🔗 **Scrobble ve durum** — Last.fm, ListenBrainz, YouTube Music geçmişin ve Discord'da "dinliyor" (isteğe
-  bağlı).
+- 🔗 **Scrobble ve durum** — Last.fm, ListenBrainz, YouTube Music geçmişin ve Discord'da "dinliyor"; beğenilerin ve
+  çalma listelerin YouTube Music'e de senkronize edilebilir (hepsi isteğe bağlı).
 - 📋 **Bağlantı yapıştır** — Ara'ya (ya da her yerde Ctrl+V ile) yapıştırdığın Spotify, YouTube veya MusicBrainz
   bağlantısı albümü, listeyi ya da sanatçıyı açar; şarkıyı veya videoyu çalar.
 - 🛟 **Yedek ses kaynağı** — YouTube çalışmazsa Piped / Invidious sunucuları, sonra SoundCloud (varsayılan olarak kapalı).
@@ -283,9 +288,10 @@ ShadeTube'un sunucusu yoktur ve hiçbir veri toplamaz. Doğrudan şunlarla konu�
 olmayan sözler), YouTube (ses), LRCLIB (sözler), SponsorBlock (bölümler; video açık edilmeden, hash önekiyle
 sorulur), MusicBrainz / Cover Art Archive / ListenBrainz (açık katalog) ve GitHub (güncelleme denetimi). Podcastler,
 Apple'ın podcast dizinini (arama ve listeler) ve her programın kendi besleme ve ses sunucusunu yalnızca sen açınca
-kullanır; internet radyosu radio-browser.info'yu ve istasyonların kendisini kullanır. YouTube Music (katalog olarak,
-bir de giriş yaparsan dinleme geçmişin için) ve
-Wikipedia (Spotify'sız sanatçı biyografileri) yalnızca o modlarda kullanılır; birlikte dinleme ve Blend uçtan uca
+kullanır; internet radyosu radio-browser.info'yu ve istasyonların kendisini, sesli kitaplar LibriVox'u ve Internet
+Archive'ı kullanır. YouTube Music (katalog olarak, dünya haritasındaki ülke listeleri için, bir de giriş yapıp açarsan
+dinleme geçmişin, beğenilerin ve çalma listelerin için) ve Wikipedia (Spotify'sız sanatçı biyografileri) yalnızca o
+modlarda kullanılır; birlikte dinleme ve Blend uçtan uca
 şifreli olarak açık MQTT sunucularını kullanır. Last.fm, ListenBrainz scrobble,
 Discord ve Piped / Invidious / SoundCloud yalnızca sen açarsan kullanılır.
 
@@ -328,15 +334,16 @@ Fikir için [Spotube](https://github.com/KRTirtho/spotube) ·
 C++ akış kütüphanesinin tasarımını izlediği [YoutubeExplode](https://github.com/Tyrrrz/YoutubeExplode) ·
 [LRCLIB](https://lrclib.net) · [SponsorBlock](https://sponsor.ajay.app) ·
 [MusicBrainz](https://musicbrainz.org) ve [ListenBrainz](https://listenbrainz.org) ·
+[LibriVox](https://librivox.org) ve [Internet Archive](https://archive.org) · [Natural Earth](https://www.naturalearthdata.com) ·
 [nlohmann/json](https://github.com/nlohmann/json) ·
 [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) ve [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) yazı tipleri.
 Ayrıntılar: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Koda katkı veren herkese teşekkürler: [@andrsrjld](https://github.com/andrsrjld) (Linux giriş düzeltmesi),
 [@BlackSoul1337](https://github.com/BlackSoul1337) (karıştırma düğmesi düzeltmesi, Spotify'ın kendi akıllı karıştırma
-önerileri) ve [@bastiman85](https://github.com/bastiman85) (macOS sürümü, YouTube bot kontrolünde IPv4 / IPv6 yeniden
-deneme). YouTube Music geçmişini gerçek bir hesapla denediği için [@deDannyHH](https://github.com/deDannyHH)'e
-teşekkürler. Hataları ve fikirleri
+önerileri), [@bastiman85](https://github.com/bastiman85) (macOS sürümü ve indirmesi, IPv4 / IPv6 yeniden denemeleri)
+ve [@deDannyHH](https://github.com/deDannyHH) (kalite rozeti, düz ilerleme çubuğu ve YouTube Music geçmişini gerçek
+bir hesapla denemesi). Hataları ve fikirleri
 [issue'larda](https://github.com/shadesofdeath/ShadeTube/issues) bildiren herkese de teşekkürler. Tüm katkıda
 bulunanlar: [contributors](https://github.com/shadesofdeath/ShadeTube/graphs/contributors).
 

@@ -2,6 +2,43 @@
 
 All notable changes to ShadeTube, newest first.
 
+## 0.16.0 — 2026-12-05
+
+- **New: Daylist.** The first card of **Made for you** (Home and Library) is a playlist for the part of the day you're
+  in (morning, midday, afternoon, evening, night, late night; weekdays and weekends apart), built on your PC from what
+  you play at that time, with a few fresh songs mixed in. Its name says when and what, like "Friday night · house,
+  dance", and it changes with the part of the day. It shows up once your history is long enough.
+- **New: Audiobooks** — free public-domain audiobooks read by LibriVox's volunteers, on their own page in the
+  sidebar: search by title or author, browse by language and genre, the most listened and the newest books, a book's
+  chapters with their readers, your books, pick up where you left off, downloads for offline listening, playback speed
+  and the sleep timer. Search has an **Audiobooks** chip too. Books stay out of your
+  stats and scrobbles.
+- **New: sync your likes and playlists to YouTube Music** (optional, off by default). With the YouTube Music sign-in
+  from 0.15.0, **Settings → Connections → YouTube Music → YouTube Music sync** likes your Liked Songs on YouTube Music
+  and copies the playlists you pick there as private playlists, and keeps them in step. Before the first change it
+  shows what it will do; it only ever undoes what it added itself, never your own likes or playlists, and a video you
+  pick with "Wrong match?" replaces the synced one (suggested by [@HeyItsJono](https://github.com/HeyItsJono)). One way, about one change
+  a second, and it stops with a message if YouTube Music refuses. It was tested against a stand-in for YouTube Music,
+  not yet on a real account: please report anything odd in [#21](https://github.com/shadesofdeath/ShadeTube/issues/21).
+- **New: Artist world map** in **Stats**: the countries your artists come from, colored by how long you listened in
+  the chosen period (7 days, 30 days, all time, a year in review). Click a country to see what you listened to from
+  there and to discover its music: YouTube Music's charts for that country and its artists on MusicBrainz. Each
+  artist's country comes from MusicBrainz.
+- **New: headphone crossfeed** in **Settings → Audio → Crossfeed** (Off, Light, Medium, Strong): on headphones each ear
+  hears a little of the other channel, as it would from loudspeakers, so songs panned hard to one side (old stereo
+  records) are less tiring. Sound in the middle passes unchanged. Off by default.
+- **New: a quality badge in the player bar** shows the codec and bitrate the song really plays in (like
+  "OPUS · 163 kbps") and warns when it is below the chosen quality; click it to change the audio quality. By
+  [@deDannyHH](https://github.com/deDannyHH) ([#30](https://github.com/shadesofdeath/ShadeTube/pull/30)).
+- **New: a straight seek bar** — turn off **Settings → Appearance → Wavy progress bar**. The wave also stands still
+  when the system's animations are off. By [@deDannyHH](https://github.com/deDannyHH) ([#40](https://github.com/shadesofdeath/ShadeTube/pull/40), [#36](https://github.com/shadesofdeath/ShadeTube/issues/36)).
+- **Linux and macOS:** a stream URL refused over IPv6 or IPv4 is retried over the other. By
+  [@bastiman85](https://github.com/bastiman85) ([#34](https://github.com/shadesofdeath/ShadeTube/pull/34)).
+- **macOS download:** `ShadeTube-0.16.0-arm64.dmg` for Apple Silicon Macs on macOS 26 or newer, built and checked in
+  CI. It isn't signed with an Apple Developer ID yet, so allow it once in **System Settings → Privacy & Security →
+  Open Anyway** (see [macOS](https://github.com/shadesofdeath/ShadeTube#macos)). By [@bastiman85](https://github.com/bastiman85) ([#35](https://github.com/shadesofdeath/ShadeTube/pull/35),
+  [#37](https://github.com/shadesofdeath/ShadeTube/pull/37), [#38](https://github.com/shadesofdeath/ShadeTube/pull/38)).
+
 ## 0.15.0 — 2026-12-04
 
 - **New: your plays in your YouTube Music history** (optional, off by default). Sign in with Google in
