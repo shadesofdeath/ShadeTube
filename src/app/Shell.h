@@ -100,8 +100,8 @@ private:
     void layoutNav(float rowH, float gap, float groupH);   // positions the entries in navBox_ (content space)
     float navContentHeight(float rowH, float gap, float groupH, float open) const;
 
-    ui::Button *home_, *search_, *library_, *downloads_, *local_, *radio_, *podcasts_, *releases_, *stats_, *settings_,
-        *newPlaylist_;   // releases_: "Yeni çıkanlar", only with a Spotify session
+    ui::Button *home_, *search_, *library_, *downloads_, *local_, *radio_, *podcasts_, *audiobooks_, *releases_, *stats_,
+        *settings_, *newPlaylist_;   // releases_: "Yeni çıkanlar", only with a Spotify session
     ui::ScrollView* list_;
     ui::Column* listCol_;
     std::vector<std::pair<SidebarRow*, Route>> items_;   // folders: {Library, "folder:<id>"}

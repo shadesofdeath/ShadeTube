@@ -147,6 +147,8 @@ bool playedAt(int64_t positionMs, int64_t durationMs);
 // Media Foundation sniff).
 std::string mimeFor(const Episode& e);
 bool isHttpUrl(std::string_view url);
+// A LibriVox book's feed: its episodes are the book's sections (app/Audiobooks).
+inline bool isAudiobookFeed(std::string_view feedUrl) { return feedUrl.starts_with("https://librivox.org/rss/"); }
 
 // ---- Spotify shows -> public feeds -----------------------------------------------------------------------------------
 // ShadeTube never plays Spotify's audio. A show the user follows on Spotify (or finds in its search) plays through its
@@ -168,7 +170,7 @@ std::optional<DirectoryEntry> bestMatch(std::string_view name, std::string_view 
 
 // ---- Downloads -------------------------------------------------------------------------------------------------------
 // <root>\Podcasts\<show>\<yyyy-mm-dd> <title>.<ext> (sanitized; the date is left out when unknown; ext by the media
-// type / URL, .mp3 by default).
+// type / URL, .mp3 by default). A book's section: <root>\Audiobooks\<book>\<NN> <section>.<ext> (the reading order).
 std::filesystem::path downloadPath(const std::filesystem::path& root, const Episode& e);
 // A file / folder name from any text: no reserved characters, names or trailing dots / spaces, at most `maxChars`.
 std::wstring sanitizeFileName(std::string_view name, size_t maxChars = 100);
@@ -326,7 +328,9 @@ public:
     void setDownloaded(const Episode& e, std::string file, int64_t bytes, int64_t now);
     void clearDownload(const std::string& id);
     std::string downloadedFile(const std::string& id) const;   // "" = none
-    std::vector<Episode> downloaded() const;                   // newest download first
+    // What the player opens instead of the stream (ctx().localFileResolvers): the download while the file is there.
+    std::wstring playableFile(const std::string& id) const;
+    std::vector<Episode> downloaded() const;                  // newest download first
 
     // Spotify shows -> feeds (newest kMaxSpotifyLinks kept). A link is fresh while it has a feed, or for
     // kSpotifyRecheckSec after a lookup that found none (a show may get a public feed later). Changes are saved like the

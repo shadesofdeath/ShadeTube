@@ -1,0 +1,49 @@
+<?xml version="1.0" ?><rss xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:media="http://search.yahoo.com/mrss/" xmlns:creativeCommons="http://backend.userland.com/creativeCommonsRssModule" xmlns:atom="http://www.w3.org/2005/Atom" version="2.0">
+<channel>
+  <title><![CDATA[Pride and Prejudice by Jane Austen (1775 - 1817)]]></title>
+  <link><![CDATA[https://librivox.org/pride-and-prejudice-by-jane-austen/]]></link>
+  <atom:link rel="self" href="https://librivox.org/rss/253" />
+  <description><![CDATA[<em>Pride and Prejudice</em> is the most famous of Jane Austen’s novels, and its opening is one of the most famous lines in English literature - “It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife.” Its manuscript was first written between 1796 and 1797, and was initially called <em>First Impressions</em>, but was never published under that title. Following revisions it was published on 28 January 1813 by the same Mr. Egerton of the Military Library, Whitehall, who had brought out <em>Sense and Sensibility</em>. Like both its predecessor and <em>Northanger Abbey</em>, it was written at Steventon Rectory.<br />(Summary from Wikipedia)]]></description>
+  <!--<genre>project element=Genre</genre>-->
+  <language><![CDATA[en]]></language>
+  <itunes:type>serial</itunes:type>
+  <itunes:author>LibriVox</itunes:author>
+  <itunes:summary><![CDATA[<em>Pride and Prejudice</em> is the most famous of Jane Austen’s novels, and its opening is one of the most famous lines in English literature - “It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife.” Its manuscript was first written between 1796 and 1797, and was initially called <em>First Impressions</em>, but was never published under that title. Following revisions it was published on 28 January 1813 by the same Mr. Egerton of the Military Library, Whitehall, who had brought out <em>Sense and Sensibility</em>. Like both its predecessor and <em>Northanger Abbey</em>, it was written at Steventon Rectory.<br />(Summary from Wikipedia)]]></itunes:summary>
+  <itunes:owner>
+    <itunes:name>LibriVox</itunes:name>
+    <itunes:email>info@librivox.org</itunes:email>
+  </itunes:owner>
+  <itunes:category text="Arts">
+    <itunes:category text="Literature" />
+  </itunes:category>
+  <itunes:image href="https://archive.org/download/pride_and_prejudice_librivox/Pride_Prejudice_1104.jpg" />  <!-- file loop -->
+    <item>
+    <title><![CDATA[Chapters 1-3]]></title>
+    <itunes:episode><![CDATA[1]]></itunes:episode>
+    <!--<reader>file element=reader</reader> -->
+    <link><![CDATA[https://librivox.org/pride-and-prejudice-by-jane-austen/]]></link>
+            <enclosure url="https://www.archive.org/download/pride_and_prejudice_librivox/prideandprejudice_01-03_austen_64kb.mp3" length="0" type="audio/mpeg" />
+  <itunes:explicit>No</itunes:explicit>
+  <itunes:block>No</itunes:block>
+  <itunes:duration>
+    <![CDATA[00:18:52]]>
+  </itunes:duration>
+  <!--<pubDate>file element=rss.pubDate</pubDate>-->
+  <media:content url="https://www.archive.org/download/pride_and_prejudice_librivox/prideandprejudice_01-03_austen_64kb.mp3" type="audio/mpeg" />
+ </item>
+<item>
+    <title><![CDATA[Chapters 4-5]]></title>
+    <itunes:episode><![CDATA[2]]></itunes:episode>
+    <!--<reader>file element=reader</reader> -->
+    <link><![CDATA[https://librivox.org/pride-and-prejudice-by-jane-austen/]]></link>
+            <enclosure url="https://www.archive.org/download/pride_and_prejudice_librivox/prideandprejudice_04-05_austen_64kb.mp3" length="0" type="audio/mpeg" />
+  <itunes:explicit>No</itunes:explicit>
+  <itunes:block>No</itunes:block>
+  <itunes:duration>
+    <![CDATA[00:14:25]]>
+  </itunes:duration>
+  <!--<pubDate>file element=rss.pubDate</pubDate>-->
+  <media:content url="https://www.archive.org/download/pride_and_prejudice_librivox/prideandprejudice_04-05_austen_64kb.mp3" type="audio/mpeg" />
+ </item>
+</channel>
+</rss>

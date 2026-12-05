@@ -64,6 +64,8 @@ add_executable(ShadeTube WIN32
     AltSourceSettings.cpp
     App.cpp App.h
     AudioSettings.cpp
+    Audiobooks.cpp Audiobooks.h     # Sesli kitaplar: LibriVox / archive.org, the book model, audiobooks.json (standalone)
+    AudiobooksPage.cpp AudiobookUi.h   # Sesli kitaplar: the pages, the book cover, the wiring
     AutoEq.cpp AutoEq.h
     AppContext.cpp AppContext.h
     CatalogJson.cpp CatalogJson.h

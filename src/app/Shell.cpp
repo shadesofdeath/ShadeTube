@@ -553,6 +553,7 @@ Sidebar::Sidebar() {
     local_ = nav(tr(L"Yerel dosyalar"), "music-note");
     radio_ = nav(tr(L"Radyo"), "radio");
     podcasts_ = nav(tr(L"Podcastler"), "podcast");
+    audiobooks_ = nav(tr(L"Sesli kitaplar"), "book");
     releases_ = nav(tr(L"Yeni çıkanlar"), "sparkle");
     releases_->setVisible(false);
     stats_ = nav(tr(L"İstatistikler"), "stats");
@@ -576,6 +577,7 @@ Sidebar::Sidebar() {
     };
     radio_->onClick = [] { ctx().router->navigate({RouteKind::Radio}); };
     podcasts_->onClick = [] { ctx().router->navigate({RouteKind::Podcasts}); };
+    audiobooks_->onClick = [] { ctx().router->navigate({RouteKind::Audiobooks}); };
     releases_->onClick = [] { ctx().router->navigate({RouteKind::NewReleases}); };
     stats_->onClick = [] { ctx().router->navigate({RouteKind::Stats}); };
     settings_->onClick = [] { ctx().router->navigate({RouteKind::Settings}); };
@@ -743,11 +745,11 @@ void Sidebar::setRailProgress(float progress) {
 }
 
 std::vector<Button*> Sidebar::navButtons() const {
-    return {home_, search_, library_, downloads_, local_, radio_, podcasts_, releases_, stats_, settings_};
+    return {home_, search_, library_, downloads_, local_, radio_, podcasts_, audiobooks_, releases_, stats_, settings_};
 }
 
 std::vector<Button*> Sidebar::groupButtons() const {
-    std::vector<Button*> out{downloads_, local_, radio_, podcasts_};
+    std::vector<Button*> out{downloads_, local_, radio_, podcasts_, audiobooks_};
     if (socialAvailable()) out.push_back(releases_);   // Spotify only
     out.push_back(stats_);
     return out;
@@ -848,6 +850,7 @@ void Sidebar::syncActive() {
     local_->setActive(cur.kind == RouteKind::LocalFiles);
     radio_->setActive(cur.kind == RouteKind::Radio);
     podcasts_->setActive(cur.kind == RouteKind::Podcasts);
+    audiobooks_->setActive(cur.kind == RouteKind::Audiobooks);
     releases_->setActive(cur.kind == RouteKind::NewReleases);
     stats_->setActive(cur.kind == RouteKind::Stats);
     settings_->setActive(cur.kind == RouteKind::Settings);

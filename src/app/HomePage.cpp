@@ -9,6 +9,8 @@
 #include "app/HomeCustomize.h"
 #include "app/HomeLayout.h"
 #include "app/ArtistEventsUi.h"
+#include "app/AudiobookUi.h"
+#include "app/Audiobooks.h"
 #include "app/ContentFilter.h"
 #include "app/HomeWidgets.h"
 #include "app/InternetRadio.h"
@@ -215,6 +217,13 @@ Item episodeItem(const podcast::Episode& e) {
             const int64_t left = std::max<int64_t>(0, dur - st->positionMs);
             it.progressLabel = toUpperTr(i18n::plural(L"{} dk kaldı", static_cast<size_t>((left + 59999) / 60000)));
         }
+    }
+    // A book's section (app/AudiobooksPage): the book's page, and the book on from where its listener is.
+    if (const std::string book = audiobook::bookIdOfFeed(e.feedUrl); !book.empty()) {
+        it.context = "audiobook:" + book;
+        it.open = [book] { openAudiobook(book); };
+        it.play = [book] { resumeAudiobook(book); };
+        return it;
     }
     it.open = go({RouteKind::Podcasts, "feed:" + e.feedUrl});
     it.play = [e] {

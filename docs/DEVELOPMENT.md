@@ -220,6 +220,7 @@ ShadeTube/
 │                                SongInfo + SongInfoUi (Şarkı hakkında, 3.76),
 │                                ContentFilter + ContentFilterUi (İçerik filtreleri), Genres + GenreLookup (genres; 3.79),
 │                                SmartOrder + SmartReorder (Akıllı sırala, 3.82),
+│                                Audiobooks + AudiobooksPage + AudiobookUi (Sesli kitaplar, LibriVox, 3.92),
 │                                WorldMap + WorldMapView + ArtistCountries (Sanatçı dünya haritası, 3.94),
 │                                MemDemo (SHADETUBE_MEM_DEMO) + MemProfile (ST_MEMPROFILE builds): memory measurements
 │                st_install      Installer + Updater + Autostart (defined in app/CMakeLists.txt, sources in app/): the
@@ -227,7 +228,7 @@ ShadeTube/
 │   setup/       ShadeTubeSetup.exe  the setup (3.57): st_setup_core (Payload, SetupArgs, SetupEngine), setup_pack (the
 │                                build-host packer), SetupUi + main
 └─ tests/                        console test programs (not shipped, see 5.2): accounts, altsource, artistinfo, audio,
-                                 audiocache, audiodsp, autoeq, automix, blend, browse, cast, codecs, collections,
+                                 audiobooks, audiocache, audiodsp, autoeq, automix, blend, browse, cast, codecs, collections,
                                  contentfilter, credits, crossfeed, daylist, downloads, gpuloss, headers, history, homecontrols, icons,
                                  jam, key, library, links, lists, liveaudio, localfiles, lyrics, lyricsview, matching,
                                  memory, micro, miniplayer, musicbrainz, network, newreleases, nowplaying, pagetx,
@@ -961,7 +962,7 @@ Everything lives under `%LOCALAPPDATA%\ShadeTube` (or `SHADETUBE_DATA_DIR`): `se
 `blacklist.json`, `new-releases.json`, `smart-lists.json`, `library-recents.json`, `rule-lists.json`,
 `rule-sources.json` + `rule-sources\` (3.64), `home-layout.json` (3.69) and `snoozed.json` (3.71), which sit in the
 root itself while there is no account), `bpm.json` (the songs' tempo, per PC, 3.65), `scrobble.dat` and `remote.dat` (DPAPI), `library.json`, `session.json`,
-`downloads.json`, `sync.json`, `local-library.json`, `dropped-files.json`, `podcasts.json`, `radio.json`,
+`downloads.json`, `sync.json`, `local-library.json`, `dropped-files.json`, `podcasts.json`, `audiobooks.json` (3.92), `radio.json`,
 `recent-searches.json`, `palette-recent.json`, `lyrics-offsets.json` (timing offsets and lyrics picks; `lyrics\`
 holds picked .lrc / .txt copies, 3.46), `jam.json` (listen together: the device id, a guest's saved playback
 settings), `jam-own-session.json` (a guest's own queue), `jam-host.dat` / `jam-guest.dat` (a session to resume,
@@ -970,7 +971,7 @@ DPAPI, 3.51), `blends.dat` (DPAPI, 3.50), `recognized.json` (recognized songs an
 `spotify-hashes.json`, `update-leftovers.txt`, `playlist-covers\` (local
 playlists' own pictures), `themes\` (custom color themes, 3.35 Theme studio), `shell\` (the notification icon, the
 song notification's cover `now-playing-{0,1}.png`, 3.49), `cache\` (images, `matches.json`, lyrics, credits, `mb`,
-`ytmusic`, `local-covers`, `dropped-covers`, `podcasts`, `stats-artwork.json`, `officialvideos.json`, `audio` = the
+`ytmusic`, `local-covers`, `dropped-covers`, `podcasts`, `audiobooks`, `stats-artwork.json`, `officialvideos.json`, `audio` = the
 song cache, 3.45), `logs\shadetube.log` and `crashes\`. Downloads go to `Music\ShadeTube` by default (podcast
 episodes to its `Podcasts` folder).
 
@@ -6041,6 +6042,81 @@ the other. `audio/Crossfeed` (the filter; `crossfeed_test`), the row in `app/Hea
   bilinear transform of the analog prototype g / (1 + s/ωc) with prewarping and libbs2b's bass levels (worst
   difference 4·10⁻⁶ dB over 20 Hz-20 kHz, the float WAV's rounding).
 
+### 3.92 Sesli kitaplar
+
+Free public-domain audiobooks read by LibriVox's volunteers (no key, no account), built on the podcast pipeline (3.17).
+`app/Audiobooks` (standalone: language table, genres, URL builders, parsers, the client with its caches, where the
+listener is, the store; `audiobooks_test`) and `app/AudiobooksPage.cpp` (the pages, the drawn cover, the wiring;
+`app/AudiobookUi.h` for the other screens).
+
+- **Where**: its own sidebar entry, *Sesli kitaplar* (the `book` icon), in the *Daha fazla* group after Podcastler:
+  like Radyo and Podcastler it is a listening domain of its own with its own search, browse, library and detail pages
+  (PageTabs are views of one collection). `RouteKind::Audiobooks`: `""` (search, *Kaldığın yerden*, *Kitaplığın*, the
+  most listened and the newest books in the browse language, genre chips), `search:<text>`, `popular`, `recent`,
+  `genre:<LibriVox genre>` (paged, *Daha fazla yükle*), `library`, `book:<id>` (`--route audiobooks:book:253`). The
+  main Search has a *Sesli kitaplar* chip after the catalog's kinds (`kBooksTab`; searched when the chip is shown, the
+  answers kept for the session) with a link to the same search here.
+- **Languages**: LibriVox names a book's language in English, archive.org's items carry ISO 639-2 codes; a table of
+  28 languages maps both and names each in its own words (the chips). The browse language (a *Dil* menu: every
+  language, the ten largest, the rest in a filterable submenu; kept in `audiobooks.json`) defaults to the UI
+  language's where LibriVox has many books in it (en, de, es, fr, pt, ru, ja), else English (tr, uk, id, ko have a
+  handful). Search results and genre pages, which mix languages, put that language's books first and get a chip per
+  language present (`preferLanguage`, `onlyLanguage`, `languageCounts`).
+- **Data**: lists come from archive.org's `advancedsearch.php` over `collection:librivoxaudio` (fields identifier,
+  title, creator, language, downloads, runtime, call_number = the LibriVox id; items without a numeric call_number
+  are not books and are dropped): search is `title:(…) OR creator:(…)` most downloaded first; *En çok dinlenenler* /
+  *Yeni eklenenler* sort by downloads / publicdate with `language:(<codes>)`; the newest only with `format:JPEG` (an
+  item gets its cover some days after it is published; until then archive.org's tile is a waveform or its logo, a
+  shelf of placeholders). When archive.org fails, search falls
+  back to LibriVox's API (`title=^<start without the article>` and `author=<last word>`; its `language` filter is
+  ignored by the server, and no match is an HTTP 404 with `{"error": …}`, read as no results). A genre is LibriVox's
+  `genre=<name>` (15 of its genres, labels translated). A book is
+  `librivox.org/api/feed/audiobooks/?id=<id>&extended=1&format=json` (sections with title, MP3 URL on archive.org,
+  length, readers; authors, translators, genres, description, the gutenberg text, the year), plus its RSS feed
+  `librivox.org/rss/<id>` for the cover (`itunes:image`). A book still being recorded answers the feed with a login
+  page: no cover then. Covers: the feed's image, else archive.org's 180 px `services/img/<identifier>`, else a cover
+  drawn in the app's style (the tile palette by the book's id, the book glyph, an accent rule, the title and author;
+  `MediaCard::drawArt`, `BookHeader::drawCover`), which also shows while an image loads.
+- **Playback**: a book's sections are the episodes of the feed `https://librivox.org/rss/<id>`
+  (`podcast::isAudiobookFeed`, `audiobook::episodes`): `podcast:<fnv>` ids with the MP3 URL as guid (as the feed has
+  it), remembered in `podcasts.json`. So they stream through `Player::directStreamFor`, resume 3 s back
+  (`startPositionFor`), keep the podcast speed, count as played near their end, and stay out of the music history,
+  scrobbles, the YouTube Music history (3.89) and the listening statistics like any episode; `App::syncDiscord` shows
+  no card for them either (podcast episodes still show theirs). A book plays in reading order from where its listener
+  is (`resumePoint`: the section heard last, the next one after a finished section; a finished book from the start),
+  through `playContext` with the context `audiobook:<id>`, or `playContextAt` when shuffle is on, so shuffle never
+  reorders a book (outside a listen-together session, whose filter needs `playContext`). The sleep timer's
+  *Parça bitince* reads *Bölüm bitince* for a section. Elsewhere a section opens its book: *Kitaba git* in its menu,
+  in Now Playing, the home hero; *Kitap hakkında* replaces *Bölüm notları*.
+- **Downloads**: the podcast queue (`downloadEpisodes`, `PodcastUi.h`) to
+  `<downloads folder>\Podcasts\Audiobooks\<book>\<NN> <section>.mp3`; one toast per book, the book's other waiting
+  sections dropped when one fails. A downloaded section plays from disk (`podcast::Store::playableFile`, the
+  `localFileResolvers` entry: the file must still exist). Podcastler's *Kaldığın yerden* and *İndirilen bölümler* leave
+  books out.
+- **Where the listener is**: `initAudiobooks` follows the section playing (track changes, the 2 s housekeeping tick)
+  and keeps per book the section, the count, the time left and whether it is finished (`Store::setListening`; the
+  positions themselves stay in `podcasts.json`). It is the home page's *Kaldığın yerden* and the cards' line
+  (*Bölüm 3 / 61 · 9 sa 40 dk kaldı*).
+- **Storage**: `audiobooks.json` (`core/SafeFile`; library newest first, at most 2000; books listened to, at most
+  200; the browse language), saved at most every 30 s while it changes and on exit. `cache\audiobooks\<id>.json`:
+  each opened book, fetched again after 7 days, any age when offline (the book page and *Devam et* work without a
+  network once a book was opened). Lists are cached in memory for 10 minutes (48 at most).
+- **Network**: only `archive.org` (the search, item thumbnails, the MP3s through its download redirects) and
+  `librivox.org` (the API, the RSS feed, some covers), with the app's User-Agent `ShadeTube/<version>
+  (+https://github.com/shadesofdeath/ShadeTube)` and `Accept`. What is sent: the search words, the browse language's
+  codes, a genre name, a book id, page numbers. When: a search (450 ms after typing stops, or the Search page's chip
+  shown), the page's two shelves, a genre / list page and *Daha fazla yükle*, a book opened or played the first time
+  (then weekly), a section streamed or downloaded.
+- **Dev**: `--play-episode "https://librivox.org/rss/<id>[#n]"` plays a book through the book page's own path, from
+  section n (0 = the first) or, without `#n`, from where its listener is.
+- **Tests**: `audiobooks_test` (offline; fixtures cut from real answers in `tests/audiobooks/fixtures`, readers'
+  names anonymized): search parsing (items that are no book, duplicates, runtimes, answers that are no JSON), LibriVox's
+  lists and books (HTML in descriptions, years, a collection), the language table and filters, a book's sections and
+  lengths, the episodes they become, where the listener is across a restart (the podcast store and `audiobooks.json`
+  reloaded), a download's local path used for playback, that every section is a podcast id (the predicate that keeps
+  episodes out of the history, scrobbles and stats), the store, and the client against a local fake librivox.org /
+  archive.org (fallback search, 404 as no results, the disk cache offline, the feed's login page, the User-Agent).
+
 ### 3.93 YouTube Music: beğeni ve liste senkronu
 
 Ayarlar › Bağlantılar › YouTube Music, under the history's rows (issue #21): ShadeTube's Beğenilen Şarkılar and the
@@ -6262,6 +6338,7 @@ Console programs under `build\<Config>\tests\<module>\`; they print each check a
 | `smtc_test` | SMTC against the real Windows media session service | default; `--no-verify`; `--hotkey-probe` |
 | `sponsorblock_test` | hash prefix, parsing, skip state machine, live lookups | default (network); `--offline` |
 | `podcasts_test` | XML reader, RSS / directory parsing, dates, durations, episode model, download names, `podcasts.json` store, Spotify show → directory matching and the kept links, chapters (JSON, ID3 CHAP / CTOC v2.3 / 2.4 incl. a real Buzzcast tag, MP4 `chpl`), transcripts (SRT, VTT, JSON, HTML, text; as lyrics, long cues split), feed extras and per-show speech settings | offline; `live` (Apple search / charts / lookup, a real feed, redirects, partial + resumed and full downloads, `findFeed` and its request spacing, Buzzcast's JSON chapters = its audio's ID3 chapters through range requests, a transcript) |
+| `audiobooks_test` | Sesli kitaplar (3.92) on saved LibriVox / archive.org answers: search and list parsing, the language table and filters, a book's sections and lengths and the episodes they become, where the listener is across a restart, a download's file used for playback, sections kept out of the music history / scrobbles / stats (podcast ids), `audiobooks.json`; the client against a local fake librivox.org / archive.org (caches, fallback search, offline book, the User-Agent) | offline |
 | `network_test` | the local-network guard of untrusted URLs (3.17 Network, `core/Http`): `resolveUrl`, `publicUrl`, `getLimited` following redirects itself (every hop checked, the first too; https → http refused; at most 10 hops), Podcasts' feeds / enclosures / downloads (the 416 reopen too) refusing a redirect into the local network before any request reaches it; last, `http::cancelAll` (3.1 Exit: a read under way ends within a second, new reads and name lookups fail at once, a POST still goes); a local server plays both sides ("127.0.0.1" public, "localhost" local) | offline; `live` (a public name resolving to 127.0.0.1, a public redirect into the local network) |
 | `matching_test` | YoutubeExplode's TrackMatcher tests (`external/YoutubeExplode/tests/MusicTests.cpp`: ranking fixtures, the language version the catalog names, `normalize` and Unicode titles in Turkish, German, French, Spanish, Vietnamese, Russian, Japanese, Korean), `MatchService::playOrder` / `keepsMatch` (3.4: which candidates a refused best video falls back to, which become the saved match), SoundCloud's pick on titles without their diacritics; Linux / macOS: the address-family switches (the bot check, a stream URL refused in a new session too) against a fake YouTube | offline; `[name filter]` |
 | `rules_test` | rule-based playlists (`app/RuleLists`, 3.64) and the BPM store (`app/BpmStore`, 3.65): the Tür field (3.79: contains / is / is not over a song's genres, unknown never matches, `refreshGenres` without a merge); definitions round-trip through JSON exactly, hostile / foreign / newer files (unknown fields and operators dropped and counted, limits clamped, the rule cap), de-duplication by id and by song identity across slices and the copy that plays, merged facts, every field and operator (Turkish İ / ı, several artists, unknown values, "never played", playlists, catalogs, BPM), all / any and groups, unfinished rows ignored, sources, every sort key with unknown values last, random orders per day and per song, limits by count and minutes, incremental updates (an identical slice, one slice replaced = one merge, play / liked / downloaded / BPM facts without a merge, revisions, `depsOf`), the BPM store (ids, video, song key, tag over analysis, stamps, forgetting, the file), timings with 5 000 and 50 000 songs | offline; one section by name (`json pool rules order incremental bpm genre timing`) |

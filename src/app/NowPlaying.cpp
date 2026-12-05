@@ -1,4 +1,5 @@
 #include "app/NowPlaying.h"
+#include "app/AudiobookUi.h"
 #include "app/Bpm.h"
 #include "app/Casting.h"
 
@@ -1726,7 +1727,8 @@ float NowPlayingView::paintAboutEpisode(Canvas& c, float x, float y, float w, fl
     c.text(meta, type::monoMeta, {tx, ty, tw, 18}, label.mulAlpha(fade));
     ty += 22;
     const catalog::Track episode = *t;
-    paintLink(c, tr(L"Podcast'e git"), tx, ty + 2, [episode] { openEpisodeShow(episode); });
+    paintLink(c, audiobookOf(t->id).empty() ? tr(L"Podcast'e git") : tr(L"Kitaba git"), tx, ty + 2,
+              [episode] { openEpisodeShow(episode); });
     ty += 24;
     y = std::max(art.bottom(), ty) + 28;
     // The notes take the rest (whole lines; long ones end with "…").

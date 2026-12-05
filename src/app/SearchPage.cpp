@@ -2,6 +2,7 @@
 // MusicBrainz or YouTube Music otherwise, see Source.h) with the top result beside the songs and a shelf per result
 // kind, a tab per kind, and recent searches + genres (YouTube Music: its moods & genres) while the box is empty. Result kinds are data (resultKinds()): a kind is a tab,
 // a section of "Tümü", its cards or rows and what its recent-search entries open.
+#include "app/AudiobookUi.h"
 #include "app/BrowseModel.h"
 #include "app/BrowseWidgets.h"
 #include "app/Commands.h"
@@ -224,6 +225,8 @@ bool roundKind(const std::string& id) { return id == "artist" || id == "profile"
 // The "Sözler" tab (app/LyricSearch): not a kind of the catalog's answer but a search of its own, run when the tab is
 // shown. Its chip is in tabKinds_ as this value ("Tümü" is -1).
 constexpr int kLyricsTab = -2;
+// The "Sesli kitaplar" tab (app/AudiobooksPage): LibriVox's books for the query, searched when the tab is shown.
+constexpr int kBooksTab = -3;
 
 RecentItem trackRecent(const Track& t) {
     return {"track", t.id, toWide(t.name), toWide(t.artistLine()), t.album.images, t};
@@ -796,6 +799,7 @@ private:
     // "Sözler": offered for queries that read like a line of lyrics (or when the page was opened for it).
     bool lyricsOffered() const { return lyricsMode_ || lyricsearch::looksLikeLyrics(query_); }
     void buildLyrics(ui::Column* c);
+    void buildBooks(ui::Column* c);   // "Sesli kitaplar" (app/AudiobooksPage)
 
     // ---- searching
     void scheduleSearch(const std::wstring& q);
@@ -862,6 +866,7 @@ private:
     bool lyricsMode_ = false;          // opened as "Sözden şarkı bul" (route "lyrics:<query>"): its tab first
     bool preferLyrics_ = false;        // the next results open on the "Sözler" tab
     bool lyricsShown_ = false;         // the results shown are the "Sözler" tab
+    bool booksShown_ = false;          // the results shown are the "Sesli kitaplar" tab
     std::wstring lyricsFor_;           // the query whose lyrics search is in flight
     std::wstring lyricsFailed_;        // the query whose lyrics search failed (shown with "Tekrar dene")
     std::shared_ptr<YoutubeExplode::CancellationTokenSource> lyricsCts_;
@@ -1047,8 +1052,9 @@ void SearchPage::setTabs(std::vector<int> kinds, int selected) {
     if (kinds != tabKinds_) {
         std::vector<std::wstring> labels;
         for (int k : kinds)
-            labels.push_back(k == kLyricsTab ? std::wstring(tr(L"Sözler"))
-                             : k < 0         ? std::wstring(tr(L"Tümü"))
+            labels.push_back(k == kLyricsTab  ? std::wstring(tr(L"Sözler"))
+                             : k == kBooksTab ? std::wstring(tr(L"Sesli kitaplar"))
+                             : k < 0          ? std::wstring(tr(L"Tümü"))
                                              : resultKinds()[static_cast<size_t>(k)].title);
         tabs_->setLabels(std::move(labels), selected);
         tabKinds_ = std::move(kinds);
@@ -1374,6 +1380,8 @@ void SearchPage::showResults(int tab, bool scrollTop) {
     for (size_t k = 0; k < kinds.size(); ++k)
         if (kinds[k].count(results_) > 0) visible.push_back(static_cast<int>(k));
     const bool catalogHits = visible.size() > 1;
+    // Books read aloud (app/AudiobooksPage) after the catalog's kinds.
+    if (catalogHits) visible.push_back(kBooksTab);
     // A line of lyrics the catalog found nothing for: the "Sözler" tab alone (no chips).
     if (lyricsOffered()) {
         if (catalogHits) visible.push_back(kLyricsTab);
@@ -1408,7 +1416,9 @@ void SearchPage::showResults(int tab, bool scrollTop) {
     }
     const bool lyricsShown = visible[static_cast<size_t>(chip)] == kLyricsTab;
     lyricsShown_ = lyricsShown;
+    booksShown_ = visible[static_cast<size_t>(chip)] == kBooksTab;
     if (lyricsShown) buildLyrics(layer_);
+    else if (booksShown_) buildBooks(layer_);
     else if (visible.size() <= 1) showEmpty(layer_);
     else if (chip == 0) buildAll(layer_);
     else buildKind(layer_, static_cast<size_t>(visible[static_cast<size_t>(chip)]));
@@ -1482,6 +1492,16 @@ void SearchPage::buildLyrics(ui::Column* c) {
     }
     lyricsearch::addLoading(c);
     if (lyricsFor_ != query_) start(false, {});
+}
+
+// "Sesli kitaplar": LibriVox's books for the query (app/AudiobooksPage keeps the answers); rebuilt when they land, if
+// it is still this query on this tab.
+void SearchPage::buildBooks(ui::Column* c) {
+    auto* sec = c->add<ui::Column>(16.f);
+    const std::wstring q = query_;
+    addAudiobookResults(sec, q, [this](ui::Widget* w) { nav(w); }, [this, q, ref = life_.ref()] {
+        if (!ref.expired() && q == query_ && hasResults_ && booksShown_) showResults(tab_, false);
+    });
 }
 
 void SearchPage::showEmpty(ui::Column* c) {

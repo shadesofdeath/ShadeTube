@@ -1,5 +1,6 @@
 #include "app/AppContext.h"
 
+#include "app/AudiobookUi.h"
 #include "app/Blacklist.h"
 #include "app/Commands.h"
 #include "app/ContentFilterUi.h"
@@ -902,7 +903,8 @@ void setSleepAtTrackEnd() {
     auto& c = ctx();
     c.sleepDeadlineMs = 0;
     c.sleepAtTrackEnd = true;
-    toast(tr(L"Uyku zamanlayıcı: bu parça bitince durur"));
+    // A book's section (app/AudiobooksPage) is a section, not a track: the same timer, in the book's words.
+    toast(playingAudiobook() ? tr(L"Uyku zamanlayıcı: bu bölüm bitince durur") : tr(L"Uyku zamanlayıcı: bu parça bitince durur"));
     syncPlayerChrome();
 }
 
@@ -910,7 +912,7 @@ bool sleepTimerActive() { return ctx().sleepDeadlineMs > 0 || ctx().sleepAtTrack
 
 std::wstring sleepTimerLabel() {
     const auto& c = ctx();
-    if (c.sleepAtTrackEnd) return tr(L"Parça bitince");
+    if (c.sleepAtTrackEnd) return playingAudiobook() ? tr(L"Bölüm bitince") : tr(L"Parça bitince");
     if (c.sleepDeadlineMs <= 0) return L"";
     const int64_t left = std::max<int64_t>(0, c.sleepDeadlineMs - steadyMs());
     return i18n::plural(L"{} dk kaldı", (left + 59'999) / 60'000);
@@ -928,7 +930,8 @@ void showSleepTimerMenu(gfx::Point windowPos) {
     }
     // A live station never ends: no "when this track ends" (unless it is already set, so it can be seen and changed).
     if (!(c.player && c.player->isLive()) || c.sleepAtTrackEnd) {
-        ui::MenuItem end{tr(L"Parça bitince"), "music-note", L"", [] { setSleepAtTrackEnd(); }};
+        const bool book = playingAudiobook();
+        ui::MenuItem end{book ? tr(L"Bölüm bitince") : tr(L"Parça bitince"), book ? "book" : "music-note", L"", [] { setSleepAtTrackEnd(); }};
         end.checked = c.sleepAtTrackEnd;
         items.push_back(std::move(end));
     }

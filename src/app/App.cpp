@@ -10,6 +10,7 @@
 #endif
 
 #include "app/Accounts.h"
+#include "app/AudiobookUi.h"
 #include "app/CommandPalette.h"
 #include "app/Commands.h"
 #include "app/Display.h"
@@ -690,6 +691,7 @@ void App::onAccountSwitched() {
         case RouteKind::LocalFiles:
         case RouteKind::Radio:
         case RouteKind::Podcasts:
+        case RouteKind::Audiobooks:
         case RouteKind::Stats: break;   // Stats follows the listening history it shows
         default: r->navigate(r->current(), true); break;
         }
@@ -908,6 +910,8 @@ void App::showShell() {
     else if (options_.route.rfind("radio:", 0) == 0) start = {RouteKind::Radio, options_.route.substr(6)};
     else if (options_.route == "podcasts") start = {RouteKind::Podcasts};
     else if (options_.route.rfind("podcasts:", 0) == 0) start = {RouteKind::Podcasts, options_.route.substr(9)};
+    else if (options_.route == "audiobooks") start = {RouteKind::Audiobooks};
+    else if (options_.route.rfind("audiobooks:", 0) == 0) start = {RouteKind::Audiobooks, options_.route.substr(11)};
     else if (options_.route.rfind("smart:", 0) == 0) start = {RouteKind::SmartList, options_.route.substr(6)};
     else if (options_.route == "releases") start = {RouteKind::NewReleases};
     else if (options_.route.rfind("profile:", 0) == 0) start = {RouteKind::Profile, options_.route.substr(8)};
@@ -1081,8 +1085,9 @@ void App::syncDiscord() {
     const catalog::Track* t = player_ ? player_->current() : nullptr;
     const auto st = player_ ? player_->status() : player::Status::Idle;
     const bool active = t && (st == player::Status::Playing || st == player::Status::Buffering || st == player::Status::Resolving);
-    // Paused / stopped / error / nothing queued; or a private session (app/PrivateSession): nothing is shown.
-    if (!active || !privsession::records(privsession::Recorder::Discord)) {
+    // Paused / stopped / error / nothing queued; or a private session (app/PrivateSession): nothing is shown. Nor for a
+    // book's section (app/AudiobooksPage): an audiobook is not a song to show as "listening to".
+    if (!active || !privsession::records(privsession::Recorder::Discord) || !audiobookOf(t->id).empty()) {
         discord_->clear();
         return;
     }

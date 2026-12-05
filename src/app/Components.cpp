@@ -325,7 +325,8 @@ void MediaCard::paint(Canvas& c) {
         ui::card::paintEdge(c, circle, h, true);
     } else {
         ui::card::paintBack(c, art, h * shown);
-        drawArtwork(c, images_, art, gfx::radii().art, ph_);
+        if (drawArt) drawArt(c, art);
+        else drawArtwork(c, images_, art, gfx::radii().art, ph_);
         ui::card::paintEdge(c, art, h);
         if (!badge_.empty()) {
             const float bw = std::ceil(badge_.measure().w) + 12;
