@@ -223,10 +223,17 @@ int main(int argc, char** argv) {
         check(playsFor(r, 5000ms, 4300), "position advances after the seek");
         check(engine.positionMs() >= target && engine.positionMs() < target + 8000, "position is near the seek target");
 
-        // 2b. seek back into the not-yet-downloaded gap
+        // 2b. seek back into the not-yet-downloaded gap. Wait for playing just past the target, not anywhere past it:
+        // the old position (70% and on) is past it too, so while the seek was still on its way the wait ended at once
+        // and playsFor timed the seek itself (it failed that way under load).
+        const int64_t back = dur * 15 / 100;
+        const auto playingJustPast = [&](int64_t t) {
+            const int64_t p = engine.positionMs();
+            return engine.state() == State::Playing && p > t + 300 && p < t + 5000;
+        };
         say("\n== 2b. seek back to 15%");
-        engine.seek(dur * 15 / 100);
-        r.wait(10s, [&] { return engine.state() == State::Playing && engine.positionMs() > dur * 15 / 100 + 300; });
+        engine.seek(back);
+        check(r.wait(10s, [&] { return playingJustPast(back); }), "playback continues after seeking back");
         check(playsFor(r, 2000ms, 1500), "plays after seeking back");
 
         // 2c. re-open and seek to 70% immediately (random access beyond the download frontier)
@@ -238,8 +245,8 @@ int main(int argc, char** argv) {
         check(farSeek, "plays at 70% right after open");
         say("    buffered {:.0f}% when playback resumed", engine.bufferedFraction() * 100);
         check(playsFor(r, 2000ms, 1500), "position advances after the far seek");
-        engine.seek(dur * 15 / 100);
-        r.wait(10s, [&] { return engine.state() == State::Playing && engine.positionMs() > dur * 15 / 100 + 300; });
+        engine.seek(back);
+        check(r.wait(10s, [&] { return playingJustPast(back); }), "playback continues after seeking back into the gap");
         check(playsFor(r, 1500ms, 1000), "plays after seeking back into the gap");
 
         // 3. pause ------------------------------------------------------------------------------
