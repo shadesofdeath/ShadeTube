@@ -1719,11 +1719,11 @@ void PlayerBar::paint(Canvas& c) {
         if (auto* w = window()) {   // the flowing wave: paced by presentation (~30 fps at any refresh rate)
             // Only the wave and the times change (Now Playing: the spectrum strip too): Linux and Android repaint just
             // those (Windows: whole frames). Not the whole bar: its cover glow and titles are most of a phone's frame.
-            if (flowing) {
-                // (the bar's rects are its own: from its origin; the wave's head reaches a few DIPs past the wave)
-                for (const Rect& a : {seek_->rect().inset(-6, -8), elapsedRect_, totalRect_, nowPlaying_ ? stripRect_ : Rect{}})
-                    if (!a.empty()) w->invalidateAfterShown(ui::kWaveFrameMs, toWindow(a.offset(r.x, r.y)));
-            } else w->invalidateAfter(nowPlaying_ ? 33 : 250);
+            // Not flowing (a straight bar): the same areas, for the time and the progress head.
+            const double ms = flowing ? ui::kWaveFrameMs : nowPlaying_ ? 33 : 250;
+            // (the bar's rects are its own: from its origin; the wave's head reaches a few DIPs past the wave)
+            for (const Rect& a : {seek_->rect().inset(-6, -8), elapsedRect_, totalRect_, nowPlaying_ ? stripRect_ : Rect{}})
+                if (!a.empty()) w->invalidateAfterShown(ms, toWindow(a.offset(r.x, r.y)));
         }
     }
 }

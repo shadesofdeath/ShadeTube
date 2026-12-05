@@ -24,6 +24,7 @@
 #include "gfx/Theme.h"
 #include "ui/AndroidWindow.h"
 #include "ui/Anim.h"
+#include "ui/Controls.h"
 
 #include <android/native_window_jni.h>
 #include <glib.h>
@@ -92,6 +93,7 @@ void runApp() {
     st::log::init();
     ST_LOG_INFO("app", "ShadeTube starting on Android (density {})", st::android::density());
     st::ui::motion::setReduced(settings.reduceMotion);
+    st::ui::setFlatSeek(!settings.seekWave);
     st::app::proxysettings::applySaved();
 
     auto pool = std::make_unique<st::ThreadPool>(std::clamp(std::thread::hardware_concurrency(), 4u, 8u));
