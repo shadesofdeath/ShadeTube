@@ -5936,7 +5936,9 @@ listener is, the store; `audiobooks_test`) and `app/AudiobooksPage.cpp` (the pag
 - **Data**: lists come from archive.org's `advancedsearch.php` over `collection:librivoxaudio` (fields identifier,
   title, creator, language, downloads, runtime, call_number = the LibriVox id; items without a numeric call_number
   are not books and are dropped): search is `title:(…) OR creator:(…)` most downloaded first; *En çok dinlenenler* /
-  *Yeni eklenenler* sort by downloads / publicdate with `language:(<codes>)`. When archive.org fails, search falls
+  *Yeni eklenenler* sort by downloads / publicdate with `language:(<codes>)`; the newest only with `format:JPEG` (an
+  item gets its cover some days after it is published; until then archive.org's tile is a waveform or its logo, a
+  shelf of placeholders). When archive.org fails, search falls
   back to LibriVox's API (`title=^<start without the article>` and `author=<last word>`; its `language` filter is
   ignored by the server, and no match is an HTTP 404 with `{"error": …}`, read as no results). A genre is LibriVox's
   `genre=<name>` (15 of its genres, labels translated). A book is

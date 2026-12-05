@@ -244,6 +244,8 @@ static void testLanguage() {
     const std::string recent = ab::searchUrl("https://archive.org", "", "", ab::Order::Recent, 30, 1);
     CHECK(recent.find("publicdate%20desc") != std::string::npos && recent.find("language%3A") == std::string::npos &&
           recent.find("title%3A") == std::string::npos);
+    // The newest: only books whose cover is up (archive.org's tile is a placeholder until then); the popular: all.
+    CHECK(recent.find("format%3AJPEG") != std::string::npos && url.find("format%3A") == std::string::npos);
     // Words can't change the query: Lucene's characters become spaces, its operators plain words.
     const std::string odd = ab::searchUrl("https://archive.org", "war\" OR collection:(x) AND -peace*", "", ab::Order::Popular, 10, 1);
     CHECK(odd.find("title%3A%28war%20or%20collection%20x%20and%20peace%29") != std::string::npos);

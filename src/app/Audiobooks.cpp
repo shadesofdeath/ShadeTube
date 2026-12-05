@@ -322,6 +322,9 @@ std::string searchUrl(const std::string& base, std::string_view words, std::stri
             if (!c.empty()) codes += (codes.empty() ? "" : " OR ") + std::string(c);
         q += " AND language:(" + codes + ")";
     }
+    // The newest books: only those whose cover is up. A book's item gets its cover JPEG some days after it is published;
+    // until then archive.org's tile is a waveform or its logo, which would fill "Yeni eklenenler" with placeholders.
+    if (order == Order::Recent) q += " AND format:JPEG";
     std::string url = base + "/advancedsearch.php?q=" + http::urlEncode(q);
     for (auto f : kSearchFields) url += "&fl%5B%5D=" + std::string(f);
     url += std::string("&sort%5B%5D=") + (order == Order::Popular ? "downloads%20desc" : "publicdate%20desc");

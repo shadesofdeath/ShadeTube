@@ -121,7 +121,7 @@ enum class Order { Popular, Recent };
 inline constexpr int kPageRows = 50;
 
 // archive.org's search over the LibriVox collection: `words` in the title or the author (all of them; "" = every book),
-// `language` (LibriVox's name, "" = any), most downloaded or newest first, `page` from 1.
+// `language` (LibriVox's name, "" = any), most downloaded or newest first (only those whose cover is up), `page` from 1.
 std::string searchUrl(const std::string& base, std::string_view words, std::string_view language, Order order, int rows, int page);
 // LibriVox's API: one book with its sections; a genre's books; the title / author fallback search.
 std::string bookUrl(const std::string& base, std::string_view id);
