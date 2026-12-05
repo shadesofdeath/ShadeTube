@@ -276,7 +276,7 @@ struct Window::Gtk {
     // Partial frames (Window::invalidateAfterShown(ms, area)): what the last frame changed in `image` (device pixels;
     // `lastFull` = everything), so the next one painted into `spare` repaints that too; the next draw may be partial.
     bool lastFull = true;
-    int lastX = 0, lastY = 0, lastW = 0, lastH = 0;
+    std::vector<Rect> lastAreas;
     bool partialWanted = false;
     bool drawQueued = false;
     double queuedAt = 0;
@@ -304,6 +304,7 @@ struct Window::Gtk {
         std::vector<double> cpu, paint;
         int chained = 0, late = 0;      // frames right after an animating one / those that came late
         int partial = 0;                // frames that painted only an area (invalidateAfterShown(ms, area))
+        int clips = 0;                  // the separately clipped areas those frames painted
         double longest = 0;             // the longest such gap (ms)
         int64_t lastFrameUs = 0;        // the clock's frame time of the previous drawn frame
         bool lastAnimating = false;     // it asked for the next frame
@@ -521,10 +522,10 @@ struct WindowGtkAccess {
         for (double v : s.paint) paintSum += v;
         const double n = static_cast<double>(c.size());
         ST_LOG_INFO("ui",
-                    "frames \"{}\": {} in {:.1f} s ({} partial), frame CPU mean {:.2f} p95 {:.2f} max {:.2f} ms (our paint "
-                    "{:.2f}), {} of {} animation frames late (> 1.5 x {:.1f} ms), longest gap {:.1f} ms, {}x{} px",
+                    "frames \"{}\": {} in {:.1f} s ({} partial, {} clips), frame CPU mean {:.2f} p95 {:.2f} max {:.2f} ms "
+                    "(our paint {:.2f}), {} of {} animation frames late (> 1.5 x {:.1f} ms), longest gap {:.1f} ms, {}x{} px",
                     g.window ? gtk_window_get_title(GTK_WINDOW(g.window)) : "", c.size(), (s.lastAt - s.since) / 1000.0,
-                    s.partial, sum / n, c[std::min(c.size() - 1, c.size() * 95 / 100)], c.back(), paintSum / n, s.late,
+                    s.partial, s.clips, sum / n, c[std::min(c.size() - 1, c.size() * 95 / 100)], c.back(), paintSum / n, s.late,
                     s.chained,
                     static_cast<double>(interval) / 1000.0, s.longest, g.imageW, g.imageH);
         const int64_t lastFrameUs = s.lastFrameUs;
@@ -1435,6 +1436,18 @@ void Window::setFullscreen(bool on) {
     invalidate();
 }
 
+// GTK's own theme rounds a client-side window (window.csd: border-radius 8px 8px 0 0) and clips the content to it; the
+// window's style classes say when it is square: maximized, full screen, tiled, or solid-csd (no compositor: no
+// rounding, no shadow). A theme of the desktop's may round by more: the edge light then loses a little at the corners.
+float Window::cornerRadius() const {
+    const auto& g = *gtk_;
+    if (!g.window || fullscreen_ || isMaximized() || !gtk_widget_has_css_class(g.window, "csd")) return 0.f;
+    for (const char* square :
+         {"solid-csd", "maximized", "fullscreen", "tiled", "tiled-top", "tiled-right", "tiled-bottom", "tiled-left"})
+        if (gtk_widget_has_css_class(g.window, square)) return 0.f;
+    return 8.f / zoom_;
+}
+
 // Animation time of the frame about to be drawn: when GTK's frame clock expects it on screen (its refresh grid), so a
 // glide advances by the same amount per refresh; the plain clock outside a frame clock tick.
 double Window::frameTime() {
@@ -1492,11 +1505,11 @@ void Window::paintFrame() {
     const bool partialWanted = std::exchange(g.partialWanted, false);
     frame::begin(frameTime());
     const double dueWake = wakeAt_, dueAreaWake = areaWakeAt_;
-    const Rect dueArea = wakeArea_;
+    const std::vector<Rect> dueAreas = wakeAreas_;
     if (frame::realNow() >= wakeAt_) wakeAt_ = 1e300;
     if (frame::realNow() >= areaWakeAt_) {
         areaWakeAt_ = 1e300;
-        wakeArea_ = {};
+        wakeAreas_.clear();
     }
     runLayout();
     const int pw = std::max(1, static_cast<int>(std::lround(widthDip_ * scale_)));
@@ -1504,20 +1517,25 @@ void Window::paintFrame() {
     // A partial frame: only the areas asked through invalidateAfterShown(ms, area) changed since the last frame (no
     // overlay, whose acrylic shows what is below it). Device pixels, grown to whole ones plus a margin for antialiasing.
     bool partial = false;
-    int ax = 0, ay = 0, aw = 0, ah = 0;
-    if (partialWanted && !dueArea.empty() && !dirty_ && !layoutDirty_ && overlays_.empty() && exiting_.empty() && g.image &&
-        g.spare && g.imageW == pw && g.imageH == ph && cairo_image_surface_get_width(g.spare) == pw &&
+    std::vector<Rect> areas;   // this frame's (device pixels, whole numbers)
+    if (partialWanted && !dueAreas.empty() && !dirty_ && !layoutDirty_ && overlays_.empty() && exiting_.empty() &&
+        g.image && g.spare && g.imageW == pw && g.imageH == ph && cairo_image_surface_get_width(g.spare) == pw &&
         cairo_image_surface_get_height(g.spare) == ph) {
-        const int x0 = std::clamp(static_cast<int>(std::floor((dueArea.x - 2) * scale_)), 0, pw);
-        const int y0 = std::clamp(static_cast<int>(std::floor((dueArea.y - 2) * scale_)), 0, ph);
-        const int x1 = std::clamp(static_cast<int>(std::ceil((dueArea.right() + 2) * scale_)), 0, pw);
-        const int y1 = std::clamp(static_cast<int>(std::ceil((dueArea.bottom() + 2) * scale_)), 0, ph);
-        partial = x1 > x0 && y1 > y0;
-        ax = x0, ay = y0, aw = x1 - x0, ah = y1 - y0;
+        for (const Rect& a : dueAreas) {
+            const int x0 = std::clamp(static_cast<int>(std::floor((a.x - 2) * scale_)), 0, pw);
+            const int y0 = std::clamp(static_cast<int>(std::floor((a.y - 2) * scale_)), 0, ph);
+            const int x1 = std::clamp(static_cast<int>(std::ceil((a.right() + 2) * scale_)), 0, pw);
+            const int y1 = std::clamp(static_cast<int>(std::ceil((a.bottom() + 2) * scale_)), 0, ph);
+            if (x1 > x0 && y1 > y0)
+                addDirtyArea(areas, {static_cast<float>(x0), static_cast<float>(y0), static_cast<float>(x1 - x0),
+                                     static_cast<float>(y1 - y0)});
+        }
+        partial = !areas.empty();
     }
     // Every frame paints into the image the frame before last was in (Gtk::spare). A partial one brings it up to date
-    // first: the last frame's own area painted again, or, after a whole frame, a copy of it.
-    int cx = 0, cy = 0, cw = pw, ch = ph;   // the clip of this frame
+    // first: the last frame's own areas painted again, or, after a whole frame, a copy of it. Each clip is painted on
+    // its own (widgets outside it are skipped), so areas far apart cost what they cover, not their bounding box.
+    std::vector<Rect> clips;
     if (partial) {
         if (g.lastFull) {
             cairo_surface_flush(g.image);
@@ -1527,20 +1545,18 @@ void Window::paintFrame() {
                 std::memcpy(cairo_image_surface_get_data(g.spare), cairo_image_surface_get_data(g.image),
                             static_cast<size_t>(stride) * ph);
                 cairo_surface_mark_dirty(g.spare);
-                cx = ax, cy = ay, cw = aw, ch = ah;
+                clips = areas;
             } else {
                 partial = false;
             }
         } else {
-            cx = std::min(ax, g.lastX), cy = std::min(ay, g.lastY);
-            cw = std::max(ax + aw, g.lastX + g.lastW) - cx;
-            ch = std::max(ay + ah, g.lastY + g.lastH) - cy;
+            clips = areas;
+            for (const Rect& a : g.lastAreas) addDirtyArea(clips, a);
         }
     }
     std::swap(g.image, g.spare);
     if (!g.image || cairo_image_surface_get_width(g.image) != pw || cairo_image_surface_get_height(g.image) != ph) {
         partial = false;
-        cx = cy = 0, cw = pw, ch = ph;
         if (g.image) cairo_surface_destroy(g.image);
         g.image = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, pw, ph);
         if (cairo_surface_status(g.image) != CAIRO_STATUS_SUCCESS) {
@@ -1560,27 +1576,35 @@ void Window::paintFrame() {
     gfx::ImageCache::get().beginFrame();
     const bool accentAnimating = gfx::Theme::get().tick(frame::now());
     cairo_t* cr = cairo_create(g.image);
-    if (partial) {
-        cairo_rectangle(cr, cx, cy, cw, ch);
-        cairo_clip(cr);
-    }
-    {
-        Canvas c(cr, scale_, {pw / scale_, ph / scale_});
-        c.setTranslucent(false);
-        if (partial) c.pushClip({cx / scale_, cy / scale_, cw / scale_, ch / scale_});   // widgets outside are skipped
-        c.clear(c.surface());
-        paintLayers(c);
-        paintFocusRing(c);
-        paintTooltip(c);
-        if (partial) c.popClip();
+    if (!partial) clips.assign(1, Rect{0, 0, static_cast<float>(pw), static_cast<float>(ph)});
+    for (const Rect& clip : clips) {
+        if (partial) {
+            cairo_save(cr);
+            cairo_rectangle(cr, clip.x, clip.y, clip.w, clip.h);
+            cairo_clip(cr);
+        }
+        {
+            Canvas c(cr, scale_, {pw / scale_, ph / scale_});
+            c.setTranslucent(false);
+            if (partial) c.pushClip({clip.x / scale_, clip.y / scale_, clip.w / scale_, clip.h / scale_});   // widgets outside are skipped
+            c.clear(c.surface());
+            paintLayers(c);
+            paintFocusRing(c);
+            paintTooltip(c);
+            if (partial) c.popClip();
+        }
+        if (partial) cairo_restore(cr);
     }
     const cairo_status_t status = cairo_status(cr);
     cairo_destroy(cr);
     cairo_surface_flush(g.image);
     if (status == CAIRO_STATUS_SUCCESS) {
         g.lastFull = !partial;
-        g.lastX = ax, g.lastY = ay, g.lastW = aw, g.lastH = ah;
-        if (partial) ++g.stats.partial;
+        g.lastAreas = partial ? std::move(areas) : std::vector<Rect>{};
+        if (partial) {
+            ++g.stats.partial;
+            g.stats.clips += static_cast<int>(clips.size());
+        }
     }
     const bool more = frame::consumeRequest() || accentAnimating;
     dirty_ = false;

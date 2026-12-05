@@ -35,6 +35,7 @@ set(_linux_tests
     daylist
     desktop
     downloads
+    edgelight
     history
     homecontrols
     jam

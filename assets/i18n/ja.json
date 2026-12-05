@@ -3124,5 +3124,7 @@
   "Maksimum kontrolü sürüyor · kalan şarkı: {} · yaklaşık {} dk": "最高音質の確認を再開 · 残り {} 曲 · 約 {} 分",
   "Maksimum ses kalitesi": "最高音質",
   "Ses kalitesi Maksimum iken ShadeTube, çaldığı her şarkının oynatma isteğini (YouTube Music'in player isteği) bu Google oturumuyla gönderir: YouTube Premium'un 256 kbps sesi yalnızca böyle gelir. Yüksek ve Veri tasarrufu oturumsuz kalır.": "音質が最高のあいだ、ShadeTube は再生する各曲の再生リクエスト (YouTube Music の player リクエスト) をこの Google セッションで送信します。YouTube Premium の 256 kbps の音声はこの方法でのみ届きます。高音質とデータセーバーはセッションを使いません。",
-  "Bu hesapta YouTube Premium görünmüyor": "このアカウントには YouTube Premium がないようです"
+  "Bu hesapta YouTube Premium görünmüyor": "このアカウントには YouTube Premium がないようです",
+  "Kenar ışığı": "エッジライト",
+  "Müzik çalarken pencerenin kenarında, vurgu renginde yumuşak bir ışık dolaşır.": "音楽の再生中、アクセントカラーのやわらかな光がウインドウの縁をめぐります。"
 }

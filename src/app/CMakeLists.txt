@@ -96,6 +96,8 @@ add_executable(ShadeTube WIN32
     DownloadSync.cpp DownloadSync.h
     DragDrop.cpp DragDrop.h
     DroppedFiles.cpp DroppedFiles.h
+    EdgeLight.cpp EdgeLight.h          # Kenar ışığı: the edge as a path, the beam, when it runs (standalone)
+    EdgeLightUi.cpp EdgeLightUi.h      # Kenar ışığı: drawn along the main window's edge (Shell::paint)
     Genres.cpp Genres.h                 # genres: keys, tag values, counts, the artist-genre store (standalone)
     GenreLookup.cpp GenreLookup.h
     HeaderCollapse.cpp HeaderCollapse.h

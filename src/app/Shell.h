@@ -3,6 +3,7 @@
 #include "app/AppContext.h"
 #include "app/Components.h"
 #include "app/DragDrop.h"
+#include "app/EdgeLightUi.h"
 #include "app/PageTransition.h"
 #include "app/PageWidgets.h"
 #include "app/Router.h"
@@ -353,6 +354,7 @@ private:
     ui::Widget* sideLeaving_ = nullptr;   // the panel fading out (hidden, painted by paint())
     ui::Anim sideIn_{1.f}, sideOut_;
     void paintSidePanel(Canvas& c, ui::Widget* panel, float t, bool leaving);
+    EdgeLightView edgeLight_;     // Kenar ışığı: painted last (app/EdgeLightUi)
     Lifetime life_;
 };
 

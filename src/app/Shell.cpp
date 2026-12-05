@@ -2551,6 +2551,7 @@ void Shell::paint(Canvas& c) {
         c.fillSurface(rect());
         connect_->paint(c);
         titleBar_->paint(c);
+        if (auto* w = window()) edgeLight_.paint(c, *w);
         return;
     }
     if (railAnim_.running()) requestLayout();   // the sidebar collapsing / expanding: lay out the next frame too
@@ -2593,6 +2594,8 @@ void Shell::paint(Canvas& c) {
             continue;
         child->paint(c);
     }
+    // Kenar ışığı: the light round the window's edge, over everything of the tree (app/EdgeLightUi).
+    if (auto* w = window()) edgeLight_.paint(c, *w);
     // Closed and faded out: release the view's bitmaps, lyrics and layouts. Not keyed on visible(): layout() already
     // hid the view earlier in this frame. Paint returns early in connect mode, so an interrupted fade-out is cleaned
     // up on the first normal frame after it.

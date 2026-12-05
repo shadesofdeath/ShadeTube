@@ -132,6 +132,10 @@ public:
     void fillPath(const Path& path, Point offset, float scale, const Color& c);
     void strokePath(const Path& path, Point offset, float scale, const Color& c, float width = 1.f);
     void fillLinearGradient(const Rect& r, Point from, Point to, const Color& a, const Color& b);
+    // r filled with a linear gradient from `from` to `to` through `count` stops (offset 0..1, ascending; colour): the
+    // edge light's beam (app/EdgeLightUi). At most 32 stops are used. Direct2D keeps the last few stop sets made (a
+    // texture each), so the same stops every frame make none.
+    void fillLinearGradient(const Rect& r, Point from, Point to, const std::pair<float, Color>* stops, size_t count);
     void fillRadialGradient(const Rect& r, Point center, float radius, const Color& inner, const Color& outer);
 
     // --- text -----------------------------------------------------------------------------------

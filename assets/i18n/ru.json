@@ -3775,5 +3775,7 @@
   "Maksimum kontrolü sürüyor · kalan şarkı: {} · yaklaşık {} dk": "Проверка «Макс.» продолжается · осталось треков: {} · около {} мин",
   "Maksimum ses kalitesi": "Качество «Макс.»",
   "Ses kalitesi Maksimum iken ShadeTube, çaldığı her şarkının oynatma isteğini (YouTube Music'in player isteği) bu Google oturumuyla gönderir: YouTube Premium'un 256 kbps sesi yalnızca böyle gelir. Yüksek ve Veri tasarrufu oturumsuz kalır.": "Пока выбрано качество «Макс.», ShadeTube отправляет запрос воспроизведения каждого трека (запрос player YouTube Music) с этим сеансом Google: только так приходит звук 256 кбит/с из YouTube Premium. «Высокое» и «Экономия трафика» работают без сеанса.",
-  "Bu hesapta YouTube Premium görünmüyor": "Похоже, у этого аккаунта нет YouTube Premium"
+  "Bu hesapta YouTube Premium görünmüyor": "Похоже, у этого аккаунта нет YouTube Premium",
+  "Kenar ışığı": "Свет по краю",
+  "Müzik çalarken pencerenin kenarında, vurgu renginde yumuşak bir ışık dolaşır.": "Пока играет музыка, по краю окна бежит мягкий свет акцентного цвета."
 }

@@ -608,6 +608,14 @@ void Window::setFullscreen(bool on) {
     invalidate();
 }
 
+// Windows 11 (build 22000+) rounds top-level windows (DWMWCP_DEFAULT: 8 px at 96 DPI, scaled with the monitor's DPI;
+// the user zoom is ours, so fewer / more DIPs); a maximized window and the full screen (DWMWCP_DONOTROUND) are square,
+// and Windows 10 never rounds.
+float Window::cornerRadius() const {
+    if (!hwnd_ || windowsBuild() < 22000 || fullscreen_ || isMaximized()) return 0.f;
+    return 8.f * dpiScale() / scale();
+}
+
 // Animation time of the frame about to be drawn: the vblank it is shown at, on DWM's refresh grid. Frames start
 // unevenly after the swap chain's wait (2.5 / 5.5 ms apart at 240 Hz), but they appear on whole refresh periods: with
 // these times a glide advances by the same amount per refresh (smooth scrolling); with the start times it would wobble.

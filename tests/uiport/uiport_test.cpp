@@ -206,6 +206,59 @@ void testCanvas() {
         for (int x = 128; x < 168; ++x) lit += at(x, y).r > 0.8f;
     CHECK(lit > 50);
     if (g_keep) gfx::savePng(px, (g_dir / "canvas.png").wstring());
+
+    // A gradient through several stops (the edge light's beam): black, red at 25 %, black at 50 %, blue at the end.
+    gfx::Offscreen grad(200, 20, 2.f);
+    Canvas* g = grad.begin();
+    CHECK(g != nullptr);
+    if (!g) return;
+    g->clear(Color::rgb(0x000000));
+    const std::pair<float, Color> stops[] = {
+        {0.f, Color::rgb(0x000000)}, {0.25f, Color::rgb(0xFF0000)}, {0.5f, Color::rgb(0x000000)}, {1.f, Color::rgb(0x0000FF)}};
+    g->fillLinearGradient({0, 0, 100, 10}, {0, 5}, {100, 5}, stops, std::size(stops));
+    CHECK(grad.end());
+    gfx::Pixels gp;
+    CHECK(grad.pixels(gp));
+    auto gat = [&](int x) {
+        const uint8_t* p = &gp.bgra[static_cast<size_t>(10) * gp.stride + static_cast<size_t>(x) * 4];
+        return Color{p[2] / 255.f, p[1] / 255.f, p[0] / 255.f, p[3] / 255.f};
+    };
+    CHECK(gat(50).r > 0.9f && gat(50).b < 0.1f);    // 25 %: red
+    CHECK(gat(100).r < 0.1f && gat(100).b < 0.1f);  // 50 %: black
+    CHECK(gat(75).r > 0.4f && gat(75).r < 0.6f);    // between: half red
+    CHECK(gat(198).b > 0.9f && gat(198).r < 0.1f);  // the end: blue
+}
+
+void testDirtyAreas() {
+    std::printf("\n== dirty areas (partial frames)\n");
+    std::vector<Rect> a;
+    addDirtyArea(a, {});                              // nothing
+    CHECK(a.empty());
+    addDirtyArea(a, {0, 0, 300, 6});                  // the beam along the top edge
+    addDirtyArea(a, {0, 0, 300, 6});                  // asked twice
+    CHECK(a.size() == 1);
+    addDirtyArea(a, {294, 0, 6, 6});                  // inside it
+    CHECK(a.size() == 1 && a[0].w == 300 && a[0].h == 6);
+    addDirtyArea(a, {300, 0, 8, 8});                  // the corner next to it: joined, little more than the two
+    CHECK(a.size() == 1 && a[0].w == 308 && a[0].h == 8);
+    addDirtyArea(a, {302, 8, 6, 400});                // down the right edge: their box would be the window
+    CHECK(a.size() == 2);
+    addDirtyArea(a, {0, 600, 800, 80});               // the player bar's wave, far below: its own
+    CHECK(a.size() == 3);
+    float sum = 0;
+    for (const Rect& r : a) sum += r.w * r.h;
+    CHECK(sum < 308 * 8 + 6 * 400 + 800 * 80 + 1);    // nothing painted twice, nothing between them
+    // A chain: an area joining one may then join the next.
+    std::vector<Rect> b;
+    addDirtyArea(b, {0, 0, 10, 10});
+    addDirtyArea(b, {20, 0, 10, 10});
+    CHECK(b.size() == 2);
+    addDirtyArea(b, {10, 0, 10, 10});                 // fills the gap: one 30 x 10
+    CHECK(b.size() == 1 && b[0].x == 0 && b[0].w == 30 && b[0].h == 10);
+    // Past kMaxDirtyAreas apart ones become their bounding box.
+    std::vector<Rect> many;
+    for (int i = 0; i <= static_cast<int>(kMaxDirtyAreas); ++i) addDirtyArea(many, {i * 100.f, i * 100.f, 4, 4});
+    CHECK(many.size() == 1 && many[0].x == 0 && many[0].right() == kMaxDirtyAreas * 100.f + 4);
 }
 
 // ---- the gallery
@@ -393,6 +446,7 @@ int main() {
     testText();
     testTextEdit();
     testCanvas();
+    testDirtyAreas();
     testSeekWave();
     testGallery();
     std::error_code ec;

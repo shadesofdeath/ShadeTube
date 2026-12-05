@@ -38,6 +38,13 @@ struct WindowOptions {
 class Overlay;
 class Acrylic;
 
+// The areas a partial frame repaints (Window::invalidateAfterShown(ms, area); Linux paints only those): `r` is added to
+// `areas`, joined with one it overlaps or touches when their bounding box is not much more than the two (a strip along
+// an edge and the corner next to it; the same area asked twice), so the list stays a few rectangles; past
+// kMaxDirtyAreas they become their bounding box. Pure (uiport_test).
+inline constexpr size_t kMaxDirtyAreas = 8;
+void addDirtyArea(std::vector<Rect>& areas, const Rect& r);
+
 // Optional interface of an overlay widget (pushOverlay; found with dynamic_cast), used by the overlay family
 // (ui/Popups, the command palette):
 // - prepareBackdrop(): called right before the overlay paints, with nothing pushed on the canvas, so it can capture
@@ -122,9 +129,11 @@ public:
     // painting began: a steady cadence that doesn't depend on the refresh rate (25 ms = every second 60 Hz frame,
     // every fourth at 120 Hz, ~30 fps). For continuous low-rate motion: the seek wave, the playing bars.
     void invalidateAfterShown(double ms);
-    // The same for a repaint only `area` (window DIPs) needs: the player bar's flowing wave and time. Linux paints just
-    // that part of the frame when nothing else asks for one (its frames are drawn on the CPU); Windows presents whole
-    // frames (the flip-model swap chain), so it is invalidateAfterShown(ms) there.
+    // The same for a repaint only `area` (window DIPs) needs: the player bar's flowing wave and time, the edge light's
+    // beam (app/EdgeLightUi). Linux paints just those parts of the frame when nothing else asks for one (its frames are
+    // drawn on the CPU): each area of the frame (addDirtyArea) and of the one before (the image it paints into is the
+    // frame before last) with its own clip, so a strip at the top and the player bar at the bottom do not make the
+    // frame whole. Windows presents whole frames (the flip-model swap chain), so it is invalidateAfterShown(ms) there.
     void invalidateAfterShown(double ms, const Rect& area);
     // The display's refresh period in ms as DWM reported it for the last frame (0 = unknown).
     double refreshPeriod() const { return period_; }
@@ -189,6 +198,11 @@ public:
     // again when it leaves; the saved placement (GetWindowPlacement) is only right again after it left.
     void setFullscreen(bool on);
     bool isFullscreen() const { return fullscreen_; }
+    // The radius (DIPs) the system rounds the window's corners with now; 0 = square. Windows 11 rounds a normal window
+    // by 8 px at 96 DPI (DWMWCP_DEFAULT), not a maximized or full-screen one; Windows 10 never. Linux: GTK's client-side
+    // window (its own theme rounds by 8 px; at the top corners, the bottom ones are square), not when maximized, tiled,
+    // full screen or without a compositor (solid-csd). The edge light (app/EdgeLight) turns its corners with it.
+    float cornerRadius() const;
     bool isActive() const { return active_; }
     void minimize();
     void toggleMaximize();
@@ -363,8 +377,8 @@ private:
     struct Gtk;                        // the GTK widgets, the frame image, input state (Window_gtk.cpp)
     std::unique_ptr<Gtk> gtk_;
     float scale_ = 1.f;                // pixels per DIP (the surface scale times the zoom)
-    double areaWakeAt_ = 1e300;        // invalidateAfterShown(ms, area): when, and the union of the areas
-    Rect wakeArea_{};
+    double areaWakeAt_ = 1e300;        // invalidateAfterShown(ms, area): when, and the areas (addDirtyArea)
+    std::vector<Rect> wakeAreas_;
     friend struct WindowGtkAccess;
 #endif
     WindowOptions options_;

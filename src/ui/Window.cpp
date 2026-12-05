@@ -147,13 +147,38 @@ void Window::invalidateAfterShown(double ms, const Rect& area) {
 #else
     if (area.empty()) return;
     areaWakeAt_ = std::min(areaWakeAt_, std::max(frame::now(), frame::realNow()) + ms);
-    if (wakeArea_.empty()) {
-        wakeArea_ = area;
-    } else {
-        const float l = std::min(wakeArea_.x, area.x), t = std::min(wakeArea_.y, area.y);
-        wakeArea_ = {l, t, std::max(wakeArea_.right(), area.right()) - l, std::max(wakeArea_.bottom(), area.bottom()) - t};
-    }
+    addDirtyArea(wakeAreas_, area);
 #endif
+}
+
+void addDirtyArea(std::vector<Rect>& areas, const Rect& r) {
+    if (r.empty()) return;
+    const auto size = [](const Rect& a) { return a.w * a.h; };
+    const auto unite = [](const Rect& a, const Rect& b) {
+        const float l = std::min(a.x, b.x), t = std::min(a.y, b.y);
+        return Rect{l, t, std::max(a.right(), b.right()) - l, std::max(a.bottom(), b.bottom()) - t};
+    };
+    // Joined with one it overlaps or touches when that costs little; the joined one may then join another.
+    Rect cur = r;
+    for (bool joined = true; joined;) {
+        joined = false;
+        for (size_t i = 0; i < areas.size(); ++i) {
+            const Rect& a = areas[i];
+            if (a.x > cur.right() || cur.x > a.right() || a.y > cur.bottom() || cur.y > a.bottom()) continue;
+            const Rect u = unite(a, cur);
+            if (size(u) > 1.6f * (size(a) + size(cur))) continue;   // e.g. a strip down one edge and one along another
+            cur = u;
+            areas.erase(areas.begin() + static_cast<std::ptrdiff_t>(i));
+            joined = true;
+            break;
+        }
+    }
+    areas.push_back(cur);
+    if (areas.size() > kMaxDirtyAreas) {
+        Rect all = areas.front();
+        for (const Rect& a : areas) all = unite(all, a);
+        areas.assign(1, all);
+    }
 }
 
 void Window::scheduleLayout() {

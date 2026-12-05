@@ -230,14 +230,14 @@ ShadeTube/
 └─ tests/                        console test programs (not shipped, see 5.2): accounts, altsource, artistinfo, audio,
                                  audiobooks, audiocache, audiodsp, autoeq, automix, blend, browse, cast, codecs,
                                  collections, contentfilter, coreport, credits, crossfeed, daylist, desktop, downloads,
-                                 gpuloss, headers, history, homecontrols, icons, jam, jsengine, key, library, links,
-                                 lists, liveaudio, localfiles, localscan, login, lyrics, lyricsview, matching, memory,
-                                 micro, miniplayer, musicbrainz, network, newreleases, nowplaying, pagetx, playback,
-                                 podcasts, popups, premiumprobe, preview, proxy, queues, queueundo, radio, recognize,
-                                 remote, review, rules, scrobble, scroll, services, setup, shortcuts, smartlists,
-                                 smartshuffle, smtc, songnotify, sponsorblock, spotify, stations, stats, streamquality,
-                                 sync, tags, tempo, textedit, theme, uiport, updater, userdata, video, visualizer,
-                                 winshell, worldmap, ytmhistory, ytmsync, ytmusic, ytstreams
+                                 edgelight, gpuloss, headers, history, homecontrols, icons, jam, jsengine, key, library,
+                                 links, lists, liveaudio, localfiles, localscan, login, lyrics, lyricsview, matching,
+                                 memory, micro, miniplayer, musicbrainz, network, newreleases, nowplaying, pagetx,
+                                 playback, podcasts, popups, premiumprobe, preview, proxy, queues, queueundo, radio,
+                                 recognize, remote, review, rules, scrobble, scroll, services, setup, shortcuts,
+                                 smartlists, smartshuffle, smtc, songnotify, sponsorblock, spotify, stations, stats,
+                                 streamquality, sync, tags, tempo, textedit, theme, uiport, updater, userdata, video,
+                                 visualizer, winshell, worldmap, ytmhistory, ytmsync, ytmusic, ytstreams
 ```
 
 The original design package (`ShadeTube-Design/`: specs, tokens, screens) is **not part of the repository**.
@@ -5399,9 +5399,10 @@ Direct2D / DirectWrite / D3D11 unchanged.
     next frame replaces it, so painting into the same image copied it first; frames alternate between two (`Gtk::spare`),
     dropped while the window is hidden. Scrolling the list: frame CPU 6.7 → 5.5 ms (our paint 4.3 → 3.4), p95 9.2 → 6.7.
   - *Partial frames*: `Window::invalidateAfterShown(ms, area)` asks for a repaint of one area (the player bar's flowing
-    wave and times, `PlayerBar::paint`). When nothing else asks for a frame, Linux paints only that area: the cairo clip
-    and `Canvas::pushClip` (widgets outside are skipped), into the image of the frame before last after bringing it up to
-    date (the last frame's own area again, or a copy after a whole frame). Overlays, layout, `requestNext` or any plain
+    wave and times, `PlayerBar::paint`; the edge light's beam, 3.96). When nothing else asks for a frame, Linux paints
+    only those areas (kept apart by `ui::addDirtyArea`, each painted on its own): the cairo clip and `Canvas::pushClip`
+    (widgets outside are skipped), into the image of the frame before last after bringing it up to date (the last
+    frame's own areas again, or a copy after a whole frame). Overlays, layout, `requestNext` or any plain
     invalidation make the frame whole. Windows presents whole frames (flip model) and treats it as
     `invalidateAfterShown(ms)`. A song playing on Home: 34 whole frames a second at 7.1 ms (our paint 3.8), 26 % of a
     core → 37 partial ones at 3.1-3.5 ms (our paint 1.3), 13-16 %. A capture of the X11 window matched the app's own
@@ -6347,6 +6348,87 @@ Yüksek plays.
   user's session) and the player JS download per player version from `www.youtube.com` (as the anonymous fallback
   already did). Only after the user chose Maksimum and signed in to YouTube Music; nothing else is sent.
 
+### 3.96 Kenar ışığı (window edge light)
+
+While music plays, a soft light in the accent colour travels round the main window's edge: a short bright head and a
+tail that fades out behind it, slowly: one lap in 24 s (`edgelight::kLapMs`), a thin line at the very edge with a
+faint glow a few DIPs inward.
+`app/EdgeLight` (standalone, `gfx/Types` only: the path, the beam, when it runs; `edgelight_test`), `app/EdgeLightUi`
+(drawing it), Ayarlar › Görünüm › "Kenar ışığı" (`Settings::edgeLight`, on by default). No new dependency, no network.
+
+- **Where**: `Shell::paint` paints it last, over the page, the sidebar, the bars and the title bar (also over the
+  Connect screen) and under the overlays (menus, dialogs, toasts). Only the main window: the mini player and the video
+  window have their own roots and never paint it. Same code on Windows (Direct2D) and Linux (cairo).
+- **The edge** (`edgelight::Perimeter`): the client rectangle as a rounded rectangle walked clockwise from the top
+  edge's left end, eight segments (four edges, four quarter-circle corners), a position being DIPs along it. Its
+  corners are the window's (`ui::Window::cornerRadius()`): Windows 11 rounds a normal window by 8 px at 96 DPI (DWM's
+  default, scaled with the monitor's DPI; in DIPs divided by the user zoom), not a maximized or full-screen one, and
+  Windows 10 never; on Linux GTK's own theme rounds a client-side window (`window.csd`, 8 px) unless it is maximized,
+  tiled, full screen or `solid-csd` (no compositor), read from the window's style classes. Where the window is square
+  the path still turns with 6 DIPs (the glow needs a positive radius; the corner's outermost pixels stay dark).
+- **The beam**: 12 % of the perimeter, 160-480 DIPs (never more than 40 %); brightness along it (`tailAlpha`) rises
+  smoothly over its first 8 % (no hard tip), then falls as (1 − x)² to 0. Three bands from the edge inward: the line
+  (1.75 DIP) and a glow at 28 % then 9 % of it, 5.5 DIPs deep in all. At the head the line is the accent at 55 % (dark
+  theme) / 60 % (light: its darker accent) opacity. An edge piece is one rectangle per band filled with a linear
+  gradient through the tail's brightness laid along the edge's line from the head to the tail's end (22 stops: the
+  head's ramp exact, then every 5 %; `Canvas::fillLinearGradient(r, from, to, stops, count)`, now on both backends):
+  the stops stay the same while it travels (only its ends move), and Direct2D keeps the last 8 stop collections it
+  made (a texture each), so a frame makes none outside the fades and colour changes; a corner piece is one arc per band
+  at the brightness of its middle (a corner is ~13 DIPs of the beam), clipped to the corner's box so the arcs' round
+  caps end where the edges' rectangles begin. ~15 fills a frame.
+- **Colour**: `gfx::accent().base` every frame. The accent follows the cover and `gfx::Theme::tick` already
+  cross-fades it over 600 ms when the song changes (ease-out: a fifth of the way in the first 30 fps frame), so the
+  beam changes colour with the play button, the seek bar and the rest; a theme switch re-derives it.
+- **When** (`edgelight::decide`, every frame, and `edgelight::Light`):
+  - *Off* (nothing drawn, no frames asked, at once): the setting off; the window hidden (the tray) or minimized
+    (`Window::isShown`); full screen (`Window::isFullscreen`: the visualizer); Hareketi azalt on or the system's
+    animations off (`ui::motion::systemAnimations()`, the switch the seek wave and the page transitions follow;
+    rather nothing than a still beam).
+  - *Rest* (fades out over 500 ms, then nothing): not playing: paused, stopped, resolving, buffering, an error, a song
+    preview holding the player. *Run* (fades in over 500 ms and travels): `Player::status() == Playing` and no preview
+    holds it, the test the seek wave flows by.
+  - The head moves a lap per 24 s (~175 DIPs a second on a 1280 × 820 window) times the visibility, so it eases into
+    motion as it appears and to a stop as it fades; it moves by the frame's time, so faster frames (the wave's) only
+    make it smoother. One frame moves it by at most 100 ms of travel (a late frame never jumps). After more than
+    250 ms without a frame (the window was hidden, minimized or covered, or nothing played) nothing moves in the first
+    one and a light that should rest is out at once: a window that comes back never shows a fade from before.
+- **Frames**: while it runs or fades it asks for the next frame in 50 ms (`edgelight::kFrameMs`: ~20 fps, every third
+  60 Hz refresh; at this speed ~9 DIPs a step on a soft 480 DIP beam, which reads as continuous) for just the areas it
+  covers: the beam and as far as the head may get in one frame, 5.5 DIPs deep (`Perimeter::areas`: an edge's strip, a
+  corner's box, joined where cheap; one to three thin rectangles, < 2 % of the window), through
+  `Window::invalidateAfterShown(ms, area)`. A frame asked sooner by something else paints those areas too (the
+  window's area wake is the earliest asked), so the light is in every frame it moves in.
+  - *Windows* presents whole frames (the flip-model swap chain; 3.29): while the seek wave flows (its default, 25 ms)
+    these are the wave's frames and the light adds only its drawing; with "Dalgalı ilerleme çubuğu" off it brings
+    ~20 fps of its own while playing.
+  - *Linux* paints only those areas (3.84's partial frames, now with several areas: `ui::addDirtyArea` joins an area
+    with one it overlaps or touches when their bounding box is at most 1.6 × the two, past 8 areas they become one).
+    Each area is painted with its own clip (widgets outside are skipped), so the beam's strip at the top and the
+    player bar's wave at the bottom no longer make the frame whole; the catch-up of the frame before last's image uses
+    the last frame's areas the same way. `SHADETUBE_FRAME_STATS` logs the clips too.
+- **Cost** (a song playing on Home, `--preview`, volume 0; process CPU over 20 s from 15 s in, in % of one core):
+  - *Windows* (two instances side by side, 720 × 740 DIP each, one with the light and one without, playing at the same
+    time so the machine's load hits both alike; three rounds, sides swapped): with the seek wave flowing 3.5 / 5.7 /
+    8.0 on against 3.7 / 6.3 / 8.3 off, no difference (the light draws into the wave's frames); with it straight
+    1.9 / 2.2 / 3.7 on against 1.3 / 2.0 / 2.0 off, about +0.8 (its own ~20 fps of whole frames).
+  - *Linux* (xvfb, cairo, 1270 × 810 px, two runs each): wave straight 7.6 / 7.6 on against 3.2 / 3.2 off (+4.4: ~23
+    frames a second, mostly partial with one or two clips, ~2.4 ms CPU each of which 1.2 ms is our paint, against 4
+    whole frames a second); wave flowing 11.1 / 11.1 against 10.3 / 10.4 (+0.8: the same 37 partial frames a second,
+    one more clip in some). A playing window captured from X after a pause equals the app's own whole render, pixel
+    for pixel (no beam left behind by a partial frame).
+- **Idle**: with nothing playing nothing is drawn and no frame asked; the idle main window renders byte-identical to
+  main's build with the setting on and off (`--preview --screenshot`, fresh profiles, back to back).
+- **Storage**: `settings.json` `"edgeLight"` (default `true`).
+- **Tests**: `edgelight_test` (5.2; offline, Windows and Linux): the path (lengths, every point on the outline, unit
+  tangents, continuity at the eight seams and everywhere, the inset bands, square corners, a clamped radius); pieces
+  of an interval across the lap's end, corner arcs in `Canvas::arc`'s terms meeting the edges, corner boxes and edge
+  bands; the areas hold every band of the beam and the step ahead; the beam's length and tail; the 600 ms colour
+  cross-fade at 30 fps (no step back, at most a quarter per frame, the new colour at the end); the decision for
+  playing / paused / stopped / minimized / hidden / animations off / reduce motion / full screen / setting off; the
+  fades, the lap time (where the head is after 6 s, 2 s and 24 s, in 50 ms and 25 ms frames), late frames and gaps.
+  `uiport_test` checks `addDirtyArea` and a multi-stop gradient read back
+  from an `Offscreen` on both backends.
+
 ## 4. Coding conventions
 
 - C++20, MSVC `/W4 /permissive- /utf-8`. Namespace `st::<module>`. Files `PascalCase.h/.cpp`.
@@ -6722,8 +6804,8 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   antialiasing (no subpixel ClearType look); the Mica window backdrop is Windows-only (the menus' and dialogs' own
   acrylic is drawn on both). The pointer steps of `SHADETUBE_PREVIEW_DEMO` only log on Linux. Every frame costs
   GTK a whole-window copy and blend (its cairo node; GTK 4.16's `GdkMemoryTextureBuilder` update regions could let it
-  redraw only what changed); only the player bar's wave asks for partial frames so far (the playing rows' equalizer and
-  Now Playing still repaint the whole window). Fractional scales were reasoned through, not seen (WSLg has none). No
+  redraw only what changed); only the player bar's wave and the edge light (3.96) ask for partial frames so far (the
+  playing rows' equalizer and Now Playing still repaint the whole window). Fractional scales were reasoned through, not seen (WSLg has none). No
   global shortcuts: an `org.freedesktop.portal.GlobalShortcuts` client (GNOME 48+, KDE) is not written yet.
 - **Linux port — audio** (3.85): no exclusive mode; video decodes in software only (no VAAPI: a 1080p60 VP9 / AV1
   stream needs a few cores); the system sound that song recognition hears

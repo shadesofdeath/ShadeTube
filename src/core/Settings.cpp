@@ -58,6 +58,7 @@ void Settings::load() {
     read(j, "grain", grain);
     read(j, "reduceMotion", reduceMotion);
     read(j, "seekWave", seekWave);
+    read(j, "edgeLight", edgeLight);
     read(j, "pageTransitions", pageTransitions);
     read(j, "uiZoom", uiZoom);
     read(j, "compactLists", compactLists);
@@ -215,6 +216,7 @@ void Settings::save() const {
         {"grain", grain},
         {"reduceMotion", reduceMotion},
         {"seekWave", seekWave},
+        {"edgeLight", edgeLight},
         {"pageTransitions", pageTransitions},
         {"uiZoom", uiZoom},
         {"compactLists", compactLists},

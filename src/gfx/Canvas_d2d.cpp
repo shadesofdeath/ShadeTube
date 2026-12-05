@@ -18,6 +18,33 @@ struct Shared {
     ComPtr<ID2D1BitmapBrush1> bitmapBrush, tileBrush;
     ComPtr<ID2D1Effect> shadow, blur, saturation, scale, flood;
     ComPtr<ID2D1StrokeStyle1> roundCaps;
+    // Multi-stop gradients drawn frame after frame with the same stops (the edge light's beam, whose stops change only
+    // while it fades or the accent cross-fades): their stop collections (a texture each) are kept, the last 8 made.
+    struct Stops {
+        std::vector<D2D1_GRADIENT_STOP> stops;
+        ComPtr<ID2D1GradientStopCollection> collection;
+    };
+    Stops gradients[8];
+    size_t nextGradient = 0;
+
+    void resetGradients() {
+        for (Stops& g : gradients) {
+            g.stops.clear();
+            g.collection.Reset();
+        }
+    }
+
+    ID2D1GradientStopCollection* gradient(ID2D1DeviceContext5* dc, const D2D1_GRADIENT_STOP* s, UINT n) {
+        for (Stops& g : gradients)
+            if (g.collection && g.stops.size() == n && std::memcmp(g.stops.data(), s, n * sizeof(*s)) == 0)
+                return g.collection.Get();
+        Stops& g = gradients[nextGradient++ % std::size(gradients)];
+        g.collection.Reset();
+        g.stops.clear();
+        if (FAILED(dc->CreateGradientStopCollection(s, n, &g.collection))) return nullptr;
+        g.stops.assign(s, s + n);
+        return g.collection.Get();
+    }
 
     void reset() {
         generation = 0;
@@ -29,6 +56,7 @@ struct Shared {
         scale.Reset();
         flood.Reset();
         roundCaps.Reset();
+        resetGradients();
     }
 
     void ensure(ID2D1DeviceContext5* dc) {
@@ -37,6 +65,7 @@ struct Shared {
         static const int hook = Device::get().addReleaseHook([this] { reset(); });
         (void)hook;
         generation = gen;
+        resetGradients();
         bitmapBrush.Reset();
         dc->CreateBitmapBrush(nullptr, D2D1::BitmapBrushProperties1(), D2D1::BrushProperties(), &bitmapBrush);
         tileBrush.Reset();
@@ -275,6 +304,21 @@ void Canvas::fillLinearGradient(const Rect& r, Point from, Point to, const Color
     dc_->CreateGradientStopCollection(stops, 2, &coll);
     ComPtr<ID2D1LinearGradientBrush> br;
     dc_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties({from.x, from.y}, {to.x, to.y}), coll.Get(), &br);
+    dc_->FillRectangle(r.d2d(), br.Get());
+}
+
+void Canvas::fillLinearGradient(const Rect& r, Point from, Point to, const std::pair<float, Color>* stops, size_t count) {
+    if (r.empty() || !stops || count == 0) return;
+    constexpr size_t kMax = 32;
+    D2D1_GRADIENT_STOP s[kMax];
+    const UINT n = static_cast<UINT>(std::min(count, kMax));
+    for (UINT i = 0; i < n; ++i) s[i] = {stops[i].first, stops[i].second.d2d()};
+    ID2D1GradientStopCollection* coll = g_shared.gradient(dc_, s, n);
+    if (!coll) return;
+    ComPtr<ID2D1LinearGradientBrush> br;
+    if (FAILED(dc_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties({from.x, from.y}, {to.x, to.y}), coll,
+                                              &br)))
+        return;
     dc_->FillRectangle(r.d2d(), br.Get());
 }
 

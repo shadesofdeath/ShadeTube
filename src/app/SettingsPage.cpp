@@ -463,6 +463,13 @@ private:
                        ui::setFlatSeek(!v);
                        if (ctx().window) ctx().window->invalidate();
                    });
+            // A soft accent light round the main window's edge while music plays (app/EdgeLight). Like the wave it
+            // never shows with reduce motion or the system's animations off; off, it goes at once (a whole frame).
+            toggle(c, tr(L"Kenar ışığı"), tr(L"Müzik çalarken pencerenin kenarında, vurgu renginde yumuşak bir ışık dolaşır."),
+                   s.edgeLight, [](bool v) {
+                       Settings::get().edgeLight = v;
+                       if (ctx().window) ctx().window->invalidate();
+                   });
             toggle(c, tr(L"Sayfa geçişleri"),
 #ifdef _WIN32
                    tr(L"Sayfalar kısa bir kayma ve solmayla değişir; açtığın albümün ya da listenin kapağı yeni "
