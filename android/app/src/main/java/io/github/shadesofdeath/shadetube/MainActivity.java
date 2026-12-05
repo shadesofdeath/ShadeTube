@@ -44,7 +44,6 @@ import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -135,14 +134,9 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         handleIntent(intent);
     }
 
-    // A link to open: a VIEW intent's URI, or the text of a share (the first URL in it). Or the package installer's
-    // answer to installApk.
+    // A link to open: a VIEW intent's URI, or the text of a share (the first URL in it).
     private void handleIntent(Intent intent) {
         if (intent == null) return;
-        if (ACTION_INSTALL_STATUS.equals(intent.getAction())) {
-            installStatus(intent);
-            return;
-        }
         String link = null;
         if (Intent.ACTION_VIEW.equals(intent.getAction()) && intent.getData() != null) {
             link = intent.getData().toString();
@@ -258,9 +252,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
 
     // ---- the in-app update (app/Updater.cpp): the release APK into a package-installer session. The system asks the
     // user ("Update this app?"; the first time it asks to allow installs from ShadeTube), checks the signature against
-    // the installed app's and replaces the app. Its answers come back to onNewIntent (installStatus). Called on a
-    // native worker thread; returns "" or the error.
-    static final String ACTION_INSTALL_STATUS = "io.github.shadesofdeath.shadetube.INSTALL_STATUS";
+    // the installed app's and replaces the app. Its answers go to InstallReceiver (not exported). Called on a native
+    // worker thread; returns "" or the error.
 
     public String installApk(String path) {
         PackageInstaller installer = getPackageManager().getPackageInstaller();
@@ -277,10 +270,10 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                     for (int n; (n = in.read(buffer)) > 0;) out.write(buffer, 0, n);
                     session.fsync(out);
                 }
-                // The installer fills in the status: the intent must be mutable (Android 12+).
-                Intent status = new Intent(this, MainActivity.class).setAction(ACTION_INSTALL_STATUS);
+                // Explicit (the receiver by class); mutable, so the installer can add its status (Android 12+).
+                Intent status = new Intent(this, InstallReceiver.class);
                 int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
-                session.commit(PendingIntent.getActivity(this, id, status, flags).getIntentSender());
+                session.commit(PendingIntent.getBroadcast(this, id, status, flags).getIntentSender());
             }
             return "";
         } catch (Exception e) {
@@ -290,18 +283,6 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         }
     }
 
-    @SuppressWarnings("deprecation")
-    private void installStatus(Intent intent) {
-        int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
-        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-            Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
-            if (confirm != null) startActivity(confirm);
-        } else if (status != PackageInstaller.STATUS_SUCCESS && status != PackageInstaller.STATUS_FAILURE_ABORTED) {
-            String message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
-            android.util.Log.w("ShadeTube", "update install failed: " + status + " " + message);
-            Toast.makeText(this, message != null ? message : "Update failed (" + status + ")", Toast.LENGTH_LONG).show();
-        }
-    }
 
     public void haptic() {
         ui.post(() -> view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS));

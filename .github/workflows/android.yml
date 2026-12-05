@@ -5,7 +5,8 @@
 #
 # Signing: Android installs an update only when it is signed with the key the app was first installed with. With the
 # repository secrets ANDROID_KEYSTORE (the .jks, base64) and ANDROID_KEY_PASS the APK is signed with that key; without
-# them (forks, pull requests) with a throwaway debug key: it builds, but it is not a release.
+# them (forks, pull requests, main, manual runs) with a throwaway debug key: it builds, but it is not a release; a v*
+# tag without them fails instead.
 name: Android
 on:
   push:
@@ -78,6 +79,10 @@ jobs:
           if [ -n "$ANDROID_KEYSTORE" ] && [ -n "$ST_ANDROID_KEY_PASS" ]; then
             export ST_ANDROID_KEYSTORE="$RUNNER_TEMP/release.jks"
             base64 -d <<< "$ANDROID_KEYSTORE" > "$ST_ANDROID_KEYSTORE"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            # a release: never a debug-signed APK (its users could not update to the real key without uninstalling)
+            echo "::error::a release tag needs the ANDROID_KEYSTORE and ANDROID_KEY_PASS secrets"
+            exit 1
           else
             unset ST_ANDROID_KEY_PASS
             echo "::warning::no ANDROID_KEYSTORE / ANDROID_KEY_PASS secrets: the APK is signed with a debug key (not a release)"

@@ -163,7 +163,7 @@ public:
     }
 
     // A phone: the list's search field on a row of its own under the buttons while it is open.
-    float preferredHeight(float w) override { return heightFor(w, 56 + 24 + (stacked() && filterBox_->visible() ? 48 : 0)); }
+    float preferredHeight(float w) override { return heightFor(w, 56.f + 24.f + (stacked() && filterBox_->visible() ? 48.f : 0.f)); }
 
     void layout() override {
         const Rect r = rect();

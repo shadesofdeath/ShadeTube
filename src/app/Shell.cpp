@@ -114,40 +114,33 @@ void TitleBar::layout() {
 #else
     constexpr bool kPhone = false;
 #endif
-    if (kPhone || metrics::compact()) {
-        // Compact: the mark (Now Playing: "Küçült") and the account chip; back / forward and the friend activity are
-        // left to the back gesture, the bottom navigation and the pages. Android on a tablet keeps the desktop row
-        // without the caption buttons.
-        const bool compact = metrics::compact();
-        for (Widget* w : std::initializer_list<Widget*>{min_, max_, close_}) w->setVisible(false);
-        back_->setVisible(!compact && !nowPlaying_);
-        forward_->setVisible(!compact && !nowPlaying_);
-        collapse_->setVisible(nowPlaying_);
-        collapse_->setRect({8, 4, collapse_->naturalWidth(), 32});
-        back_->setRect({130, 8, 24, 24});
-        forward_->setRect({156, 8, 24, 24});
-        friends_->setRect({r.w - 12 - 28, 6, 28, 28});
-        auto* chip = static_cast<accounts::AccountChip*>(account_);
-        const float x = compact ? 132.f : 188.f, maxW = std::max(0.f, r.w - x - (compact ? 12 : 56));
-        account_->setRect({x, 6, std::min(chip->naturalWidth(), maxW), 28});
-        private_->setRect({});
-        return;
-    }
-    const float caption = captionWidth();
+    // Compact (a phone, or a desktop window under 600 DIPs): back / forward and the friend activity are left to the
+    // bottom navigation and the pages. The caption buttons and macOS' traffic lights stay on a desktop at any width.
+    const bool compact = metrics::compact();
+    const float caption = kPhone ? 0.f : captionWidth();
     const float lead = ctx().window ? ctx().window->leadingCaptionWidth() : 0.f;   // macOS: the traffic lights
-    const bool own = !(ctx().window && ctx().window->systemCaptionWidth() > 0) && lead == 0;
+    const bool own = !kPhone && !(ctx().window && ctx().window->systemCaptionWidth() > 0) && lead == 0;
     min_->setVisible(own);
     max_->setVisible(own);
     close_->setVisible(own);
     close_->setRect({r.w - 8 - 40, 6, 40, 28});
     max_->setRect({r.w - 8 - 80, 6, 40, 28});
     min_->setRect({r.w - 8 - 120, 6, 40, 28});
+    back_->setVisible(!compact && !nowPlaying_);
+    forward_->setVisible(!compact && !nowPlaying_);
     friends_->setRect({r.w - caption - 12 - 28, 6, 28, 28});
     back_->setRect({lead + 130, 8, 24, 24});
     forward_->setRect({lead + 156, 8, 24, 24});
     collapse_->setRect({lead + 8, 4, collapse_->naturalWidth(), 32});
-    // Where the source tag was painted (x 196), up to the friend activity button.
     auto* chip = static_cast<accounts::AccountChip*>(account_);
+    if (compact) {
+        // The mark (Now Playing: "Küçült") and the account chip, up to the caption buttons.
+        const float x = lead + 132, maxW = std::max(0.f, r.w - x - caption - 12);
+        account_->setRect({x, 6, std::min(chip->naturalWidth(), maxW), 28});
+        private_->setRect({});
+        return;
+    }
+    // Where the source tag was painted (x 196), up to the friend activity button.
     const float maxW = std::max(0.f, r.w - caption - 12 - 28 - 16 - 188 - lead);
     account_->setRect({lead + 188, 6, std::min(chip->naturalWidth(), maxW), 28});
     // Gizli oturum: right after the account chip while there is room for it.

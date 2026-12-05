@@ -16,8 +16,12 @@
     <!-- the in-app update: the release APK to the package installer (MainActivity.installApk) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- no backups, no device-to-device copies (res/xml/data_extraction_rules.xml): the secrets and the Spotify
+         session stay on this device. usesCleartextTraffic: many internet radio stations stream over plain HTTP. -->
     <application
         android:label="ShadeTube"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:extractNativeLibs="false"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
@@ -52,5 +56,7 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
         <receiver android:name=".MediaActionReceiver" android:exported="false" />
+        <!-- the package installer's answers to the in-app update (MainActivity.installApk) -->
+        <receiver android:name=".InstallReceiver" android:exported="false" />
     </application>
 </manifest>

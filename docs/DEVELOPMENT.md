@@ -6845,7 +6845,8 @@ change), `--installed` / `--updated` (notice after an install or update; the set
    line to the notes.
 9. **Android**: push the tag and take `ShadeTube-x.y.z-android.apk` and its `.sha256` from the `android.yml` run's
    artifact (`shadetube-android`; signed with the project's key when the repository has the `ANDROID_KEYSTORE` /
-   `ANDROID_KEY_PASS` secrets, otherwise a debug-key build that is not for release), or build it locally (1, Android).
+   `ANDROID_KEY_PASS` secrets; without them a tag's run fails rather than make a debug-signed APK), or build it
+   locally (1, Android).
    Upload both to the same release and add the `sha256:` line to the notes: the app's updater installs that APK and,
    when the notes list hashes, accepts it only if its hash is among them.
 

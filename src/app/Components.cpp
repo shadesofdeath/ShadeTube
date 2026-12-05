@@ -4,6 +4,7 @@
 #include "app/Bpm.h"
 #include "app/MaxTracks.h"
 #include "app/ContentFilter.h"
+#include "app/Features.h"
 #include "app/Display.h"
 #include "app/GenreLookup.h"
 #include "app/Genres.h"
@@ -1556,7 +1557,7 @@ bool TrackTable::onMouseDown(const ui::MouseEvent& e) {
         break;
     default: break;
     }
-    if (gfx::metrics::compact() && !e.ctrl && !e.shift) {   // a phone: no selection by touch, a tap plays
+    if (features::touch && !e.ctrl && !e.shift) {   // touch: no selection, a tap plays (a mouse keeps click-to-select)
         const auto* cur = ctx().player->current();
         if (cur && cur->id == t.id) ctx().player->togglePause();
         else if (onPlay && t.playable) onPlay(i);

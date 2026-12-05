@@ -72,6 +72,7 @@ apk() {
         "$stage/res/mipmap-xxxhdpi/ic_launcher.png"
     cp "$ROOT/packaging/linux/icons/hicolor/128x128/apps/io.github.shadesofdeath.ShadeTube.png" \
         "$stage/res/mipmap-xxhdpi/ic_launcher.png"
+    cp -r "$ROOT/android/app/src/main/res/." "$stage/res/"   # the app's own resources (xml/: the backup rules)
     "$bt/aapt2" compile --dir "$stage/res" -o "$stage/res.zip"
     local version
     version="$(sed -n 's/^project(ShadeTube VERSION \([0-9.]*\).*/\1/p' "$ROOT/CMakeLists.txt")"

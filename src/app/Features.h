@@ -9,6 +9,7 @@ inline constexpr bool kDesktop = false;
 inline constexpr bool kDesktop = true;
 #endif
 
+inline constexpr bool touch = !kDesktop;         // touch input: a tap plays a list's row (no click-to-select)
 inline constexpr bool windows = kDesktop;        // the mini player, the tray, start at login, global shortcuts
 inline constexpr bool fileDialogs = kDesktop;    // open / save dialogs, and opening a folder in a file manager
 inline constexpr bool outputDevice = kDesktop;   // a choice of output device and of what calls do (Android routes both)

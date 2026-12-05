@@ -746,7 +746,7 @@ public:
         requestLayout();
     }
     // A phone: the search field on a row of its own under the buttons while it is open.
-    float preferredHeight(float w) override { return heightFor(w, 56 + 8 + (stacked() && filter_->visible() ? 48 : 0)); }
+    float preferredHeight(float w) override { return heightFor(w, 56.f + 8.f + (stacked() && filter_->visible() ? 48.f : 0.f)); }
     void layout() override {
         const Rect r = rect();
         // Texts (header-local): the title beside the artwork (a phone: under it), the notes (two lines at most), the
