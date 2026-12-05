@@ -1159,8 +1159,8 @@ void NowPlayingView::paintLyrics(Canvas& c, const Rect& r) {
     float labelW = avail;
     if (lyricsShown && kind() != Kind::Episode) {   // a transcript comes from the feed: nothing to pick
         const std::wstring link = tr(L"Yanlış sözler mi?");
-        auto ll = gfx::makeLayout(link, type::caption, 400);
-        auto tl = gfx::makeLayout(text, type::monoLabel, 4000);
+        auto ll = gfx::sharedLayout(link, type::caption, 400);
+        auto tl = gfx::sharedLayout(text, type::monoLabel, 4000);
         const gfx::TextMetrics lm = gfx::textMetrics(ll.Get()), tm = gfx::textMetrics(tl.Get());
         const float lw = std::ceil(lm.widthIncludingTrailingWhitespace) + 4;
         const float fit = std::min(std::ceil(tm.widthIncludingTrailingWhitespace) + 1, avail - lw - 14);
@@ -1220,7 +1220,7 @@ void NowPlayingView::paintLyrics(Canvas& c, const Rect& r) {
         // Find them by hand (app/LyricsPicker); not when lyrics are off in Ayarlar.
         if (Settings::get().lyricsEnabled) {
             const std::wstring link = tr(L"Sözleri ara");
-            auto ll = gfx::makeLayout(link, type::body, 400);
+            auto ll = gfx::sharedLayout(link, type::body, 400);
             const gfx::TextMetrics lm = gfx::textMetrics(ll.Get());
             const float lw = std::ceil(lm.widthIncludingTrailingWhitespace) + 4;
             pickerRect_ = {area.x, area.cy() + 32, lw, 24};
@@ -1572,7 +1572,7 @@ float NowPlayingView::paintAboutCredits(Canvas& c, float x, float y, float w) {
         for (const auto& s : cr->sources) names += (names.empty() ? L"" : L" · ") + toWide(s);
         // "KAYNAK" in the labels' mono, the names as they are written (no upper-casing of brand names).
         const std::wstring head = toUpperTr(tr(L"Kaynak"));
-        auto hl = gfx::makeLayout(head, type::monoLabel, 400);
+        auto hl = gfx::sharedLayout(head, type::monoLabel, 400);
         const gfx::TextMetrics hm = gfx::textMetrics(hl.Get());
         const float hw = std::ceil(hm.widthIncludingTrailingWhitespace) + 10;
         c.text(head, type::monoLabel, {x, y, hw, 18}, label.mulAlpha(fade), gfx::TextAlign::Leading, gfx::VAlign::Center);
@@ -1978,7 +1978,7 @@ void NowPlayingView::paintTrack(Canvas& c) {
         matchRect_ = {};
         if (t->id.rfind("local:", 0) != 0) {   // the user's own file: nothing was matched
             const std::wstring wrongMatch = tr(L"Yanlış eşleşme?");
-            auto wl = gfx::makeLayout(wrongMatch, type::caption, 400);
+            auto wl = gfx::sharedLayout(wrongMatch, type::caption, 400);
             const gfx::TextMetrics wm = gfx::textMetrics(wl.Get());
             matchRect_ = {mx + mw + 14, y - 1, std::ceil(wm.widthIncludingTrailingWhitespace) + 4, metaRect_.h + 2};
             c.text(wrongMatch, type::caption, matchRect_, hoverMatch_ ? accent().base : col.fgSecondary, gfx::TextAlign::Leading,

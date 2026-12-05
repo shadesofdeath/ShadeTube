@@ -487,7 +487,7 @@ void Canvas::text(std::wstring_view s, const TextStyle& style, const Rect& r, co
                   VAlign valign) {
     TextOptions o;
     o.align = align;
-    auto l = makeLayout(s, style, r.w, o);
+    auto l = sharedLayout(s, style, r.w, o);
     if (!l) return;
     float y = r.y;
     if (valign != VAlign::Top) {
