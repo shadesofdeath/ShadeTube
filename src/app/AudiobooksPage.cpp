@@ -60,10 +60,6 @@ namespace type = gfx::type;
 
 namespace {
 
-void repaint() {
-    if (auto* w = ctx().window) w->invalidate();
-}
-
 bool isCurrent(const std::string& id) {
     const auto* t = ctx().player ? ctx().player->current() : nullptr;
     return t && t->id == id;
