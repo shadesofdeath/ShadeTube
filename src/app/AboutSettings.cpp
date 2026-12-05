@@ -3,7 +3,7 @@
 // UI-thread state, the startup check and the rows. Installing is the setup's job (src/setup, ShadeTubeSetup.exe): a
 // portable copy offers no install here. Linux: the check and the version only; a package manager, Flathub or a new
 // AppImage updates the app, so a found release links to its page instead of "İndir ve kur" (no install rows either).
-#include "app/Features.h"
+// Android: "İndir ve kur" downloads the release's APK and hands it to the system's package installer, which asks.
 #include "app/HomeCustomize.h"
 #include "app/Installer.h"
 #include "app/SettingsWidgets.h"
@@ -35,7 +35,7 @@ enum class Phase { Idle, Checking, UpToDate, NoReleases, Failed, Available, Down
 
 // The release's package this copy can install in place (Linux: none, see the top).
 const updater::Asset* installable(const updater::Release& r) {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__ANDROID__)
     return updater::pickAsset(r);
 #else
     (void)r;
@@ -164,23 +164,30 @@ public:
         progress_ = p;
         invalidate();
     }
-    float preferredHeight(float w) override { return std::max(64.f, 22 + 20 + desc_.measure(w - controlsWidth() - 48).h + 18); }
+    // A phone: the texts at full width, the buttons on a row of their own under them.
+    static bool stacked() { return gfx::metrics::compact(); }
+    float textWidth(float w) const { return stacked() || buttons_.empty() ? w : w - controlsWidth() - 48; }
+    float preferredHeight(float w) override {
+        const float text = 22 + 20 + desc_.measure(textWidth(w)).h + 18;
+        return stacked() && !buttons_.empty() ? text + 40 + 16 : std::max(64.f, text);
+    }
     void layout() override {
         const Rect r = rect();
         float x = r.w;
+        const float y = stacked() ? r.h - 16 - 40 : r.h * 0.5f - 20;
         for (auto it = buttons_.rbegin(); it != buttons_.rend(); ++it) {
             const float bw = std::ceil((*it)->naturalWidth());
             x -= bw;
-            (*it)->setRect({x, r.h * 0.5f - 20, bw, 40});
+            (*it)->setRect({x, y, bw, 40});
             x -= 8;
         }
     }
     void paint(Canvas& c) override {
         const Rect r = rect();
         const auto& col = gfx::colors();
-        const float tw = r.w - controlsWidth() - 48;
+        const float tw = textWidth(r.w);
         c.text(title_, {r.x, r.y + 18, tw, 20}, col.fgPrimary);
-        c.text(desc_, {r.x, r.y + 40, tw, std::max(20.f, r.h - 52)}, col.fgSecondary);
+        c.text(desc_, {r.x, r.y + 40, tw, std::max(20.f, r.h - 52 - (stacked() && !buttons_.empty() ? 56 : 0))}, col.fgSecondary);
         c.hline(r.x, r.right(), r.bottom() - 1, col.hairSubtle);
         if (progress_ >= 0) c.fillRect({r.x, r.bottom() - 2, r.w * std::clamp(progress_, 0.f, 1.f), 2}, gfx::accent().base);
         paintChildren(c);
@@ -202,12 +209,26 @@ float downloadFraction() {
     return s.total > 0 ? static_cast<float>(static_cast<double>(s.done) / static_cast<double>(s.total)) : 0.f;
 }
 
+// A release without this platform's package.
+std::wstring noPackage(const std::wstring& version) {
+#ifdef __ANDROID__
+    return i18n::format(tr(L"ShadeTube {} yayımlandı; Android paketi henüz yok"), {version});
+#else
+    return i18n::format(tr(L"ShadeTube {} yayımlandı; Windows paketi henüz yok"), {version});
+#endif
+}
+
 std::wstring downloadText() {
     const auto& s = state();
     if (s.total > 0 && s.done >= s.total) return tr(L"İndirildi. Doğrulanıyor ve kuruluyor…");
     if (s.total > 0)   // "%42 · 12,3 / 45,6 MB. …": percent, downloaded, size (with its unit)
-        return i18n::format(tr(L"%{} · {} / {}. Bitince ShadeTube kapanıp yeni sürümle açılır; çalma sırası korunur."),
-                            {std::to_wstring(s.done * 100 / s.total), megabytes(s.done, false), megabytes(s.total)});
+        return i18n::format(
+#ifdef __ANDROID__
+            tr(L"%{} · {} / {}. Bitince Android güncellemeyi onaylamanı ister."),
+#else
+            tr(L"%{} · {} / {}. Bitince ShadeTube kapanıp yeni sürümle açılır; çalma sırası korunur."),
+#endif
+            {std::to_wstring(s.done * 100 / s.total), megabytes(s.done, false), megabytes(s.total)});
     return i18n::format(tr(L"{} indirildi…"), {megabytes(s.done)});
 }
 
@@ -219,7 +240,7 @@ void startUpdate();
 // Windows package offers nothing to install: quiet at startup, a plain note when the user asked.
 void announce(bool manual) {
     const std::wstring version = toWide(state().release.version);
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__ANDROID__)
     // Linux: the release page (its notes and packages); updating is the package manager's / Flathub's job.
     if (auto* w = ctx().window; w && w->isShown() && !state().release.htmlUrl.empty())
         ui::Toasts::show(w, i18n::format(tr(L"ShadeTube {} yayımlandı"), {version}), ui::ToastKind::Info, tr(L"Sürüm sayfası"),
@@ -228,7 +249,7 @@ void announce(bool manual) {
     return;
 #endif
     if (!installable(state().release)) {
-        if (manual) toast(i18n::format(tr(L"ShadeTube {} yayımlandı; Windows paketi henüz yok"), {version}));
+        if (manual) toast(noPackage(version));
         return;
     }
     if (auto* w = ctx().window; w && w->isShown())
@@ -294,7 +315,7 @@ void startUpdate() {
     const updater::Release release = s.release;
     const updater::Asset* asset = installable(release);
     if (!asset) {   // e.g. a stale toast action
-        toast(i18n::format(tr(L"ShadeTube {} yayımlandı; Windows paketi henüz yok"), {toWide(release.version)}));
+        toast(noPackage(toWide(release.version)));
         return;
     }
     s.phase = Phase::Downloading;
@@ -332,10 +353,18 @@ void startUpdate() {
                 refreshUpdateRow();
                 return;
             }
+#ifdef __ANDROID__
+            // The system's installer asks now; installing stops this process (the next start is the new version).
+            ST_LOG_INFO("update", "{} handed to the package installer", release.version);
+            s.phase = Phase::Available;
+            s.cancel.reset();
+            refreshUpdateRow();
+#else
             // The new exe is in place (the old one is parked and recorded until the next start): restart into it.
             ST_LOG_INFO("update", "{} installed, restarting", release.version);
             installer::launchAfterExit(target, L"--updated");
             quitApp();
+#endif
         });
 }
 
@@ -427,6 +456,9 @@ void buildUpdateRow(ui::Column* c) {
 #ifdef _WIN32
         desc += asset ? tr(L"İndirilen dosya doğrulanır; ShadeTube kapanıp yeni sürümle açılır, çalma sırası korunur.")
                       : tr(L"Bu sürümde Windows paketi yok.");
+#elif defined(__ANDROID__)
+        desc += asset ? tr(L"İndirilen dosya doğrulanır; ardından Android güncellemeyi onaylamanı ister.")
+                      : tr(L"Bu sürümde Android paketi yok.");
 #else
         desc += tr(L"Linux'ta güncellemeyi paket yöneticin, Flathub ya da sürüm sayfasındaki yeni AppImage yapar.");
 #endif
@@ -463,7 +495,7 @@ void buildUpdateRow(ui::Column* c) {
     case Phase::NoReleases: desc = i18n::format(tr(L"GitHub'da henüz yayımlanmış bir sürüm yok. {}"), {last}); break;
     case Phase::Failed: desc = i18n::format(tr(L"Denetlenemedi: {}"), {s.error}); break;
     default:
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__ANDROID__)
         desc = i18n::format(tr(L"Yeni sürümler GitHub'da yayımlanır; bulunduğunda indirilip doğrulanır ve tek tıkla kurulur. {}"), {last});
 #else
         desc = i18n::format(tr(L"Yeni sürümler GitHub'da yayımlanır; bulunduğunda haber verilir. {}"), {last});
@@ -522,7 +554,6 @@ void initUpdater() {
     ctx().persistHooks.push_back([] {
         if (const auto& cancel = state().cancel) cancel->cancel();
     });
-    if (!features::updater) return;
     // Automatic check: once, ~20 s after startup (off the startup path), at most once a day.
     ctx().housekeepingHooks.push_back([] {
         auto& s = state();
@@ -556,7 +587,6 @@ void buildAboutSection(ui::Column* c, const std::function<void()>& rebuild) {
                      tr(L"ShadeTube reklamsız, ücretsiz ve tek bir geliştiricinin emeği. Gelişmeye devam etmesi için bir kahve "
                         L"ısmarlayabilirsin."))
         ->button(ButtonKind::Secondary, tr(L"Destek ol"), "coffee", [] { home::openSupportPage(); });
-    if (!features::updater) return;   // ponytail: an APK update would go through the package installer
     settingsToggle(c, tr(L"Güncellemeleri otomatik denetle"),
                    tr(L"Açılışta, günde en fazla bir kez GitHub'daki yeni sürümlere bakılır. Yalnızca sürüm bilgisi istenir."),
                    Settings::get().updateCheck, [](bool v) { Settings::get().updateCheck = v; });

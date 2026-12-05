@@ -108,6 +108,29 @@ User data follows the Linux layout (`~/.local/share/ShadeTube`, `~/.config/Shade
 `~/.local/state/ShadeTube/logs`). Run it from the `.app`: Now Playing, the menu bar icon and the window list use its
 bundle identifier.
 
+### Android
+
+Android (arm64-v8a, Android 10+) builds the Linux sources with the NDK (r27) and the C/C++ libraries built statically
+by vcpkg (`android/vcpkg.json`, `android/triplets`); the activity around them is plain Java
+(`android/app/src/main/java`), packed without Gradle. Android-only code lives in `*_android.cpp` files,
+`src/core/android/` (stand-ins for system headers Android lacks: GTK, libsecret, a newer librsvg / ICU) and
+`app/Features.h` (what a phone does not offer). Below 600 DIPs the layout is the phone's (`gfx::metrics::compact()`:
+the bottom navigation, the stacked page headers).
+
+```sh
+# once: the SDK (ANDROID_HOME, default ~/Android/Sdk) with ndk;27.2.12479018, platforms;android-35, build-tools;35.0.0;
+# vcpkg (VCPKG_ROOT, default ~/vcpkg); a JDK 17+
+tools/build-android.sh deps                 # the libraries: ~1 h the first time -> build/android/vcpkg
+tools/build-android.sh lib Release          # libshadetube.so
+tools/build-android.sh apk Release          # -> build/android/ShadeTube-release.apk (debug key without ST_ANDROID_KEYSTORE)
+adb install -r build/android/ShadeTube-release.apk; adb logcat -s ShadeTube
+```
+
+A release is signed with the project's key (`ST_ANDROID_KEYSTORE`, `ST_ANDROID_KEY_ALIAS`, `ST_ANDROID_KEY_PASS`;
+Android installs an update only with the key the app was first installed with). The `android.yml` workflow builds the
+APK on every change and, on tags, uploads the signed one (repository secrets `ANDROID_KEYSTORE`, the .jks in base64,
+and `ANDROID_KEY_PASS`).
+
 ## 2. Repository layout
 
 ```
@@ -916,6 +939,12 @@ songs named in the title) qualify. A SoundCloud stand-in plays for this time onl
   verifies it (PE x64 GUI, `ProductName` "ShadeTube", `ProductVersion` == the release tag's version) and swaps it
   in (the old exe is parked as `ShadeTube.old.exe`, rolled back on failure). Leftovers are recorded in
   `update-leftovers.txt` before they exist and removed on the next start. The app restarts with the queue kept.
+- **Android updater**: the same check; *Download and install* takes `ShadeTube-<ver>-android.apk` only, downloads it
+  into the cache, applies the same SHA-256 checks and hands it to the system's package installer
+  (`MainActivity.installApk`, a `PackageInstaller` session; `REQUEST_INSTALL_PACKAGES`). Android asks the user (the
+  first time also to allow installs from ShadeTube), checks that the APK carries the installed app's signature and
+  replaces the app; the next start deletes the APK. Linux and macOS only announce a release (their package managers
+  update).
 
 ### 3.12 Crash reports
 
@@ -6814,6 +6843,11 @@ change), `--installed` / `--updated` (notice after an install or update; the set
    artifact (`shadetube-macos-arm64`), or build them on a Mac with the oldest macOS they should run on (1, macOS:
    `build-mac.sh Release`, `bundle-app.sh`, `make-dmg.sh`). Upload both to the same release and add the `sha256:`
    line to the notes.
+9. **Android**: push the tag and take `ShadeTube-x.y.z-android.apk` and its `.sha256` from the `android.yml` run's
+   artifact (`shadetube-android`; signed with the project's key when the repository has the `ANDROID_KEYSTORE` /
+   `ANDROID_KEY_PASS` secrets, otherwise a debug-key build that is not for release), or build it locally (1, Android).
+   Upload both to the same release and add the `sha256:` line to the notes: the app's updater installs that APK and,
+   when the notes list hashes, accepts it only if its hash is among them.
 
 The in-app updater rejects a release whose tag differs from the exe's `ProductVersion`, and a download whose SHA-256
 differs from GitHub's asset digest or from the `sha256:` line in the notes.

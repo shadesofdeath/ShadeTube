@@ -10,6 +10,9 @@
 #include "core/Log.h"
 #include "core/Paths.h"
 #include "core/Utf.h"
+#ifdef __ANDROID__
+#include "core/Android.h"
+#endif
 
 #include <nlohmann/json.hpp>
 
@@ -349,6 +352,13 @@ Release parseRelease(std::string_view json) {
 }
 
 const Asset* pickAsset(const Release& r) {
+#ifdef __ANDROID__
+    // Android: the release's APK, ShadeTube-<ver>-android.apk (.github/workflows/android.yml), and nothing else.
+    const std::string apk = "shadetube-" + lower(r.version) + "-android.apk";
+    for (const auto& a : r.assets)
+        if (lower(a.name) == apk) return &a;
+    return nullptr;
+#endif
     const std::string exact = "shadetube-" + lower(r.version) + "-win64.zip";
     const Asset *zip = nullptr, *exe = nullptr;
     for (const auto& a : r.assets) {
@@ -856,13 +866,55 @@ bool cleanupAfterUpdate(const fs::path& exe, int timeoutMs) {
     }
 }
 #else
-// Linux: no in-app install (see the top); the About page never offers it.
+// Linux: no in-app install (see the top); the About page never offers it. Android: no exe either; the APK goes to the
+// system's package installer (below).
 void verifyExe(const fs::path&, std::string_view) { fail(std::string("in-app update is not available on Linux")); }
 fs::path swapExe(const fs::path&, const fs::path&) { fail(std::string("in-app update is not available on Linux")); }
+#ifdef __ANDROID__
+namespace {
+fs::path apkPath() { return paths::cacheDir() / "update.apk"; }
+} // namespace
+
+// The APK into the cache, checked against the asset's digest and the notes' sha256 lines as on Windows, then handed to
+// MainActivity.installApk (a PackageInstaller session): Android asks the user, checks that the APK is signed with the
+// installed app's key and replaces the app, which stops this process. `target` (an exe) means nothing here.
+void downloadAndInstall(const Release& release, const fs::path&, const ProgressFn& progress, const CancelToken& cancel) {
+    const Asset* asset = pickAsset(release);
+    if (!asset) fail(tr(L"Bu sürümde Android paketi yok."));
+    const fs::path apk = apkPath();
+    std::error_code ec;
+    fs::create_directories(apk.parent_path(), ec);
+    try {
+        writeFile(apk, {});
+        ST_LOG_INFO("update", "downloading {} ({} bytes) from {}", asset->name, asset->size, asset->url);
+        download(asset->url, apk, progress, cancel);
+        const std::string hash = sha256File(apk);
+        if (!asset->sha256.empty() && hash != asset->sha256) fail(tr(L"İndirilen dosyanın SHA-256 özeti GitHub'dakiyle tutmuyor."));
+        if (!release.notesSha256.empty() && std::find(release.notesSha256.begin(), release.notesSha256.end(), hash) == release.notesSha256.end())
+            fail(tr(L"İndirilen dosyanın SHA-256 özeti sürüm notlarındakiyle tutmuyor."));
+        if (cancel.isCancellationRequested()) throw Cancelled();
+        JNIEnv* env = android::env();
+        jstring path = android::newString(env, apk.string());
+        const std::string error = android::callString("installApk", "(Ljava/lang/String;)Ljava/lang/String;", path);
+        env->DeleteLocalRef(path);
+        if (!error.empty()) fail(std::string(error));
+    } catch (...) {
+        fs::remove(apk, ec);
+        throw;
+    }
+}
+
+// The installed update's APK (or a refused one): it served its purpose.
+bool cleanupAfterUpdate(const fs::path&, int) {
+    std::error_code ec;
+    return fs::remove(apkPath(), ec);
+}
+#else
 void downloadAndInstall(const Release&, const fs::path&, const ProgressFn&, const CancelToken&) {
     fail(std::string("in-app update is not available on Linux"));
 }
 bool cleanupAfterUpdate(const fs::path&, int) { return false; }
+#endif
 #endif
 
 } // namespace st::app::updater

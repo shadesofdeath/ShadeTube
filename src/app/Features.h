@@ -10,7 +10,6 @@ inline constexpr bool kDesktop = true;
 #endif
 
 inline constexpr bool windows = kDesktop;        // the mini player, the tray, start at login, global shortcuts
-inline constexpr bool updater = kDesktop;        // the app updates itself (Android: the store / the package installer)
 inline constexpr bool fileDialogs = kDesktop;    // open / save dialogs, and opening a folder in a file manager
 inline constexpr bool outputDevice = kDesktop;   // a choice of output device and of what calls do (Android routes both)
 inline constexpr bool appVolume = kDesktop;      // the app's own volume (Android: the system's media volume)
