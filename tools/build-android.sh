@@ -63,7 +63,7 @@ apk() {
     mkdir -p "$stage/classes" "$stage/res/mipmap-xxxhdpi" "$stage/res/mipmap-xxhdpi" "$stage/root/lib/arm64-v8a"
 
     # The activity.
-    javac --release 17 -nowarn -classpath "$jar" -d "$stage/classes" \
+    javac --release 17 -encoding UTF-8 -nowarn -classpath "$jar" -d "$stage/classes" \
         $(find "$ROOT/android/app/src/main/java" -name '*.java')
     "$bt/d8" --min-api $API --lib "$jar" --output "$stage/root" $(find "$stage/classes" -name '*.class')
 
