@@ -119,7 +119,6 @@ const worldmap::Country* WorldMapView::countryAt(gfx::Point p) const {
 }
 
 gfx::Color WorldMapView::fillOf(const worldmap::CountryTotal* t) const {
-    const auto& col = colors();
     if (!t || data_.maxMs <= 0 || t->listenedMs <= 0) return land();
     // The heatmap's scale: square root, so a country with a little stays visible next to the top one.
     const float v = std::sqrt(static_cast<float>(t->listenedMs) / static_cast<float>(data_.maxMs));

@@ -228,15 +228,16 @@ ShadeTube/
 │   setup/       ShadeTubeSetup.exe  the setup (3.57): st_setup_core (Payload, SetupArgs, SetupEngine), setup_pack (the
 │                                build-host packer), SetupUi + main
 └─ tests/                        console test programs (not shipped, see 5.2): accounts, altsource, artistinfo, audio,
-                                 audiobooks, audiocache, audiodsp, autoeq, automix, blend, browse, cast, codecs, collections,
-                                 contentfilter, credits, crossfeed, daylist, downloads, gpuloss, headers, history, homecontrols, icons,
-                                 jam, key, library, links, lists, liveaudio, localfiles, lyrics, lyricsview, matching,
-                                 memory, micro, miniplayer, musicbrainz, network, newreleases, nowplaying, pagetx,
-                                 playback, podcasts, popups, preview, proxy, queues, queueundo, radio, recognize,
-                                 remote, review, rules, scrobble, scroll, services, setup, shortcuts, smartlists,
-                                 smartshuffle, smtc, songnotify, sponsorblock, spotify, stations, stats, sync, tags,
-                                 tempo, textedit, theme, updater, userdata, video, visualizer, winshell, worldmap,
-                                 ytmusic, ytstreams
+                                 audiobooks, audiocache, audiodsp, autoeq, automix, blend, browse, cast, codecs,
+                                 collections, contentfilter, coreport, credits, crossfeed, daylist, desktop, downloads,
+                                 gpuloss, headers, history, homecontrols, icons, jam, key, library, links, lists,
+                                 liveaudio, localfiles, localscan, login, lyrics, lyricsview, matching, memory, micro,
+                                 miniplayer, musicbrainz, network, newreleases, nowplaying, pagetx, playback, podcasts,
+                                 popups, preview, proxy, queues, queueundo, radio, recognize, remote, review, rules,
+                                 scrobble, scroll, services, setup, shortcuts, smartlists, smartshuffle, smtc,
+                                 songnotify, sponsorblock, spotify, stations, stats, streamquality, sync, tags, tempo,
+                                 textedit, theme, uiport, updater, userdata, video, visualizer, winshell, worldmap,
+                                 ytmhistory, ytmsync, ytmusic, ytstreams
 ```
 
 The original design package (`ShadeTube-Design/`: specs, tokens, screens) is **not part of the repository**.
