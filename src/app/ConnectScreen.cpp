@@ -53,9 +53,9 @@ void explore(const char* catalog) {
 ConnectScreen::ConnectScreen()
     : brand_(L"ShadeTube", type::body.withSize(20).withWeight(700)),
 #ifdef _WIN32
-      tag_(toUpperTr(tr(L"SPOTUBE MANTIĞI · NATIVE · DIRECT2D")), type::monoLabel),
+      tag_(toUpperTr(tr(L"NATIVE · DIRECT2D")), type::monoLabel),
 #else
-      tag_(toUpperTr(tr(L"SPOTUBE MANTIĞI · NATIVE · GTK 4 · CAIRO")), type::monoLabel),   // the window and renderer
+      tag_(toUpperTr(tr(L"NATIVE · GTK 4 · CAIRO")), type::monoLabel),   // the window and renderer
 #endif
       title1_(heroLine(0), type::displayL), title2_(heroLine(1), type::displayL.withWeight(300)),
       subtitle_(tr(L"Spotify kitaplığın, çalma listelerin ve aramaların burada. Sesler YouTube'dan akar — "
