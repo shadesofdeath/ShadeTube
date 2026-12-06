@@ -46,7 +46,18 @@ bool sendAll(SOCKET s, const char* data, size_t size) {
     return true;
 }
 
-// "bytes=a-b" -> [a, b] within `total`; false = not satisfiable; `has` = a range was asked for.
+
+std::string peerOf(SOCKET s) {
+    sockaddr_in a{};
+    SockLen len = sizeof a;
+    if (getpeername(s, reinterpret_cast<sockaddr*>(&a), &len) != 0) return {};
+    char buf[INET_ADDRSTRLEN] = {};
+    inet_ntop(AF_INET, &a.sin_addr, buf, sizeof buf);
+    return buf;
+}
+
+} // namespace
+
 bool parseRange(const std::string& header, int64_t total, int64_t& first, int64_t& last, bool& has) {
     has = false;
     first = 0;
@@ -69,17 +80,6 @@ bool parseRange(const std::string& header, int64_t total, int64_t& first, int64_
     if (!b.empty()) last = std::min<int64_t>(std::strtoll(b.c_str(), nullptr, 10), total - 1);
     return first >= 0 && first < total && last >= first;
 }
-
-std::string peerOf(SOCKET s) {
-    sockaddr_in a{};
-    SockLen len = sizeof a;
-    if (getpeername(s, reinterpret_cast<sockaddr*>(&a), &len) != 0) return {};
-    char buf[INET_ADDRSTRLEN] = {};
-    inet_ntop(AF_INET, &a.sin_addr, buf, sizeof buf);
-    return buf;
-}
-
-} // namespace
 
 int64_t BytesResource::read(int64_t offset, uint8_t* dst, size_t size) {
     if (offset < 0) return -1;

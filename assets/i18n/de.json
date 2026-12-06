@@ -3475,5 +3475,11 @@
   "Müzik çalarken pencerenin kenarında, vurgu renginde yumuşak bir ışık dolaşır.": "Während Musik läuft, wandert ein sanftes Licht in der Akzentfarbe am Fensterrand entlang.",
   "Köşe yuvarlaklığı": "Eckenrundung",
   "Kartların, kapakların, menülerin ve pencerelerin köşeleri: 0 keskin, 2 varsayılan, 8 yuvarlak. Düğmeler ve anahtarlar hap biçiminde kalır. Pencerenin kendi köşeleri sistemin izin verdiği en büyük yuvarlaklığa kadar çıkar.": "Die Ecken von Karten, Covern, Menüs und Fenstern: 0 eckig, 2 Standard, 8 rund. Schaltflächen und Schalter bleiben pillenförmig. Die Ecken des Fensters selbst werden höchstens so rund, wie das System es erlaubt.",
-  "{} px": "{} px"
+  "{} px": "{} px",
+  "Bu tarayıcıda çal": "In diesem Browser abspielen",
+  "Bu tarayıcıda çalıyor": "Läuft in diesem Browser",
+  "Şarkılar bilgisayardan bu tarayıcıya gelir ve burada çalar": "Die Songs kommen vom Computer in diesen Browser und laufen hier",
+  "Sesi başlatmak için oynat düğmesine dokun": "Tippe auf Abspielen, um den Ton zu starten",
+  "Kodu kopyala": "Code kopieren",
+  "Kod kopyalandı": "Code kopiert"
 }

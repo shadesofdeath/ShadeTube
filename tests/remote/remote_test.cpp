@@ -212,6 +212,18 @@ static void testSse() {
 
 static void testAuth() {
     std::printf("auth:\n");
+    // Pairing codes: 8 characters of Crockford's base32, typed loosely.
+    {
+        const std::string c = pairingCode();
+        CHECK(c.size() == 8 && c.find_first_not_of("0123456789ABCDEFGHJKMNPQRSTVWXYZ") == std::string::npos);
+        CHECK(pairingCode() != c);
+        CHECK(normalizePairingCode("7kq2-m9xd") == "7KQ2M9XD");
+        CHECK(normalizePairingCode(" 7KQ2 M9XD ") == "7KQ2M9XD");
+        CHECK(normalizePairingCode("IL0O-ABCD") == "1100ABCD");   // I / L read as 1, O as 0
+        CHECK(normalizePairingCode("7KQ2M9X").empty() && normalizePairingCode("7KQ2M9XDE").empty());
+        CHECK(normalizePairingCode("7KQ2_M9XD").empty() && normalizePairingCode("7KQ2M9XU").empty());
+        CHECK(formatPairingCode("7KQ2M9XD") == "7KQ2-M9XD");
+    }
     CHECK(sha256Hex("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     CHECK(sha256Hex("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
     const uint8_t v[] = {0xfb, 0xff, 0x00, 0x10};
@@ -249,9 +261,10 @@ static void testAuth() {
         DeviceStore store(file);
         store.load();
         const std::string secret = store.pairingSecret();
-        CHECK(secret.size() == 22);
+        CHECK(secret.size() == 8 && normalizePairingCode(secret) == secret);
         CHECK(fs::exists(file));
         CHECK(!store.pair("wrong-secret-wrong-sec", "x", 100));
+        CHECK(!store.pair("", "x", 100));
         CHECK(!store.pair("", "x", 100));
         auto p = store.pair(secret, "iPhone \xC2\xB7 Safari", 100);
         CHECK(p && p->token.size() == 43 && p->device.id.size() == 16 && p->device.tokenHash == sha256Hex(p->token));
@@ -269,7 +282,7 @@ static void testAuth() {
 
         // Rotation: the old secret stops working, paired devices stay.
         store.rotateSecret();
-        CHECK(store.pairingSecret() != secret && store.pairingSecret().size() == 22);
+        CHECK(store.pairingSecret() != secret && store.pairingSecret().size() == 8);
         CHECK(!store.pair(secret, "y", 300));
         CHECK(store.authenticate(token, 300));
         auto p2 = store.pair(store.pairingSecret(), "Android \xC2\xB7 Chrome", 400);
@@ -306,7 +319,7 @@ static void testAuth() {
         std::ofstream(file, std::ios::binary | std::ios::trunc) << "garbage";
         DeviceStore store(file);
         store.load();
-        CHECK(store.pairingSecret().size() == 22 && store.devices().empty());
+        CHECK(store.pairingSecret().size() == 8 && store.devices().empty());
     }
     {   // throttle
         Throttle::Config cfg;
@@ -499,6 +512,15 @@ static void testRouter() {
     CHECK(run(req("GET", "/api/nothing", {auth})).response.status == 404);
     // A token is needed for the cover too.
     CHECK(run(req("GET", "/api/cover/0123456789abcdef")).response.status == 401);
+    // The web player's media: no token (the path is the secret), the Range header handed on, odd paths refused.
+    const std::string media = "/media/0123456789abcdef0123456789abcdef/7.m4a";
+    o = run(req("GET", media, {{"range", "bytes=100-"}}));
+    CHECK(o.kind == Outcome::Kind::Async && calls.back().name == "media" && calls.back().arg == media.substr(6) &&
+          calls.back().body.value("range", "") == "bytes=100-");
+    CHECK(run(req("HEAD", media)).kind == Outcome::Kind::Async);
+    CHECK(run(req("POST", media)).response.status == 405);
+    CHECK(run(req("GET", "/media/short.m4a")).response.status == 404);
+    CHECK(run(req("GET", "/media/0123456789abcdef0123456789abcdef/../../7.m4a")).response.status == 404);
 
     // Throttling: 4 bad tokens from one peer block it (even with a good token), other peers are fine.
     for (int i = 0; i < 4; ++i) run(req("GET", "/api/state", {{"authorization", "Bearer bad"}}), "192.168.1.66");

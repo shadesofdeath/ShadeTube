@@ -10,7 +10,10 @@
 //   - CastRenderer (Chromecast, Google / Nest speakers, Android / Google TV): CASTV2 over TLS to port 8009 (or a
 //     group's port): connection / heartbeat / receiver / media namespaces, the Default Media Receiver (CC1AD845)
 //     launched on the first load, LOAD with music-track metadata, PLAY / PAUSE / SEEK / STOP, receiver volume, media
-//     status for state, position and the end (idleReason FINISHED).
+//     status for state, position and the end (idleReason FINISHED);
+//   - BrowserRenderer (the web player, issue #42): the phone remote page's <audio> element. Commands go as "player"
+//     events down that device's event stream (browser::setSink), the page answers with reports (browser::report) about
+//     its state, position, the end and errors. Its media comes from the phone remote's own /media/... route.
 //
 // Nothing is sent to a device before connect(); connect() itself only reads (UPnP: protocol list, volume, state;
 // Cast: the receiver's status). Standalone (no app headers): cast_test drives both against mock devices.
@@ -145,5 +148,32 @@ private:
     RendererStatus status_;
     std::atomic<bool> lostReported_{false};
 };
+
+// The web player's side channel (Kind::Browser). Thread-safe.
+namespace browser {
+
+// How a command reaches the page: the remote device's id and the JSON of one "player" event. Set by the app.
+void setSink(std::function<void(const std::string& remoteDevice, const std::string& json)> sink);
+
+struct Report {
+    std::string state;        // "loading", "playing", "paused", "idle", "ended" (the item played to its end), "error"
+    uint64_t tag = 0;         // the item it is about
+    int64_t positionMs = 0;
+    int64_t durationMs = 0;   // 0 = unknown
+    int volume = -1;          // 0..100, -1 = unknown
+    std::string message;      // error
+    bool format = false;      // error: the browser can't play the type (MEDIA_ERR_SRC_NOT_SUPPORTED)
+};
+// A report from the page of the device `deviceId` (Device::id); ignored when no renderer is open for it.
+void report(const std::string& deviceId, const Report& r);
+// The page came back (a reload): it gets what plays again, at the position now.
+void resync(const std::string& deviceId);
+// The load command (JSON) the page should be playing when it reports `tag`: "" when that is the current item (or
+// nothing plays). A page whose event stream dropped catches up through its reports this way.
+std::string pending(const std::string& deviceId, uint64_t tag);
+// The page went away (its event stream stayed closed): the renderer is lost.
+void gone(const std::string& deviceId);
+
+} // namespace browser
 
 } // namespace st::app::cast

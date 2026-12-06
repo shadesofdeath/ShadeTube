@@ -18,6 +18,7 @@
 #endif
 
 #include <algorithm>
+#include <cstring>
 #include <fstream>
 #include <iterator>
 #include <stdexcept>
@@ -30,7 +31,6 @@ using json = nlohmann::json;
 namespace {
 
 constexpr const char* kTag = "remote";
-constexpr size_t kSecretBytes = 16;   // 128 bits
 constexpr size_t kTokenBytes = 32;    // 256 bits
 
 #ifdef _WIN32
@@ -149,6 +149,41 @@ std::string randomToken(size_t bytes) {
     return s;
 }
 
+namespace {
+constexpr char kCodeAlphabet[] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";   // Crockford's base32
+constexpr size_t kCodeLength = 8;
+} // namespace
+
+std::string pairingCode() {
+    uint8_t b[5] = {};
+    if (!fillRandom(b, sizeof b)) throw std::runtime_error("BCryptGenRandom failed");
+    uint64_t v = 0;
+    for (uint8_t x : b) v = (v << 8) | x;
+    secureZero(b, sizeof b);
+    std::string s(kCodeLength, '0');
+    for (size_t i = kCodeLength; i-- > 0; v >>= 5) s[i] = kCodeAlphabet[v & 31];
+    return s;
+}
+
+std::string normalizePairingCode(std::string_view typed) {
+    std::string s;
+    for (char c : typed) {
+        if (c == ' ' || c == '-' || c == '\t') continue;
+        if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
+        if (c == 'I' || c == 'L') c = '1';
+        else if (c == 'O') c = '0';
+        if (!std::strchr(kCodeAlphabet, c) || c == '\0') return {};
+        s += c;
+        if (s.size() > kCodeLength) return {};
+    }
+    return s.size() == kCodeLength ? s : std::string();
+}
+
+std::string formatPairingCode(std::string_view code) {
+    if (code.size() != kCodeLength) return std::string(code);
+    return std::string(code.substr(0, 4)) + "-" + std::string(code.substr(4));
+}
+
 std::string sha256Hex(std::string_view data) {
     uint8_t digest[32]{};
     sha256(data, digest);
@@ -238,8 +273,8 @@ void DeviceStore::load() {
     } catch (const std::exception& e) {
         ST_LOG_WARN(kTag, "load failed: {}", e.what());
     }
-    if (secret_.size() < 22) {   // missing or not a 128-bit secret
-        secret_ = randomToken(kSecretBytes);
+    if (secret_.empty() || normalizePairingCode(secret_) != secret_) {   // missing, or a long code from before 0.17
+        secret_ = pairingCode();
         saveLocked();
     }
     ST_LOG_INFO(kTag, "{} paired device(s)", devices_.size());
@@ -280,7 +315,7 @@ std::string DeviceStore::pairingSecret() const {
 
 void DeviceStore::rotateSecret() {
     std::lock_guard lock(mu_);
-    std::string old = std::exchange(secret_, randomToken(kSecretBytes));
+    std::string old = std::exchange(secret_, pairingCode());
     wipe(old);
     saveLocked();
     ST_LOG_INFO(kTag, "pairing code renewed");
@@ -288,7 +323,8 @@ void DeviceStore::rotateSecret() {
 
 std::optional<DeviceStore::Paired> DeviceStore::pair(std::string_view secret, std::string name, int64_t nowUnix) {
     std::lock_guard lock(mu_);
-    if (secret_.empty() || !constantTimeEquals(secret, secret_)) return std::nullopt;
+    const std::string typed = normalizePairingCode(secret);
+    if (secret_.empty() || typed.empty() || !constantTimeEquals(typed, secret_)) return std::nullopt;
     Paired p;
     p.token = randomToken(kTokenBytes);
     p.device.id = hexId(8);

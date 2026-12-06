@@ -1292,9 +1292,12 @@ responses, SSE framing), `RemoteAuth` (pairing secret, device tokens, throttle),
   idle connections close after 30 s, an API answer the app doesn't give within 25 s: 504, a stream that stops reading
   (512 KB backlog) is dropped. The Host header must be an IPv4 literal or `localhost` (DNS rebinding). The first
   `listen` on all interfaces makes Windows Firewall ask (the section says to allow private networks).
-- **Pairing**: `remote.dat` (DPAPI) holds a 128-bit pairing secret and the devices. The QR code (`external/qrcodegen`,
+- **Pairing**: `remote.dat` (DPAPI) holds the pairing code and the devices. The code is 8 characters of Crockford's
+  base32 (40 random bits, shown as `7KQ2-M9XD`; typed in any case, with or without the dash, I / L as 1 and O as 0),
+  short enough to type or paste ("Kodu kopyala" copies it, e.g. for a phone with Handoff's Universal Clipboard);
+  guessing it is held off by the throttle below. A longer secret from an older `remote.dat` is replaced at load. The QR code (`external/qrcodegen`,
   ECC M, drawn dark on white in both themes with a 4-module quiet zone, every module a whole number of device pixels
-  on pixel edges) encodes `http://<LAN IPv4>:<port>/#p=<secret>`; the fragment never reaches the server or a Referer.
+  on pixel edges) encodes `http://<LAN IPv4>:<port>/#p=<code>`; the fragment never reaches the server or a Referer.
   The page posts it once to `/api/pair` and gets its own 256-bit device token (kept in `localStorage`); only the
   token's SHA-256 is stored, compared in constant time against every device. The secret can also be typed on the
   page. "Yeni bağlantı kodu" rotates the secret (paired phones stay); "Bağlantıyı kes" revokes one device and drops its
@@ -1331,6 +1334,29 @@ responses, SSE framing), `RemoteAuth` (pairing secret, device tokens, throttle),
 - **Covers**: http(s) images load straight from their hosts; a `file:///` cover the app extracted itself (local files,
   downloads, local playlists) is registered under a hash handle and served by `/api/cover/<handle>` with the token
   (read on a worker, ≤ 8 MB, image types only); the page fetches it with the header and shows a blob URL.
+- **Web player** (issue #42, "Bu tarayıcıda çal" under Now playing): the page itself plays the songs. The tab becomes
+  a cast device (`cast::Kind::Browser`, `BrowserRenderer` in `app/CastRenderer.cpp`), so `CastOutput` and the player
+  work as with a Chromecast: the PC keeps the queue, resolving, the song cache, likes and lyrics, and the PC's speakers
+  go quiet. Commands go down that device's event stream as `player` events for the tab (`Server::sendTo`: in order,
+  never coalesced): `load` (tag, URL, type, start, autoplay, title / artist / album / cover), `play`, `pause`, `seek`,
+  `volume`, `stop`, `close`, and `next` (the queued next item: the tab starts it itself when the current one
+  ends, without a round trip, so a locked phone plays on; its report with the new tag is the gapless advance). The tab answers with `webStatus` reports (state, position, duration, volume, `ended`,
+  `error` with "format" for MEDIA_ERR_SRC_NOT_SUPPORTED) on its `<audio>` element's events and every 10 s; a report
+  about an item that isn't current gets the current `load` back, so a tab whose stream dropped (a locked phone)
+  catches up. The audio comes through the PC: YouTube's stream URLs are bound to the address that asked for them.
+  The media server (`MediaServer`) only keeps the items, on 127.0.0.1; the remote serves them at
+  `/media/<token>/<n>.<ext>` (no device token: an `<audio>` element can't send one, and the random per-run token is
+  only told to a paired device), at most 2 MB per answer (206 with Content-Range; the element asks for the rest),
+  read on a thread of its own (at most 8). What the tab plays comes from `canPlayType` (mp4/AAC, WebM/Opus, MP3,
+  FLAC, Ogg, WAV): the stream as it is when it can, otherwise decoded to WAV. Stations are handed over by their own
+  URL (`.pls` / `.m3u` and HLS are refused, as for DLNA). A tap on the button plays 0.1 s of silence first, so later
+  commands may start the sound (autoplay rules); Media Session gives the lock screen title, cover, play / pause,
+  next / previous and seeking. The tab id lives in `sessionStorage`: a reload asks for what plays again at its
+  position. The stream stays open while the tab is hidden; turning the button off puts playback back on the PC,
+  paused; the PC's device picker ("Bu bilgisayar") takes it back too; a tab that hasn't reported for 3 minutes is
+  given up. Not applied in the browser: the equalizer, normalization, crossfade, speed; iOS doesn't let a
+  page set the volume. Outside the home network the remote needs a way in that keeps the Host an IPv4 literal (a VPN
+  such as Tailscale or WireGuard); the server speaks plain HTTP and isn't meant to face the internet.
 
 ### 3.24 Listen together (Jam)
 

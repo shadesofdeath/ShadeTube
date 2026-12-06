@@ -21,7 +21,7 @@ namespace st::app::cast {
 
 // ---- devices ---------------------------------------------------------------------------------------------------------
 
-enum class Kind { Cast, Dlna, Sonos };
+enum class Kind { Cast, Dlna, Sonos, Browser };   // Browser: the phone remote page as the web player
 enum class Look { Tv, Speaker, Group };   // the picker's icon
 
 struct Device {
@@ -38,9 +38,14 @@ struct Device {
     std::string avTransportUrl;
     std::string renderingControlUrl;
     std::string connectionManagerUrl;
+    // Browser: the paired remote device whose event stream carries the commands, the page's tab id and the audio
+    // types its <audio> element plays.
+    std::string remoteDevice;
+    std::string tab;
+    std::vector<std::string> accepts;
 };
 
-const char* kindName(Kind k);   // "Chromecast" / "DLNA" / "Sonos" (brand names: not translated)
+const char* kindName(Kind k);   // "Chromecast" / "DLNA" / "Sonos" / "Web" (brand names: not translated)
 
 // ---- XML -------------------------------------------------------------------------------------------------------------
 

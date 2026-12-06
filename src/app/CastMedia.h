@@ -42,6 +42,10 @@ private:
     std::string bytes_, type_;
 };
 
+// A Range header ("bytes=a-b", "a-", "-n"; the first range only) within `total` bytes -> [first, last]. False = not
+// satisfiable (416); `has` = a range was asked for (otherwise the whole thing).
+bool parseRange(const std::string& header, int64_t total, int64_t& first, int64_t& last, bool& has);
+
 class MediaServer {
 public:
     struct Request {   // what the log hook sees
@@ -65,6 +69,9 @@ public:
 
     // The URL a device fetches `r` at ("http://192.168.1.20:51234/<token>/7.m4a").
     std::string publish(std::shared_ptr<Resource> r, const std::string& ext);
+    // The item at a path ("/<token>/<n>.<ext>", as in its URL); null = none. The phone remote serves the web player's
+    // items from it (its /media/... route) instead of this server's own socket.
+    std::shared_ptr<Resource> resource(const std::string& path) const { return find(path); }
     // Cancels and forgets an item (its open connections end).
     void unpublish(const std::string& url);
     // Forgets every item except the URLs given.

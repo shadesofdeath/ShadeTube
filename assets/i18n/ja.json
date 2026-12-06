@@ -3124,5 +3124,11 @@
   "Müzik çalarken pencerenin kenarında, vurgu renginde yumuşak bir ışık dolaşır.": "音楽の再生中、アクセントカラーのやわらかな光がウインドウの縁をめぐります。",
   "Köşe yuvarlaklığı": "角の丸み",
   "Kartların, kapakların, menülerin ve pencerelerin köşeleri: 0 keskin, 2 varsayılan, 8 yuvarlak. Düğmeler ve anahtarlar hap biçiminde kalır. Pencerenin kendi köşeleri sistemin izin verdiği en büyük yuvarlaklığa kadar çıkar.": "カード、カバー、メニュー、ウインドウの角：0 は直角、2 は既定、8 は丸め。ボタンとスイッチは錠剤形のままです。ウインドウそのものの角は、システムが許す最大の丸みまでになります。",
-  "{} px": "{} px"
+  "{} px": "{} px",
+  "Bu tarayıcıda çal": "このブラウザで再生",
+  "Bu tarayıcıda çalıyor": "このブラウザで再生中",
+  "Şarkılar bilgisayardan bu tarayıcıya gelir ve burada çalar": "曲はコンピューターからこのブラウザに届き、ここで再生されます",
+  "Sesi başlatmak için oynat düğmesine dokun": "再生をタップすると音が出ます",
+  "Kodu kopyala": "コードをコピー",
+  "Kod kopyalandı": "コードをコピーしました"
 }

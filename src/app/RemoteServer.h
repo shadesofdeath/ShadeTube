@@ -72,6 +72,8 @@ public:
     // ticks excepted). Events of a name still waiting for the thread are replaced.
     void broadcast(const std::string& event, std::string data);
     std::string latest(const std::string& event) const;   // "" = none yet
+    // An event for the streams of one device only (the web player's commands): sent in order, never coalesced or kept.
+    void sendTo(const std::string& deviceId, const std::string& event, std::string data);
     // A revoked device: its streams and connections are closed.
     void dropDevice(const std::string& deviceId);
     size_t streamCount() const { return streams_.load(); }

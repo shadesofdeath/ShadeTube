@@ -3124,5 +3124,11 @@
   "Müzik çalarken pencerenin kenarında, vurgu renginde yumuşak bir ışık dolaşır.": "음악이 재생되는 동안 강조 색의 은은한 빛이 창 가장자리를 따라 돌아요.",
   "Köşe yuvarlaklığı": "모서리 둥글기",
   "Kartların, kapakların, menülerin ve pencerelerin köşeleri: 0 keskin, 2 varsayılan, 8 yuvarlak. Düğmeler ve anahtarlar hap biçiminde kalır. Pencerenin kendi köşeleri sistemin izin verdiği en büyük yuvarlaklığa kadar çıkar.": "카드, 커버, 메뉴, 창의 모서리: 0은 각지게, 2는 기본, 8은 둥글게. 버튼과 스위치는 알약 모양 그대로예요. 창 자체의 모서리는 시스템이 허용하는 만큼까지만 둥글어져요.",
-  "{} px": "{} px"
+  "{} px": "{} px",
+  "Bu tarayıcıda çal": "이 브라우저에서 재생",
+  "Bu tarayıcıda çalıyor": "이 브라우저에서 재생 중",
+  "Şarkılar bilgisayardan bu tarayıcıya gelir ve burada çalar": "노래가 컴퓨터에서 이 브라우저로 전송되어 여기서 재생됩니다",
+  "Sesi başlatmak için oynat düğmesine dokun": "소리를 시작하려면 재생을 누르세요",
+  "Kodu kopyala": "코드 복사",
+  "Kod kopyalandı": "코드를 복사했습니다"
 }

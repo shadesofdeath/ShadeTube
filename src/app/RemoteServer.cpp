@@ -225,6 +225,7 @@ struct Server::Shared {
     sockaddr_in wakeAddr{};
     std::vector<std::pair<uint64_t, Response>> replies;
     std::vector<std::pair<std::string, std::string>> events;   // pending broadcasts, one per name (newest data)
+    std::vector<std::pair<std::string, std::string>> directed;   // pending sendTo(): device id, SSE frame (in order)
     std::vector<std::string> drops;
     std::vector<std::pair<std::string, std::string>> latest;   // newest data per event name
     std::vector<std::string> streamDevices;
@@ -398,6 +399,17 @@ void Server::broadcast(const std::string& event, std::string data) {
     s->poke();
 }
 
+void Server::sendTo(const std::string& deviceId, const std::string& event, std::string data) {
+    auto s = shared_;
+    if (!s) return;
+    {
+        std::lock_guard lock(s->mu);
+        if (!s->alive) return;
+        s->directed.emplace_back(deviceId, sseEvent(event, data));
+    }
+    s->poke();
+}
+
 std::string Server::latest(const std::string& event) const {
     auto s = shared_;
     if (!s) return {};
@@ -557,10 +569,12 @@ void Server::processOutbox(int64_t now) {
     std::vector<std::pair<uint64_t, Response>> replies;
     std::vector<std::pair<std::string, std::string>> events;
     std::vector<std::string> drops;
+    std::vector<std::pair<std::string, std::string>> directed;
     {
         std::lock_guard lock(shared_->mu);
         replies.swap(shared_->replies);
         events.swap(shared_->events);
+        directed.swap(shared_->directed);
         drops.swap(shared_->drops);
     }
     for (auto& [id, response] : replies) {
@@ -580,6 +594,9 @@ void Server::processOutbox(int64_t now) {
         for (auto& c : conns_)
             if (c->stream && !c->dead) write(*c, frames);
     }
+    for (const auto& [device, frame] : directed)
+        for (auto& c : conns_)
+            if (c->stream && !c->dead && c->deviceId == device) write(*c, frame);
     bool dropped = false;
     for (const auto& device : drops)
         for (auto& c : conns_)

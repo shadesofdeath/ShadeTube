@@ -34,6 +34,7 @@
 #include <fstream>
 #include <future>
 #include <map>
+#include <mutex>
 #include <memory>
 #include <optional>
 #include <thread>
@@ -372,8 +373,8 @@ private:
         if (const auto* img = catalog::pickImage(track.album.images, 500)) {
             const std::string& u = img->url;
             const bool web = u.rfind("http://", 0) == 0 || u.rfind("https://", 0) == 0;
-            if (device_.kind == Kind::Cast && web) {
-                b.item.meta.coverUrl = u;   // Cast fetches pictures from the internet itself
+            if ((device_.kind == Kind::Cast || device_.kind == Kind::Browser) && web) {
+                b.item.meta.coverUrl = u;   // Cast and the web player fetch pictures from the internet themselves
             } else if (web || u.rfind("file:", 0) == 0) {
                 const std::string ext = u.find(".png") != std::string::npos ? "png" : "jpg";
                 b.coverUrl = server_->publish(std::make_shared<CoverResource>(u), ext);
@@ -525,7 +526,7 @@ private:
         // Still nothing ever fetched from the media server: Windows Firewall (or a network that keeps devices apart)
         // blocks it, and every next song would fail the same way. The device is left: back to this PC, paused, with
         // the firewall hint.
-        if (cur_.built && cur_.built->feed && server_ && server_->acceptedConnections() == 0) {
+        if (device_.kind != Kind::Browser && cur_.built && cur_.built->feed && server_ && server_->acceptedConnections() == 0) {
             ST_LOG_WARN(kTag, "{} never fetched anything from {}:{}", device_.name, server_->host(), server_->port());
             if (onLost) onLost(kUnreachable);
             return;
@@ -567,6 +568,12 @@ struct State {
 };
 State g;
 
+// The web player's media server, for the phone remote's /media/... route (any thread).
+std::mutex g_webMediaMu;
+std::weak_ptr<MediaServer> g_webMedia;
+
+std::string webId(const std::string& remoteDevice, const std::string& tab) { return "web:" + remoteDevice + "/" + tab; }
+
 void notify() {
     std::erase_if(g.listeners, [](const auto& l) { return l.first.expired(); });
     const auto listeners = g.listeners;
@@ -578,7 +585,7 @@ void notify() {
 
 std::string kindKey(Kind k) { return k == Kind::Cast ? "cast" : k == Kind::Sonos ? "sonos" : "dlna"; }
 
-std::string iconFor(const Device& d) { return d.look == Look::Tv ? "tv" : "speaker"; }
+std::string iconFor(const Device& d) { return d.kind == Kind::Browser ? "laptop" : d.look == Look::Tv ? "tv" : "speaker"; }
 
 // The remembered device, from the settings (connectable before a search found it).
 std::optional<Device> remembered() {
@@ -717,7 +724,7 @@ void connectTo(Device d) {
     if (g.device && g.device->id == d.id && g.output) return;
     if (g.output) leaveDevice(true, true);   // another device: the old one stops, playback comes here first
     // A remembered UPnP device found by its description URL: its control URLs first.
-    if (d.kind != Kind::Cast && d.avTransportUrl.empty()) {
+    if (d.kind != Kind::Cast && d.kind != Kind::Browser && d.avTransportUrl.empty()) {
         g.link = Link::Connecting;
         g.device = d;
         notify();
@@ -741,7 +748,9 @@ void connectTo(Device d) {
             });
         return;
     }
-    std::string bind = envString(L"SHADETUBE_CAST_BIND");
+    // The web player's media goes through the phone remote's /media/... route: this server only keeps the items
+    // (on loopback, nothing reaches it from the network).
+    std::string bind = d.kind == Kind::Browser ? std::string("127.0.0.1") : envString(L"SHADETUBE_CAST_BIND");
     if (bind.empty()) bind = localAddressFor(d.ip);
     if (bind.empty()) {
         toast(i18n::format(tr(L"Bu cihaza ağdan ulaşılamıyor: {}"), {toWide(d.name)}), true);
@@ -760,6 +769,10 @@ void connectTo(Device d) {
     ST_LOG_INFO(kTag, "connecting to {} ({} {}, {}), media at {}:{}", d.name, kindName(d.kind), d.model, d.ip, server->host(), server->port());
     auto out = std::make_shared<CastOutput>(d, server);
     g.output = out;
+    if (d.kind == Kind::Browser) {
+        std::lock_guard lock(g_webMediaMu);
+        g_webMedia = server;
+    }
     g.device = d;
     g.link = Link::Connecting;
     std::weak_ptr<CastOutput> weak = out;
@@ -767,7 +780,7 @@ void connectTo(Device d) {
         auto o = weak.lock();
         if (!o || g.output != o) return;
         g.link = Link::Connected;
-        remember(o->device());
+        if (o->device().kind != Kind::Browser) remember(o->device());   // a browser tab doesn't come back
         ST_LOG_INFO(kTag, "connected to {}", o->device().name);
         if (auto* p = ctx().player) p->setRemoteOutput(o, true);
         toast(i18n::format(tr(L"Cihazda çalıyor: {}"), {toWide(o->device().name)}));
@@ -982,6 +995,59 @@ void playHere() {
     toast(tr(L"Bu bilgisayarda çalıyor"));
     notify();
     refreshPicker();
+}
+
+void useWebPlayer(const std::string& remoteDevice, const std::string& tab, const std::string& name, std::vector<std::string> accepts) {
+    const std::string id = webId(remoteDevice, tab);
+    if (g.device && g.device->id == id && g.output) {   // the same tab again (a reload): what plays, where it is
+        browser::resync(id);
+        return;
+    }
+    Device d;
+    d.id = id;
+    d.kind = Kind::Browser;
+    d.look = Look::Speaker;
+    d.name = name.empty() ? std::string("Web") : name;
+    d.remoteDevice = remoteDevice;
+    d.tab = tab;
+    d.accepts = std::move(accepts);
+    ST_LOG_INFO(kTag, "web player: {} ({} types)", d.name, d.accepts.size());
+    connectTo(d);
+}
+
+void leaveWebPlayer(const std::string& remoteDevice, const std::string& tab) {
+    if (!g.device || g.device->id != webId(remoteDevice, tab)) return;
+    ST_LOG_INFO(kTag, "web player turned off: back to this PC, paused");
+    leaveDevice(false, false);   // paused here: turning the web player off at work must not start the speakers at home
+    notify();
+    refreshPicker();
+}
+
+void webPlayerReport(const std::string& remoteDevice, const std::string& tab, const WebPlayerReport& r) {
+    browser::Report b;
+    b.state = r.state;
+    b.tag = r.tag;
+    b.positionMs = r.positionMs;
+    b.durationMs = r.durationMs;
+    b.volume = r.volume;
+    b.message = r.message;
+    b.format = r.format;
+    browser::report(webId(remoteDevice, tab), b);
+}
+
+void webPlayerGone(const std::string& remoteDevice) {
+    if (g.device && g.device->kind == Kind::Browser && g.device->remoteDevice == remoteDevice) browser::gone(g.device->id);
+}
+
+std::string webPlayerTab() { return g.device && g.device->kind == Kind::Browser && g.output ? g.device->tab : std::string(); }
+
+std::shared_ptr<Resource> webPlayerMedia(const std::string& path) {
+    std::shared_ptr<MediaServer> server;
+    {
+        std::lock_guard lock(g_webMediaMu);
+        server = g_webMedia.lock();
+    }
+    return server ? server->resource(path) : nullptr;
 }
 
 std::vector<PaletteCommand> paletteCommands() {

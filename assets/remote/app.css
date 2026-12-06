@@ -53,6 +53,7 @@ img { display: block; }
 .i-heart { --i: url(/icons/heart.svg); } .i-heart-filled { --i: url(/icons/heart-filled.svg); }
 .i-volume-0 { --i: url(/icons/volume-0.svg); } .i-volume-1 { --i: url(/icons/volume-1.svg); }
 .i-volume-2 { --i: url(/icons/volume-2.svg); } .i-volume-3 { --i: url(/icons/volume-3.svg); }
+.i-speaker { --i: url(/icons/speaker.svg); }
 .i-queue { --i: url(/icons/queue.svg); } .i-search { --i: url(/icons/search.svg); }
 .i-library { --i: url(/icons/library.svg); } .i-music-note { --i: url(/icons/music-note.svg); }
 .i-plus { --i: url(/icons/plus.svg); } .i-close { --i: url(/icons/close.svg); }
@@ -176,6 +177,9 @@ img { display: block; }
 .transport .icon-btn.mode .ic { width: 22px; height: 22px; }
 .transport .icon-btn.mode.on { color: var(--accent-base); }
 .volume { display: flex; align-items: center; gap: 10px; color: var(--fg-secondary); }
+.web-row { display: flex; justify-content: center; margin: 24px 0 8px; }
+.web-btn { max-width: 100%; }
+.web-btn span:not(.ic) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .volume .range { flex: 1; }
 .empty-state { text-align: center; padding: 72px 24px; color: var(--fg-secondary); }
 .empty-state .ic { width: 40px; height: 40px; color: var(--fg-tertiary); margin-bottom: 16px; }
