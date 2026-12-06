@@ -3475,5 +3475,9 @@
   "Müzik çalarken pencerenin kenarında, vurgu renginde yumuşak bir ışık dolaşır.": "Pendant la lecture, une douce lumière de la couleur d'accent parcourt le bord de la fenêtre.",
   "Köşe yuvarlaklığı": "Arrondi des coins",
   "Kartların, kapakların, menülerin ve pencerelerin köşeleri: 0 keskin, 2 varsayılan, 8 yuvarlak. Düğmeler ve anahtarlar hap biçiminde kalır. Pencerenin kendi köşeleri sistemin izin verdiği en büyük yuvarlaklığa kadar çıkar.": "Les coins des cartes, pochettes, menus et fenêtres : 0 droits, 2 par défaut, 8 arrondis. Les boutons et les interrupteurs gardent leur forme de pilule. Les coins de la fenêtre elle-même s'arrondissent au plus autant que le système le permet.",
-  "{} px": "{} px"
+  "{} px": "{} px",
+  "Bu tarayıcıda çal": "Lire dans ce navigateur",
+  "Bu tarayıcıda çalıyor": "Lecture dans ce navigateur",
+  "Şarkılar bilgisayardan bu tarayıcıya gelir ve burada çalar": "Les titres arrivent de l'ordinateur dans ce navigateur et sont lus ici",
+  "Sesi başlatmak için oynat düğmesine dokun": "Touche lecture pour lancer le son"
 }

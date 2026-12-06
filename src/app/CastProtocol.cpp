@@ -63,6 +63,7 @@ const char* kindName(Kind k) {
     switch (k) {
     case Kind::Cast: return "Chromecast";
     case Kind::Sonos: return "Sonos";
+    case Kind::Browser: return "Web";
     case Kind::Dlna: break;
     }
     return "DLNA";

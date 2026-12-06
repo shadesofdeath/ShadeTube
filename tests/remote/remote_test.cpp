@@ -499,6 +499,15 @@ static void testRouter() {
     CHECK(run(req("GET", "/api/nothing", {auth})).response.status == 404);
     // A token is needed for the cover too.
     CHECK(run(req("GET", "/api/cover/0123456789abcdef")).response.status == 401);
+    // The web player's media: no token (the path is the secret), the Range header handed on, odd paths refused.
+    const std::string media = "/media/0123456789abcdef0123456789abcdef/7.m4a";
+    o = run(req("GET", media, {{"range", "bytes=100-"}}));
+    CHECK(o.kind == Outcome::Kind::Async && calls.back().name == "media" && calls.back().arg == media.substr(6) &&
+          calls.back().body.value("range", "") == "bytes=100-");
+    CHECK(run(req("HEAD", media)).kind == Outcome::Kind::Async);
+    CHECK(run(req("POST", media)).response.status == 405);
+    CHECK(run(req("GET", "/media/short.m4a")).response.status == 404);
+    CHECK(run(req("GET", "/media/0123456789abcdef0123456789abcdef/../../7.m4a")).response.status == 404);
 
     // Throttling: 4 bad tokens from one peer block it (even with a good token), other peers are fine.
     for (int i = 0; i < 4; ++i) run(req("GET", "/api/state", {{"authorization", "Bearer bad"}}), "192.168.1.66");

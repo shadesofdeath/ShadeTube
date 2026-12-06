@@ -3475,5 +3475,9 @@
   "Müzik çalarken pencerenin kenarında, vurgu renginde yumuşak bir ışık dolaşır.": "While music plays, a soft light in the accent color travels around the window's edge.",
   "Köşe yuvarlaklığı": "Corner roundness",
   "Kartların, kapakların, menülerin ve pencerelerin köşeleri: 0 keskin, 2 varsayılan, 8 yuvarlak. Düğmeler ve anahtarlar hap biçiminde kalır. Pencerenin kendi köşeleri sistemin izin verdiği en büyük yuvarlaklığa kadar çıkar.": "The corners of cards, covers, menus and windows: 0 sharp, 2 default, 8 round. Buttons and switches stay pill-shaped. The window's own corners go up to the roundest the system allows.",
-  "{} px": "{} px"
+  "{} px": "{} px",
+  "Bu tarayıcıda çal": "Play in this browser",
+  "Bu tarayıcıda çalıyor": "Playing in this browser",
+  "Şarkılar bilgisayardan bu tarayıcıya gelir ve burada çalar": "Songs come from the computer to this browser and play here",
+  "Sesi başlatmak için oynat düğmesine dokun": "Tap play to start the sound"
 }

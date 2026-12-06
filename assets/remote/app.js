@@ -4,6 +4,11 @@
 // and keeps that in localStorage. Every API call carries it. State comes as Server-Sent Events over fetch (so the
 // token stays in a header): "state" (the player), "queue" (what plays next), "pos" (position + lyrics line, once a
 // second). Commands are JSON POSTs to /api/cmd. Every text comes from /api/i18n (the app's own translations).
+//
+// Web player (issue #42): "Play in this browser" makes this tab the PC's output, like a cast device. The PC keeps the
+// queue; its commands come as "player" events for this tab (load / play / pause / seek / volume / stop / close), the
+// audio from the PC's /media/... route (YouTube's stream URLs only work from the PC's address). The tab reports what
+// its <audio> element does (webStatus), and the answer brings an item it missed.
 'use strict';
 (() => {
   const TOKEN_KEY = 'shadetube.remote.token';
@@ -117,7 +122,7 @@
   let stream = null, retryMs = 1000, retryTimer = 0, lastData = 0, polling = 0;
   function connect() {
     clearTimeout(retryTimer);
-    if (stream || !token || document.hidden) return;
+    if (stream || !token || (document.hidden && !web.on)) return;
     const ctrl = new AbortController();
     stream = ctrl;
     (async () => {
@@ -191,7 +196,7 @@
   }, 4000);
   document.addEventListener('visibilitychange', () => {
     if (!token) return;
-    if (document.hidden) disconnect();
+    if (document.hidden) { if (!web.on) disconnect(); }   // the web player keeps its commands coming
     else { retryMs = 1000; connect(); }
   });
 
@@ -212,8 +217,10 @@
   function onEvent(name, data) {
     let j;
     try { j = JSON.parse(data); } catch (e) { return; }
+    if (name === 'player') { webCommand(j); return; }
     if (name === 'state') {
       state = j;
+      webState();
       pos = { p: j.positionMs || 0, at: performance.now(), playing: !!j.playing, line: pos.line };
       applyAccent();
       renderNow();
@@ -246,6 +253,193 @@
     if (pos.playing && state.status === 'playing') p += (performance.now() - pos.at) * (state.speed || 1);
     return state.durationMs > 0 ? Math.min(p, state.durationMs) : p;
   }
+
+  // ---- web player ---------------------------------------------------------------------------------------------------
+  function sessionGet(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
+  function sessionSet(k, v) { try { if (v == null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) { /* private mode */ } }
+  const WEB_TAB_KEY = 'shadetube.web.tab', WEB_ON_KEY = 'shadetube.web.on';
+  // The tab's id survives a reload (sessionStorage), so the PC hands the same tab what plays again.
+  const webTab = sessionGet(WEB_TAB_KEY) || (() => {
+    const b = new Uint8Array(12);
+    crypto.getRandomValues(b);
+    const id = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+    sessionSet(WEB_TAB_KEY, id);
+    return id;
+  })();
+  // 0.1 s of silence: played on the button's tap, so the browser lets the element play later without a tap.
+  const SILENCE = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
+  const web = { on: sessionGet(WEB_ON_KEY) === '1', audio: null, tag: 0, next: null, active: false, wasActive: false, catchUp: 0, lastReport: 0 };
+
+  function webAccepts() {
+    const a = document.createElement('audio');
+    const types = [['audio/mp4', 'audio/mp4; codecs="mp4a.40.2"'], ['audio/aac', 'audio/aac'], ['audio/webm', 'audio/webm; codecs="opus"'],
+      ['audio/mpeg', 'audio/mpeg'], ['audio/flac', 'audio/flac'], ['audio/ogg', 'audio/ogg; codecs="vorbis"'], ['audio/wav', 'audio/wav']];
+    return types.filter(([, probe]) => a.canPlayType(probe) !== '').map(([type]) => type);
+  }
+
+  function webAudio() {
+    if (web.audio) return web.audio;
+    const a = new Audio();
+    a.preload = 'auto';
+    const report = () => webReport();
+    for (const ev of ['playing', 'pause', 'waiting', 'seeked', 'loadedmetadata', 'volumechange']) a.addEventListener(ev, report);
+    a.addEventListener('timeupdate', () => { if (Date.now() - web.lastReport > 5000) webReport(); });
+    a.addEventListener('ended', () => {
+      if (!web.tag || a.src === SILENCE) return;
+      // The next item is already here: start it at once (no round trip to the PC, so a locked phone plays on); the
+      // report with its tag tells the PC it moved on.
+      if (web.next) { const n = web.next; web.next = null; webStart(n, 0, true); webReport(); return; }
+      webReport('ended');
+      // The next item comes as a "player" event; if the stream is down (a locked phone), the reports fetch it.
+      clearInterval(web.catchUp);
+      const endedTag = web.tag;
+      let tries = 0;
+      web.catchUp = setInterval(() => {
+        if (web.tag !== endedTag || ++tries > 20 || !web.on) { clearInterval(web.catchUp); return; }
+        webReport('idle');
+      }, 1500);
+    });
+    a.addEventListener('error', () => {
+      if (!web.tag || !a.error || a.src === SILENCE) return;
+      webReport('error', a.error.message || ('media error ' + a.error.code), a.error.code === 4);
+    });
+    web.audio = a;
+    return a;
+  }
+
+  async function webReport(forced, msg, format) {
+    if (!web.on || !token) return;
+    const a = web.audio;
+    web.lastReport = Date.now();
+    let st = forced;
+    if (!st) st = !a || !web.tag ? 'idle' : a.ended ? 'ended' : a.paused ? 'paused' : a.readyState < 3 ? 'loading' : 'playing';
+    if (st === 'ended' && forced !== 'ended') return;   // only once, from the event
+    const body = {
+      cmd: 'webStatus', tab: webTab, tag: web.tag, state: st,
+      pos: a && isFinite(a.currentTime) ? Math.round(a.currentTime * 1000) : 0,
+      dur: a && isFinite(a.duration) ? Math.round(a.duration * 1000) : 0,
+      vol: a ? Math.round(a.volume * 100) : -1,
+    };
+    if (msg) { body.msg = msg; body.format = !!format; }
+    try {
+      const j = await api('/api/cmd', { method: 'POST', body });
+      if (j && j.load && j.load.tag !== web.tag) webCommand(j.load);
+    } catch (e) { /* offline: the next report tries again */ }
+  }
+  setInterval(() => { if (web.on && Date.now() - web.lastReport > 10000) webReport(); }, 5000);
+
+  function webCommand(j) {
+    if (!j || j.tab !== webTab || !web.on) return;
+    const a = webAudio();
+    switch (j.op) {
+      case 'load': web.next = null; webStart(j, j.live ? 0 : (j.startMs || 0) / 1000, !!j.autoplay); break;
+      case 'next': web.next = j.clear ? null : j; break;
+      case 'play': a.play().catch((e) => webBlocked(e)); break;
+      case 'pause': a.pause(); break;
+      case 'seek': if (isFinite(j.ms)) { try { a.currentTime = j.ms / 1000; } catch (e) { /* not seekable yet */ } } break;
+      case 'volume': a.volume = Math.max(0, Math.min(1, (j.value || 0) / 100)); break;
+      case 'stop': web.tag = 0; web.next = null; a.pause(); a.removeAttribute('src'); a.load(); break;
+      case 'close': webOff(false); break;
+      default: break;   // 'hello'
+    }
+    webReport();
+  }
+
+  function webStart(j, start, autoplay) {
+    const a = webAudio();
+    web.tag = j.tag;
+    clearInterval(web.catchUp);
+    a.src = j.url + (start > 0 ? '#t=' + start.toFixed(1) : '');
+    if (autoplay) a.play().catch((e) => webBlocked(e));
+    else a.load();
+    webMediaSession(j);
+  }
+
+  // The browser refused to start the sound without a tap (autoplay rules): the button asks for one.
+  function webBlocked(e) {
+    if (e && e.name === 'NotAllowedError') { toast(t('webTapToPlay')); renderWeb(); }
+  }
+
+  function webMediaSession(j) {
+    if (!('mediaSession' in navigator)) return;
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: j.title || '', artist: j.artist || '', album: j.album || '',
+        artwork: j.cover ? [{ src: j.cover, sizes: '512x512' }] : [],
+      });
+    } catch (e) { /* old browser */ }
+  }
+  if ('mediaSession' in navigator) {
+    const handlers = {
+      play: () => { if (web.on && web.audio) web.audio.play().catch(() => {}); if (state && !state.playing) cmd('toggle'); },
+      pause: () => { if (web.on && web.audio) web.audio.pause(); if (state && state.playing) cmd('toggle'); },
+      nexttrack: () => cmd('next'),
+      previoustrack: () => cmd('prev'),
+      seekto: (d) => { if (d && isFinite(d.seekTime)) cmd('seek', { ms: Math.round(d.seekTime * 1000) }); },
+    };
+    for (const [k, fn] of Object.entries(handlers)) { try { navigator.mediaSession.setActionHandler(k, fn); } catch (e) { /* unsupported */ } }
+  }
+
+  // The button: on (this tab plays) / off (back to the PC, paused there).
+  function webToggle() {
+    if (web.on) { webOff(true); return; }
+    const a = webAudio();
+    a.src = SILENCE;            // inside the tap: unlocks the element for the commands that come later
+    a.play().catch(() => {});
+    web.on = true;
+    web.wasActive = false;
+    sessionSet(WEB_ON_KEY, '1');
+    connect();
+    cmd('webPlayer', { tab: webTab, on: true, accepts: webAccepts() });
+    renderWeb();
+  }
+  function webOff(tellPc) {
+    if (tellPc && web.on) cmd('webPlayer', { tab: webTab, on: false });
+    web.on = false;
+    web.active = web.wasActive = false;
+    web.tag = 0;
+    web.next = null;
+    clearInterval(web.catchUp);
+    sessionSet(WEB_ON_KEY, null);
+    if (web.audio) { web.audio.pause(); web.audio.removeAttribute('src'); web.audio.load(); }
+    if ('mediaSession' in navigator) navigator.mediaSession.metadata = null;
+    if (document.hidden) disconnect();
+    renderWeb();
+  }
+  // Every state: is this tab still the output? (The PC's device picker can take it back.)
+  function webState() {
+    web.active = !!(state && state.webTab === webTab);
+    if (web.on && web.wasActive && !web.active) webOff(false);   // moved elsewhere on the PC
+    if (web.active) web.wasActive = true;
+    renderWeb();
+  }
+  function renderWeb() {
+    if (!ui) return;
+    for (const b of ui.webButtons) {
+      b.classList.toggle('primary', web.on);
+      b.setAttribute('aria-pressed', String(web.on));
+      b.querySelector('span:not(.ic)').textContent = web.on ? t('webOn') : t('webPlay');
+    }
+  }
+  function webButton() {
+    const b = el('button', 'pill web-btn');
+    b.type = 'button';
+    b.appendChild(icon('speaker'));
+    b.appendChild(el('span', null, t('webPlay')));
+    b.title = t('webHint');
+    b.addEventListener('click', webToggle);
+    return b;
+  }
+  // A reload with the web player on: the tab asks for what plays again (the browser wants a tap before sound, so the
+  // button says so if it refuses).
+  window.addEventListener('pagehide', () => {
+    if (!web.on || !token) return;
+    try {
+      fetch('/api/cmd', { method: 'POST', keepalive: true, headers: Object.assign({ 'Content-Type': 'application/json' }, auth()),
+        body: JSON.stringify({ cmd: 'webStatus', tab: webTab, tag: web.tag, state: 'paused',
+          pos: web.audio ? Math.round(web.audio.currentTime * 1000) : 0 }) });
+    } catch (e) { /* leaving anyway */ }
+  });
 
   // ---- toast / sheet ----------------------------------------------------------------------------------------------
   let toastTimer = 0;
@@ -383,6 +577,8 @@
     buildShell();
     connect();
     route();
+    // Reloaded with the web player on: the PC hands this tab what plays (a tap may be needed before it sounds).
+    if (web.on) { webAudio(); cmd('webPlayer', { tab: webTab, on: true, accepts: webAccepts() }); }
   }
 
   // Navigation lives in the address: "#queue" / "#search" / "#library" / "#now" (tabs, replaced) and
@@ -467,7 +663,8 @@
     tabs.appendChild(tabsInner);
     app.appendChild(tabs);
     root.appendChild(app);
-    ui = { app, banner, now, queue: q, search, library, detail, mini, progress, mthumb, mtitle, msub, mplay, tabButtons };
+    ui = { app, banner, now, queue: q, search, library, detail, mini, progress, mthumb, mtitle, msub, mplay, tabButtons, webButtons: [now.webBtn] };
+    renderWeb();
   }
 
   function setOnline(on) {
@@ -491,6 +688,8 @@
 
   function togglePlay() {
     if (!state || !state.track) return;
+    // The web player after a reload: the tap is what the browser waits for before it plays sound.
+    if (web.on && web.audio && web.audio.paused && web.tag && !state.playing) web.audio.play().catch(() => {});
     state.playing = !state.playing;   // at once; the next state event confirms
     pos = { p: currentPosition(), at: performance.now(), playing: state.playing, line: pos.line };
     renderTransport();
@@ -560,8 +759,12 @@
     volume.appendChild(volIcon);
     volume.appendChild(vol);
     for (const n of [label, art, meta, seek, times, lyric, transport, volume]) np.appendChild(n);
+    const webRow = el('div', 'web-row');
+    const webBtn = webButton();
+    webRow.appendChild(webBtn);
     view.appendChild(empty);
     view.appendChild(np);
+    view.appendChild(webRow);
 
     // Seeking: the bar follows the finger; the command goes when it is let go.
     let seeking = false;
@@ -587,7 +790,7 @@
       setIcon(volume, volumeIcon(vol.value / 100));
       if (!volTimer) volTimer = setTimeout(sendVolume, 150);
     });
-    const nowParts = { view, empty, np, label, art, title, sub, like, seek, cur, dur, lyric, shuffle, prev, play, next, repeat, vol, volume };
+    const nowParts = { view, empty, np, label, art, title, sub, like, seek, cur, dur, lyric, shuffle, prev, play, next, repeat, vol, volume, webBtn };
     nowParts.isSeeking = () => seeking;
     nowParts.volumeBusy = () => volTimer || performance.now() < volUntil;
     return nowParts;

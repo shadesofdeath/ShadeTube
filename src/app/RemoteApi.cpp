@@ -13,7 +13,7 @@ namespace {
 // Art Archive, podcast and station artwork) and blob: URLs (local covers fetched with the token).
 constexpr const char* kCsp =
     "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; "
-    "img-src 'self' blob: data: https: http:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+    "img-src 'self' blob: data: https: http:; media-src 'self' data: https: http:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 std::string etagOf(std::string_view body) {
     uint64_t h = 1469598103934665603ull;   // FNV-1a 64
@@ -213,6 +213,24 @@ Outcome Router::serveStatic(const Request& req) {
 Outcome Router::handle(const Request& req, const std::string& peer, int64_t nowMs, int64_t nowUnix, Reply reply) {
     if (!allowedHost(req.headerValue("host"))) return respond(Response::error(403));
     const std::string& p = req.path;
+    // The web player's audio: an <audio> element can't send the token, so the path itself is the secret (the media
+    // server's random per-run token, told only to a paired device's event stream).
+    if (p.rfind("/media/", 0) == 0) {
+        if (!isGetOrHead(req)) return respond(methodNotAllowed("GET, HEAD"));
+        const std::string_view rest = std::string_view(p).substr(6);
+        const bool valid = rest.size() >= 36 && rest.size() <= 80 && std::all_of(rest.begin(), rest.end(), [](char c) {
+            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '/' || c == '.' || c == '-' || c == '_';
+        });
+        if (!valid || rest.find("..") != std::string_view::npos || !onCall) return respond(Response::error(404));
+        ApiCall call;
+        call.name = "media";
+        call.arg = std::string(rest);
+        call.body = {{"range", req.headerValue("range")}};
+        onCall(std::move(call), std::move(reply));
+        Outcome o;
+        o.kind = Outcome::Kind::Async;
+        return o;
+    }
     if (p.rfind("/api/", 0) != 0) {
         if (!isGetOrHead(req)) return respond(methodNotAllowed("GET, HEAD"));
         return serveStatic(req);

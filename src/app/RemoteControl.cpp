@@ -9,6 +9,8 @@
 // change (a playerChangedHooks entry, coalesced per UI turn), "pos" once a second only while a phone has the event
 // stream open (the server's tick), with the synced lyrics line when the lyrics are at hand.
 #include "app/AppContext.h"
+#include "app/CastMedia.h"
+#include "app/CastRenderer.h"
 #include "app/Casting.h"
 #include "app/Commands.h"
 #include "app/InternetRadio.h"
@@ -41,6 +43,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <thread>
 #include <cmath>
 #include <cstdio>
 #include <deque>
@@ -189,6 +192,10 @@ std::string pageStrings() {
         {"popular", tr(L"Popüler")},
         {"likedSongs", tr(L"Beğenilen Şarkılar")},
         {"libraryEmpty", tr(L"Kitaplığında henüz bir şey yok")},
+        {"webPlay", tr(L"Bu tarayıcıda çal")},
+        {"webOn", tr(L"Bu tarayıcıda çalıyor")},
+        {"webHint", tr(L"Şarkılar bilgisayardan bu tarayıcıya gelir ve burada çalar")},
+        {"webTapToPlay", tr(L"Sesi başlatmak için oynat düğmesine dokun")},
     };
     json s = json::object();
     for (const auto& [key, text] : texts) s[key] = toUtf8(text);
@@ -337,6 +344,7 @@ private:
         // Server-thread callbacks: everything goes to the UI thread, dropped once the server stopped (life_).
         const Lifetime::Ref ref = life_.ref();
         router_->onCall = [this, ref](remote::ApiCall call, remote::Reply reply) {
+            if (call.name == "media") return serveMedia(call.arg, call.body.value("range", ""), std::move(reply));   // here: blocks
             Dispatcher::post([this, ref, call = std::move(call), reply = std::move(reply)]() mutable {
                 if (!ref.expired()) handle(std::move(call), std::move(reply));
             });
@@ -380,6 +388,10 @@ private:
             notify();
             return;
         }
+        std::weak_ptr<remote::Server> weakServer = server_;
+        cast::browser::setSink([weakServer](const std::string& device, const std::string& json) {
+            if (auto s = weakServer.lock()) s->sendTo(device, "player", json);
+        });
         refreshAddresses();
         pushState(true);
         pushQueue();
@@ -388,6 +400,9 @@ private:
 
     void stop() {
         life_.renew();
+        cast::browser::setSink(nullptr);
+        if (server_)   // a web player can't be reached any more: back to this PC, paused
+            for (const auto& d : store().devices()) cast::webPlayerGone(d.id);
         if (server_) server_->stop();
         server_.reset();
         if (store_) store_->saveIfDirty(nowUnix(), 0);
@@ -453,6 +468,7 @@ private:
         s.accentLight = {hex(light.base), hex(light.onAccent)};
         s.contextName = toUtf8(p->context().name);
         if (cast::link() == cast::Link::Connected) s.castDevice = toUtf8(cast::deviceName());
+        s.webTab = cast::webPlayerTab();
         return s;
     }
 
@@ -542,7 +558,7 @@ private:
 
     void handle(remote::ApiCall call, remote::Reply reply) {
         try {
-            if (call.name == "cmd") return reply(command(call.body));
+            if (call.name == "cmd") return reply(command(call.body, call.device));
             if (call.name == "library") return reply(library());
             if (call.name == "search") return search(call.arg, std::move(reply));
             if (call.name == "album") return album(call.arg, std::move(reply));
@@ -554,6 +570,96 @@ private:
             ST_LOG_WARN(kTag, "{} failed: {}", call.name, e.what());
             reply(remote::Response::error(400));
         }
+    }
+
+    // ---- the web player (issue #42; see Casting.h) -------------------------------------------------------------------
+
+    static bool validTab(const std::string& tab) {
+        return !tab.empty() && tab.size() <= 40 && std::all_of(tab.begin(), tab.end(), [](char c) {
+                   return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_';
+               });
+    }
+
+    // {"cmd": "webPlayer", "tab", "on", "accepts": [types]}: this browser tab plays (or stops playing) the songs.
+    // {"cmd": "webStatus", "tab", "tag", "state", "pos", "dur", "vol", "msg", "format"}: its <audio> element's report;
+    // the answer carries the item to play ("load") when the page doesn't have it yet (a command it missed).
+    remote::Response webPlayerCommand(const std::string& cmd, const json& b, const remote::Device& device) {
+        const std::string tab = b.value("tab", "");
+        if (!validTab(tab)) return remote::Response::error(400);
+        if (cmd == "webPlayer") {
+            if (!b.value("on", false)) {
+                cast::leaveWebPlayer(device.id, tab);
+                return ok();
+            }
+            std::vector<std::string> accepts;
+            if (const auto it = b.find("accepts"); it != b.end() && it->is_array())
+                for (const auto& a : *it)
+                    if (a.is_string() && a.get<std::string>().size() < 40 && accepts.size() < 16) accepts.push_back(a.get<std::string>());
+            cast::useWebPlayer(device.id, tab, device.name, std::move(accepts));
+            return ok();
+        }
+        cast::WebPlayerReport r;
+        r.state = b.value("state", "");
+        r.tag = b.value("tag", uint64_t(0));
+        r.positionMs = std::max<int64_t>(0, b.value("pos", int64_t(0)));
+        r.durationMs = std::max<int64_t>(0, b.value("dur", int64_t(0)));
+        r.volume = b.contains("vol") ? std::clamp(b.value("vol", -1), -1, 100) : -1;
+        r.message = b.value("msg", "").substr(0, 200);
+        r.format = b.value("format", false);
+        cast::webPlayerReport(device.id, tab, r);
+        json out = {{"ok", true}, {"active", cast::webPlayerTab() == tab}};
+        if (const std::string load = cast::browser::pending("web:" + device.id + "/" + tab, r.tag); !load.empty())
+            out["load"] = json::parse(load, nullptr, false);
+        return remote::Response::json(200, dump(out));
+    }
+
+    // GET /media/<token>/<n>.<ext> (server thread): a part of a web player item, read on a thread of its own (reads
+    // block while the song still downloads). At most 2 MB per answer: the <audio> element asks for the rest by range.
+    static void serveMedia(const std::string& path, const std::string& range, remote::Reply reply) {
+        static std::atomic<int> busy{0};
+        auto res = cast::webPlayerMedia(path);
+        if (!res) return reply(remote::Response::error(404));
+        if (busy.load() >= 8) return reply(remote::Response::error(503));
+        ++busy;
+        std::thread([res, range, reply = std::move(reply)] {
+            struct Done {
+                ~Done() { --busy; }
+            } done;
+            constexpr int64_t kMaxPart = 2 << 20;
+            constexpr int64_t kMaxWhole = 24 << 20;
+            const int64_t total = res->length();
+            if (total <= 0) return reply(remote::Response::error(total == 0 ? 404 : 502));
+            int64_t first = 0, last = 0;
+            bool ranged = false;
+            if (!cast::parseRange(range, total, first, last, ranged)) {
+                remote::Response r;
+                r.status = 416;
+                r.headers.push_back({"Content-Range", "bytes */" + std::to_string(total)});
+                return reply(std::move(r));
+            }
+            if (!ranged && total > kMaxWhole) ranged = true;   // too big for one answer: the first part
+            if (ranged) last = std::min(last, first + kMaxPart - 1);
+            std::string body(static_cast<size_t>(last - first + 1), '\0');
+            size_t got = 0;
+            while (got < body.size()) {
+                const int64_t n = res->read(first + static_cast<int64_t>(got), reinterpret_cast<uint8_t*>(body.data()) + got, body.size() - got);
+                if (n <= 0) break;
+                got += static_cast<size_t>(n);
+            }
+            if (got == 0) return reply(remote::Response::error(502));
+            if (got < body.size()) {   // the stream ended early (a length that was only an estimate)
+                body.resize(got);
+                last = first + static_cast<int64_t>(got) - 1;
+                ranged = true;
+            }
+            remote::Response r;
+            r.status = ranged ? 206 : 200;
+            r.contentType = res->contentType();
+            r.body = std::move(body);
+            r.headers.push_back({"Accept-Ranges", "bytes"});
+            if (ranged) r.headers.push_back({"Content-Range", "bytes " + std::to_string(first) + "-" + std::to_string(last) + "/" + std::to_string(total)});
+            reply(std::move(r));
+        }).detach();
     }
 
     uint32_t addList(player::PlayContext context, std::vector<Track> tracks) {
@@ -578,10 +684,11 @@ private:
         return a;
     }
 
-    remote::Response command(const json& b) {
+    remote::Response command(const json& b, const remote::Device& device) {
         auto* p = ctx().player;
         if (!p) return remote::Response::error(503);
         const std::string cmd = b.value("cmd", "");
+        if (cmd == "webPlayer" || cmd == "webStatus") return webPlayerCommand(cmd, b, device);
         // The player bar's buttons (and the keyboard shortcuts behind them).
         static const std::pair<const char*, const char*> kActions[] = {
             {"toggle", "play-pause"}, {"next", "next"}, {"prev", "previous"}, {"like", "like"}};
@@ -806,7 +913,7 @@ private:
 
     std::unique_ptr<remote::DeviceStore> store_;   // before router_ (which refers to it)
     std::unique_ptr<remote::Router> router_;
-    std::unique_ptr<remote::Server> server_;
+    std::shared_ptr<remote::Server> server_;   // shared: the web player's sink holds a weak reference
     Lifetime life_;              // the running server's posted work; renewed by stop()
     Lifetime hooks_;             // library / session subscriptions (for the whole run)
     std::string strings_;

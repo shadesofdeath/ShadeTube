@@ -3475,5 +3475,9 @@
   "Müzik çalarken pencerenin kenarında, vurgu renginde yumuşak bir ışık dolaşır.": "Enquanto a música toca, uma luz suave na cor de destaque percorre a borda da janela.",
   "Köşe yuvarlaklığı": "Arredondamento dos cantos",
   "Kartların, kapakların, menülerin ve pencerelerin köşeleri: 0 keskin, 2 varsayılan, 8 yuvarlak. Düğmeler ve anahtarlar hap biçiminde kalır. Pencerenin kendi köşeleri sistemin izin verdiği en büyük yuvarlaklığa kadar çıkar.": "Os cantos de cartões, capas, menus e janelas: 0 retos, 2 padrão, 8 arredondados. Botões e interruptores continuam em forma de pílula. Os cantos da própria janela arredondam no máximo até onde o sistema permite.",
-  "{} px": "{} px"
+  "{} px": "{} px",
+  "Bu tarayıcıda çal": "Reproduzir neste navegador",
+  "Bu tarayıcıda çalıyor": "Tocando neste navegador",
+  "Şarkılar bilgisayardan bu tarayıcıya gelir ve burada çalar": "As músicas vêm do computador para este navegador e tocam aqui",
+  "Sesi başlatmak için oynat düğmesine dokun": "Toque em reproduzir para iniciar o som"
 }

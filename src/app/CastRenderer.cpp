@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <mutex>
+#include <optional>
 
 namespace st::app::cast {
 
@@ -990,7 +992,287 @@ private:
 
 } // namespace
 
+// ---- the web player ------------------------------------------------------------------------------------------------------
+
+namespace {
+
+std::mutex g_browserMu;   // g_browsers
+std::mutex g_sinkMu;      // g_browserSink (taken inside g_browserMu, never the other way round)
+std::function<void(const std::string&, const std::string&)> g_browserSink;
+class BrowserRenderer;
+std::vector<BrowserRenderer*> g_browsers;   // open renderers (g_browserMu)
+
+} // namespace
+
+namespace {
+
+class BrowserRenderer final : public Renderer {
+public:
+    BrowserRenderer(Device device, RendererEvents events) : Renderer(std::move(device), std::move(events)) {
+        std::lock_guard lock(g_browserMu);
+        g_browsers.push_back(this);
+    }
+    ~BrowserRenderer() override {
+        {
+            std::lock_guard lock(g_browserMu);
+            std::erase(g_browsers, this);
+        }
+        shutdown(500);
+    }
+
+    const std::string& id() const { return device_.id; }
+
+    // UI thread (or any): the page's report.
+    void onReport(const browser::Report& r) {
+        lastReport_ = steadyMs();
+        // The page moved on to the queued next item by itself (its "ended" handler: no round trip, so a locked phone
+        // keeps playing): that is the gapless advance.
+        if (r.tag != 0 && r.tag == next_.load() && r.tag != current_.load()) {
+            const uint64_t finished = current_.exchange(r.tag);
+            next_ = 0;
+            {
+                std::lock_guard lock(loadMu_);
+                if (nextLoad_) {
+                    lastLoad_ = std::move(nextLoad_);
+                    (*lastLoad_)["op"] = "load";
+                    (*lastLoad_)["startMs"] = 0;
+                    (*lastLoad_)["autoplay"] = true;
+                }
+                nextLoad_.reset();
+            }
+            update([&](RendererStatus& s) {
+                s.tag = r.tag;
+                s.state = PlayState::Playing;
+                s.positionMs = std::max<int64_t>(0, r.positionMs);
+                s.sampledMs = steadyMs();
+                s.durationMs = r.durationMs;
+            });
+            if (ev_.advanced) ev_.advanced(finished, r.tag);
+        }
+        const uint64_t tag = current_.load();
+        if (r.tag != tag) {
+            if (r.volume >= 0) update([&](RendererStatus& s) { s.volume = r.volume; });
+            return;   // about an item that was replaced meanwhile
+        }
+        if (r.state == "ended") {
+            update([&](RendererStatus& s) {
+                s.state = PlayState::Ended;
+                s.positionMs = r.positionMs;
+                s.sampledMs = steadyMs();
+            });
+            if (ev_.ended) ev_.ended(tag);
+            return;
+        }
+        if (r.state == "error") {
+            if (ev_.failed) ev_.failed(tag, r.message.empty() ? std::string("the browser could not play it") : r.message, r.format);
+            return;
+        }
+        update([&](RendererStatus& s) {
+            s.tag = tag;
+            s.state = r.state == "playing" ? PlayState::Playing
+                      : r.state == "paused"  ? PlayState::Paused
+                      : r.state == "loading" ? PlayState::Loading
+                                             : PlayState::Idle;
+            s.positionMs = std::max<int64_t>(0, r.positionMs);
+            s.sampledMs = steadyMs();
+            if (r.durationMs > 0) s.durationMs = r.durationMs;
+            if (r.volume >= 0) s.volume = r.volume;
+        });
+    }
+
+    // The current load command, at the position now.
+    std::string currentLoad() {
+        std::lock_guard lock(loadMu_);
+        if (!lastLoad_) return {};
+        const auto s = status();
+        nlohmann::json j = *lastLoad_;
+        if (s.tag == current_.load() && s.state != PlayState::Loading) {
+            j["startMs"] = s.positionAt(steadyMs());
+            j["autoplay"] = s.state == PlayState::Playing;
+        }
+        return j.dump();
+    }
+
+    void resync() {
+        const std::string msg = currentLoad();
+        if (msg.empty()) return;
+        sendRaw(msg);
+        if (int v = status().volume; v >= 0) send({{"op", "volume"}, {"value", v}});
+    }
+
+    std::string pendingFor(uint64_t tag) {
+        const uint64_t cur = current_.load();
+        return cur == 0 || cur == tag ? std::string() : currentLoad();
+    }
+
+    void lose(const std::string& why) { reportLost(why); }
+
+protected:
+    bool doConnect() override {
+        {
+            std::lock_guard lock(acceptMu_);
+            accepts_ = device_.accepts;
+            pcmMime_ = "audio/wav";
+        }
+        lastReport_ = steadyMs();
+        send({{"op", "hello"}});
+        return true;
+    }
+
+    void doCommand(const Cmd& c) override {
+        switch (c.type) {
+        case CmdType::Load: {
+            const MediaItem& it = c.item;
+            current_ = it.tag;
+            next_ = 0;
+            nlohmann::json j = itemJson("load", it);
+            j["startMs"] = c.ms;
+            j["autoplay"] = c.flag;
+            {
+                std::lock_guard lock(loadMu_);
+                lastLoad_ = j;
+            }
+            update([&](RendererStatus& s) {
+                s.tag = it.tag;
+                s.state = PlayState::Loading;
+                s.positionMs = c.ms;
+                s.sampledMs = steadyMs();
+                s.durationMs = it.meta.durationMs;
+            });
+            sendRaw(j.dump());
+            break;
+        }
+        case CmdType::SetNext: {   // the page keeps it and starts it itself when the current one ends
+            queuesNext_ = true;
+            if (!c.next || c.next->live) {
+                next_ = 0;
+                {
+                    std::lock_guard lock(loadMu_);
+                    nextLoad_.reset();
+                }
+                send({{"op", "next"}, {"clear", true}});
+                break;
+            }
+            nlohmann::json j = itemJson("next", *c.next);
+            {
+                std::lock_guard lock(loadMu_);
+                nextLoad_ = j;
+            }
+            next_ = c.next->tag;
+            sendRaw(j.dump());
+            break;
+        }
+        case CmdType::Play: send({{"op", "play"}}); break;
+        case CmdType::Pause: send({{"op", "pause"}}); break;
+        case CmdType::Stop:
+            current_ = 0;
+            next_ = 0;
+            {
+                std::lock_guard lock(loadMu_);
+                lastLoad_.reset();
+                nextLoad_.reset();
+            }
+            send({{"op", "stop"}});
+            update([](RendererStatus& s) {
+                s.state = PlayState::Idle;
+                s.tag = 0;
+            });
+            break;
+        case CmdType::Seek:
+            update([&](RendererStatus& s) {
+                s.positionMs = c.ms;
+                s.sampledMs = steadyMs();
+            });
+            send({{"op", "seek"}, {"ms", c.ms}});
+            break;
+        case CmdType::Volume:
+            update([&](RendererStatus& s) { s.volume = static_cast<int>(c.ms); });
+            send({{"op", "volume"}, {"value", c.ms}});
+            break;
+        case CmdType::Close: send({{"op", "close"}, {"stop", c.flag}}); break;
+        }
+    }
+
+    int doTick() override {
+        // The page reports at least every 15 s while it is open (more often while playing); a page that stopped
+        // without its stream closing (a phone that lost the network) is given up after a few minutes.
+        if (steadyMs() - lastReport_.load() > 180'000) reportLost("the web player stopped answering");
+        return 1000;
+    }
+
+private:
+    nlohmann::json itemJson(const char* op, const MediaItem& it) const {
+        return {{"op", op},          {"tab", device_.tab},     {"tag", it.tag},          {"url", pageUrl(it.url)},
+                {"mime", it.mime},   {"live", it.live},        {"title", it.meta.title}, {"artist", it.meta.artist},
+                {"album", it.meta.album}, {"cover", pageUrl(it.meta.coverUrl)}, {"durationMs", it.meta.durationMs}};
+    }
+
+    // Our media server's URLs as the page fetches them: through the remote's own /media/... route (same origin).
+    static std::string pageUrl(const std::string& url) {
+        if (url.rfind("http://127.0.0.1:", 0) != 0) return url;   // a station's own URL, a web cover
+        const std::string p = pathOf(url);
+        return p.empty() ? url : "/media" + p;
+    }
+
+    void send(nlohmann::json j) {
+        j["tab"] = device_.tab;
+        sendRaw(j.dump());
+    }
+    void sendRaw(const std::string& msg) {
+        std::function<void(const std::string&, const std::string&)> sink;
+        {
+            std::lock_guard lock(g_sinkMu);
+            sink = g_browserSink;
+        }
+        if (sink) sink(device_.remoteDevice, msg);
+    }
+
+    std::atomic<uint64_t> current_{0};
+    std::atomic<uint64_t> next_{0};       // the item the page holds as its next one (0 = none)
+    std::atomic<int64_t> lastReport_{0};
+    std::mutex loadMu_;
+    std::optional<nlohmann::json> lastLoad_;
+    std::optional<nlohmann::json> nextLoad_;
+};
+
+template <class F>
+void withBrowser(const std::string& id, F&& f) {
+    std::lock_guard lock(g_browserMu);
+    for (auto* b : g_browsers)
+        if (b->id() == id) f(*b);
+}
+
+} // namespace
+
+namespace browser {
+
+void setSink(std::function<void(const std::string&, const std::string&)> sink) {
+    std::lock_guard lock(g_sinkMu);
+    g_browserSink = std::move(sink);
+}
+
+void report(const std::string& deviceId, const Report& r) {
+    withBrowser(deviceId, [&](BrowserRenderer& b) { b.onReport(r); });
+}
+
+void resync(const std::string& deviceId) {
+    withBrowser(deviceId, [](BrowserRenderer& b) { b.resync(); });
+}
+
+std::string pending(const std::string& deviceId, uint64_t tag) {
+    std::string out;
+    withBrowser(deviceId, [&](BrowserRenderer& b) { out = b.pendingFor(tag); });
+    return out;
+}
+
+void gone(const std::string& deviceId) {
+    withBrowser(deviceId, [&](BrowserRenderer& b) { b.lose("the web player was closed"); });
+}
+
+} // namespace browser
+
 std::unique_ptr<Renderer> Renderer::create(const Device& device, RendererEvents events) {
+    if (device.kind == Kind::Browser) return std::make_unique<BrowserRenderer>(device, std::move(events));
     if (device.kind == Kind::Cast) return std::make_unique<CastV2Renderer>(device, std::move(events));
     return std::make_unique<UpnpRenderer>(device, std::move(events));
 }

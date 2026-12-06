@@ -1331,6 +1331,29 @@ responses, SSE framing), `RemoteAuth` (pairing secret, device tokens, throttle),
 - **Covers**: http(s) images load straight from their hosts; a `file:///` cover the app extracted itself (local files,
   downloads, local playlists) is registered under a hash handle and served by `/api/cover/<handle>` with the token
   (read on a worker, ≤ 8 MB, image types only); the page fetches it with the header and shows a blob URL.
+- **Web player** (issue #42, "Bu tarayıcıda çal" under Now playing): the page itself plays the songs. The tab becomes
+  a cast device (`cast::Kind::Browser`, `BrowserRenderer` in `app/CastRenderer.cpp`), so `CastOutput` and the player
+  work as with a Chromecast: the PC keeps the queue, resolving, the song cache, likes and lyrics, and the PC's speakers
+  go quiet. Commands go down that device's event stream as `player` events for the tab (`Server::sendTo`: in order,
+  never coalesced): `load` (tag, URL, type, start, autoplay, title / artist / album / cover), `play`, `pause`, `seek`,
+  `volume`, `stop`, `close`, and `next` (the queued next item: the tab starts it itself when the current one
+  ends, without a round trip, so a locked phone plays on; its report with the new tag is the gapless advance). The tab answers with `webStatus` reports (state, position, duration, volume, `ended`,
+  `error` with "format" for MEDIA_ERR_SRC_NOT_SUPPORTED) on its `<audio>` element's events and every 10 s; a report
+  about an item that isn't current gets the current `load` back, so a tab whose stream dropped (a locked phone)
+  catches up. The audio comes through the PC: YouTube's stream URLs are bound to the address that asked for them.
+  The media server (`MediaServer`) only keeps the items, on 127.0.0.1; the remote serves them at
+  `/media/<token>/<n>.<ext>` (no device token: an `<audio>` element can't send one, and the random per-run token is
+  only told to a paired device), at most 2 MB per answer (206 with Content-Range; the element asks for the rest),
+  read on a thread of its own (at most 8). What the tab plays comes from `canPlayType` (mp4/AAC, WebM/Opus, MP3,
+  FLAC, Ogg, WAV): the stream as it is when it can, otherwise decoded to WAV. Stations are handed over by their own
+  URL (`.pls` / `.m3u` and HLS are refused, as for DLNA). A tap on the button plays 0.1 s of silence first, so later
+  commands may start the sound (autoplay rules); Media Session gives the lock screen title, cover, play / pause,
+  next / previous and seeking. The tab id lives in `sessionStorage`: a reload asks for what plays again at its
+  position. The stream stays open while the tab is hidden; turning the button off puts playback back on the PC,
+  paused; the PC's device picker ("Bu bilgisayar") takes it back too; a tab that hasn't reported for 3 minutes is
+  given up. Not applied in the browser: the equalizer, normalization, crossfade, speed; iOS doesn't let a
+  page set the volume. Outside the home network the remote needs a way in that keeps the Host an IPv4 literal (a VPN
+  such as Tailscale or WireGuard); the server speaks plain HTTP and isn't meant to face the internet.
 
 ### 3.24 Listen together (Jam)
 

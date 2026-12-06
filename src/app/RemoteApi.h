@@ -4,6 +4,7 @@
 //   GET  /  /app.js  /app.css  /theme.css      the web remote (embedded assets/remote/*, theme from assets/tokens)
 //   GET  /fonts/<file>.ttf  /icons/<name>.svg  /logo.svg      the app's own fonts and icons
 //   GET  /api/i18n                              the page's texts in the UI language (no token: the pairing screen)
+//   GET  /media/<token>/<n>.<ext>               the web player's audio / covers (no token: the path is the secret)
 //   POST /api/pair      {"secret"}              -> {"token", "device": {id, name}}  (throttled)
 //   ---- Authorization: Bearer <device token> from here on (unknown tokens are throttled) ----
 //   GET  /api/state                             {"state", "queue"}: the newest events (for browsers that only poll)
@@ -34,10 +35,11 @@ namespace st::app::remote {
 using Reply = std::function<void(Response)>;
 
 struct ApiCall {
-    std::string name;        // "cmd", "search", "album", "playlist", "artist", "library", "cover"
+    std::string name;        // "cmd", "search", "album", "playlist", "artist", "library", "cover", "media" (no device)
     Device device;           // who asks
     nlohmann::json body;     // "cmd": the POSTed object
-    std::string arg;         // search: the query, album / playlist / artist: the id, cover: the handle
+    std::string arg;         // search: the query, album / playlist / artist: the id, cover: the handle, media: the path
+                             // after /media ("/<token>/<n>.<ext>"; body: {"range"})
 };
 
 struct Outcome {

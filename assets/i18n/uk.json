@@ -3775,5 +3775,9 @@
   "Müzik çalarken pencerenin kenarında, vurgu renginde yumuşak bir ışık dolaşır.": "Поки грає музика, краєм вікна біжить м'яке світло акцентного кольору.",
   "Köşe yuvarlaklığı": "Заокруглення кутів",
   "Kartların, kapakların, menülerin ve pencerelerin köşeleri: 0 keskin, 2 varsayılan, 8 yuvarlak. Düğmeler ve anahtarlar hap biçiminde kalır. Pencerenin kendi köşeleri sistemin izin verdiği en büyük yuvarlaklığa kadar çıkar.": "Кути карток, обкладинок, меню та вікон: 0 — гострі, 2 — типові, 8 — круглі. Кнопки й перемикачі лишаються у формі пігулки. Кути самого вікна заокруглюються не більше, ніж дозволяє система.",
-  "{} px": "{} px"
+  "{} px": "{} px",
+  "Bu tarayıcıda çal": "Відтворювати в цьому браузері",
+  "Bu tarayıcıda çalıyor": "Грає в цьому браузері",
+  "Şarkılar bilgisayardan bu tarayıcıya gelir ve burada çalar": "Пісні надходять з комп'ютера в цей браузер і грають тут",
+  "Sesi başlatmak için oynat düğmesine dokun": "Натисни «Відтворити», щоб увімкнути звук"
 }

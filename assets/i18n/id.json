@@ -3124,5 +3124,9 @@
   "Müzik çalarken pencerenin kenarında, vurgu renginde yumuşak bir ışık dolaşır.": "Saat musik diputar, cahaya lembut berwarna aksen berkeliling di tepi jendela.",
   "Köşe yuvarlaklığı": "Kelengkungan sudut",
   "Kartların, kapakların, menülerin ve pencerelerin köşeleri: 0 keskin, 2 varsayılan, 8 yuvarlak. Düğmeler ve anahtarlar hap biçiminde kalır. Pencerenin kendi köşeleri sistemin izin verdiği en büyük yuvarlaklığa kadar çıkar.": "Sudut kartu, sampul, menu, dan jendela: 0 tajam, 2 bawaan, 8 bulat. Tombol dan sakelar tetap berbentuk pil. Sudut jendela itu sendiri membulat paling jauh sebatas yang diizinkan sistem.",
-  "{} px": "{} px"
+  "{} px": "{} px",
+  "Bu tarayıcıda çal": "Putar di browser ini",
+  "Bu tarayıcıda çalıyor": "Diputar di browser ini",
+  "Şarkılar bilgisayardan bu tarayıcıya gelir ve burada çalar": "Lagu dikirim dari komputer ke browser ini dan diputar di sini",
+  "Sesi başlatmak için oynat düğmesine dokun": "Ketuk putar untuk memulai suara"
 }

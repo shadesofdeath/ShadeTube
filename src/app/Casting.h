@@ -25,7 +25,9 @@
 #include "core/Async.h"
 #include "gfx/Types.h"
 
+#include <cstdint>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -57,6 +59,33 @@ void playHere();
 
 // Fired (UI thread) when the link, the device or the device list changes; dies with `owner`.
 void subscribe(Lifetime::Ref owner, std::function<void()> fn);
+
+// ---- the web player (issue #42) ----
+// The phone remote page plays the songs itself ("Bu tarayıcıda çal"): the browser tab is a device like a Chromecast,
+// reached through the remote's event stream (cast::browser in CastRenderer.h), its audio served from the remote's
+// own /media/... route. Everything here is UI thread, except webPlayerMedia (any thread).
+//
+// The page's tab `tab` of the paired remote device `remoteDevice` becomes the output (the same tab again: it gets
+// what plays now, after a reload). `accepts`: the audio types its <audio> element plays (canPlayType).
+void useWebPlayer(const std::string& remoteDevice, const std::string& tab, const std::string& name, std::vector<std::string> accepts);
+// The page turned it off: back to this PC, paused.
+void leaveWebPlayer(const std::string& remoteDevice, const std::string& tab);
+struct WebPlayerReport {
+    std::string state;   // "loading", "playing", "paused", "idle", "ended", "error"
+    uint64_t tag = 0;
+    int64_t positionMs = 0, durationMs = 0;
+    int volume = -1;     // 0..100
+    std::string message;
+    bool format = false;
+};
+void webPlayerReport(const std::string& remoteDevice, const std::string& tab, const WebPlayerReport& r);
+// The remote device's event stream stayed closed: its web player (if it is the output) is lost.
+void webPlayerGone(const std::string& remoteDevice);
+// The tab id of the web player in use ("" when none).
+std::string webPlayerTab();
+class Resource;
+// An item of the web player's media ("/<token>/<n>.<ext>"); null = unknown.
+std::shared_ptr<Resource> webPlayerMedia(const std::string& path);
 
 struct PaletteCommand {
     std::string key;
