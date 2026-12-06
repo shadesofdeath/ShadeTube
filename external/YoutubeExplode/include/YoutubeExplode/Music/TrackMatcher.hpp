@@ -102,8 +102,14 @@ public:
     /// for apps that want to re-rank results they already have.
     std::vector<TrackCandidate> rank(const TrackQuery& query, const std::vector<Search::VideoSearchResult>& results) const;
 
-    /// Search query used for a track, e.g. "Daft Punk - Around the World".
+    /// Search query used for a track, e.g. "Daft Punk - Around the World"; a remix keeps its name
+    /// ("Calvin Harris - Summer R3hab Remix").
     static std::string buildQuery(const TrackQuery& query);
+
+    /// Whether a video is the version the catalog title asks for, as far as remixes go: a title asking for a remix
+    /// ("Summer - R3hab Remix") is not the song itself or another remix (the video names a remix and, when the catalog
+    /// names the remixer, the remixer in its title or channel). Anything else fits. For matches kept before.
+    static bool fitsVersion(const TrackQuery& query, const std::string& videoTitle, const std::string& channel);
 
     /// The text form the scorer compares: words separated by single spaces, punctuation dropped, Unicode lower case
     /// with accents and diacritics removed and a few letters spelled out ("İ", "ı" -> "i", "ß" -> "ss", "æ" -> "ae",

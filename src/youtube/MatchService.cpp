@@ -326,6 +326,14 @@ void MatchService::pin(const std::string& trackId, Match match) {
     dirty_ = true;
 }
 
+bool MatchService::keptMatchStale(const catalog::Track& track) const {
+    std::lock_guard lock(mutex_);
+    if (track.id.empty() || sessionPins_.contains(track.id) || versionChecked_.contains(track.id)) return false;
+    const auto it = matches_.find(track.id);
+    return it != matches_.end() && !it->second.manual && !it->second.title.empty() &&
+           !yte::Music::TrackMatcher::fitsVersion(toQuery(track), it->second.title, it->second.channel);
+}
+
 void MatchService::forgetStream(const std::string& videoId) {
     std::lock_guard lock(mutex_);
     std::erase_if(streams_, [&](const auto& kv) { return kv.first.starts_with(videoId + "|"); });   // keys: "<id>|w|m" + "l|h"
@@ -672,6 +680,35 @@ Resolved MatchService::resolve(const catalog::Track& track, bool allowWebm, bool
         m.score = 100;
         m.manual = true;
         return {m, stream(pinned, allowWebm, lowQuality, false, ct)};
+    }
+    // A kept match that isn't the remix the track names: look for the remix once (this run). Found: it replaces the
+    // kept one. Not found, or no network: the kept one plays as before.
+    if (keptMatchStale(track)) {
+        {
+            std::lock_guard lock(mutex_);
+            versionChecked_.insert(track.id);
+        }
+        try {
+            const yte::Music::TrackMatcherOptions options;
+            const auto query = toQuery(track);
+            if (const auto found = find(query, options, ct);
+                found && found->best.score >= options.minimumScore &&
+                yte::Music::TrackMatcher::fitsVersion(query, found->best.video.title(), found->best.video.author().channelTitle())) {
+                Match m = toMatch(found->best);
+                ST_LOG_INFO("youtube", "\"{}\": the kept video isn't the remix it names; now {} ({:.0f})", track.name, m.videoId, m.score);
+                std::lock_guard lock(mutex_);
+                if (auto it = matches_.find(track.id); it != matches_.end() && !it->second.manual) {
+                    it->second = std::move(m);
+                    dirty_ = true;
+                }
+            } else {
+                ST_LOG_INFO("youtube", "\"{}\": the kept video isn't the remix it names, and no remix was found; kept", track.name);
+            }
+        } catch (const yte::Exceptions::OperationCanceledException&) {
+            throw;
+        } catch (const std::exception& e) {
+            ST_LOG_WARN("youtube", "\"{}\": looking for its remix failed ({}); the kept video plays", track.name, e.what());
+        }
     }
     std::string failedId;              // the cached video that just failed: not tried again as a candidate
     std::exception_ptr cachedError;

@@ -7,8 +7,16 @@
 // eşleşme?" and the track menu's "YouTube kaynağını değiştir".
 #include "catalog/Models.h"
 
+namespace st::youtube {
+struct Match;
+}
+
 namespace st::app {
 
 void showMatchPicker(const catalog::Track& t);
+// What picking a video does (the dialog; SHADETUBE_OVERLAY_DEMO's usematch): pinned for the song (the playing one goes
+// on at its position, a prepared next one is prepared again), a downloaded song downloaded again from it (it streams the
+// new video meanwhile), a synced YouTube Music row moved to it.
+void applyMatchPick(const catalog::Track& t, const youtube::Match& m);
 
 } // namespace st::app

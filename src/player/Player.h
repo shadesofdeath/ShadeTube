@@ -86,6 +86,9 @@ public:
     void cycleRepeat();
     // User picked another YouTube video in "Yanlış eşleşme?": pin it and continue at the same position.
     void useMatch(const youtube::Match& match);
+    // Another video was pinned for a track that isn't playing ("YouTube kaynağını değiştir"): when it is the next one,
+    // its preparation for the gapless handover resolved the old video, so it is prepared again.
+    void matchChanged(const std::string& trackId);
 
     // --- state -----------------------------------------------------------------------------------
     Status status() const { return status_; }

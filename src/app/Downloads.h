@@ -20,6 +20,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 namespace st::app {
@@ -46,6 +47,11 @@ public:
     std::function<bool()> syncAllowed;
     void cancel(const std::string& trackId);          // remove from queue / stop the active one
     void remove(const std::string& trackId);          // delete the file + the record (+ from collections)
+    // The song's YouTube source changed ("Yanlış eşleşme?", pin it first): its file came from the old video. Queued
+    // again (it streams the new video meanwhile; the next housekeeping tick starts it), keeping its place, collections
+    // and origin. The old file goes unless the other catalog's copy of the song plays it too: then the new download
+    // writes over it for both. A download in progress starts over.
+    void redownload(const std::string& trackId);
 
     bool isDownloaded(const std::string& trackId) const;
     bool isActive(const std::string& trackId) const;  // queued or downloading
@@ -84,6 +90,8 @@ private:
     std::vector<DownloadItem> items_;
     std::vector<Collection> collections_;
     std::string activeId_;                 // trackId currently downloading ("" = idle)
+    std::unordered_set<std::string> fresh_;    // redownload(): not given another record's file (that's the old video's)
+    std::unordered_set<std::string> restart_;  // redownload() of the active one: queued again once it stopped
     std::shared_ptr<std::atomic<bool>> cancelFlag_;   // for the active download (the transcode)
     std::shared_ptr<YoutubeExplode::CancellationTokenSource> cts_;   // the same, for its requests
     bool quitting_ = false;

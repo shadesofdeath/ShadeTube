@@ -754,6 +754,12 @@ void Player::useMatch(const youtube::Match& match) {
     loadCurrent(at, status_ != Status::Paused);
 }
 
+void Player::matchChanged(const std::string& trackId) {
+    const int slot = upcomingSlot();
+    const bool next = slot >= 0 && slot < static_cast<int>(order_.size()) && items_[order_[slot]].id == trackId;
+    if ((prepared_ && prepared_->trackId == trackId) || (next && prefetchTag_ != 0)) dropPrepared();
+}
+
 // --- loading --------------------------------------------------------------------------------------------
 
 // Loudness normalisation (Settings::normalizeVolume) brings every track to Settings::loudnessTarget: YouTube reports a
@@ -892,6 +898,8 @@ Player::Resolution Player::resolveSong(youtube::MatchService& matcher, AudioCach
     res.profile = AudioCache::profile(webm, low, matcher.premiumActive());
     res.trackId = track.id;
     std::optional<youtube::Match> known = matcher.cachedMatch(track.id);   // listen together, manual or persisted
+    // A kept match that isn't the remix the track names: resolve() looks again, so not its cached stream now.
+    if (known && matcher.keptMatchStale(track)) known.reset();
     // A song that names its video (YouTube Music, a pasted link: "yt:<videoId>", also when a copy lost Track::videoId).
     std::string pinned = track.videoId;
     if (pinned.empty() && track.id.size() == 14 && track.id.rfind("yt:", 0) == 0) pinned = track.id.substr(3);

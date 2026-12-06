@@ -82,6 +82,7 @@ struct CachedSource {
 std::optional<CachedSource> cachedForDownload(youtube::MatchService& matcher, player::AudioCache* cache, const Track& t, bool mp3,
                                               bool lowQ) {
     if (!cache) return std::nullopt;
+    if (matcher.keptMatchStale(t)) return std::nullopt;   // not the remix it names: resolve() looks again
     std::optional<youtube::Match> m = matcher.cachedMatch(t.id);
     if (!m && !t.videoId.empty()) {
         m.emplace();
@@ -257,6 +258,34 @@ void DownloadManager::remove(const std::string& id) {
     touch();
 }
 
+void DownloadManager::redownload(const std::string& id) {
+    auto* it = find(id);
+    if (!it) return;
+    if (it->state == DlState::Downloading) {   // it may have resolved the old video: start over when it has stopped
+        restart_.insert(id);
+        if (id == activeId_) {
+            if (cancelFlag_) cancelFlag_->store(true);
+            if (cts_) cts_->cancel();
+        }
+        return;
+    }
+    if (it->state != DlState::Done) return;   // queued: its turn resolves the new pick; failed: as it was
+    ST_LOG_INFO("downloads", "\"{}\": its YouTube source changed; downloading it again", it->track.name);
+    if (!it->filePath.empty() && !dlrec::fileShared(items_, it->filePath, id)) {
+        std::error_code ec;
+        std::filesystem::remove(toWide(it->filePath), ec);
+    }
+    it->state = DlState::Queued;
+    it->filePath.clear();
+    it->sizeBytes = 0;
+    it->progress = 0;
+    it->cutSegments = 0;
+    it->cutMs = 0;
+    it->error.clear();
+    fresh_.insert(id);
+    touch();
+}
+
 void DownloadManager::shutdown() {
     quitting_ = true;
     if (cancelFlag_) cancelFlag_->store(true);
@@ -278,7 +307,7 @@ void DownloadManager::startNext() {
         // Another catalog's copy of the song already downloaded its file (the same Artist \ Album \ Title): this
         // record takes that file instead of downloading it again over the one the other plays.
         const std::wstring target = downloadTargetPath(it.track, mp3);
-        if (const auto* other = dlrec::doneWithFile(items_, target, it.track.id)) {
+        if (const auto* other = fresh_.contains(it.track.id) ? nullptr : dlrec::doneWithFile(items_, target, it.track.id)) {
             std::error_code ec;
             if (std::filesystem::exists(target, ec)) {
                 ST_LOG_INFO("downloads", "\"{}\" shares the file of {}", it.track.name, other->track.id);
@@ -401,7 +430,13 @@ void DownloadManager::startNext() {
             cts_.reset();
             auto* it = find(trackId);
             const bool wasCancelled = cancel && cancel->load();
-            if (it) {
+            fresh_.erase(trackId);
+            const bool restart = restart_.erase(trackId) > 0;
+            if (it && wasCancelled && restart) {   // its source changed while it downloaded
+                it->state = DlState::Queued;
+                it->progress = 0;
+                fresh_.insert(trackId);
+            } else if (it) {
                 if (wasCancelled) {
                     std::erase_if(items_, [&](const DownloadItem& d) { return d.track.id == trackId; });
                     for (auto& c : collections_) std::erase(c.trackIds, trackId);

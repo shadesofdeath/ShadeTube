@@ -67,6 +67,48 @@ TEST(TrackMatcher_keeps_variants_the_catalog_asked_for) {
     CHECK_EQ(bestId(ranked), std::string("cccccccccc2"));  // "live" is not penalized when requested
 }
 
+TEST(TrackMatcher_finds_the_remix_the_catalog_names) {
+    // The remix's name goes into the search; "Original Mix", "Remastered" and "feat." don't.
+    CHECK_EQ(Music::TrackMatcher::buildQuery({"Summer - R3hab Remix", {"Calvin Harris", "R3hab"}, seconds(200)}),
+             std::string("Calvin Harris - Summer R3hab Remix"));
+    CHECK_EQ(Music::TrackMatcher::buildQuery({"Titanium (feat. Sia) [Alesso Remix]", {"David Guetta"}, {}}),
+             std::string("David Guetta - Titanium Alesso Remix"));
+    CHECK_EQ(Music::TrackMatcher::buildQuery({"Opus - Original Mix", {"Eric Prydz"}, {}}), std::string("Eric Prydz - Opus"));
+
+    Music::TrackMatcher matcher{YoutubeClient()};
+    const std::vector<Search::VideoSearchResult> results{
+        video("rrrrrrrrrr1", "Summer", "Calvin Harris - Topic", seconds(222)),
+        video("rrrrrrrrrr2", "Calvin Harris - Summer (Tiësto Remix)", "Calvin Harris", seconds(201)),
+        video("rrrrrrrrrr3", "Summer (R3hab Remix)", "Calvin Harris - Topic", seconds(202)),
+        video("rrrrrrrrrr4", "Calvin Harris - Summer (Official Video)", "CalvinHarrisVEVO", seconds(200)),
+    };
+    // The remix, by its remixer: the song itself and the other remix are far behind, even at the same length.
+    auto ranked = matcher.rank({"Summer - R3hab Remix", {"Calvin Harris", "R3hab"}, seconds(201)}, results);
+    CHECK_EQ(bestId(ranked), std::string("rrrrrrrrrr3"));
+    for (std::size_t i = 1; i < ranked.size(); ++i)
+        CHECK(ranked[i].score < ranked.front().score - 25);
+    // A remix named without its remixer: any remix beats the song itself.
+    ranked = matcher.rank({"Summer - Remix", {"Calvin Harris"}, seconds(201)}, results);
+    CHECK(bestId(ranked) == "rrrrrrrrrr2" || bestId(ranked) == "rrrrrrrrrr3");
+    // The song itself: the remixes stay behind, as before.
+    ranked = matcher.rank({"Summer", {"Calvin Harris"}, seconds(222)}, results);
+    CHECK_EQ(bestId(ranked), std::string("rrrrrrrrrr1"));
+    // "Original Mix" is the song: an upload that doesn't say "mix" is not taken for something else.
+    ranked = matcher.rank({"Opus - Original Mix", {"Eric Prydz"}, seconds(543)},
+                          {video("oooooooooo1", "Opus", "Eric Prydz - Topic", seconds(543)),
+                           video("oooooooooo2", "Eric Prydz - Opus (Four Tet Remix)", "Eric Prydz", seconds(543))});
+    CHECK_EQ(bestId(ranked), std::string("oooooooooo1"));
+
+    // A match kept from before: does it fit the remix the catalog asks for?
+    const Music::TrackQuery remix{"Summer - R3hab Remix", {"Calvin Harris", "R3hab"}, seconds(201)};
+    CHECK(!Music::TrackMatcher::fitsVersion(remix, "Summer", "Calvin Harris - Topic"));
+    CHECK(!Music::TrackMatcher::fitsVersion(remix, "Calvin Harris - Summer (Tiësto Remix)", "Calvin Harris"));
+    CHECK(Music::TrackMatcher::fitsVersion(remix, "Summer (R3hab Remix)", "Calvin Harris - Topic"));
+    CHECK(Music::TrackMatcher::fitsVersion(remix, "Calvin Harris - Summer (Remix)", "R3hab"));   // the remixer's channel
+    CHECK(Music::TrackMatcher::fitsVersion({"Summer", {"Calvin Harris"}, {}}, "Summer (Tiësto Remix)", "x"));   // no remix asked
+    CHECK(Music::TrackMatcher::fitsVersion({"Opus - Original Mix", {"Eric Prydz"}, {}}, "Opus", "Eric Prydz - Topic"));
+}
+
 TEST(TrackMatcher_prefers_the_language_version_the_catalog_names) {
     Music::TrackMatcher matcher{YoutubeClient()};
     const std::vector<Search::VideoSearchResult> results{

@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <iterator>
 #include <set>
 #include <unordered_set>
 
@@ -294,6 +295,83 @@ std::string coreTitle(const std::string& title) {
     return trimmed.empty() ? trim(title) : trimmed;
 }
 
+/// What coreTitle() drops: the bracketed parts and what follows " - " ("Kygo Remix", "Remastered 2011", "feat. X").
+std::vector<std::string> titleDecorations(const std::string& title) {
+    std::vector<std::string> parts;
+    std::string outside, inner;
+    int depth = 0;
+    for (char c : title) {
+        if (c == '(' || c == '[') {
+            if (depth++ > 0) inner += c;
+            continue;
+        }
+        if (c == ')' || c == ']') {
+            if (depth == 0) continue;
+            if (--depth == 0) {
+                parts.push_back(trim(inner));
+                inner.clear();
+            } else {
+                inner += c;
+            }
+            continue;
+        }
+        (depth > 0 ? inner : outside) += c;
+    }
+    if (depth > 0 && !trim(inner).empty()) parts.push_back(trim(inner));   // never closed
+    if (const auto dash = outside.find(" - "); dash != std::string::npos && dash > 0) parts.push_back(trim(outside.substr(dash + 3)));
+    return parts;
+}
+
+/// Words that make a release another mix of a song. "mix" alone counts too ("Extended Mix", "Club Mix"), except
+/// "Original Mix", which is the song itself.
+const char* const kRemixWords[] = {"remix", "rmx", "rework", "reworked", "bootleg", "flip", "vip", "mix"};
+
+bool namesRemix(const std::string& normalized) {
+    for (const char* w : kRemixWords)
+        if (containsPhrase(normalized, w) && !(std::string_view(w) == "mix" && containsPhrase(normalized, "original mix")))
+            return true;
+    return false;
+}
+
+/// A remix the catalog title asks for: its decorations that name one ("Kygo Remix"), and the words in them that name
+/// who made it ("kygo"); `asked` is false for the song itself (also "Original Mix", "Remastered", "Radio Edit").
+struct RemixAsked {
+    bool asked = false;
+    std::vector<std::string> parts;   // as written
+    std::vector<std::string> names;   // normalized
+};
+
+RemixAsked remixAsked(const std::string& title) {
+    static const char* const generic[] = {"remix", "rmx", "rework", "reworked", "bootleg", "flip", "vip", "mix", "extended",
+                                          "original", "radio", "club", "dub", "version", "edit", "feat", "ft", "featuring",
+                                          "the", "a", "an", "and", "x", "vs", "with", "remastered", "remaster"};
+    RemixAsked r;
+    for (const auto& part : titleDecorations(title)) {
+        if (!namesRemix(normalizeText(part)))
+            continue;
+        r.asked = true;
+        r.parts.push_back(part);
+        for (auto& t : tokens(part)) {
+            const bool isGeneric = std::any_of(std::begin(generic), std::end(generic), [&](const char* g) { return t == g; });
+            const bool digits = std::all_of(t.begin(), t.end(), [](char c) { return c >= '0' && c <= '9'; });
+            if (!isGeneric && !digits && std::find(r.names.begin(), r.names.end(), t) == r.names.end())
+                r.names.push_back(std::move(t));
+        }
+    }
+    return r;
+}
+
+/// Share of the remixer's words in the video's title and channel (1 when the catalog names nobody).
+double remixerShare(const RemixAsked& r, const std::string& titleAndChannel) {
+    if (r.names.empty())
+        return 1.0;
+    std::size_t found = 0;
+    for (const auto& n : r.names)
+        if (containsPhrase(titleAndChannel, n))
+            ++found;
+    return static_cast<double>(found) / static_cast<double>(r.names.size());
+}
+
 // Words/phrases that indicate a different version than the catalog track, unless the catalog
 // title itself contains them (e.g. a Spotify track that *is* a live recording or a remix).
 const char* const kUnwantedPhrases[] = {
@@ -313,13 +391,24 @@ const char* const kSongLanguages[] = {
 } // namespace
 
 std::string TrackMatcher::buildQuery(const TrackQuery& query) {
-    const auto title = coreTitle(query.title);
+    auto title = coreTitle(query.title);
+    // A remix names itself in the search, or YouTube answers with the original and the other remixes.
+    for (const auto& part : remixAsked(query.title).parts)
+        title += " " + part;
     if (query.artists.empty() || trim(query.artists.front()).empty())
         return title;
     return trim(query.artists.front()) + " - " + title;
 }
 
 std::string TrackMatcher::normalize(std::string_view text) { return normalizeText(text); }
+
+bool TrackMatcher::fitsVersion(const TrackQuery& query, const std::string& videoTitle, const std::string& channel) {
+    const RemixAsked remix = remixAsked(query.title);
+    if (!remix.asked)
+        return true;
+    const auto title = normalizeText(videoTitle);
+    return namesRemix(title) && remixerShare(remix, title + " " + normalizeText(channel)) > 0;
+}
 
 std::vector<TrackCandidate> TrackMatcher::rank(const TrackQuery& query,
                                                const std::vector<Search::VideoSearchResult>& results) const {
@@ -329,6 +418,7 @@ std::vector<TrackCandidate> TrackMatcher::rank(const TrackQuery& query,
     const auto primaryArtist = query.artists.empty() ? std::string() : query.artists.front();
     const auto primaryArtistTokens = tokens(primaryArtist);
     const auto primaryArtistCompact = compact(primaryArtist);
+    const RemixAsked remix = remixAsked(query.title);
     std::vector<const char*> askedLanguages;   // the languages the catalog title / album names
     for (const char* language : kSongLanguages)
         if (containsPhrase(fullQueryText, language))
@@ -422,6 +512,17 @@ std::vector<TrackCandidate> TrackMatcher::rank(const TrackQuery& query,
         if (containsPhrase(titleText, "lyrics") || containsPhrase(titleText, "lyric video"))
             note("lyrics", 2);
 
+        // A remix the catalog asks for: the song itself or another remix is the wrong one; the remixer's name in the
+        // title or channel is the right one.
+        if (remix.asked) {
+            if (!namesRemix(titleText)) {
+                note("not the remix", -25);
+            } else if (!remix.names.empty()) {
+                const double share = remixerShare(remix, titleAndChannel);
+                note("remixer " + std::to_string(static_cast<int>(share * 100)) + "%", share > 0 ? 15.0 * share : -20.0);
+            }
+        }
+
         // Unwanted variants not requested by the catalog title.
         int unwanted = 0;
         for (const char* phrase : kUnwantedPhrases) {
@@ -467,6 +568,8 @@ std::optional<TrackMatch> TrackMatcher::find(const TrackQuery& query, const Canc
 
     if (options_.enableFallbackSearch && (ranked.empty() || ranked.front().score < options_.minimumScore)) {
         std::string alternative = coreTitle(query.title);
+        for (const auto& part : remixAsked(query.title).parts)
+            alternative += " " + part;
         for (const auto& artist : query.artists)
             alternative += " " + artist;
         alternative += " audio";

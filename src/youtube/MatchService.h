@@ -40,6 +40,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace st::youtube {
@@ -146,6 +147,11 @@ public:
     std::optional<Match> findMatch(const catalog::Track& track, const CT& ct = {});
 
     void pin(const std::string& trackId, Match match);
+    // A kept match that isn't the remix its track names ("Summer - R3hab Remix" playing the song itself or another
+    // remix: TrackMatcher::fitsVersion), kept before the matcher knew remixes. Not the user's pick, not a listen-together
+    // pin, and once per run: resolve() looks for the remix then and keeps it when it finds one. Player and the
+    // downloads skip the song cache for such a track meanwhile.
+    bool keptMatchStale(const catalog::Track& track) const;
     // Listen together (app/Together): a guest plays exactly the host's video for a track. Kept in memory for this
     // session only (never in matches.json) and asked before the persisted match; not `manual`, so a video this
     // machine can't play (region lock) still falls back to a search. clearSessionPins() when the session ends.
@@ -248,6 +254,7 @@ private:
     mutable std::mutex mutex_;
     std::unordered_map<std::string, Match> matches_;
     std::unordered_map<std::string, Match> sessionPins_;   // pinForSession(): asked first, never persisted
+    std::unordered_set<std::string> versionChecked_;       // keptMatchStale() tracks matched again this run
     std::unordered_map<std::string, StreamInfo> streams_;
     std::unordered_map<std::string, VideoStreamInfo> videoStreams_;   // "<id>|<rows>"
     bool dirty_ = false;

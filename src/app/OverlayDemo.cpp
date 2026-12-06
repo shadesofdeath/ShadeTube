@@ -8,6 +8,7 @@
 #include "app/CreditsUi.h"
 #include "app/LyricsPicker.h"
 #include "app/LyricsSync.h"
+#include "app/MatchPicker.h"
 #include "app/PlaylistTransfer.h"
 #include "app/QueueSwitcher.h"
 #include "app/Shell.h"
@@ -19,9 +20,11 @@
 #include "core/I18n.h"
 #include "core/Log.h"
 #include "core/Utf.h"
+#include "player/Player.h"
 #include "ui/Acrylic.h"
 #include "ui/Popups.h"
 #include "ui/Window.h"
+#include "youtube/MatchService.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -236,6 +239,17 @@ void run(const Step& s) {
             }
             t.apply = [](const std::vector<int>&, std::function<void(bool)> done) { done(true); };
             smartreorder::open(std::move(t));
+        }
+    } else if (s.action == "download") {
+        if (const auto* t = ctx().player ? ctx().player->current() : nullptr) ctx().downloads.enqueue(*t);
+    } else if (s.action == "usematch") {
+        if (const auto* t = ctx().player ? ctx().player->current() : nullptr; t && !s.arg.empty()) {
+            youtube::Match m;
+            m.videoId = s.arg;
+            m.title = t->name;
+            m.channel = "overlay demo";
+            m.score = 100;
+            applyMatchPick(*t, m);
         }
     } else if (s.action == "stats") {
         ST_LOG_INFO("overlaydemo", "acrylic captures {}, bytes held {}", ui::Acrylic::captureCount(), ui::Acrylic::liveBytes());

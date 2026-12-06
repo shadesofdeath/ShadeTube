@@ -6,6 +6,7 @@
 #include "app/Links.h"
 #include "app/MaxTracks.h"
 #include "app/PageWidgets.h"
+#include "app/Together.h"
 #include "audio/AudioEngine.h"
 #include "catalog/TrackKind.h"
 #include "core/Async.h"
@@ -222,11 +223,7 @@ private:
             maxtracks::noteNone(track_.id, std::chrono::duration_cast<std::chrono::seconds>(
                                                std::chrono::system_clock::now().time_since_epoch()).count());
         }
-        const auto* playing = ctx().player ? ctx().player->current() : nullptr;
-        if (playing && playing->id == track_.id) ctx().player->useMatch(m);
-        else ctx().matcher->pin(track_.id, m);
-        ytmSyncMatchChanged(track_);   // a synced like / playlist row moves to the new video
-        toast(i18n::format(tr(L"Kaynak güncellendi: {}"), {toWide(m.channel)}));
+        applyMatchPick(track_, m);
         dialog_->close();
     }
 
@@ -246,6 +243,22 @@ private:
 };
 
 } // namespace
+
+void applyMatchPick(const catalog::Track& track, const youtube::Match& m) {
+    const auto* playing = ctx().player ? ctx().player->current() : nullptr;
+    // A downloaded song plays its file, which came from the old video: it is downloaded again from this one and streams
+    // it meanwhile. Queued before useMatch() loads the song again (a queued one plays no file); the download starts at
+    // the next housekeeping tick, after the pin.
+    if (!together::guest()) ctx().downloads.redownload(track.id);
+    if (playing && playing->id == track.id) {
+        ctx().player->useMatch(m);
+    } else {
+        ctx().matcher->pin(track.id, m);
+        if (ctx().player) ctx().player->matchChanged(track.id);   // the next song may be prepared already
+    }
+    ytmSyncMatchChanged(track);   // a synced like / playlist row moves to the new video
+    toast(i18n::format(tr(L"Kaynak güncellendi: {}"), {toWide(m.channel)}));
+}
 
 void showMatchPicker(const catalog::Track& track) {
     // A radio station streams from the station, a podcast episode from its feed: nothing matched on YouTube.
