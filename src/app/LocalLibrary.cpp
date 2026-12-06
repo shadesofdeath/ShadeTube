@@ -465,33 +465,59 @@ bool underLower(const std::wstring& path, const std::wstring& folder) {
     return path.size() == folder.size() || folder.back() == kSep || path[folder.size()] == kSep;
 }
 
-// Folder images next to the files (cover.jpg, folder.jpg, ...), looked up once per directory and scan.
+// The picture extensions folder art may have, by preference (lower case, with the dot); -1 = not a picture.
+int pictureRank(std::wstring_view lowerExt) {
+    constexpr std::wstring_view kExts[] = {L".jpg", L".jpeg", L".png", L".webp", L".bmp"};
+    for (size_t i = 0; i < std::size(kExts); ++i)
+        if (lowerExt == kExts[i]) return static_cast<int>(i);
+    return -1;
+}
+
+bool pictureName(std::wstring_view name) {
+    const size_t dot = name.find_last_of(L'.');
+    return dot != std::wstring_view::npos && name.size() - dot <= 5 && pictureRank(lower(name.substr(dot))) >= 0;
+}
+
+// Folder images next to the files (pickFolderArt), the folder listed once per directory and scan.
 class FolderArt {
 public:
     std::wstring find(const std::wstring& filePath) {
         const std::wstring dir = fs::path(filePath).parent_path().wstring();
         const std::wstring key = pathKey(dir);
         if (auto it = cache_.find(key); it != cache_.end()) return it->second;
-        std::wstring found;
-        for (const wchar_t* name : {L"cover", L"folder", L"front", L"album"}) {
-            for (const wchar_t* ext : {L".jpg", L".jpeg", L".png"}) {
+        std::vector<FolderFile> files;
 #ifdef _WIN32
-                const std::wstring p = openablePath(dir + L"\\" + name + ext);   // long: ImageCache opens it as is
-                const DWORD a = GetFileAttributesW(p.c_str());
-                if (a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY)) {
-                    found = p;
-                    break;
-                }
-#else
-                const std::wstring p = dir + L"/" + name + ext;
-                if (isRegularFile(p)) {
-                    found = p;
-                    break;
-                }
-#endif
-            }
-            if (!found.empty()) break;
+        const std::wstring prefix = dir.empty() || dir.back() == L'\\' ? dir : dir + L'\\';
+        WIN32_FIND_DATAW fd;
+        const HANDLE h = FindFirstFileExW(openablePath(prefix + L"*").c_str(), FindExInfoBasic, &fd, FindExSearchNameMatch,
+                                          nullptr, FIND_FIRST_EX_LARGE_FETCH);
+        if (h != INVALID_HANDLE_VALUE) {
+            do {
+                const DWORD a = fd.dwFileAttributes;
+                if (!(a & FILE_ATTRIBUTE_DIRECTORY) && pictureName(fd.cFileName))
+                    files.push_back({fd.cFileName, (a & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)) != 0});
+            } while (FindNextFileW(h, &fd));
+            FindClose(h);
         }
+        const std::wstring name = pickFolderArt(files);
+        std::wstring found = name.empty() ? name : openablePath(prefix + name);   // long: ImageCache opens it as is
+#else
+        const std::wstring prefix = dir.empty() || dir.back() == L'/' ? dir : dir + L'/';
+        if (DIR* d = ::opendir(toUtf8(dir).c_str())) {
+            while (const dirent* de = ::readdir(d)) {
+                const char* raw = de->d_name;
+                if (raw[0] == '.' || !validName(raw)) continue;   // ".", "..", hidden, macOS "._" forks, unstorable
+                std::wstring name = toWide(raw);
+                if (!pictureName(name)) continue;
+                const bool unsure = de->d_type == DT_LNK || de->d_type == DT_UNKNOWN;   // a link, or the file system won't say
+                if (de->d_type != DT_REG && !(unsure && isRegularFile(prefix + name))) continue;
+                files.push_back({std::move(name)});
+            }
+            ::closedir(d);
+        }
+        const std::wstring name = pickFolderArt(files);
+        std::wstring found = name.empty() ? name : prefix + name;
+#endif
         cache_.emplace(key, found);
         return found;
     }
@@ -657,6 +683,41 @@ std::wstring openablePath(const std::wstring& path) {
     if (path.size() < kPlainLimit || path.starts_with(L"\\\\?\\")) return path;
     if (path.starts_with(L"\\\\")) return L"\\\\?\\UNC\\" + path.substr(2);
     return L"\\\\?\\" + path;
+}
+
+std::wstring pickFolderArt(const std::vector<FolderFile>& files) {
+    // Name ranks: cover, folder, front, album, portada, caratula / carátula, AlbumArt*, AlbumArt*Small.
+    const auto nameRank = [](std::wstring_view stem) {
+        constexpr std::wstring_view kNames[] = {L"cover", L"folder", L"front", L"album", L"portada", L"caratula"};
+        for (size_t i = 0; i < std::size(kNames); ++i)
+            if (stem == kNames[i]) return static_cast<int>(i);
+        if (stem == L"carátula") return 5;
+        if (stem.starts_with(L"albumart")) return stem.ends_with(L"small") ? 7 : 6;
+        return -1;
+    };
+    const FolderFile* best = nullptr;
+    int bestName = 0, bestExt = 0;
+    const FolderFile* only = nullptr;
+    int visible = 0;
+    for (const auto& f : files) {
+        if (f.name.empty() || f.name[0] == L'.') continue;
+        const std::wstring low = lower(f.name);
+        const size_t dot = low.find_last_of(L'.');
+        if (dot == std::wstring::npos) continue;
+        const int ext = pictureRank(std::wstring_view(low).substr(dot));
+        if (ext < 0) continue;
+        if (!f.hidden && ++visible == 1) only = &f;
+        const int name = nameRank(std::wstring_view(low).substr(0, dot));
+        if (name < 0) continue;
+        // The same name twice (Linux: Cover.jpg and cover.jpg): the first in code-point order, whatever the listing's.
+        if (!best || name < bestName || (name == bestName && (ext < bestExt || (ext == bestExt && f.name < best->name)))) {
+            best = &f;
+            bestName = name;
+            bestExt = ext;
+        }
+    }
+    if (best) return best->name;
+    return visible == 1 ? only->name : std::wstring();
 }
 
 std::wstring normalizeFolder(const std::wstring& path) {

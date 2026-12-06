@@ -737,6 +737,15 @@ error and backoff, plus per-track download attempts.
   folder keeps its tracks. Ids are `local:<FNV-1a of the lower-cased path>`. User files are only read, except when the
   user edits their tags (below). Scanned extensions: `.mp3 .m4a .aac .flac .wav .wma .ogg .oga .opus`. Ogg Opus /
   Vorbis files have no Windows property handler: their comments, duration and cover come from `audio/XiphTags` (3.52).
+- **Folder art** (#44): a file without an embedded cover takes its folder's picture. `FolderArt` lists the folder once
+  per scan and `local::pickFolderArt` (pure, `localfiles_test` / `localscan_test`) chooses, case ignored on both
+  systems (Linux keeps `Cover.JPG` and `cover.jpg` apart; Windows Media Player names theirs `Folder.jpg`): `cover`,
+  `folder`, `front`, `album`, `portada`, `caratula` / `carátula`, then `AlbumArt*` (`AlbumArt_{GUID}_Large` before
+  the `_Small` / `AlbumArtSmall` ones), each as `.jpg .jpeg .png .webp .bmp` in that order (the name decides first).
+  No name matches: the folder's only picture, if it has exactly one. "." files never count (hidden on Linux, macOS
+  `._` forks); Windows' hidden / system files only by name (Windows Media Player hides its `Folder.jpg` and
+  `AlbumArt_*`). Windows hands the path back through `openablePath` (`\\?\` when long), since `gfx::ImageCache` opens
+  it as is. Each rescan looks again, so a picture added later shows up after the next scan.
 - **Views** (`app/LocalFilesPage.cpp`): Şarkılar, Albümler, Sanatçılar and **Klasörler**. The view and the open folder
   are remembered (`Settings.localView`, `localFolder`) and named in the route (`{LocalFiles, "songs" | "albums" |
   "artists" | "folders" | "folder:<path>"}`, `""` = the remembered one; a tab switch rewrites the current history entry

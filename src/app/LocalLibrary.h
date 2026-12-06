@@ -5,7 +5,7 @@
 // changed files through the Windows property system (System.Title, Music.Artist, Music.AlbumArtist,
 // Music.AlbumTitle, Music.TrackNumber, Music.DiscNumber, Media.Duration, Media.Year, Music.Genre; the file name "Artist - Title"
 // is the fallback) and copies embedded cover art (System.ThumbnailStream: ID3 APIC / MP4 covr / FLAC PICTURE /
-// WM/Picture) once into a cover folder; files without one use the folder's cover.jpg / folder.jpg. Linux reads the
+// WM/Picture) once into a cover folder; files without one use the folder's picture (pickFolderArt). Linux reads the
 // tags with audio/TagWriter's reader (MP3 / FLAC / MP4) and the Ogg reader, the duration and the other formats through
 // FFmpeg's demuxer. The index
 // (%LOCALAPPDATA%\ShadeTube\local-library.json: path, size, mtime + tags) lets a rescan skip unchanged files.
@@ -129,10 +129,21 @@ std::string fileUrl(const std::wstring& path);      // "file:///C:/Music/a%20b.j
 // The path for Win32 file APIs: "\\?\" (or "\\?\UNC\") prefixed when it is too long for the plain form.
 std::wstring openablePath(const std::wstring& path);
 
+// Folder art: which file of a folder is its cover, "" = none. `files`: the folder's files (no folders); "." names
+// (hidden on Linux, macOS "._" forks) never count, a `hidden` one (Windows' hidden / system attribute: Windows Media
+// Player hides its Folder.jpg and AlbumArt_*) only by its name. Names first, case ignored: cover, folder, front,
+// album, portada, caratula / carátula, AlbumArt* (AlbumArt_{GUID}_Large before the _Small / AlbumArtSmall ones); each
+// as .jpg, .jpeg, .png, .webp, .bmp, in that order. No name matches: the folder's only visible picture, if one.
+struct FolderFile {
+    std::wstring name;
+    bool hidden = false;
+};
+std::wstring pickFolderArt(const std::vector<FolderFile>& files);
+
 // Tags + embedded cover of one file into `e` (path/size/mtime already set). COM must be initialized on the calling
 // thread. Returns false when the file can't be opened at all (or `cancel` was requested meanwhile).
 bool readFile(Entry& e, const std::filesystem::path& coverDir, const ScanCancel* cancel = nullptr);
-// readFile() plus what a scan adds: the file's current size and mtime, and the folder's cover.jpg when the file has
+// readFile() plus what a scan adds: the file's current size and mtime, and the folder's picture when the file has
 // no picture of its own. After a tag edit this is exactly the entry the next incremental rescan would keep.
 bool refreshEntry(Entry& e, const std::filesystem::path& coverDir);
 // Blocking (worker thread): walks the folders, keeps `previous` entries whose size + mtime still match and reads

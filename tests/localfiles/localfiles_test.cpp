@@ -3,7 +3,8 @@
 //      Music\ShadeTube downloads (real ID3 tags + APIC cover), generated WAV sines named "Artist - Title" /
 //      "03 - Title" (file-name fallback), and - when ffmpeg is on PATH - tagged FLAC / M4A (AAC, ALAC) / ADTS AAC /
 //      WMA / MP3 / Ogg / Opus files with an embedded cover;
-//   2. scan: tags (property system), embedded covers extracted once, "local:<hash>" ids, sorting;
+//   2. scan: tags (property system), embedded covers extracted once, "local:<hash>" ids, sorting; folder art (which
+//      picture of a folder: names without case, Windows Media Player's hidden ones, the only picture, long paths);
 //   3. index round trip, incremental rescan (unchanged files are not re-read), a changed file is re-read, removed
 //      files disappear, nested folders don't duplicate, the file cap, cancellation (before and while reading), cover
 //      pruning, an unreachable folder keeps its tracks while a deleted one loses them, walk rules (junctions, hidden
@@ -247,6 +248,33 @@ void testFolderTree() {
     CHECK(ms < 3000);
 }
 
+// Folder art (#44): local::pickFolderArt (pure). `hidden` = Windows' hidden / system attribute.
+void testFolderArtPick() {
+    std::printf("\n[folder art: which picture]\n");
+    const auto pick = [](std::vector<local::FolderFile> files) { return local::pickFolderArt(files); };
+    CHECK(pick({}).empty());
+    CHECK(pick({{L"Cover.JPG"}}) == L"Cover.JPG");                                   // case ignored
+    CHECK(pick({{L"01 - Par\u00e7a.mp3"}, {L"FOLDER.Jpeg"}}) == L"FOLDER.Jpeg");       // not a picture: ignored
+    CHECK(pick({{L"front.jpg"}, {L"cover.bmp"}}) == L"cover.bmp");                   // the name before the format
+    CHECK(pick({{L"cover.webp"}, {L"cover.png"}, {L"cover.bmp"}}) == L"cover.png");  // jpg, jpeg, png, webp, bmp
+    CHECK(pick({{L"Album.PNG"}, {L"back.jpg"}}) == L"Album.PNG");
+    CHECK(pick({{L"AlbumArtSmall.jpg", true}, {L"AlbumArt_{7A1C}_Small.jpg", true}, {L"AlbumArt_{7A1C}_Large.jpg", true}}) ==
+          L"AlbumArt_{7A1C}_Large.jpg");                                              // Windows Media Player's, hidden
+    CHECK(pick({{L"AlbumArt_{7A1C}_Large.jpg", true}, {L"Folder.jpg", true}}) == L"Folder.jpg");
+    CHECK(pick({{L"albumart.jpg"}}) == L"albumart.jpg");
+    CHECK(pick({{L"portada.jpg"}, {L"contraportada.jpg"}}) == L"portada.jpg");
+    CHECK(pick({{L"Car\u00e1tula.webp"}}) == L"Car\u00e1tula.webp");
+    CHECK(pick({{L"caratula.jpg"}, {L"portada.jpg"}}) == L"portada.jpg");
+    CHECK(pick({{L"scan.jpg"}}) == L"scan.jpg");                                     // the only picture
+    CHECK(pick({{L"scan1.jpg"}, {L"scan2.jpg"}}).empty());                           // several: none of them
+    CHECK(pick({{L"thumb.jpg", true}}).empty());                                     // a hidden one counts by name only
+    CHECK(pick({{L"thumb.jpg", true}, {L"booklet.jpg"}}) == L"booklet.jpg");
+    CHECK(pick({{L"._cover.jpg"}}).empty());                                         // macOS resource fork
+    CHECK(pick({{L"._cover.jpg"}, {L".folder.jpg"}, {L"front.png"}}) == L"front.png");
+    CHECK(pick({{L"cover.gif"}, {L"cover.jpg.txt"}, {L"cover"}}).empty());           // not one of the formats
+    CHECK(pick({{L"cover.jpg"}, {L"Cover.jpg"}}) == L"Cover.jpg");                   // Linux: both; code-point order
+}
+
 } // namespace
 
 int wmain(int argc, wchar_t** argv) {
@@ -282,6 +310,7 @@ int wmain(int argc, wchar_t** argv) {
     std::printf("\n");
 
     testFolderTree();
+    testFolderArtPick();
 
     // ---- 1. the test library (copies only) ------------------------------------------------------------
     std::printf("\n[setup]\n");
@@ -596,6 +625,34 @@ int wmain(int argc, wchar_t** argv) {
     local::scan(o, fifth, &st);   // embedded covers whose file vanished are re-read
     CHECK(st.read == withCover);
 
+    std::printf("\n[folder art: in a folder]\n");
+    {
+        // A song in a folder of its own with these pictures (true = hidden + system, as Windows Media Player's):
+        // refreshEntry's cover, the file name only ("" = none).
+        const auto coverOf = [&](const wchar_t* folder, std::initializer_list<std::pair<const wchar_t*, bool>> pictures) {
+            const fs::path dir = work / L"kapaklar" / folder;
+            fs::create_directories(dir);
+            for (const auto& [name, hidden] : pictures) {
+                std::ofstream(dir / name, std::ios::binary) << "picture";
+                if (hidden) SetFileAttributesW((dir / name).c_str(), FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM);
+            }
+            writeWav(dir / L"Sanat\u00e7\u0131 - \u015eark\u0131.wav", 0.2, 440);
+            local::Entry e;
+            e.path = (dir / L"Sanat\u00e7\u0131 - \u015eark\u0131.wav").wstring();
+            if (!local::refreshEntry(e, covers)) return std::wstring(L"?");
+            return e.cover.empty() ? std::wstring() : fs::path(e.cover).filename().wstring();
+        };
+        CHECK(coverOf(L"wmp", {{L"AlbumArtSmall.jpg", true}, {L"Folder.jpg", true}, {L"AlbumArt_{7A1C}_Large.jpg", true}}) ==
+              L"Folder.jpg");
+        CHECK(coverOf(L"wmp2", {{L"AlbumArt_{7A1C}_Small.jpg", true}, {L"AlbumArt_{7A1C}_Large.jpg", true}}) ==
+              L"AlbumArt_{7A1C}_Large.jpg");
+        CHECK(coverOf(L"es", {{L"Car\u00e1tula.webp", false}}) == L"Car\u00e1tula.webp");
+        CHECK(coverOf(L"fork", {{L"._cover.jpg", false}, {L"Front.PNG", false}}) == L"Front.PNG");
+        CHECK(coverOf(L"tek", {{L"tarama.jpeg", false}}) == L"tarama.jpeg");
+        CHECK(coverOf(L"gizli", {{L"thumb.jpg", true}}).empty());
+        CHECK(coverOf(L"yok", {}).empty());
+    }
+
     std::printf("\n[folder helpers]\n");
     CHECK(local::normalizeFolder(L"C:\\Müzik\\") == L"C:\\Müzik");
     CHECK(local::normalizeFolder(L"C:\\Müzik\\Rock\\..\\Pop") == L"C:\\Müzik\\Pop");
@@ -713,6 +770,7 @@ int wmain(int argc, wchar_t** argv) {
         while (deep.size() < 300) levels.push_back(deep += L"\\\u00c7ok uzun bir klas\u00f6r ad\u0131 0123456789");
         for (const auto& l : levels) CreateDirectoryW((L"\\\\?\\" + l).c_str(), nullptr);
         writeWav(fs::path(L"\\\\?\\" + deep + L"\\Uzun Sanat\u00e7\u0131 - Uzun Ba\u015fl\u0131k.wav"), 0.5, 440);
+        std::ofstream(fs::path(L"\\\\?\\" + deep + L"\\Cover.jpg"), std::ios::binary) << "picture";
         local::ScanOptions lo = o;
         lo.folders = {levels.front()};
         const auto longs = local::scan(lo, {}, &st);
@@ -721,6 +779,7 @@ int wmain(int argc, wchar_t** argv) {
             std::printf("  path length %zu\n", longs[0].path.size());
             CHECK(longs[0].path.size() > MAX_PATH && longs[0].title == "Uzun Ba\u015fl\u0131k");
             CHECK(local::openablePath(longs[0].path).starts_with(L"\\\\?\\"));
+            CHECK(longs[0].cover == L"\\\\?\\" + deep + L"\\Cover.jpg");   // folder art, as ImageCache opens it
             CHECK(decodeSeconds(local::openablePath(longs[0].path), "audio/wav") > 0.4);   // what pathFor() hands the player
         }
     }

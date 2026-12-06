@@ -1,6 +1,7 @@
 // Linux behaviour of the local library (app/LocalLibrary, app/DroppedFiles) where it differs from Windows:
 //   - paths are told apart exactly: "Song.wav" and "song.wav" in one folder are two files, two tracks, two ids, and a
 //     drop of both keeps both (Windows folds case, so there they are one file);
+//   - folder art is still found without case (Cover.JPG), and "." files never count;
 //   - an fstab mount point that isn't mounted (a drive unplugged, its empty mount folder left behind) is unreachable,
 //     not empty: local::FstabMounts over fstab / mounts files of the test's own.
 //   localscan_test                    the checks above, in a folder of its own under /tmp (removed at the end)
@@ -119,6 +120,35 @@ void testExactPaths(const fs::path& work) {
     CHECK(remembered.size() == 2 && remembered.back().path == got.entries[0].path);
 }
 
+// Folder art (#44): names without case although the file system keeps it, "." files (hidden, macOS "._" forks)
+// never count, a link to a picture does and a folder named like one doesn't.
+void testFolderArt(const fs::path& work) {
+    const fs::path covers = work / "covers";
+    fs::create_directories(covers);
+    // A song in a folder of its own with these pictures: refreshEntry's cover, the file name only ("" = none).
+    const auto coverOf = [&](const char* folder, std::initializer_list<const char*> pictures) {
+        const fs::path dir = work / "art" / folder;
+        fs::create_directories(dir);
+        for (const char* p : pictures) writeText(dir / p, "picture");
+        writeWav(dir / "Song.wav");
+        local::Entry e;
+        e.path = toWide((dir / "Song.wav").string());
+        if (!local::refreshEntry(e, covers)) return std::string("?");
+        return e.cover.empty() ? std::string() : fs::path(toUtf8(e.cover)).filename().string();
+    };
+    CHECK(coverOf("upper", {"Cover.JPG"}) == "Cover.JPG");   // missed before: only cover.jpg in lower case
+    CHECK(coverOf("both", {"cover.jpg", "Cover.jpg"}) == "Cover.jpg");
+    CHECK(coverOf("wmp", {"AlbumArt_{7A1C}_Small.jpg", "AlbumArt_{7A1C}_Large.jpg", "AlbumArtSmall.jpg"}) ==
+          "AlbumArt_{7A1C}_Large.jpg");
+    CHECK(coverOf("forks", {"._cover.jpg", ".folder.jpg", "Front.webp"}) == "Front.webp");
+    CHECK(coverOf("only", {"scan.bmp"}) == "scan.bmp");
+    CHECK(coverOf("several", {"scan1.jpg", "scan2.jpg"}).empty());
+    const fs::path linked = work / "art" / "linked";
+    fs::create_directories(linked / "cover.jpg");   // a folder
+    fs::create_symlink(work / "art" / "upper" / "Cover.JPG", linked / "Folder.png");
+    CHECK(coverOf("linked", {}) == "Folder.png");
+}
+
 void testFstab(const fs::path& work) {
     const fs::path fstab = work / "fstab", mounts = work / "mounts";
     writeText(fstab,
@@ -181,6 +211,7 @@ int main(int argc, char** argv) {
     fs::remove_all(work);
     fs::create_directories(work);
     testExactPaths(work);
+    testFolderArt(work);
     testFstab(work);
     if (!offline.empty()) testOffline(toWide(offline));
     fs::remove_all(work);
