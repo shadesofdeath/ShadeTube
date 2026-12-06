@@ -3798,7 +3798,7 @@
     "many": "Враховано {} треків",
     "other": "Враховано {} треку"
   },
-  "önerilerin %{}'i sonuna kadar dinlendi": "{}% рекомендацій дослухано до кінця",
+  "Sonuna kadar dinlenen öneriler: %{}": "Рекомендації, дослухані до кінця: {}%",
   "dinleme geçmişin büyüdükçe daha iyi tanır": "краще пізнає тебе, коли історія зростає",
   "Öğrendikleri": "Що вивчено",
   "Sıfırla": "Скинути",

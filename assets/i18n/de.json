@@ -3496,7 +3496,7 @@
     "one": "Aus {} Song gelernt",
     "other": "Aus {} Songs gelernt"
   },
-  "önerilerin %{}'i sonuna kadar dinlendi": "{} % der Empfehlungen bis zum Ende gehört",
+  "Sonuna kadar dinlenen öneriler: %{}": "Bis zum Ende gehörte Empfehlungen: {} %",
   "dinleme geçmişin büyüdükçe daha iyi tanır": "lernt dich mit wachsendem Verlauf besser kennen",
   "Öğrendikleri": "Gelerntes",
   "Sıfırla": "Zurücksetzen",

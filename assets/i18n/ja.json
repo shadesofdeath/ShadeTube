@@ -3144,7 +3144,7 @@
   "{} şarkıdan öğrendi": {
     "other": "{}曲から学習しました"
   },
-  "önerilerin %{}'i sonuna kadar dinlendi": "おすすめの{}%が最後まで再生されました",
+  "Sonuna kadar dinlenen öneriler: %{}": "最後まで再生されたおすすめ: {}%",
   "dinleme geçmişin büyüdükçe daha iyi tanır": "履歴が増えるほどあなたをよく知ります",
   "Öğrendikleri": "学習内容",
   "Sıfırla": "リセット",

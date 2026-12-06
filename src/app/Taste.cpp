@@ -25,9 +25,11 @@
 #include <algorithm>
 #include <chrono>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 
 namespace st::app::taste {
 
@@ -77,6 +79,9 @@ struct State {
     size_t buildPlays = 0;                 // the history's size when the last build started
     int64_t buildAt = 0;                   // steadyMs() of the last build start
     bool replayLogged = false;
+    // The open settings page's rebuild, set by a "Öğrendikleri" row built before the model was ready: called once when
+    // a build lands, so the row loses its "dinleme geçmişin büyüdükçe..." note (it is guarded by the page's lifetime).
+    std::function<void()> rowRebuild;
     std::unordered_map<std::string, Pick> picked;   // track id -> why the app picked it
     std::deque<std::string> pickedOrder;
     std::vector<std::pair<std::string, std::string>> session;   // (key, artist) streamed in this session, newest last
@@ -209,6 +214,7 @@ void build() {
                   return;
               }
               s.built = std::move(*r);
+              if (ready() && s.rowRebuild) std::exchange(s.rowRebuild, {})();
           });
 }
 
@@ -469,6 +475,7 @@ void buildTasteRows(ui::Column* c, const std::function<void()>& rebuild) {
     if (!enabled()) return;
     const auto& m = st().model;
     std::wstring desc;
+    // One note at most: "Henüz bir şey öğrenmedi..." already says that more listening helps.
     if (m.updates == 0) {
         desc = tr(L"Henüz bir şey öğrenmedi. Birkaç şarkı dinledikçe önerilerin sana göre sıralanır.");
     } else {
@@ -476,10 +483,12 @@ void buildTasteRows(ui::Column* c, const std::function<void()>& rebuild) {
         const uint64_t picks = m.pickedHeard + m.pickedSkipped;
         if (picks >= 5) {
             const int share = static_cast<int>(m.pickedHeard * 100 / picks);
-            desc += L" · " + i18n::format(tr(L"önerilerin %{}'i sonuna kadar dinlendi"), {std::to_wstring(share)});
+            desc += L" · " + i18n::format(tr(L"Sonuna kadar dinlenen öneriler: %{}"), {std::to_wstring(share)});
         }
+        if (!ready()) desc += std::wstring(L" · ") + tr(L"dinleme geçmişin büyüdükçe daha iyi tanır");
     }
-    if (!ready()) desc += std::wstring(L" · ") + tr(L"dinleme geçmişin büyüdükçe daha iyi tanır");
+    // Built before the model is: built again when it is (the page's rebuild is a no-op once the page is gone).
+    st().rowRebuild = ready() ? std::function<void()>{} : rebuild;
     auto* row = c->add<SettingRow>(tr(L"Öğrendikleri"), desc);
     row->control<ui::Button>(96.f, ui::ButtonKind::Secondary, tr(L"Sıfırla"))->onClick = [rebuild] {
         if (!ctx().window) return;

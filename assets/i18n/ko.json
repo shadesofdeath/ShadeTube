@@ -3144,7 +3144,7 @@
   "{} şarkıdan öğrendi": {
     "other": "{}곡에서 학습했어요"
   },
-  "önerilerin %{}'i sonuna kadar dinlendi": "추천의 {}%를 끝까지 들었어요",
+  "Sonuna kadar dinlenen öneriler: %{}": "끝까지 들은 추천: {}%",
   "dinleme geçmişin büyüdükçe daha iyi tanır": "기록이 늘수록 회원님을 더 잘 알게 돼요",
   "Öğrendikleri": "학습한 내용",
   "Sıfırla": "초기화",

@@ -188,7 +188,7 @@ struct Model {
     float b = 0.f;
     uint64_t updates = 0;        // SGD steps taken
     double loss = 0.0;           // running log loss (exponential mean)
-    // Outcomes of the songs the app picked (the settings row's "önerilerin %X'i sonuna kadar dinlendi").
+    // Outcomes of the songs the app picked (the settings row's "Sonuna kadar dinlenen öneriler: %X").
     uint64_t pickedHeard = 0, pickedSkipped = 0;
 
     static Model prior();         // the hand-set starting weights

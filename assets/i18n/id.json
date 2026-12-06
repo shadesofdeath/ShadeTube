@@ -3144,7 +3144,7 @@
   "{} şarkıdan öğrendi": {
     "other": "Belajar dari {} lagu"
   },
-  "önerilerin %{}'i sonuna kadar dinlendi": "{}% rekomendasi didengarkan sampai habis",
+  "Sonuna kadar dinlenen öneriler: %{}": "Rekomendasi yang didengarkan sampai habis: {}%",
   "dinleme geçmişin büyüdükçe daha iyi tanır": "makin mengenalmu seiring riwayatmu bertambah",
   "Öğrendikleri": "Yang dipelajari",
   "Sıfırla": "Atur ulang",
