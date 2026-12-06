@@ -48,6 +48,7 @@ struct PlaylistPage {
     std::vector<catalog::Track> tracks;
     std::string continuation;             // "" = the last page
     bool continuationInUrl = false;       // old-style token: sent as ctoken= URL parameters, else in the body
+    bool continuationStale = false;       // a first page from the disk cache: its token is an earlier session's
 };
 
 struct BrowseRef {                      // a page to browse (browseId + params): an artist's "see all" lists

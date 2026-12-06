@@ -2935,7 +2935,11 @@ Dev: `SHADETUBE_OVERLAY_DEMO` steps `credits` and `lyricspicker` open the two di
   badge and the "+" say it).
 - **Header**: mono labels; the hovered sortable label brightens, the active one is `fg.primary` with a thin chevron. A
   click sorts (`asc → desc → the list's own order`; added and plays start descending) through `TrackTable::onSortChanged`,
-  so a page's sort menu and label follow (`CollectionPage::sortChoices()` is the one list both use). The header sticks to
+  so a page's sort menu and label follow (`CollectionPage::sortChoices()` is the one list both use). A playlist's or
+  Beğenilen Şarkılar' sort is kept per list (`Settings::listSort`, keyed like Geliştir: `"liked"` or the playlist id;
+  `TrackTable::sortValue` "added:desc"; albums keep none) and comes back when the page is opened or reloaded; a column
+  sort covers the whole list, so a paged one (Spotify, YouTube Music) loads its remaining pages one after another while
+  the sort is on, each sorted in as it lands (#43; before, only the loaded rows were sorted). The header sticks to
   the top of the scroll view (below its `topInset`) once the table scrolls under it, over a `fillSurface` band, and
   takes clicks there; a collapsing page header docks it instead (`CollapseBar::attach` → `setHeaderDocked`) and forwards
   hover / clicks on the docked copy (`headerPress / headerHover`). An empty table has no header and no height: the
@@ -3644,7 +3648,11 @@ atomic: `Settings` is UI-thread only) and reopens the current page on a switch f
   memory; on disk (`cache\ytmusic`, one file per answer, pruned of tracking data, menus and accessibility labels:
   about a quarter of the raw size) albums for 7 days, artists, their songs lists and discographies for a day, the first
   page of playlists for 6 hours, the mood tiles for a day; at most 32 MB (the oldest files go first, checked every 32
-  writes). Searches, Home, radios and continuations are never written. *Ayarlar › Kitaplık ve depolama › Önbellek*
+  writes). Searches, Home, radios and continuations are never written. A first playlist page read from the disk holds
+  an earlier session's continuation token, which YouTube Music answers with the list from its start again (the rows
+  doubled from 101 on, #43): `PlaylistPage::continuationStale` marks it, and `playlistMore` then fetches the first page
+  anew (not from the disk) for this session's token; the collection page also ends a list on a page of nothing but rows
+  it already has. *Ayarlar › Kitaplık ve depolama › Önbellek*
   counts it with the catalog cache and "Temizle" clears it with the covers.
 - **App**: the Search page (3.56 Artist and Search pages) takes YouTube Music's answer through its kinds: songs,
   artists, albums and playlists, the top result card, and "Daha fazla yükle" per kind tab through `ytm::searchMore`

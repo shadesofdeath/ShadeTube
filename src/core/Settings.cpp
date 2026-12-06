@@ -109,6 +109,7 @@ void Settings::load() {
     read(j, "expandedFolders", expandedFolders);
     read(j, "libraryView", libraryView);
     read(j, "librarySort", librarySort);
+    read(j, "listSort", listSort);
     read(j, "friendActivityOpen", friendActivityOpen);
     read(j, "sidebarWidth", sidebarWidth);
     sidebarWidth = std::isfinite(sidebarWidth) ? std::clamp(sidebarWidth, 200.f, 420.f) : 240.f;
@@ -265,6 +266,7 @@ void Settings::save() const {
         {"expandedFolders", expandedFolders},
         {"libraryView", libraryView},
         {"librarySort", librarySort},
+        {"listSort", listSort},
         {"friendActivityOpen", friendActivityOpen},
         {"sidebarWidth", sidebarWidth},
         {"sidebarCollapsed", sidebarCollapsed},

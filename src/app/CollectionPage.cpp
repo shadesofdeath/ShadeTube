@@ -16,6 +16,7 @@
 #include "app/SmartShuffle.h"
 #include "app/Source.h"
 #include "core/I18n.h"
+#include "core/Settings.h"
 #include "core/Utf.h"
 #include "gfx/ImageCache.h"
 #include "gfx/Theme.h"
@@ -463,6 +464,7 @@ private:
                   finishLoading();
                   // A page with no tracks at all (only episodes) gives the table no rows to scroll near: keep paging.
                   if (table_->tracks().empty() && loadedOffset_ < total_) loadMore();
+                  loadRest(false);   // a column sort kept for this list (build) covers every row
               });
     }
 
@@ -478,7 +480,7 @@ private:
                   if (gen != gen_ || pageGen != pageGen_) return;   // the list was reloaded / edited meanwhile
                   loading_ = false;
                   if (!r) {
-                      if (afterLoad_) toast(tr(L"Listenin tamamı yüklenemedi"), true);
+                      if (afterLoad_ || sorted()) toast(tr(L"Listenin tamamı yüklenemedi"), true);
                       afterLoad_ = {};
                       return;
                   }
@@ -493,9 +495,11 @@ private:
                   header_->setTotalMs(ms);
                   scroll_->contentChanged();
                   if (none && table_->tracks().empty() && loadedOffset_ < total_) loadMore();   // see the first page
-                  if (afterLoad_) {   // every row wanted (Akıllı sırala): the next page, or what waited for them
+                  // Every row wanted (Akıllı sırala; a column sort, which covers the whole list): the next page, or
+                  // what waited for them.
+                  if (afterLoad_ || sorted()) {
                       if (loadedOffset_ < total_) loadMore();
-                      else std::exchange(afterLoad_, {})();
+                      else if (afterLoad_) std::exchange(afterLoad_, {})();
                   }
               });
     }
@@ -534,6 +538,7 @@ private:
                   if (!ytmPage_.continuation.empty())
                       table_->setLoadingRows(std::clamp(total_ - static_cast<int>(r->tracks.size()), 1, 8));
                   finishLoading();
+                  loadRest(false);
               });
     }
 
@@ -547,12 +552,23 @@ private:
                   if (gen != gen_) return;
                   loading_ = false;
                   if (!r || r->tracks.empty()) {   // a failure or an empty page: no more rows
+                      if (!r && sorted()) toast(tr(L"Listenin tamamı yüklenemedi"), true);
                       ytmPage_.continuation.clear();
                       table_->setLoadingRows(0);
                       return;
                   }
                   ytmPage_.continuation = r->continuation;
                   ytmPage_.continuationInUrl = r->continuationInUrl;
+                  ytmPage_.continuationStale = false;   // this session's token from here on
+                  // A page of nothing but rows already here (a continuation starting over): the list ends.
+                  std::unordered_set<std::string> known;
+                  for (const auto& t : table_->tracks())
+                      if (!t.recommended) known.insert(t.id);
+                  if (std::all_of(r->tracks.begin(), r->tracks.end(), [&](const Track& t) { return known.contains(t.id); })) {
+                      ytmPage_.continuation.clear();
+                      table_->setLoadingRows(0);
+                      return;
+                  }
                   table_->appendTracks(std::move(r->tracks));
                   const int have = static_cast<int>(ownTracks().size());
                   table_->setLoadingRows(ytmPage_.continuation.empty() ? 0 : std::clamp(total_ - have, 1, 8));
@@ -561,6 +577,7 @@ private:
                       if (!t.recommended) ms += t.durationMs;
                   header_->setTotalMs(ms);
                   scroll_->contentChanged();
+                  if (sorted() && !ytmPage_.continuation.empty()) loadMoreYtm();   // a column sort: every row
               });
     }
 
@@ -803,14 +820,24 @@ private:
             for (const auto& s : sortChoices()) {
                 ui::MenuItem item{s.label, "", L"", [this, k = s.key, desc = s.desc] {
                                       table_->setSort(k, desc);
-                                      showSortLabel();
+                                      onSort(true);
                                   }};
                 item.checked = table_->sortKey() == s.key && table_->sortDescending() == s.desc;
                 items.push_back(std::move(item));
             }
             ui::Menu::open(ctx().window, {br.x, br.bottom() + 6}, std::move(items));
         };
-        table_->onSortChanged = [this](TrackTable::SortKey, bool) { showSortLabel(); };
+        table_->onSortChanged = [this](TrackTable::SortKey, bool) { onSort(true); };
+        // The sort this list was left with (also after a reload of it, which builds a new table).
+        if (const std::string id = sortId(); !id.empty()) {
+            const auto& kept = Settings::get().listSort;
+            bool desc = false;
+            if (const auto it = kept.find(id); it != kept.end())
+                if (const auto key = TrackTable::sortFromValue(it->second, desc); key != TrackTable::SortKey::None) {
+                    table_->setSort(key, desc);
+                    showSortLabel();
+                }
+        }
         auto refreshSave = [this] {
             const bool saved = kind_ == Kind::Album && ctx().library.isSavedAlbum(id_);
             header_->save_->setIcon(saved ? "heart-filled" : "heart");
@@ -937,6 +964,40 @@ private:
         header_->requestLayout();
     }
 
+    // Where this list's sort is kept (Settings::listSort): playlists and Beğenilen Şarkılar; albums keep none.
+    std::string sortId() const { return kind_ == Kind::Album ? std::string() : enhanceKey(); }
+    bool sorted() const { return table_ && table_->sortKey() != TrackTable::SortKey::None; }
+
+    // The table's sort changed (the menu, a column header, Akıllı sırala's own order): the button's label, the choice
+    // kept for this list, and the rows a column sort needs.
+    void onSort(bool announce) {
+        if (!table_) return;
+        showSortLabel();
+        if (const std::string id = sortId(); !id.empty()) {
+            auto& kept = Settings::get().listSort;
+            const std::string value = TrackTable::sortValue(table_->sortKey(), table_->sortDescending());
+            const auto it = kept.find(id);
+            if (value != (it != kept.end() ? it->second : std::string())) {
+                if (value.empty()) kept.erase(it);
+                else kept[id] = value;
+                Settings::get().markDirty();
+            }
+        }
+        loadRest(announce);
+    }
+
+    // A column sort covers the whole list: a paged one (Spotify, YouTube Music) loads the pages it doesn't have yet, one
+    // after another (loadMore / loadMoreYtm go on while the sort is on); the sort takes each in as it lands.
+    void loadRest(bool announce) {
+        if (!sorted() || loading_) return;
+        const bool more = spotifyMode_ ? loadedOffset_ < total_ && !firstPending_
+                                       : ytmMode_ && !ytmPage_.continuation.empty();
+        if (!more) return;
+        if (announce) toast(tr(L"Listenin tamamı yükleniyor…"));
+        if (spotifyMode_) loadMore();
+        else loadMoreYtm();
+    }
+
     // A successful write to this Spotify playlist (UI thread). Removals are applied in place (exact, no refetch);
     // additions reload the first page (they land at the end); a rename only touches the header.
     void onEdit(const spotify::PlaylistEdit& e) {
@@ -973,6 +1034,7 @@ private:
             } else if (total_ == 0 && !empty_) {
                 addEmptyState();
             }
+            loadRest(false);   // a sorted list's paging goes on from the new offset (a dropped page included)
             scroll_->contentChanged();
         } else if (e.kind == K::Added) {
             pendingScroll_ = scroll_->scrollY();   // contentReady() restores it after the rebuild
@@ -1095,7 +1157,7 @@ private:
         auto showOwnOrder = [this] {   // the new order as the list's own order (no column sort over it)
             if (!table_ || table_->sortKey() == TrackTable::SortKey::None) return;
             table_->setSort(TrackTable::SortKey::None, false);
-            showSortLabel();
+            onSort(false);
         };
         if (!spotifyMode_) {
             t.apply = [this, ref = editLife_.ref(), id = id_, own, showOwnOrder](const std::vector<int>& order,

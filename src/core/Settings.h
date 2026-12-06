@@ -117,6 +117,9 @@ struct Settings {
     // Kitaplık, per tab ("playlists" | "albums" | "artists"; app/LibrarySort): the view ("grid" | "list") and the sort
     // ("recents" | "added" | "alpha" | "creator"). Missing = grid, recents.
     std::map<std::string, std::string> libraryView, librarySort;
+    // A playlist's or Beğenilen Şarkılar' sort on its page (app/CollectionPage), keyed like "Geliştir" ("liked" or the
+    // playlist id): TrackTable::sortValue ("added:desc", "title"...). Missing = the list's own order (Özel sıra).
+    std::map<std::string, std::string> listSort;
     bool friendActivityOpen = false;     // "Arkadaş etkinliği" panel open (Spotify; app/FriendActivity)
     // Sidebar (app/Shell): its width when expanded (DIPs, 200..420; dragged at its right edge) and the icon-only rail
     // (Ctrl+B, or the edge dragged narrower than 150 DIPs).

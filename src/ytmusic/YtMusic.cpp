@@ -179,13 +179,16 @@ void put(const std::string& key, Json j) {
 
 } // namespace disk
 
+// `fromDisk` (optional): set when the answer came from the disk cache (an earlier session's, maybe).
 Json browse(const std::string& browseId, const CT& ct, const std::string& params = {}, Lang lang = Lang::Parse,
-            std::chrono::seconds diskTtl = std::chrono::seconds(0)) {
+            std::chrono::seconds diskTtl = std::chrono::seconds(0), bool* fromDisk = nullptr) {
     std::string key;
+    if (fromDisk) *fromDisk = false;
     if (diskTtl.count() > 0) {
         key = disk::keyOf(browseId + "|" + params + "|" + (lang == Lang::Parse ? std::string("en") : client().music().language()));
         if (auto hit = disk::get(key, diskTtl)) {
             ++g_diskHits;
+            if (fromDisk) *fromDisk = true;
             return std::move(*hit);
         }
     }
@@ -569,17 +572,30 @@ PlaylistPage playlist(const std::string& id, const CT& ct) {
     const std::string raw = rawPlaylist(id);
     if (raw.empty()) throw ApiError(404, "not a YouTube Music playlist id: " + id);
     if (auto hit = playlists().get(raw)) return std::move(*hit);
-    PlaylistPage p = parsePlaylist(browse("VL" + raw, ct, {}, Lang::Parse, kPlaylistTtl), raw);
+    bool fromDisk = false;
+    PlaylistPage p = parsePlaylist(browse("VL" + raw, ct, {}, Lang::Parse, kPlaylistTtl, &fromDisk), raw);
     if (p.playlist.name.empty() && p.tracks.empty()) throw ApiError(404, "YouTube Music has no playlist " + raw);
+    p.continuationStale = fromDisk && !p.continuation.empty();
     playlists().put(raw, p);
     return p;
 }
 
 PlaylistPage playlistMore(const PlaylistPage& previous, const CT& ct) {
     if (previous.continuation.empty()) return {};
-    const Json r = previous.continuationInUrl
-                       ? send("browse", Json::object(), ct, Lang::Parse, continuationQuery(previous.continuation))
-                       : send("browse", {{"continuation", previous.continuation}}, ct);
+    std::string token = previous.continuation;
+    bool inUrl = previous.continuationInUrl;
+    // A first page from the disk cache holds an earlier session's token, which YouTube Music answers with the list from
+    // its start again (#43): the first page fetched anew (one request) gives this session's.
+    if (previous.continuationStale) {
+        const std::string raw = rawPlaylist(previous.playlist.id);
+        PlaylistPage fresh = parsePlaylist(browse("VL" + raw, ct, {}, Lang::Parse), raw);
+        if (fresh.continuation.empty()) return {};
+        token = fresh.continuation;
+        inUrl = fresh.continuationInUrl;
+        playlists().put(raw, std::move(fresh));   // what opens the list next in this session pages without the detour
+    }
+    const Json r = inUrl ? send("browse", Json::object(), ct, Lang::Parse, continuationQuery(token))
+                         : send("browse", {{"continuation", token}}, ct);
     PlaylistPage next = parsePlaylistContinuation(r);
     next.playlist = previous.playlist;
     return next;

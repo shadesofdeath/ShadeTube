@@ -669,11 +669,8 @@ void TrackTable::runDemoStep(const std::string& step) {
         for (int i : r) selected_.insert(view_[i]);
         if (!r.empty()) anchor_ = rangeFrom_ = r.front();
     } else if (action == "sort") {
-        const bool desc = arg.find(":desc") != std::string::npos;
-        const std::string k = arg.substr(0, arg.find(':'));
-        const SortKey key = k == "title" ? SortKey::Title : k == "album" ? SortKey::Album : k == "added" ? SortKey::Added
-                            : k == "duration" ? SortKey::Duration : k == "plays" ? SortKey::Plays : k == "bpm" ? SortKey::Bpm
-                            : k == "key" ? SortKey::Key : SortKey::None;
+        bool desc = false;
+        const SortKey key = sortFromValue(arg, desc);
         sortBy(key, desc);
     } else if (action == "columns") {
         Settings::get().trackColumns = arg;
@@ -752,6 +749,29 @@ void TrackTable::setSort(SortKey key, bool descending) {
     sortKey_ = key;
     sortDesc_ = descending;
     rebuildView();
+}
+
+namespace {
+constexpr std::pair<TrackTable::SortKey, std::string_view> kSortNames[] = {
+    {TrackTable::SortKey::Title, "title"}, {TrackTable::SortKey::Album, "album"}, {TrackTable::SortKey::Added, "added"},
+    {TrackTable::SortKey::Duration, "duration"}, {TrackTable::SortKey::Plays, "plays"}, {TrackTable::SortKey::Bpm, "bpm"},
+    {TrackTable::SortKey::Key, "key"}};
+} // namespace
+
+std::string TrackTable::sortValue(SortKey key, bool descending) {
+    for (const auto& [k, name] : kSortNames)
+        if (k == key) return std::string(name) + (descending ? ":desc" : "");
+    return {};
+}
+
+TrackTable::SortKey TrackTable::sortFromValue(std::string_view value, bool& descending) {
+    const size_t colon = value.find(':');
+    const std::string_view name = value.substr(0, colon);
+    descending = colon != std::string_view::npos && value.substr(colon + 1) == "desc";
+    for (const auto& [k, n] : kSortNames)
+        if (n == name) return k;
+    descending = false;
+    return SortKey::None;
 }
 
 void TrackTable::sortBy(SortKey key, bool descending) {

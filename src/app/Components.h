@@ -13,6 +13,7 @@
 
 #include <functional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -227,6 +228,9 @@ public:
     void setSort(SortKey key, bool descending);
     SortKey sortKey() const { return sortKey_; }
     bool sortDescending() const { return sortDesc_; }
+    // A sort as a settings value: "title", "added:desc"... ("" = None), and back (anything else = None).
+    static std::string sortValue(SortKey key, bool descending);
+    static SortKey sortFromValue(std::string_view value, bool& descending);
     bool hasPlays() const { return hasPlays_; }   // some row has a play count (SortKey::Plays means something)
     void setPlaylistId(std::string id) { playlistId_ = std::move(id); }
     void setLoadingRows(int n) { loadingRows_ = n; requestLayout(); }   // skeleton rows at the end
