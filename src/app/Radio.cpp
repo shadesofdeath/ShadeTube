@@ -8,6 +8,7 @@
 #include "app/ContentFilter.h"
 #include "app/Source.h"
 #include "app/Stations.h"
+#include "app/Taste.h"
 #include "catalog/TrackKind.h"
 #include "core/I18n.h"
 #include "core/Log.h"
@@ -29,6 +30,7 @@ namespace {
 constexpr int kRadioTracks = 100;           // first page of the radio playlist (Spotify builds ~50)
 constexpr size_t kEndlessSeedsPerQueue = 8; // radio fetches per queue before endless playback gives up
 constexpr size_t kPlaylistSeeds = 2;        // tracks of a playlist tried as the seed of its radio
+constexpr size_t kEndlessKeep = 50;         // songs of an endless radio appended once the taste model knows the user
 
 struct RadioFetch {
     std::string uri;                // the radio playlist ("" = Spotify has no radio for the seeds)
@@ -175,6 +177,8 @@ void onRadio(const RadioRequest& req, Result<RadioFetch> r, bool firstStep) {
         toast(tr(L"Radyoda çalınabilecek şarkı yok"), true);
         return;
     }
+    // Öğrenen öneriler: the radio's songs in the model's order (the radio's own order is one of its features).
+    tracks = taste::rerank(std::move(tracks), taste::Source::Radio);
     ST_LOG_INFO("radio", "{} -> {} ({} tracks)", req.seed, r->uri, tracks.size());
     // A Spotify radio is a playlist (its page can be opened); YouTube Music's is a queue of its own.
     const std::string uri = r->uri.rfind("ytmradio:", 0) == 0 ? r->uri : "playlist:" + r->uri;
@@ -322,6 +326,10 @@ void endlessCheck(bool fromPlayer) {
                   en.tried.erase(seed);   // turning it back on may fetch it again
                   return;
               }
+              // Öğrenen öneriler: the best fits of the radio, in the model's order; the rest stays out (another seed
+              // follows when these run low).
+              if (taste::enabled() && taste::ready()) tracks = taste::rerank(std::move(tracks), taste::Source::Radio, {.keep = kEndlessKeep});
+              else tracks = taste::rerank(std::move(tracks), taste::Source::Radio);
               const int n = pl->extend(tracks);
               ST_LOG_INFO("radio", "endless: appended {} tracks (radio of {})", n, seed);
               if (n > 0) toast(i18n::plural(L"Sonsuz çalma: {} benzer şarkı sıraya eklendi", n));

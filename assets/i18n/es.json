@@ -3481,5 +3481,27 @@
   "Şarkılar bilgisayardan bu tarayıcıya gelir ve burada çalar": "Las canciones llegan del ordenador a este navegador y suenan aquí",
   "Sesi başlatmak için oynat düğmesine dokun": "Toca reproducir para iniciar el sonido",
   "Kodu kopyala": "Copiar código",
-  "Kod kopyalandı": "Código copiado"
+  "Kod kopyalandı": "Código copiado",
+  "Şu an dinlediklerine uyuyor": "Encaja con lo que escuchas ahora",
+  "Genel zevkine uyuyor": "Encaja con tu gusto general",
+  "Sık dinlediğin bir sanatçıdan": "De un artista que escuchas a menudo",
+  "Günün bu saatinde dinlediklerine benziyor": "Se parece a lo que escuchas a esta hora",
+  "Beğendiğin bir şarkı": "Una canción que te gusta",
+  "Sevdiğin sanatçılara benzer": "Parecida a artistas que te encantan",
+  "Yeni bir şey denemen için": "Algo nuevo para probar",
+  "Öğrenen öneriler": "Recomendaciones que aprenden",
+  "Nasıl dinlediğinden bu bilgisayarda öğrenir: sonuna kadar dinlediğin, atladığın, beğendiğin ve engellediğin şarkılar. Akıllı karıştırma, sonsuz çalma, radyo ve istasyonlar önerilerini buna göre sıralar. Hiçbir şey bir sunucuya gönderilmez; gizli oturumda öğrenmez.": "Aprende en este PC de cómo escuchas: las canciones que terminas, saltas, te gustan y bloqueas. La reproducción aleatoria inteligente, la reproducción sin fin, la radio y las emisoras ordenan sus recomendaciones según esto. No se envía nada a ningún servidor; no aprende en una sesión privada.",
+  "Henüz bir şey öğrenmedi. Birkaç şarkı dinledikçe önerilerin sana göre sıralanır.": "Aún no ha aprendido nada. Cuando escuches algunas canciones, tus recomendaciones se ordenarán para ti.",
+  "{} şarkıdan öğrendi": {
+    "one": "Aprendió de {} canción",
+    "other": "Aprendió de {} canciones"
+  },
+  "önerilerin %{}'i sonuna kadar dinlendi": "el {} % de las recomendaciones se escuchó hasta el final",
+  "dinleme geçmişin büyüdükçe daha iyi tanır": "te conoce mejor a medida que crece tu historial",
+  "Öğrendikleri": "Lo aprendido",
+  "Sıfırla": "Restablecer",
+  "Öğrendikleri sıfırlansın mı?": "¿Restablecer lo aprendido?",
+  "Öneriler baştan öğrenilir. Dinleme geçmişin ve istatistiklerin olduğu gibi kalır.": "Las recomendaciones vuelven a aprender desde cero. Tu historial de escucha y tus estadísticas se mantienen.",
+  "Öğrenen öneriler sıfırlandı": "Recomendaciones que aprenden restablecidas",
+  "Öğrenen öneriler bu şarkıyı bu yüzden seçti": "Las recomendaciones que aprenden eligieron esta canción por esto"
 }

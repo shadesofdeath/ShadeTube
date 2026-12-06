@@ -20,6 +20,7 @@
 #include "app/SmartReorder.h"
 #include "app/QueueSwitcher.h"
 #include "app/SmartShuffle.h"
+#include "app/Taste.h"
 #include "app/MaxCheck.h"
 #include "app/StreamQuality.h"
 #include "app/YtmHistory.h"
@@ -1882,6 +1883,14 @@ void QueuePanel::showRowMenu(int i, gfx::Point windowPos) {
     auto keyName = [](std::string_view k) { const auto c = shortcuts::parse(k); return c ? shortcuts::display(*c) : std::wstring(); };
     std::vector<ui::MenuItem> items{{tr(L"Şimdi çal"), "play", keyName("Enter"), [i] { ctx().player->jumpTo(i); }},
                                     {tr(L"Sıradan kaldır"), "minus", keyName("Delete"), [i] { ctx().player->removeAt(i); }}};
+    // Öğrenen öneriler: why the app picked this song (app/Taste).
+    if (std::wstring why = taste::reasonText(track.id); !why.empty()) {
+        items.push_back(ui::MenuItem::sep());
+        ui::MenuItem m{std::move(why), "sparkle", L"", {}};
+        m.enabled = false;
+        m.tooltip = tr(L"Öğrenen öneriler bu şarkıyı bu yüzden seçti");
+        items.push_back(std::move(m));
+    }
     if (track.recommended) {   // smart shuffle / "Geliştir": into the list it was recommended for, or stop them
         items.push_back(ui::MenuItem::sep());
         if (smartshuffle::canAdd({}, track))

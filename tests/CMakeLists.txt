@@ -71,6 +71,7 @@ set(_linux_tests
     stats
     streamquality
     tags
+    taste
     tempo
     theme
     uiport

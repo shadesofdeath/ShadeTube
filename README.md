@@ -70,6 +70,9 @@ the whole UI is drawn with Direct2D, so it starts instantly and stays light.
 - ✨ **Smart shuffle & Enhance** — Spotify Premium's recommendations for free: smart shuffle mixes songs that fit into
   the queue (on Spotify playlists and Liked Songs, Spotify's own smart shuffle picks), Enhance mixes them into a
   playlist; add one for real with a click.
+- 🧠 **Learning recommendations** — a small model learns on your PC from how you listen (the songs you finish, skip,
+  like and block, what you play together, at what time of day) and orders the songs of smart shuffle, endless
+  playback, radio and stations by it; the song menu says why a song was picked. Nothing leaves your PC.
 - 📻 **Radio & autoplay** — start a radio from a song, artist, album or playlist; when the queue ends, similar songs
   keep playing.
 - 🛠️ **Radio builder & several queues** — build your own endless station from up to five artists, songs, genres and

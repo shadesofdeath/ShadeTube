@@ -207,6 +207,8 @@ add_executable(ShadeTube WIN32
     Stations.cpp Stations.h            # radio builder: the store, LB Radio fetching, the endless queue
     StationsUi.cpp                     # radio builder: the builder dialog, the Radyo page's section, palette
     SmartShuffle.cpp SmartShuffle.h
+    TasteModel.cpp TasteModel.h        # Öğrenen öneriler: embeddings, ranker, online learning (standalone)
+    Taste.cpp Taste.h                  # Öğrenen öneriler: feedback, builds, taste-model.json, rerank
     SmartLists.cpp SmartLists.h
     Daylist.cpp Daylist.h              # Günün listesi: the parts of the day, the list, its title (standalone)
     RuleLists.cpp RuleLists.h

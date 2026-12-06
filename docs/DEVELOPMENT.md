@@ -6524,6 +6524,71 @@ faint glow a few DIPs inward.
   `uiport_test` checks `addDirtyArea` and a multi-stop gradient read back
   from an `Offscreen` on both backends.
 
+### 3.97 Öğrenen öneriler (taste model)
+
+A small recommendation model that learns on this PC from how the user listens and orders the songs smart shuffle,
+endless playback, a radio and a station bring. `app/TasteModel` (standalone, pure: std + nlohmann/json; `taste_test`)
+and `app/Taste` (the app side: feedback, builds, the store, `rerank()`, the settings rows). Ayarlar › Oynatma ›
+"Öğrenen öneriler" (`Settings::tasteModel`, on by default) with "Öğrendikleri" (what it learned, "Sıfırla"). No new
+dependency, no network: nothing leaves the PC.
+
+- **Candidates** come from where they always came (Spotify / YouTube Music radios and Spotify's smart shuffle picks,
+  ListenBrainz similar artists and LB Radio, the user's own songs). The model only orders them (and, for endless
+  playback, keeps the best `kEndlessKeep` = 50 of a radio once it is built).
+- **Keys**: a song is its folded "title|first artist" (`smartmix::trackKey`), an artist its folded name, so one song
+  from Spotify, YouTube Music, a download or a local file is one song.
+- **Embeddings** (`taste::train`): item2vec, skip-gram with negative sampling (word2vec's unigram^0.75 table), 32
+  dimensions, one shared space for songs and artists. Sequences are the listening sessions of the newest 60 000 plays
+  (a gap over 30 min starts a new one); the streams are the tokens (ListenStats' stream rule), a song is paired with
+  the songs and artists within 3 places and with its own artist. A play shorter than a stream is a skip: no context for
+  its neighbours, but an explicit negative of the stream before it. 3-15 epochs by size, linear learning-rate decay, a
+  fixed seed (the same history trains the same vectors). A song's vector is blended with its artist's until it has 8
+  streams; an unknown song of a known artist uses the artist's. Below 150 plays nothing is trained.
+- **Profile** (`taste::buildProfile`): per artist and song the decayed streams and skips (half-life 120 days), the
+  last stream, the streams per part of the day (night / morning / afternoon / evening on the local clock), the
+  long-term taste (the decayed mean of the streamed songs' vectors), the liked songs.
+- **Features** (17, `taste::Feature`): cosine to the session's last 5 heard songs (newest weigh most), to the
+  long-term taste and to the song before; the artist's affinity (log streams relative to the top artist) and smoothed
+  skip rate; the song heard before, heard in the last 3 days, its own skip rate; the artist's share of this part of the
+  day against the user's (shrunk while it has few streams); liked; popularity (ListenBrainz listen count, log); the
+  place in its source's own order; no vector; the same artist as the song before; the source (radio, similar,
+  familiar).
+- **Ranker**: logistic regression. The weights start from a hand-set prior (`Model::priorWeights`: a new user gets a
+  sensible heuristic that mostly keeps the source's order) and learn online: one SGD step per song that ends (learning
+  rate 0.05, L2 0.01 towards the prior, weights clamped to ±6).
+- **Picking** (`taste::rank`): score = p + exploration (β / √(1 + the artist's plays), β = 0.04 + 0.22 × the
+  "Tanıdık ↔ Keşif" knob; 0.5 outside stations) + a lean towards / away from known songs by the knob + a seeded noise
+  of ±0.02; then maximal marginal relevance (λ 0.3, a station's pools 0.15): each step takes the best score minus its
+  highest similarity to what is already picked (1 for the same artist, else the positive cosine). Every song once.
+  The reason (`taste::Reason`) is the largest explainable push (mood, taste, artist, part of the day, liked, similar)
+  or exploration; the track menus and the queue's menu show it as a disabled first item ("Şu an dinlediklerine
+  uyuyor"...).
+- **Feedback** (`app/Taste`): when a song stops being current, `classify()` turns the furthest position the player
+  reached and the time ListenStats measured (both sampled with the player hooks and every ~2 s) into complete (the
+  last 10 s or 85 %), skip (not a stream), partial or nothing (never audible). Labels: complete 1, skip 0, partial 0 at
+  0.3 when it ended before the middle (else nothing), a like of the playing song 1 at weight 2, a block of it 0 at
+  weight 3 (then the ending teaches nothing more). Songs the app picked (`Track::recommended`, `rerank()`'s picks, a
+  station's queue) teach at weight 1, songs the user chose at 0.3. The features are those of when the song started
+  (the session so far), so the model learns what it would have predicted. A new queue started meanwhile, a private
+  session, radio stations, podcast episodes and the song playing at exit teach nothing.
+- **Builds** run on a worker from a snapshot of ListenStats (the newest 200 000 plays, imported ones included) and the
+  liked songs: when the history loads, after 40 more plays (or fewer: an import / a clear), every 12 h, on an account
+  switch. The first build of a run with at least 2 000 plays logs an offline replay (hit@10 of the real next song among
+  50, the model against a play-count baseline).
+- **Store**: `taste-model.json` of the active account (`accounts::file`): `{"v":1,"w":{"simNow":..},"b","updates",
+  "loss","pickedHeard","pickedSkipped"}`, written through core/SafeFile at most every minute and at exit; read
+  tolerantly (unknown / missing / non-finite weights keep the prior). The embeddings are not stored (rebuilt).
+- **Where**: `SmartShuffle::deliver` reorders the candidates (their order there is a seeded shuffle, so the source
+  order is not a feature); `Radio` reorders a started radio and endless playback's batch; `Stations` reorders the
+  familiar and discovery pools before `stations::mix` (the shares, the era and the artist rules stay). Spotify's own
+  smart shuffle picks keep Spotify's order; the daily mixes' fresh songs (built on a worker) are not reordered.
+- **Tests**: `taste_test` (5.2; offline, Windows and Linux): classify / labels, embeddings (artists of one group
+  closer than across, determinism, nothing below the minimum), the profile (skips, part of the day, decay), ranking
+  (the session's group leads, the part of the day decides without a session, skipped artists sink, MMR spreads
+  artists, every song once, a new user keeps the source's order), online learning, JSON, an offline replay (hit@10
+  0.55 against 0.29 for the baseline on the synthetic history) and timing (80 000 plays of 19 000 songs train in about
+  a second).
+
 ## 4. Coding conventions
 
 - C++20, MSVC `/W4 /permissive- /utf-8`. Namespace `st::<module>`. Files `PascalCase.h/.cpp`.
@@ -6610,6 +6675,7 @@ Console programs under `build\<Config>\tests\<module>\`; they print each check a
 | `artistinfo_test` | concerts, upcoming releases and "Şarkı hakkında" (3.75, 3.76) on captured answers: Spotify's overview concerts + pre-release (and the older `preRelease` shape), `ArtistConcerts`, a concert's offers, Genius' search pick + song page (description cleaning, relation groups, translations out, caps), MusicBrainz recording / work relations (samples / remixes by direction, covers and originals), the Spotify url-rel, future release groups; `app/ArtistEvents` (ISO times with offsets, countdowns, city folding and parsing, the cache round trip, the nearby filter, "Yakında" merging and `dateAhead`, `upcomingOf`) and `app/SongInfo` (the Genius → MusicBrainz chain, merging, caching rules, JSON round trip, keys) | offline (fixtures); `live` (read-only: the logged-out Spotify token, ten artists' overviews with their concerts and announced releases, `ArtistConcerts`, one concert's offers, six songs on Genius and MusicBrainz, MusicBrainz' future release groups and a Spotify url-rel; prints the coverage) |
 | `automix_test` | AutoMix (3.80) on synthetic music: beat grids at 90-174 BPM after silent / spoken / pad intros and before beatless outros / fade-outs (tempo, beat phase in ms against the truth, downbeats, the steady span, phrase starts; no beat for a pad, speech, silence), plans (mix points on true downbeats, bars, tempo factor, half / double tempo, every refusal), the crossover and the mixer's gains (flat sum, continuity per sample, equal power, the bass swap, release, the tempo ramp), offline renders as the engine does them (heard beat alignment of the two songs' markers, with and without anchors, the bass swap, levels, no step at the start); `engine`: the real `AudioEngine` on generated WAVs at volume 0 read back through the waveform tap (an AutoMix: switch, positions, clock rate, heard alignment; mixes cut short by a speed change, a seek, an open; a crossfade into a song shorter than the fade and into one with no audio: the regressions of 3.4) | default = offline sections (`grids plans mixer render`); `engine` (needs an audio device); `--out <dir>` writes the renders as WAVs; `songs <dir>` writes the app's listen-test songs |
 | `smartlists_test` | smart lists on synthetic histories: each list's rules and minimums, streams only, podcast / radio ids out, session-based mixes, day seeds, year lists, fresh-song blending, trim, timing with 300 000 plays | offline |
+| `taste_test` | taste model on synthetic histories: feedback rules, embeddings, profile, ranking (session, part of the day, skips, MMR, a new user), online learning, JSON, an offline replay against a play-count baseline, timing | offline |
 | `daylist_test` | Günün listesi (3.90) on ten weeks of synthetic listening: parts of the day and day types for clock times (boundaries, nights after midnight, Friday night a weekend night, Sunday evening a weekday one), part keys; picks favour the part's listening (mornings, lunchtimes, evenings, weekend nights), leading genres, moods, per-artist cap, no podcasts / radio / skipped songs; the same list within a part (also after a few new plays), another in the next part and the next day; thin histories hidden; kara liste / content filter / snooze exclusions with the reserve; fresh songs; titles and why lines in tr / en / de / ja / ru; timing with 300 000 plays | offline (per-process temp folder) |
 | `worldmap_test` | the statistics' world map (3.94): an area's country (ISO 3166-1, a subdivision's 3166-2, a city up its "part of" chain on real answers, loops, failed lookups), the artist search hit picked for a name, MusicBrainz' codes on today's map; the embedded map and names (every country a non-empty shape or a point, unique codes, names in all 11 languages, damaged files refused, < 150 KB); Equal Earth's known values and equal area; hit testing at known places (Ankara, Paris, Lesotho inside South Africa, Malta as a point) and the sea; listening per country for 7 / 30 days / all time / a year (first artists, totals, unknown and pending artists, the current play); the artist → country store (keys, namesakes, freshness, JSON and file round trip); YouTube Music charts (a country, Global, read in any UI language) and MusicBrainz' artists of a country | offline |
 | `stats_test` | stream rule, recording, aggregation, persistence, local time (Windows' dynamic zones, DST), heatmap, year summary, Spotify history import (both formats, the ZIP, dedupe, the imported file), an account switch (`detach` / `attach`: stored plays to the old file, the play in progress carried over), timings with 300 000 imported plays | offline |

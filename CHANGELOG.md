@@ -2,6 +2,15 @@
 
 All notable changes to ShadeTube, newest first.
 
+## Unreleased
+
+- **New: learning recommendations.** A small model learns on your PC from how you listen: the songs you play to the
+  end, skip, like and block, the songs you play together and at what time of day. Smart shuffle, endless playback,
+  radio and stations order their songs by it, so the ones that fit you and what you're playing now come first, with
+  a few new ones to try. Right-click a picked song to see why it was chosen. Nothing is sent anywhere, it learns
+  nothing in a private session, and **Settings → Playback → Learning recommendations** turns it off or resets what it
+  learned.
+
 ## 0.16.0 — 2026-12-05
 
 - **New: Daylist.** The first card of **Made for you** (Home and Library) is a playlist for the part of the day you're

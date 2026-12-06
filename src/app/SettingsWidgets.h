@@ -237,6 +237,7 @@ inline ui::Toggle* settingsToggle(ui::Column* c, const std::wstring& title, cons
 // `rebuild` re-runs the whole page build (posted, safe to call from a click handler that deletes the row).
 void buildEndlessPlaybackRows(ui::Column* c, const std::function<void()>& rebuild);   // OYNATMA   (app/PlaybackSettings.cpp)
 void buildSmartShuffleRows(ui::Column* c, const std::function<void()>& rebuild);      // OYNATMA   (app/SmartShuffle.cpp)
+void buildTasteRows(ui::Column* c, const std::function<void()>& rebuild);             // OYNATMA   (app/Taste.cpp)
 void buildAltSourceRows(ui::Column* c, const std::function<void()>& rebuild);         // OYNATMA   (app/AltSourceSettings.cpp)
 void buildLyricsSourceRows(ui::Column* c, const std::function<void()>& rebuild);      // OYNATMA   (app/LyricsSourceSettings.cpp)
 void buildBlacklistSection(ui::Column* c, const std::function<void()>& rebuild);      // KARA LİSTE (app/PlaybackSettings.cpp)

@@ -98,6 +98,8 @@ struct Settings {
     // Smart shuffle / "Geliştir" (app/SmartShuffle): with shuffle on, recommended songs mixed into the queue; and the
     // collections ("liked" or a playlist id) whose page shows recommendations in the list.
     bool smartShuffle = false;
+    // Öğrenen öneriler (app/Taste): learn from how the user listens and order recommendations by it.
+    bool tasteModel = true;
     std::vector<std::string> enhancedCollections;
     // Backup audio source used when YouTube itself fails: "off" | "piped" | "invidious" (the kind asked first; the
     // other kind's built-in servers follow).
