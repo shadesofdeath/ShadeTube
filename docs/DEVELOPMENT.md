@@ -1292,9 +1292,12 @@ responses, SSE framing), `RemoteAuth` (pairing secret, device tokens, throttle),
   idle connections close after 30 s, an API answer the app doesn't give within 25 s: 504, a stream that stops reading
   (512 KB backlog) is dropped. The Host header must be an IPv4 literal or `localhost` (DNS rebinding). The first
   `listen` on all interfaces makes Windows Firewall ask (the section says to allow private networks).
-- **Pairing**: `remote.dat` (DPAPI) holds a 128-bit pairing secret and the devices. The QR code (`external/qrcodegen`,
+- **Pairing**: `remote.dat` (DPAPI) holds the pairing code and the devices. The code is 8 characters of Crockford's
+  base32 (40 random bits, shown as `7KQ2-M9XD`; typed in any case, with or without the dash, I / L as 1 and O as 0),
+  short enough to type or paste ("Kodu kopyala" copies it, e.g. for a phone with Handoff's Universal Clipboard);
+  guessing it is held off by the throttle below. A longer secret from an older `remote.dat` is replaced at load. The QR code (`external/qrcodegen`,
   ECC M, drawn dark on white in both themes with a 4-module quiet zone, every module a whole number of device pixels
-  on pixel edges) encodes `http://<LAN IPv4>:<port>/#p=<secret>`; the fragment never reaches the server or a Referer.
+  on pixel edges) encodes `http://<LAN IPv4>:<port>/#p=<code>`; the fragment never reaches the server or a Referer.
   The page posts it once to `/api/pair` and gets its own 256-bit device token (kept in `localStorage`); only the
   token's SHA-256 is stored, compared in constant time against every device. The secret can also be typed on the
   page. "Yeni bağlantı kodu" rotates the secret (paired phones stay); "Bağlantıyı kes" revokes one device and drops its

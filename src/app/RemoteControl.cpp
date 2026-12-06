@@ -42,6 +42,7 @@
 #include <qrcodegen.hpp>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <thread>
 #include <cmath>
@@ -947,7 +948,8 @@ public:
                                                                                     L"kez eşleşir."),
                                                                                  type::secondary),
           addressLabel_(toUpperTr(tr(L"Adres")), type::monoLabel), address_(toWide(base), type::monoDuration.withSize(14)),
-          codeLabel_(toUpperTr(tr(L"Bağlantı kodu")), type::monoLabel), code_(toWide(code), type::monoDuration.withSize(14)) {
+          codeLabel_(toUpperTr(tr(L"Bağlantı kodu")), type::monoLabel),
+          code_(toWide(remote::formatPairingCode(code)), type::monoDuration.withSize(14)) {
         hitTestVisible = false;
         gfx::TextOptions wrap;
         wrap.wrap = true;
@@ -962,10 +964,17 @@ public:
             ST_LOG_WARN(kTag, "QR code: {}", e.what());
         }
         copy_ = add<ui::Button>(ui::ButtonKind::Secondary, tr(L"Bağlantıyı kopyala"), "link");
+        copyCode_ = add<ui::Button>(ui::ButtonKind::Secondary, tr(L"Kodu kopyala"), "keyboard");
         renew_ = add<ui::Button>(ui::ButtonKind::Secondary, tr(L"Yeni bağlantı kodu"), "refresh");
         copy_->onClick = [url = url_] {
             copyText(toWide(url));
             toast(tr(L"Bağlantı kopyalandı"));
+        };
+        // The code alone (for a phone that pastes from this computer's clipboard, such as Handoff's Universal
+        // Clipboard): the page's code field takes it with or without the dash.
+        copyCode_->onClick = [text = code_.text()] {
+            copyText(text);
+            toast(tr(L"Kod kopyalandı"));
         };
     }
     ui::Button* renewButton() const { return renew_; }
@@ -976,16 +985,15 @@ public:
     }
     void layout() override {
         const Rect r = rect();
-        const float x = kQr + 32;
         const float w = textWidth(r.w);
-        const float cw = std::ceil(copy_->naturalWidth()), rw = std::ceil(renew_->naturalWidth());
-        const float bottom = r.h - kPad;
-        if (cw + 12 + rw <= w) {
-            copy_->setRect({x, bottom - 40, cw, 40});
-            renew_->setRect({x + cw + 12, bottom - 40, rw, 40});
-        } else {   // a long translation: one under the other
-            renew_->setRect({x, bottom - 40, rw, 40});
-            copy_->setRect({x, bottom - 92, cw, 40});
+        float x = kQr + 32;
+        float y = r.h - kPad - buttonsHeight(r.w);
+        const bool row = rowFits(w);
+        for (auto* b : buttons()) {   // in a row, or (narrow, a long translation) one under the other
+            const float bw = std::ceil(b->naturalWidth());
+            b->setRect({x, y, bw, 40});
+            if (row) x += bw + 12;
+            else y += 52;
         }
     }
     void paint(Canvas& c) override {
@@ -1019,9 +1027,13 @@ private:
     static constexpr gfx::Color kInk = gfx::Color::rgb(0x0F0D0B);
 
     float textWidth(float w) const { return std::max(160.f, w - kQr - 32); }
-    float buttonsHeight(float w) {
-        return std::ceil(copy_->naturalWidth()) + 12 + std::ceil(renew_->naturalWidth()) <= textWidth(w) ? 40.f : 92.f;
+    std::array<ui::Button*, 3> buttons() const { return {copy_, copyCode_, renew_}; }
+    bool rowFits(float textW) const {
+        float total = -12;
+        for (auto* b : buttons()) total += std::ceil(b->naturalWidth()) + 12;
+        return total <= textW;
     }
+    float buttonsHeight(float w) const { return rowFits(textWidth(w)) ? 40.f : 3 * 40.f + 2 * 12.f; }
 
     void paintQr(Canvas& c, Rect area) {
         if (size_ <= 0) return;
@@ -1057,6 +1069,7 @@ private:
     std::vector<bool> modules_;
     gfx::Text title_, desc_, addressLabel_, address_, codeLabel_, code_;
     ui::Button* copy_ = nullptr;
+    ui::Button* copyCode_ = nullptr;
     ui::Button* renew_ = nullptr;
 };
 

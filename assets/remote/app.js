@@ -1,6 +1,6 @@
 // ShadeTube phone remote. Served by the app itself (app/RemoteControl); nothing to install.
 //
-// Pairing: the QR code opens /#p=<secret>; the page trades the secret once for its own device token (POST /api/pair)
+// Pairing: the QR code opens /#p=<code> (or the code is typed / pasted); the page trades the secret once for its own device token (POST /api/pair)
 // and keeps that in localStorage. Every API call carries it. State comes as Server-Sent Events over fetch (so the
 // token stays in a header): "state" (the player), "queue" (what plays next), "pos" (position + lyrics line, once a
 // second). Commands are JSON POSTs to /api/cmd. Every text comes from /api/i18n (the app's own translations).
@@ -537,13 +537,15 @@
       const input = el('input');
       input.id = 'code';
       input.autocomplete = 'off';
-      input.autocapitalize = 'off';
+      input.autocapitalize = 'characters';
       input.spellcheck = false;
+      input.placeholder = 'XXXX-XXXX';
+      input.maxLength = 64;
       const go = el('button', 'pill primary', t('connect'));
       go.type = 'button';
       const submit = () => {
-        const code = input.value.replace(/[^A-Za-z0-9_-]/g, '');
-        if (code.length >= 16) pair(code);
+        const code = input.value.replace(/[^A-Za-z0-9]/g, '');   // the app checks it (case, I/L/O, dashes)
+        if (code.length >= 8) pair(code);
       };
       go.addEventListener('click', submit);
       input.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
@@ -1246,7 +1248,7 @@
       if (j.lang) document.documentElement.lang = j.lang;
       document.title = 'ShadeTube · ' + t('title');
     } catch (e) { /* the page still works with empty texts */ }
-    const m = /[#&]p=([A-Za-z0-9_-]{16,64})/.exec(location.hash);
+    const m = /[#&]p=([A-Za-z0-9_-]{8,64})/.exec(location.hash);
     if (m) {
       history.replaceState(null, '', location.pathname);   // the secret leaves the address bar and the history
       pair(m[1]);
