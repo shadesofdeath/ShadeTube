@@ -165,10 +165,12 @@ std::string g_device;
 std::string g_inviteFile;           // SHADETUBE_JAM_INVITE_FILE (dev)
 // Dev (SHADETUBE_JAM_DEV, host): "control" = guests may control playback from the start, "rotate@<s>" = a new invite
 // link <s> seconds into the session, "kick@<s>" = the first guest removed then.
-// "quit@<s>" = the app quits that long into the session (either role: restart tests).
+// "quit@<s>" = the app quits that long into the session (either role: restart tests). "match@<s>=<video id>" = the
+// host picks that video for the song that plays then, as "Yanlış eşleşme?" does (guests load it again).
 struct DevPlan {
     bool control = false;
-    int64_t rotateAtMs = -1, kickAtMs = -1, quitAtMs = -1;
+    int64_t rotateAtMs = -1, kickAtMs = -1, quitAtMs = -1, matchAtMs = -1;
+    std::string matchVideo;
 } g_dev;
 
 // ---- small helpers --------------------------------------------------------------------------------------------------
@@ -599,6 +601,7 @@ LocalView localView(const Player& p) {
     v.error = st == player::Status::Error;
     v.positionMs = p.positionMs();
     v.durationMs = p.durationMs();
+    if (const auto m = p.currentMatch()) v.currentVideoId = m->videoId;
     return v;
 }
 
@@ -633,9 +636,9 @@ void reconcile() {
     Player::Unfiltered unfiltered(*p);
     if (d.load == Decision::Load::Queue && cur) {
         pinVideos(s);
-        ST_LOG_INFO(kTag, "guest: load \"{}\" at {:.1f} s, {} (host {}, clock offset {} ms, rtt {} ms)", cur->title,
-                    d.seekMs / 1000.0, d.autoplay ? "playing" : "paused", statusName(s.status), g.clock.offsetMs(),
-                    g.clock.rttMs());
+        ST_LOG_INFO(kTag, "guest: load \"{}\"{} at {:.1f} s, {} (host {}, clock offset {} ms, rtt {} ms)", cur->title,
+                    cur->videoId.empty() ? std::string() : " (video " + cur->videoId + ")", d.seekMs / 1000.0,
+                    d.autoplay ? "playing" : "paused", statusName(s.status), g.clock.offsetMs(), g.clock.rttMs());
         p->playContextAt(tracksFrom(s, static_cast<size_t>(s.current)), 0, contextFor(s), std::max<int64_t>(0, d.seekMs), d.autoplay);
         return;
     }
@@ -1178,13 +1181,13 @@ Member* memberFor(const std::string& device) {
 
 bool banned(const std::string& device) { return std::find(g.bans.begin(), g.bans.end(), device) != g.bans.end(); }
 
-// Where a guest's song goes: after the songs guests added before it (still to come), else right after the current one.
+// Where a guest's song goes: where "Sıraya ekle" puts the host's own (Player::enqueue), after every song queued
+// behind the current one, the host's and the guests' alike, in front of the rest of the context. So songs play in
+// the order they were added, whoever added them.
 int insertSlot(const Player& p) {
-    const int pos = p.currentOrderIndex();
-    int at = pos + 1;
     const auto& order = p.order();
-    for (int i = pos + 1; i < static_cast<int>(order.size()) && i <= pos + kQueueWindow; ++i)
-        if (g.addedBy.count(p.items()[static_cast<size_t>(order[static_cast<size_t>(i)])].id)) at = i + 1;
+    int at = p.currentOrderIndex() + 1;
+    while (at < static_cast<int>(order.size()) && p.items()[static_cast<size_t>(order[static_cast<size_t>(at)])].queued) ++at;
     return at;
 }
 
@@ -1351,6 +1354,7 @@ void guestState(const Envelope& e) {
         ST_LOG_INFO(kTag, "guest: host state rev {}: {} at {:.1f} s, {}", s->revision, cur ? "\"" + cur->title + "\"" : std::string("nothing"),
                     s->positionMs / 1000.0, statusName(s->status));
     g.state = std::move(*s);
+    pinVideos(*g.state);   // every state: a video the host changed is the one an upcoming item resolves to here
     g.brokerTries = 0;
     if (first) {
         ST_LOG_INFO(kTag, "guest: joined {}'s session ({} member(s))", g.state->hostName, g.state->members.size());
@@ -1455,6 +1459,17 @@ void hostTick() {
         ST_LOG_INFO(kTag, "dev: new invite link");
         rotateInvite();
         return;
+    }
+    if (g_dev.matchAtMs >= 0 && t - g.startedAt >= g_dev.matchAtMs && player() && player()->current()) {
+        g_dev.matchAtMs = -1;
+        youtube::Match m;
+        m.videoId = g_dev.matchVideo;
+        m.title = player()->current()->name;
+        m.durationSec = player()->current()->durationMs / 1000;
+        m.score = 100;
+        m.manual = true;
+        ST_LOG_INFO(kTag, "dev: the host picks video {} for \"{}\"", m.videoId, m.title);
+        player()->useMatch(m);
     }
     if (g_dev.kickAtMs >= 0 && t - g.startedAt >= g_dev.kickAtMs && g.link == Link::Connected && !g.members.empty()) {
         g_dev.kickAtMs = -1;
@@ -2092,6 +2107,10 @@ void initTogether() {
             else if (what == L"rotate") g_dev.rotateAtMs = ms;
             else if (what == L"kick") g_dev.kickAtMs = ms;
             else if (what == L"quit") g_dev.quitAtMs = ms;
+            else if (what == L"match" && item.find(L'=') != std::wstring::npos) {
+                g_dev.matchAtMs = ms;
+                g_dev.matchVideo = toUtf8(item.substr(item.find(L'=') + 1));
+            }
         }
     }
     if (envVar(L"SHADETUBE_JAM_HOST") == L"1") Dispatcher::post([] { startHosting(); });

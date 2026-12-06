@@ -14,7 +14,9 @@
 // corrections per song once it has played 2 s and 4 s passed since the last seek (> 250 ms). Seeks and loads aim
 // ahead by what they take to be heard; each one's landing is measured 0.8 s into playback and the lead moves half the
 // error (learnSeekLead / learnLoadLead). Items this player failed to play twice are held (paused) until the host
-// moves on; items it can't follow (ItemKind::Unsupported: a level-1 host's podcast or station) are held too.
+// moves on; items it can't follow (ItemKind::Unsupported: a level-1 host's podcast or station) are held too. When the
+// host picks another video for the song that plays ("Yanlış eşleşme?"), the guest loads it again at the host's
+// position, once per video (a video this PC can't play falls back to a search: that is no reason to load again).
 // Podcast episodes follow like songs at the host's speed (SessionState::speed); a radio station is live: the guest
 // plays the same station, play / pause follow, nothing is sought.
 //
@@ -57,6 +59,7 @@ struct LocalView {
     bool error = false;                    // the current item failed
     int64_t positionMs = 0;
     int64_t durationMs = 0;
+    std::string currentVideoId;            // the YouTube video the current item plays ("" = none / not known yet)
 };
 
 // What the guest remembers between decisions (owned by the caller, updated by decide()).
@@ -74,6 +77,7 @@ struct SyncMemory {
     int64_t loadLeadMs = 700;              // ... and a load (finding the stream, buffering)
     std::string fineItemId;                // fine corrections so far for this item
     int fineSeeks = 0;
+    std::string videoLoaded;               // "<item id>|<video id>": the host's video the last load of an item was for
 };
 
 struct SyncTuning {

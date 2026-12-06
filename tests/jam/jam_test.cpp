@@ -772,6 +772,40 @@ static void testReconcile() {
         LocalView l{"A", {"B", "C"}, true, false, false, 196'000, 200'000};
         CHECK(decide(e, e.atHostMs, 0, l, mem).seekMs < 0);
     }
+    // The host picks another video for the song that plays (#45): loaded again at the host's position, once per video.
+    {
+        SyncMemory mem;
+        auto d = decide(s, hostNow, 0, LocalView{}, mem);   // joined: A with the host's video
+        CHECK(d.load == Decision::Load::Queue && mem.videoLoaded == "A|dQw4w9WgXcQ");
+        LocalView l{"A", {"B", "C"}, true, false, false, 32'000, 200'000, "dQw4w9WgXcQ"};
+        d = decide(s, hostNow, 0, l, mem);
+        CHECK(d.load == Decision::Load::None);   // the same video: following
+        SessionState c = s;
+        c.queue[0].videoId = "kJQP7kiw5Fk";
+        d = decide(c, hostNow, 5'000, l, mem);
+        CHECK(d.load == Decision::Load::Queue && d.autoplay && d.seekMs == 32'000 + mem.loadLeadMs && !d.replaceUpcoming);
+        CHECK(mem.videoLoaded == "A|kJQP7kiw5Fk" && mem.pending == SyncMemory::Pending::Load);
+        l.buffering = true;
+        CHECK(decide(c, hostNow, 5'100, l, mem).load == Decision::Load::None);   // loading it: no second load
+        // This PC can't play that video (a region lock): its search found another one. Not loaded again and again.
+        l.buffering = false;
+        l.currentVideoId = "9bZkp7q19f0";
+        CHECK(decide(c, hostNow, 9'000, l, mem).load == Decision::Load::None);
+        CHECK(decide(c, hostNow, 15'000, l, mem).load == Decision::Load::None);
+        // The host paused, then picked a video: loaded paused at its position.
+        SessionState p = c;
+        p.playing = false;
+        p.status = HostStatus::Paused;
+        p.queue[0].videoId = "dQw4w9WgXcQ";
+        l.playing = false;
+        d = decide(p, hostNow, 20'000, l, mem);
+        CHECK(d.load == Decision::Load::Queue && !d.autoplay && d.seekMs == 30'000);
+        // Not while the guest's player doesn't say which video it plays.
+        SyncMemory fresh;
+        LocalView unknown{"A", {"B", "C"}, true, false, false, 32'000, 200'000, ""};
+        fresh.videoLoaded = "A|old";
+        CHECK(decide(c, hostNow, 0, unknown, fresh).load == Decision::Load::None);
+    }
 }
 
 // ---- level 2 (0.11.0): episodes, stations, speed, away; what a 0.10.0 peer sees ----------------------------------------

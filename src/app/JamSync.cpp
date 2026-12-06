@@ -119,6 +119,19 @@ Decision decide(const SessionState& host, int64_t hostNowMs, int64_t guestNowMs,
         }
         mem.errorSeen = false;
     };
+    // The host's queue from its current item at its position (+ what a load takes to be heard: finding the stream,
+    // buffering), for this video.
+    const std::string videoKey = (cur->kind == ItemKind::Song || cur->kind == ItemKind::File) && !cur->videoId.empty()
+                                     ? cur->id + '|' + cur->videoId
+                                     : std::string();
+    auto loadAtHost = [&] {
+        d.load = Decision::Load::Queue;
+        d.autoplay = advancing;
+        d.seekMs = clampSeek(advancing ? expected + mem.loadLeadMs : host.positionMs);
+        mem.lastSeekAt = guestNowMs;
+        mem.pending = advancing && d.seekMs > 0 ? SyncMemory::Pending::Load : SyncMemory::Pending::None;
+        mem.videoLoaded = videoKey;
+    };
     if (mem.fineItemId != cur->id) {   // a new item: its own fine corrections
         mem.fineItemId = cur->id;
         mem.fineSeeks = 0;
@@ -155,12 +168,7 @@ Decision decide(const SessionState& host, int64_t hostNowMs, int64_t guestNowMs,
             d.seekMs = 0;
             mem.lastSeekAt = guestNowMs;
         } else {
-            d.load = Decision::Load::Queue;
-            d.autoplay = advancing;
-            // A load takes a while to be heard (finding the stream, buffering): aim that far ahead.
-            d.seekMs = clampSeek(advancing ? expected + mem.loadLeadMs : host.positionMs);
-            mem.lastSeekAt = guestNowMs;
-            if (advancing && d.seekMs > 0) mem.pending = SyncMemory::Pending::Load;
+            loadAtHost();
         }
         return d;
     }
@@ -187,6 +195,15 @@ Decision decide(const SessionState& host, int64_t hostNowMs, int64_t guestNowMs,
     if (local.playing && mem.attemptId == cur->id) {   // it plays: earlier failures of this item are forgiven
         mem.attempts = 0;
         mem.errorSeen = false;
+    }
+    // The host picked another video for this song ("Yanlış eşleşme?"): load it again at the host's position. Once per
+    // video: one this PC can't play falls back to a search, and stays different from the host's.
+    if (!videoKey.empty() && !local.currentVideoId.empty() && local.currentVideoId != cur->videoId &&
+        mem.videoLoaded != videoKey) {
+        noteAttempt();
+        d.replaceUpcoming = false;   // the load replaces them too
+        loadAtHost();
+        return d;
     }
     if (live) {   // the same station: only play / pause follow (resuming a station plays live again)
         if (host.playing) {

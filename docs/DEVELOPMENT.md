@@ -1354,7 +1354,8 @@ UI thread, player hooks, palette commands) and `app/TogetherPanel.cpp` (side pan
   host's video when the match cache knows one, else look them up by title / artist / length); podcast episodes and
   radio stations are shared with 0.11.0+ guests (3.51) and `Unsupported` for older ones (they pause and the panel says
   why). Guests'
-  `req`s: `add` always (the song goes after the songs guests added before, marked "+ NAME" in the queue panel); play,
+  `req`s: `add` always (the song goes where the host's own "Sıraya ekle" puts one, after every song queued behind the
+  current one, so songs play in the order they were added, whoever added them (#45); marked "+ NAME" in the queue panel); play,
   pause, next, previous, seek and jump only with "Misafirler çalmayı kontrol edebilir". Presence: hello (name + the
   guest's ECDH public key), heartbeats every 10 s, the last will; 35 s of silence = offline, offline members leave the
   list after 3 min; at most 10 people. "Çıkar" bans the device (ignored by the host, listed in the state, the guest
@@ -1367,7 +1368,10 @@ UI thread, player hooks, palette commands) and `app/TogetherPanel.cpp` (side pan
   (`Player::restoreSession` stops what plays first). Following runs four times a second (`jam::decide`): the host's
   queue is loaded at the host's position (`Player::playContextAt`, the host's videos pinned with
   `MatchService::pinForSession`, so the guest's own downloads / matches of a song are not used), an item that became
-  current is jumped to (gapless when prepared), changed upcoming items are replaced, play / pause follow. Position:
+  current is jumped to (gapless when prepared), changed upcoming items are replaced, play / pause follow. Every state
+  pins its videos again, and when the host picks another video for the song that plays ("Yanlış eşleşme?", #45) the
+  guest loads it again at the host's position: once per video (`SyncMemory::videoLoaded`), since a video the guest's
+  PC can't play falls back to a search and stays different from the host's. Position:
   host clock = guest clock + offset from pings (NTP formula, median of the faster half of the last 9 samples); the
   drift is re-sought past 1 s (at most every 3 s), and a steady offset over 250 ms gets up to three fine corrections
   per song; seeks and loads aim ahead by learned leads. Items that fail twice are held until the host moves on;
@@ -6633,7 +6637,8 @@ Listen together end to end (3.24): two sandbox profiles, each with its own `SHAD
 `SHADETUBE_JAM_INVITE_FILE=<file>`, `ShadeTube.exe --play "Artist - Title"`; the guest: `SHADETUBE_JAM_JOIN=<link>`
 (or a running guest gets `ShadeTube.exe --open-link <link>`). Then `--command play-pause` / `next` to the host (or the
 guest with `SHADETUBE_JAM_DEV=control` on the host), `--open-link <YouTube URL>` to the guest (a song it adds) and
-`SHADETUBE_JAM_DEV=rotate@45,kick@80`; both logs (`jam` lines) say what each side did: `host: state rev …`,
+`SHADETUBE_JAM_DEV=rotate@45,kick@80` (`match@40=<video id>`: the host picks that video for the song that plays, as
+"Yanlış eşleşme?" does); both logs (`jam` lines) say what each side did: `host: state rev …`,
 `guest: load / jump / seek / play / pause`, `guest: following "…": drift +31 ms`. Episodes and stations (3.51):
 `--play-episode "<feed>#0@120"` (+ `SHADETUBE_VIDEO_DEMO=speed@25000=1.5`) or `SHADETUBE_PLAY_STATION=<name>` on the
 host. Restarts: `SHADETUBE_JAM_DEV=quit@<s>` on the host (or a guest), then start it again without the session
