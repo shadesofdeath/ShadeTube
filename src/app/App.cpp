@@ -1278,8 +1278,12 @@ void App::manageMemory() {
     bool onScreen = window_->isShown() || (mini_ && mini_->window()->isShown());
     for (auto& extra : ctx().extraWindows)
         if (ui::Window* w = extra(); w && w->isShown()) onScreen = true;
-    if (onScreen) offScreenSince_ = -1;
-    else if (offScreenSince_ < 0) offScreenSince_ = now;
+    if (onScreen) {
+        offScreenSince_ = -1;
+        idleReleased_ = false;
+    } else if (offScreenSince_ < 0) {
+        offScreenSince_ = now;
+    }
 
 #ifdef _WIN32
     if (!lowMemory_) lowMemory_ = CreateMemoryResourceNotification(LowMemoryResourceNotification);
@@ -1292,7 +1296,12 @@ void App::manageMemory() {
     lowMemoryHandled_ = low;
 
     auto& device = gfx::Device::get();
-    if (device.ready() && offScreenSince_ >= 0 && (now - offScreenSince_ >= kGraphicsIdleMs || respondToLow)) {
+    // Once per stretch off screen: Windows' device is gone after its release (ready() turns false), but the cairo
+    // device (Linux, macOS, Android) is always ready, which released and trimmed the heap on every housekeeping tick,
+    // every 2 s for as long as no window was on screen.
+    if (device.ready() && offScreenSince_ >= 0 && (!idleReleased_ || respondToLow) &&
+        (now - offScreenSince_ >= kGraphicsIdleMs || respondToLow)) {
+        idleReleased_ = true;
         const uint64_t before = mem::take().privateCommit;
         device.release();
 #ifdef _WIN32

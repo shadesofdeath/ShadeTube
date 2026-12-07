@@ -160,6 +160,7 @@ private:
     bool running_ = true;
     bool startupTrimmed_ = false;
     double offScreenSince_ = -1;         // ui::frame::realNow() since no window of ours is on screen (-1: one is)
+    bool idleReleased_ = false;          // the idle release ran for this stretch off screen (once, not every tick)
     double poolTrimmedAt_ = 0;           // last Device::trimPool() while on screen (manageMemory)
 #ifdef _WIN32
     HANDLE lowMemory_ = nullptr;         // CreateMemoryResourceNotification(LowMemoryResourceNotification)

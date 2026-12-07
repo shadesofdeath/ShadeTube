@@ -373,8 +373,9 @@ gets `src/<module>/CMakeLists.txt`, links only what it uses and is added to this
   to 25 %, clears icon masks, calls `Device::trim()` (`ClearResources`, then the flush and `Trim` of `trimPool()`:
   without the flush `Trim` found the released objects still pending and kept them) and trims the working set; 6 s
   after startup the last two run once.
-- **Idle graphics release** (`App::manageMemory()`): when no window of ours has been on screen for 30 s,
-  `Device::release()` drops the D3D/D2D device and everything created on it, and the driver hands back its memory.
+- **Idle graphics release** (`App::manageMemory()`): when no window of ours has been on screen for 30 s, once per
+  stretch off screen (`idleReleased_`; the cairo device of Linux, macOS and Android stays `ready()`, so without it the
+  release and heap trim ran on every 2 s housekeeping tick), `Device::release()` drops the D3D/D2D device and everything created on it, and the driver hands back its memory.
   Every holder of a device-dependent object registers a release hook (`gfx::DeviceHook`, or `addReleaseHook` for the
   static caches: `ImageCache`, `Icons`, `Canvas`'s shared effects, each `WindowTarget`'s swap chain (and its
   DirectComposition device / target / visual, which reference the DXGI device), Now Playing's
