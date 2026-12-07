@@ -7,6 +7,9 @@
 #include <windows.h>
 #else
 #include <fcntl.h>
+#ifdef __ANDROID__
+#include <android/log.h>
+#endif
 #include <unistd.h>
 
 #include <cerrno>
@@ -144,6 +147,13 @@ void write(Level level, std::string_view tag, std::string_view message) {
     // The terminal a developer started it from (stderr), as OutputDebugString shows it in the debugger on Windows.
     static const bool toStderr = isatty(STDERR_FILENO) != 0;
     if (toStderr) std::fwrite(line.data(), 1, line.size(), stderr);
+#ifdef __ANDROID__
+    // logcat (adb logcat -s ShadeTube), as the terminal on a desktop.
+    static constexpr int kPriority[] = {ANDROID_LOG_DEBUG, ANDROID_LOG_INFO, ANDROID_LOG_WARN, ANDROID_LOG_ERROR};
+    const int lv = static_cast<int>(level);
+    __android_log_print(lv >= 0 && lv < 4 ? kPriority[lv] : ANDROID_LOG_INFO, "ShadeTube", "%-8.*s %.*s",
+                        static_cast<int>(tag.size()), tag.data(), static_cast<int>(message.size()), message.data());
+#endif
 #endif
     std::lock_guard lock(g_mutex);
     if (!isOpen()) return;

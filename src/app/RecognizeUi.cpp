@@ -201,6 +201,10 @@ public:
         mic_ = add<ui::Button>(ui::ButtonKind::Chip, tr(L"Mikrofon"));
         mic_->setTooltip(tr(L"Odada çalan müziği mikrofonla dinle"));
         mic_->onClick = [this] { pickSource(Source::Microphone); };
+#ifdef __ANDROID__   // the microphone only: nothing to choose
+        sys_->setVisible(false);
+        mic_->setVisible(false);
+#endif
         stage_ = add<Stage>(this);
         // Reading order (Tab): the card's link under the title, then the buttons under the cover.
         retry_ = stage_->add<ui::Button>(ui::ButtonKind::Link, tr(L"Yanlış mı? Tekrar dene"));
@@ -223,7 +227,11 @@ public:
         scroll_ = add<ui::ScrollView>();
         scroll_->barAlways = true;   // a short list in a dialog: shows there is more
         list_ = scroll_->setContent<ui::Column>(2.f);
+#ifdef __ANDROID__
+        privacy_ = gfx::Text(tr(L"Ses bu cihazdan çıkmaz; tanıma için yalnızca sesin parmak izi gönderilir."), type::caption);
+#else
         privacy_ = gfx::Text(tr(L"Ses bu bilgisayardan çıkmaz; tanıma için yalnızca sesin parmak izi gönderilir."), type::caption);
+#endif
         histHeader_ = gfx::Text(toUpperTr(tr(L"Son tanınanlar")), type::monoLabel);
         gfx::TextOptions centered;
         centered.align = gfx::TextAlign::Center;
@@ -331,7 +339,7 @@ public:
     void paintStage(Canvas& c, const Rect& r);
     void layoutStage(const Rect& r);
 
-    float preferredHeight(float) override { return 36 + 12 + kStageH + 12 + 18 + 22 + 20 + 8 + 52 * 2 + 2; }   // two history rows (the list scrolls)
+    float preferredHeight(float) override { return top() + kStageH + 12 + 18 + 22 + 20 + 8 + 52 * 2 + 2; }   // two history rows (the list scrolls)
 
     void layout() override {
         const Rect r = rect();
@@ -341,8 +349,8 @@ public:
             b->setRect({x, 0, w, 36});
             x += w + 8;
         }
-        stage_->setRect({0, 48, r.w, kStageH});
-        const float hy = 48 + kStageH + 12 + 18 + 22;
+        stage_->setRect({0, top(), r.w, kStageH});
+        const float hy = top() + kStageH + 12 + 18 + 22;
         const float cw = std::ceil(clear_->naturalWidth());
         clear_->setRect({r.w - cw, hy - 4, cw, 24});
         clear_->setVisible(!history().entries().empty());
@@ -355,7 +363,7 @@ public:
         const auto& col = colors();
         paintChildren(c);
         // The privacy line under the stage.
-        const float py = r.y + 48 + kStageH + 12;
+        const float py = r.y + top() + kStageH + 12;
         c.icon("lock", {r.x, py + 1, 14, 14}, col.fgTertiary);
         c.text(privacy_, {r.x + 20, py, r.w - 20, 16}, col.fgTertiary, gfx::VAlign::Center);
         // The history's header.
@@ -368,6 +376,7 @@ public:
     }
 
 private:
+    float top() const { return mic_->visible() ? 48.f : 0.f; }   // the source chips' row (none on Android)
     enum class View { Listening, Result, Message };
     friend class Stage;
 
@@ -616,6 +625,9 @@ private:
                 line = tr(L"Windows Ayarları › Gizlilik ve güvenlik › Mikrofon'da masaüstü uygulamalarının mikrofona erişimini aç.");
 #elif defined(__APPLE__)   // recognize/Capture_mac: the microphone permission was denied
                 line = tr(L"Sistem Ayarları › Gizlilik ve Güvenlik › Mikrofon'da ShadeTube'a izin ver.");
+#elif defined(__ANDROID__)   // recognize/Capture_android: RECORD_AUDIO, asked for at the first try
+                line = tr(L"İzin penceresinde mikrofona izin verip tekrar dene. Pencere çıkmazsa: Ayarlar › Uygulamalar › "
+                          L"ShadeTube › İzinler › Mikrofon.");
 #else   // recognize/Capture_linux: PulseAudio's PA_ERR_ACCESS
                 line = tr(L"Ses sunucusu mikrofona erişimi reddetti. Sistem ayarlarında ShadeTube'un mikrofonu kullanmasına izin ver.");
 #endif
@@ -629,6 +641,7 @@ private:
                 act = [] {
                     sysopen::url(std::wstring_view(L"x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"));
                 };
+#elif defined(__ANDROID__)   // the permission prompt asks again: no settings page to open, the line above stays
 #else   // recognize/Capture_linux: PulseAudio's PA_ERR_ACCESS
                 line = tr(L"Ses sunucusu mikrofona erişimi reddetti. Sistem ayarlarında ShadeTube'un mikrofonu kullanmasına izin ver.");
 #endif

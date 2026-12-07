@@ -17,6 +17,7 @@ class ConnectScreen : public ui::Widget {
 public:
     ConnectScreen();
     void layout() override;
+    void layoutCompact();
     void paint(ui::Canvas& c) override;
 
 private:

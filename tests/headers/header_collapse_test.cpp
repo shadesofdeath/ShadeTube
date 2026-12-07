@@ -81,6 +81,17 @@ std::vector<Case> cases() {
     a.contentTop = 36 + 70;
     a.dockY = 36 + 340 + 28;
     out.push_back({"artist", a, 36 + 92 + 89 + 11, 36 + 284});
+    // A phone (412 DIPs, stacked): the cover centered on top, a 44 px title under it at full width, the row below.
+    collapse::Spec p;
+    p.width = 412;
+    p.left = 16;
+    p.cover = {16 + 74, 36, 232, 232};
+    p.title = {16 - 44 * 0.04f, 36 + 282, 380, 48};
+    p.titleScale = 22.f / 44;
+    p.contentTop = 36 + 256;
+    p.dockY = 36 + 282 + 48 + 10 + 42 + 56 + 24 + 28;
+    p.columnHeaderH = 28;
+    out.push_back({"phone, stacked", p, 36 + 282 + 48 + 10, 36 + 282 + 48 + 10 + 42});
     return out;
 }
 

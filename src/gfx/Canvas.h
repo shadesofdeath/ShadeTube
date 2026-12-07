@@ -1,7 +1,8 @@
 #pragma once
 // Immediate-mode drawing helpers used by every widget's paint(). Windows: over an ID2D1DeviceContext5 (Canvas_d2d.cpp;
 // one reusable solid brush, effects created lazily and reused). Linux: over a cairo context on an image surface
-// (Canvas_cairo.cpp; layers are cairo groups, blur and shadows are CPU box blurs of cached masks).
+// (Canvas_cairo.cpp; layers are cairo groups, blur and shadows are CPU box blurs of cached masks). Android (ST_SKIA):
+// over an SkCanvas (Canvas_skia.cpp): the window's frames on the GPU, offscreen renders on the CPU.
 #include "gfx/Bitmap.h"
 #include "gfx/Device.h"
 #include "gfx/Text.h"
@@ -17,6 +18,10 @@
 
 #ifndef _WIN32
 typedef struct _cairo cairo_t;
+#endif
+#ifdef ST_SKIA
+class SkCanvas;
+class SkPaint;
 #endif
 
 namespace st::gfx {
@@ -69,6 +74,11 @@ public:
     // The canvas' shared solid brush set to `c` (valid until the next call that sets a color): for drawing straight on
     // dc() (gfx::TextShape).
     ID2D1SolidColorBrush* solid(const Color& c) { return brush(c); }
+#elif defined(ST_SKIA)
+    // `canvas` draws in pixels; the canvas applies `scale` (pixels per DIP) itself. `size` = the target's size in DIPs.
+    Canvas(SkCanvas* canvas, float scale, Size size);
+    SkCanvas* sk() const { return sk_; }
+    cairo_t* cr() const { return nullptr; }   // no cairo target: code that reads one back (Acrylic) does without
 #else
     // `cr` draws on a surface whose device scale is 1 (pixels); the canvas applies `scale` (pixels per DIP) itself.
     // `size` = the target's size in DIPs.
@@ -200,12 +210,17 @@ private:
     ComPtr<ID2D1SolidColorBrush> brush_;
     std::vector<D2D1_MATRIX_3X2_F> transforms_;
 #else
-    void setSource(const Color& c);
     void applyMatrix();
-    void drawLayout(TextLayout* layout, float x, float y, bool snapLines = false);
     void popLayerNow();
-
+#ifdef ST_SKIA
+    // `paint` colors the glyphs (a run with a color of its own keeps the paint's shader, if any, and alpha).
+    void drawLayout(TextLayout* layout, float x, float y, bool snapLines, const SkPaint& paint);
+    SkCanvas* sk_;
+#else
+    void setSource(const Color& c);
+    void drawLayout(TextLayout* layout, float x, float y, bool snapLines = false);
     cairo_t* cr_;
+#endif
     Size size_;
     Matrix current_;                   // DIPs -> target DIPs
     std::vector<Matrix> transforms_;

@@ -57,7 +57,11 @@ struct Settings {
     ThemeMode theme = ThemeMode::Dark;   // settings.json "theme": "dark" | "light" | "system" (was bool "lightTheme")
     bool grain = true;
     bool reduceMotion = false;
+#ifdef __ANDROID__
+    bool seekWave = false;   // a phone: the flowing wave repaints ~30 times a second, most of the CPU playback costs
+#else
     bool seekWave = true;                // "Dalgalı ilerleme çubuğu": the seek bars as a wave (off = a straight line)
+#endif
     bool edgeLight = true;               // "Kenar ışığı": a soft accent light round the main window's edge while music plays
     bool pageTransitions = true;         // "Sayfa geçişleri": slide / fade + the flying cover (app/PageTransition)
     int uiZoom = 100;                    // "Arayüz ölçeği" in percent: 80, 90, 100, 110, 125, 150 (app/Display)

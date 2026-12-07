@@ -3,6 +3,7 @@
 #include "app/ThemeStudio.h"
 
 #include "app/App.h"
+#include "app/Features.h"
 #include "app/SettingsWidgets.h"
 #include "core/Dispatcher.h"
 #include "core/I18n.h"
@@ -1187,6 +1188,7 @@ void buildThemeStudioRows(ui::Column* c, const std::function<void()>& rebuild) {
     imp->onClick = [] { themes::importTheme(); };
     exp->onClick = [] { themes::exportTheme(gfx::Theme::get().themeId() == "preview" ? themes::chosen(gfx::isLightTheme())
                                                                                      : gfx::Theme::get().themeId()); };
+    fileRow->setVisible(features::fileDialogs);
 
     auto* srcRow = c->add<SettingRow>(
         tr(L"Vurgu rengi"), tr(L"Kapaktan: çalan şarkının kapağından alınır ve 600 ms'de yumuşakça geçer. Temadan: temanın "

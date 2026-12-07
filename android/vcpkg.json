@@ -1,0 +1,22 @@
+{
+  "name": "shadetube-android",
+  "description": "The libraries the Android build links (docs/DEVELOPMENT.md, Android): the Linux list minus GTK, WebKit, libsecret and PulseAudio, plus Skia (frames drawn on the GPU).",
+  "dependencies": [
+    { "name": "glib" },
+    { "name": "cairo", "default-features": false, "features": ["fontconfig", "freetype", "gobject"] },
+    { "name": "pango" },
+    { "name": "harfbuzz", "features": ["glib"] },
+    "fontconfig",
+    "freetype",
+    "librsvg",
+    { "name": "gdk-pixbuf", "default-features": false, "features": ["jpeg", "png"] },
+    { "name": "ffmpeg", "default-features": false, "features": ["avcodec", "avformat", "swresample", "swscale", "mp3lame"] },
+    { "name": "curl", "default-features": false, "features": ["openssl", "http2"] },
+    "openssl",
+    { "name": "skia", "default-features": false, "features": ["gl", "freetype"] },
+    "libwebp",
+    "libjpeg-turbo",
+    "libpng",
+    "zlib"
+  ]
+}

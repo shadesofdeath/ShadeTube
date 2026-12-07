@@ -14,6 +14,11 @@
 #include <cairo.h>
 #include <librsvg/rsvg.h>
 
+#ifdef ST_SKIA
+#include "include/core/SkCanvas.h"
+#include "include/core/SkImage.h"
+#endif
+
 #include <cmath>
 #include <cstdio>
 #include <format>
@@ -29,6 +34,9 @@ constexpr int kMaxCachedColoredPx = 256;
 struct Entry {
     cairo_surface_t* surface = nullptr;   // A8 (masks) or ARGB32 (colored)
     size_t bytes = 0;
+#ifdef ST_SKIA
+    sk_sp<SkImage> image;                 // the surface as an image (made on the first draw)
+#endif
 };
 std::unordered_map<std::string, Entry> g_cache;
 struct SvgEntry {
@@ -39,6 +47,14 @@ struct SvgEntry {
 };
 std::unordered_map<std::string, SvgEntry> g_svgs;
 size_t g_bytes = 0;
+#ifdef ST_SKIA
+struct Recolored {   // a recolored document's last raster (the color moves while the accent cross-fades)
+    Color color{-1, -1, -1, -1};
+    int w = 0, h = 0;
+    sk_sp<SkImage> image;
+};
+std::unordered_map<std::string, Recolored> g_recolored;
+#endif
 
 void hookRelease() {
     static const int hook = Device::get().addReleaseHook([] { Icons::clear(); });
@@ -159,18 +175,22 @@ cairo_surface_t* rasterize(std::string_view name, int px, bool mask) {
     return s;
 }
 
-cairo_surface_t* lookup(std::string_view name, int px, bool mask) {
+Entry* lookupEntry(std::string_view name, int px, bool mask) {
     std::string key(name);
     key += mask ? '@' : '#';
     key += std::to_string(px);
-    if (auto it = g_cache.find(key); it != g_cache.end()) return it->second.surface;
+    if (auto it = g_cache.find(key); it != g_cache.end()) return &it->second;
     hookRelease();
     cairo_surface_t* s = rasterize(name, px, mask);
     if (!s) return nullptr;
     Entry e{s, static_cast<size_t>(cairo_image_surface_get_stride(s)) * cairo_image_surface_get_height(s)};
     g_bytes += e.bytes;
-    g_cache[key] = e;
-    return s;
+    return &(g_cache[key] = std::move(e));
+}
+
+cairo_surface_t* lookup(std::string_view name, int px, bool mask) {
+    Entry* e = lookupEntry(name, px, mask);
+    return e ? e->surface : nullptr;
 }
 
 SvgEntry* loadDocument(std::string_view name, const Color& key) {
@@ -260,7 +280,78 @@ void Icons::drawRecolored(cairo_t* cr, std::string_view name, const Rect& r, flo
     drawDocument(cr, e->handle, r, scale);
 }
 
+#ifdef ST_SKIA
+sk_sp<SkImage> wrapSurface(cairo_surface_t* s);   // Canvas_skia.cpp
+
+namespace {
+// A device-pixel image at the pixel-snapped origin (x, y) in DIPs.
+void drawPlaced(SkCanvas* canvas, const sk_sp<SkImage>& image, float x, float y, float scale, const SkPaint* paint) {
+    canvas->save();
+    canvas->translate(std::round(x * scale) / scale, std::round(y * scale) / scale);
+    canvas->scale(1.f / scale, 1.f / scale);
+    canvas->drawImage(image, 0, 0, SkSamplingOptions(SkFilterMode::kLinear), paint);
+    canvas->restore();
+}
+
+const sk_sp<SkImage>& imageOf(Entry& e) {
+    if (!e.image) e.image = wrapSurface(e.surface);
+    return e.image;
+}
+} // namespace
+
+void Icons::draw(SkCanvas* canvas, std::string_view name, const Rect& r, const Color& color, float scale) {
+    if (color.a <= 0.001f) return;
+    const int px = static_cast<int>(std::round(std::min(r.w, r.h) * scale));
+    if (px <= 0) return;
+    Entry* e = lookupEntry(name, px, true);
+    if (!e || !imageOf(*e)) return;
+    const float w = static_cast<float>(e->image->width()), h = static_cast<float>(px);
+    const Rect box = r.center(w / scale, h / scale);
+    SkPaint p(SkColor4f{color.r, color.g, color.b, std::min(color.a, 1.f)});   // an alpha image takes the color
+    drawPlaced(canvas, e->image, box.x, box.y, scale, &p);
+}
+
+void Icons::drawColored(SkCanvas* canvas, std::string_view name, const Rect& r, float scale, float opacity) {
+    const int px = static_cast<int>(std::round(r.h * scale));
+    if (px <= 0 || opacity <= 0.001f) return;
+    Entry* e = lookupEntry(name, px, false);
+    if (!e || !imageOf(*e)) return;
+    SkPaint p;
+    p.setAlphaf(std::min(opacity, 1.f));
+    drawPlaced(canvas, e->image, r.x, r.cy() - static_cast<float>(px) / scale * 0.5f, scale, &p);
+}
+
+void Icons::drawRecolored(SkCanvas* canvas, std::string_view name, const Rect& r, float scale, const Color& key,
+                          const Color& color) {
+    if (r.w <= 0 || r.h <= 0) return;
+    const int w = std::max(1, static_cast<int>(std::lround(r.w * scale)));
+    const int h = std::max(1, static_cast<int>(std::lround(r.h * scale)));
+    Recolored& rc = g_recolored[std::string(name) + "#" + hex(key)];
+    if (!rc.image || !(rc.color == color) || rc.w != w || rc.h != h) {
+        SvgEntry* e = loadDocument(name, key);
+        if (!e) return;
+        RsvgHandle* doc = parse(recolor(e->source, key, color));
+        if (!doc) return;
+        cairo_surface_t* s = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w, h);
+        cairo_t* cr = cairo_create(s);
+        const RsvgRectangle viewport{0, 0, static_cast<double>(w), static_cast<double>(h)};
+        GError* err = nullptr;
+        rsvg_handle_render_document(doc, cr, &viewport, &err);
+        if (err) g_error_free(err);
+        cairo_destroy(cr);
+        g_object_unref(doc);
+        rc = {color, w, h, wrapSurface(s)};
+        cairo_surface_destroy(s);   // the image holds it
+        if (!rc.image) return;
+    }
+    drawPlaced(canvas, rc.image, r.x, r.y, scale, nullptr);
+}
+#endif
+
 void Icons::clear() {
+#ifdef ST_SKIA
+    g_recolored.clear();
+#endif
     for (auto& [k, e] : g_cache) cairo_surface_destroy(e.surface);
     g_cache.clear();
     for (auto& [k, e] : g_svgs)

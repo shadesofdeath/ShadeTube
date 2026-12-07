@@ -446,7 +446,11 @@ void NowPlayingView::buildToolbar() {
         {offset_, Tab::Lyrics, synced, 2},
         {later_, Tab::Lyrics, synced, 12},
         {fullscreen_, Tab::Lyrics, hasText, 6},
+#ifdef __ANDROID__   // ponytail: its PNG / image copy need a file picker and an image clipboard; an Android share sheet would do
+        {share_, Tab::Lyrics, [] { return false; }, 0},
+#else
         {share_, Tab::Lyrics, hasText, 0},
+#endif
     };
 }
 
@@ -619,7 +623,11 @@ void NowPlayingView::syncControls() {
     sleep_->setActive(sleepTimerActive());
     sleep_->setTooltip(sleepTimerActive() ? i18n::format(tr(L"Uyku zamanlayıcı · {}"), {sleepTimerLabel()})
                                           : std::wstring(tr(L"Uyku zamanlayıcı")));
+#ifdef __ANDROID__   // video mode plays in a window of its own; a phone has the one
+    videoBtn_->setVisible(false);
+#else
     videoBtn_->setVisible(videomode::offered());   // songs only, as in the player bar
+#endif
     videoBtn_->setEnabled(videomode::enabled());
     videoBtn_->setActive(videomode::on());
     videoBtn_->setTooltip(!videomode::enabled() ? std::wstring(tr(L"Bu şarkı için video yok"))
@@ -873,12 +881,18 @@ void NowPlayingView::layout() {
     {
         const float cy = utilRow.cy();
         float rx = utilRow.right();
+#ifdef __ANDROID__
+        // A phone: no mini player window, no volume of its own (the system's media volume), no casting (its
+        // discovery needs Android's multicast lock; ponytail). Shell's player bar: the same.
+        for (Widget* wd : std::initializer_list<Widget*>{mini_, knob_, cast_, castLabel_}) wd->setVisible(false);
+#else
         mini_->setRect({rx - 32, cy - 16, 32, 32});
         rx -= 32 + 8;
         knob_->setRect({rx - 36, cy - 18, 36, 36});
         rx -= 36 + 6;
         cast_->setRect({rx - 32, cy - 16, 32, 32});
         rx -= 32 + 16;
+#endif
         float lx = wide_ ? utilRow.x - 4 : utilRow.x;
         sleep_->setRect({lx, cy - 16, 32, 32});
         lx += 32 + 6;
@@ -902,8 +916,12 @@ void NowPlayingView::layout() {
         lx += (pill ? pillW : 32) + 6;
         // The cast device's name after them, where it fits (a long name trimmed with "…").
         const float castW = std::min({200.f, std::ceil(castLabel_->naturalWidth()), rx - lx});
+#ifdef __ANDROID__
+        const bool castPill = false;
+#else
         const bool castPill = cast::active() && castW >= 96;
         castLabel_->setVisible(castPill);
+#endif
         if (castPill) castLabel_->setRect({lx, cy - 16, castW, 32});
     }
     // The tab column: the tab row, its toolbar, the content below.
@@ -1048,13 +1066,27 @@ float NowPlayingView::subHeight(int i, float width) {
 }
 
 double NowPlayingView::lyricsFrameMs() {
-    // Synced lines follow at 20 fps; a line sung word by word fills at ~60 fps (Hareketi azalt: at its next word).
-    if (active_ < 0 || active_ >= static_cast<int>(words_.size()) || words_[active_].empty()) return 50;
-    const int pos = lyricsClockMs(trackId_) + 150;
-    if (!lyricsview::singing(words_[active_], pos)) return 50;
-    if (!ui::motion::reduced()) return 16;
-    const int next = lyricsview::nextWordStart(words_[active_], pos);
-    return next < 0 ? 50 : std::clamp(static_cast<double>(next - pos), 16.0, 50.0);
+    // A line sung word by word fills at ~60 fps (Hareketi azalt: at its next word). Otherwise nothing moves once the
+    // emphasis and the scroll have settled: 20 fps while they move, then a wake for the next line (or word) to start.
+    const int pos = lyricsClockMs(trackId_) + 150;   // the lookahead updateActive uses
+    const bool words = active_ >= 0 && active_ < static_cast<int>(words_.size()) && !words_[active_].empty();
+    if (words && lyricsview::singing(words_[active_], pos)) {
+        const double refresh = ui::frame::refreshMs();
+        // A frame each time the edge has moved ~4 DIPs (a quarter of its soft edge, half the font size: no visible
+        // step), at most one per display refresh: smooth on any display, and only as many frames as the singing needs
+        // (a held note, a pause between words: none until the next word starts).
+        constexpr double kStepDip = 4;
+        if (!ui::motion::reduced() && fillSpeed_ > 0) return std::clamp(kStepDip / fillSpeed_, refresh, 50.0);
+        const int next = lyricsview::nextWordStart(words_[active_], pos);
+        return next < 0 ? 50 : std::clamp(static_cast<double>(next - pos), refresh, 50.0);
+    }
+    if (motion_.moving() || scroll_.moving()) return 50;
+    double wait = 1000;
+    if (const size_t next = static_cast<size_t>(std::max(active_ + 1, 0)); next < lyrics_.lines.size())
+        wait = std::min(wait, static_cast<double>(lyrics_.lines[next].timeMs - pos));
+    if (words)
+        if (const int w = lyricsview::nextWordStart(words_[active_], pos); w >= 0) wait = std::min(wait, static_cast<double>(w - pos));
+    return std::clamp(wait, 16.0, 1000.0);
 }
 
 NowPlayingView::Big* NowPlayingView::bigFor(int line) {
@@ -1141,8 +1173,8 @@ void NowPlayingView::paintLyrics(Canvas& c, const Rect& r) {
     float labelW = avail;
     if (lyricsShown && kind() != Kind::Episode) {   // a transcript comes from the feed: nothing to pick
         const std::wstring link = tr(L"Yanlış sözler mi?");
-        auto ll = gfx::makeLayout(link, type::caption, 400);
-        auto tl = gfx::makeLayout(text, type::monoLabel, 4000);
+        auto ll = gfx::sharedLayout(link, type::caption, 400);
+        auto tl = gfx::sharedLayout(text, type::monoLabel, 4000);
         const gfx::TextMetrics lm = gfx::textMetrics(ll.Get()), tm = gfx::textMetrics(tl.Get());
         const float lw = std::ceil(lm.widthIncludingTrailingWhitespace) + 4;
         const float fit = std::min(std::ceil(tm.widthIncludingTrailingWhitespace) + 1, avail - lw - 14);
@@ -1202,7 +1234,7 @@ void NowPlayingView::paintLyrics(Canvas& c, const Rect& r) {
         // Find them by hand (app/LyricsPicker); not when lyrics are off in Ayarlar.
         if (Settings::get().lyricsEnabled) {
             const std::wstring link = tr(L"Sözleri ara");
-            auto ll = gfx::makeLayout(link, type::body, 400);
+            auto ll = gfx::sharedLayout(link, type::body, 400);
             const gfx::TextMetrics lm = gfx::textMetrics(ll.Get());
             const float lw = std::ceil(lm.widthIncludingTrailingWhitespace) + 4;
             pickerRect_ = {area.x, area.cy() + 32, lw, 24};
@@ -1303,11 +1335,22 @@ void NowPlayingView::paintLyrics(Canvas& c, const Rect& r) {
         // azalt: a whole word at once); a line handing over is all sung, one coming back after a seek none of it.
         const bool wordTimed = synced && li < words_.size() && !words_[li].empty();
         auto wordFill = [&](gfx::Text& t, gfx::TextShape& shape, const lyricsview::Place& at, const Color& cl) {
-            if (i == active_)
-                lyricsview::fillRows(t.layout(area.w), static_cast<uint32_t>(t.text().size()), words_[li], pos + 150,
-                                     ui::motion::reduced(), fill_);
-            else
+            if (i == active_) {
+                const auto len = static_cast<uint32_t>(t.text().size());
+                lyricsview::fillRows(t.layout(area.w), len, words_[li], pos + 150, ui::motion::reduced(), fill_);
+                // How fast the edge moves (lyricsFrameMs: a frame per few DIPs of it): where it is 20 ms on.
+                lyricsview::fillRows(t.layout(area.w), len, words_[li], pos + 170, ui::motion::reduced(), fillLater_);
+                float moved = 0;
+                for (size_t row = 0; row < std::min(fill_.size(), fillLater_.size()); ++row) {
+                    const float a = fill_[row], b = fillLater_[row];
+                    const bool aIn = a > -1e8f && a < 1e8f, bIn = b > -1e8f && b < 1e8f;
+                    if (aIn && bIn) moved += b - a;
+                    else if (aIn != bIn) moved += 20;   // a row starts or ends: as if fast
+                }
+                fillSpeed_ = std::max(0.f, moved) / 20.f;
+            } else {
                 fill_.assign(64, i < active_ ? 1e9f : -1e9f);
+            }
             lyricsview::drawFill(c, t, shape, area.w, at, fill_, cl, cl.mulAlpha(kUnsungAlpha), t.style().size * 0.5f);
         };
         if (!big) {
@@ -1554,7 +1597,7 @@ float NowPlayingView::paintAboutCredits(Canvas& c, float x, float y, float w) {
         for (const auto& s : cr->sources) names += (names.empty() ? L"" : L" · ") + toWide(s);
         // "KAYNAK" in the labels' mono, the names as they are written (no upper-casing of brand names).
         const std::wstring head = toUpperTr(tr(L"Kaynak"));
-        auto hl = gfx::makeLayout(head, type::monoLabel, 400);
+        auto hl = gfx::sharedLayout(head, type::monoLabel, 400);
         const gfx::TextMetrics hm = gfx::textMetrics(hl.Get());
         const float hw = std::ceil(hm.widthIncludingTrailingWhitespace) + 10;
         c.text(head, type::monoLabel, {x, y, hw, 18}, label.mulAlpha(fade), gfx::TextAlign::Leading, gfx::VAlign::Center);
@@ -1960,7 +2003,7 @@ void NowPlayingView::paintTrack(Canvas& c) {
         matchRect_ = {};
         if (t->id.rfind("local:", 0) != 0) {   // the user's own file: nothing was matched
             const std::wstring wrongMatch = tr(L"Yanlış eşleşme?");
-            auto wl = gfx::makeLayout(wrongMatch, type::caption, 400);
+            auto wl = gfx::sharedLayout(wrongMatch, type::caption, 400);
             const gfx::TextMetrics wm = gfx::textMetrics(wl.Get());
             matchRect_ = {mx + mw + 14, y - 1, std::ceil(wm.widthIncludingTrailingWhitespace) + 4, metaRect_.h + 2};
             c.text(wrongMatch, type::caption, matchRect_, hoverMatch_ ? accent().base : col.fgSecondary, gfx::TextAlign::Leading,
@@ -2004,13 +2047,33 @@ void NowPlayingView::paint(Canvas& c) {
     c.pushClip(r);
     const double driftMs = backdrop_.paint(c, r, t, playing && !covered);
     c.pushTransform(gfx::Matrix::Translation(r.x, r.y));
-    paintTrack(c);
+    {
+        // A partial frame (the lyrics alone) skips the track block: its cover, shadow and slide (as paintTrack's clip),
+        // titles, meta row and times.
+        Rect track{std::min(artRect_.x, infoRect_.x) - 140, artRect_.y - 70, 0, 0};
+        track.w = std::max(artRect_.right(), infoRect_.right()) + 140 - track.x;
+        track.h = std::max(subRect_.bottom(), artRect_.bottom()) + 100 - track.y;
+        for (const Rect& a : {titleRect_, metaRect_, matchRect_, elapsedRect_, totalRect_}) {
+            if (a.empty()) continue;
+            const float x = std::min(track.x, a.x), y = std::min(track.y, a.y);
+            track = {x, y, std::max(track.right(), a.right()) - x, std::max(track.bottom(), a.bottom()) - y};
+        }
+        if (track.intersects(c.clip())) paintTrack(c);
+    }
     // The tab column: a hairline under the tab row, then the open tab's content.
     c.hline(columnRect_.x, columnRect_.right(), columnRect_.y + kTabRowH - 0.5f, col.hairSubtle);
     switch (shownTab_) {
     case Tab::Lyrics:
-        if (live) paintLive(c, contentRect_);
-        else paintLyrics(c, contentRect_);
+        if (live) {
+            paintLive(c, contentRect_);
+        } else {
+            // The lines' motion (a line change's scroll and emphasis) asks for frames of the lyrics alone, not of the
+            // whole view: partial ones on Linux and Android.
+            ui::frame::LocalScope local;
+            paintLyrics(c, contentRect_);
+            if (local.requested())
+                if (auto* w = window()) w->invalidateAfterShown(0, toWindow(contentRect_.offset(r.x, r.y)));
+        }
         break;
     case Tab::About: paintAbout(c, contentRect_); break;
     case Tab::Queue: break;      // the queue panel (a child)
@@ -2020,7 +2083,7 @@ void NowPlayingView::paint(Canvas& c) {
     // Children; the queue panel fades in with its tab.
     c.pushTransform(gfx::Matrix::Translation(r.x, r.y));
     for (auto& child : children()) {
-        if (!child->visible()) continue;
+        if (!child->visible() || !child->rect().intersects(c.clip())) continue;   // as Widget::paintChildren
         if (child.get() == queue_ && tabIn_.value() < 0.999f) {
             c.pushOpacity(tabIn_.value());
             child->paint(c);
@@ -2058,9 +2121,17 @@ void NowPlayingView::paint(Canvas& c) {
         if (seek_->waveMoving()) next = ui::kWaveFrameMs;
         if (shownTab_ == Tab::Lyrics && state_ == LyricsState::Synced) next = std::min(next, lyricsFrameMs());
         if (driftMs > 0) next = std::min(next, driftMs);
-        if (auto* w = window()) {   // the flowing wave alone: paced by presentation (~30 fps at any refresh rate)
-            if (next == ui::kWaveFrameMs) w->invalidateAfterShown(next);
-            else w->invalidateAfter(next);
+        if (auto* w = window()) {
+            if (driftMs > 0) {   // the backdrop moves: whole frames
+                // the flowing wave alone: paced by presentation (~30 fps at any refresh rate)
+                if (next == ui::kWaveFrameMs) w->invalidateAfterShown(next);
+                else w->invalidateAfter(next);
+            } else {   // a still backdrop: only the lyrics, the wave and the times change (Linux, Android: just those)
+                // (whole refresh periods: even frames on 90 / 120 Hz too)
+                const double ms = ui::frame::alignToRefresh(next);
+                for (const Rect& a : {contentRect_, seek_->rect().inset(-6, -8), elapsedRect_, totalRect_})
+                    if (!a.empty()) w->invalidateAfterShown(ms, toWindow(a.offset(r.x, r.y)));
+            }
         }
     }
     if (devLog()) {

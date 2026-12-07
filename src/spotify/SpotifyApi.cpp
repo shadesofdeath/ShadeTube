@@ -1,5 +1,9 @@
 #include "spotify/SpotifyApi.h"
 
+#ifdef __ANDROID__
+#include <sys/system_properties.h>
+#endif
+
 #include "core/Http.h"
 #include "core/I18n.h"
 #include "core/Log.h"
@@ -1363,7 +1367,11 @@ namespace {
 // Windows zone through the OS ICU; fall back to Istanbul (the app's audience) when that is unavailable.
 std::string localTimeZone() {
     static const std::string zone = [] {
-#ifdef __APPLE__
+#ifdef __ANDROID__
+        // No time zone database in the NDK's libc++: the system's zone setting.
+        char zone[PROP_VALUE_MAX] = {};
+        if (__system_property_get("persist.sys.timezone", zone) > 0) return std::string(zone);
+#elif defined(__APPLE__)
         // libc++ on macOS has no time zone database: /etc/localtime links to .../zoneinfo/<IANA name>.
         std::error_code ec;
         const std::string target = std::filesystem::read_symlink("/etc/localtime", ec).string();

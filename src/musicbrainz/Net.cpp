@@ -173,7 +173,7 @@ std::optional<DiskEntry> diskGet(const std::string& key) {
     ss << in.rdbuf();
     DiskEntry e;
     e.body = std::move(ss).str();
-#ifdef __APPLE__
+#ifdef _LIBCPP_VERSION
     e.storedAt = std::chrono::time_point_cast<SysClock::duration>(std::chrono::file_clock::to_sys(ftime));   // no clock_cast in libc++
 #else
     e.storedAt = std::chrono::clock_cast<SysClock>(ftime);

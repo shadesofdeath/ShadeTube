@@ -2,6 +2,7 @@
 // the player, and the rows in Ayarlar › Oynatma.
 #include "app/AppContext.h"
 #include "app/AudioFocus.h"
+#include "app/Features.h"
 #include "app/SettingsWidgets.h"
 #include "core/Dispatcher.h"
 #include "core/I18n.h"
@@ -220,6 +221,7 @@ void buildAudioFocusRows(ui::Column* c, const std::function<void()>&) {
 #ifdef __APPLE__
     return;   // AudioFocus_mac: macOS tells apps of no calls, so there is nothing to choose
 #endif
+    if (!features::outputDevice) return;   // Android: calls take its audio focus (Media.java), the music pauses
 #ifdef _WIN32
     auto* row = c->add<SettingRow>(tr(L"Aramalarda"),
                                    tr(L"Teams, Zoom ya da Discord'da bir arama başlayınca. Windows aramaları yalnızca Ses › "

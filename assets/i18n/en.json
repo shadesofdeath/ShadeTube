@@ -1,4 +1,11 @@
 {
+  "C++ ile yazılmış yerel Android uygulaması. Katalog: MusicBrainz, Cover Art Archive, ListenBrainz ve Wikimedia Commons (açık veri). Ses: YouTube (YoutubeExplode C++). Sözler: LRCLIB.": "A native Android app written in C++. Catalog: MusicBrainz, Cover Art Archive, ListenBrainz and Wikimedia Commons (open data). Audio: YouTube (YoutubeExplode C++). Lyrics: LRCLIB.",
+  "İzin penceresinde mikrofona izin verip tekrar dene. Pencere çıkmazsa: Ayarlar › Uygulamalar › ShadeTube › İzinler › Mikrofon.": "Allow the microphone in the permission prompt and try again. No prompt? Settings › Apps › ShadeTube › Permissions › Microphone.",
+  "Ses bu cihazdan çıkmaz; tanıma için yalnızca sesin parmak izi gönderilir.": "The audio never leaves this device; only its fingerprint is sent for recognition.",
+  "ShadeTube {} yayımlandı; Android paketi henüz yok": "ShadeTube {} is out; no Android package yet",
+  "Bu sürümde Android paketi yok.": "This release has no Android package.",
+  "İndirilen dosya doğrulanır; ardından Android güncellemeyi onaylamanı ister.": "The download is verified; then Android asks you to confirm the update.",
+  "%{} · {} / {}. Bitince Android güncellemeyi onaylamanı ister.": "{}% · {} / {}. When it's done, Android asks you to confirm the update.",
   "{} MB": "{} MB",
   "İndirildi. Doğrulanıyor ve kuruluyor…": "Downloaded. Verifying and installing…",
   "%{} · {} / {}. Bitince ShadeTube kapanıp yeni sürümle açılır; çalma sırası korunur.": "{}% · {} / {}. When it's done, ShadeTube restarts on the new version and keeps your queue.",

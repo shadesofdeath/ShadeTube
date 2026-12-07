@@ -57,7 +57,12 @@ else()
     endif()
 endif()
 
-add_executable(ShadeTube WIN32
+if(ST_ANDROID)
+    add_library(ShadeTube SHARED)   # libshadetube.so, loaded by the activity (android/)
+else()
+    add_executable(ShadeTube WIN32)
+endif()
+target_sources(ShadeTube PRIVATE
     main.cpp
     AboutSettings.cpp
     Accounts.cpp Accounts.h
@@ -303,15 +308,32 @@ else()
         target_link_libraries(ShadeTube PRIVATE "-framework AppKit" "-framework WebKit" "-framework MediaPlayer"
             "-framework UserNotifications" "-framework CoreAudio")
         pkg_check_modules(ST_APP_DESKTOP REQUIRED IMPORTED_TARGET gtk4>=4.14 librsvg-2.0 gio-unix-2.0)
+    elseif(ST_ANDROID)
+        # Android (docs/DEVELOPMENT.md, Android): the activity instead of GTK. The entry point and the login (a WebView)
+        # through JNI, links through an intent; the tray stays in and finds no session bus.
+        get_target_property(_st_app_sources ShadeTube SOURCES)
+        list(REMOVE_ITEM _st_app_sources main_linux.cpp LoginWindow_linux.cpp SystemOpen_linux.cpp Smtc_linux.cpp)
+        list(FILTER _st_app_sources EXCLUDE REGEX "AudioFocus_linux\\.cpp")   # the watcher's generator expression
+        set_target_properties(ShadeTube PROPERTIES SOURCES "${_st_app_sources}")
+        # The media session and notification (MainActivity / Media.java) instead of MPRIS.
+        target_sources(ShadeTube PRIVATE main_android.cpp LoginWindow_android.cpp SystemOpen_android.cpp Smtc_android.cpp
+                       AudioFocus_android.cpp)   # AudioRoute.java, Media.java's audio focus
+        pkg_check_modules(ST_APP_DESKTOP REQUIRED IMPORTED_TARGET librsvg-2.0 gio-unix-2.0)
+        set_target_properties(ShadeTube PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+        target_link_options(ShadeTube PRIVATE -Wl,--no-undefined)
     else()
         pkg_check_modules(ST_APP_DESKTOP REQUIRED IMPORTED_TARGET gtk4>=4.14 webkitgtk-6.0 libsoup-3.0 librsvg-2.0 gio-unix-2.0)
     endif()
     find_package(OpenSSL 3 REQUIRED COMPONENTS SSL Crypto)
-    pkg_check_modules(ST_ICU REQUIRED IMPORTED_TARGET icu-i18n icu-uc)   # LibrarySort: collation in the UI's locale
+    # LibrarySort: collation in the UI's locale (Android: the system's libicu.so, src/core/android/unicode/ucol.h)
+    if(NOT ST_ANDROID)
+        pkg_check_modules(ST_ICU REQUIRED IMPORTED_TARGET icu-i18n icu-uc)
+        target_link_libraries(ShadeTube PRIVATE PkgConfig::ST_ICU)
+    endif()
     target_link_libraries(ShadeTube PRIVATE st_ui st_recognize st_player st_lyrics st_musicbrainz st_spotify st_youtube st_ytmusic st_catalog st_audio st_install st_core
         qrcodegen PkgConfig::ST_APP_DESKTOP PkgConfig::ST_GLIB OpenSSL::SSL OpenSSL::Crypto
         PkgConfig::ST_FFMPEG    # LocalLibrary reads durations and the tags of WAV / WMA / AAC through libavformat
-        PkgConfig::ST_ICU st_video)
+        st_video)
     set_target_properties(ShadeTube PROPERTIES OUTPUT_NAME shadetube)
 endif()
 # "ShadeTube 0.3" in Ayarlar > Hakkında.

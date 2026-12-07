@@ -7,6 +7,7 @@
 
 #include <arpa/inet.h>
 #include <atomic>
+#include <cstdlib>
 #include <cerrno>
 #include <chrono>
 #include <cstring>
@@ -62,7 +63,11 @@ SSL_CTX* context(bool verify) {
             SSL_CTX_set_min_proto_version(c, TLS1_2_VERSION);
             SSL_CTX_set_mode(c, SSL_MODE_ENABLE_PARTIAL_WRITE | SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER);
             if (i == 0) {
+#ifdef __ANDROID__   // OpenSSL ignores SSL_CERT_FILE in an app (AT_SECURE): the bundle main_android.cpp writes
+                if (const char* ca = std::getenv("SSL_CERT_FILE")) SSL_CTX_load_verify_locations(c, ca, nullptr);
+#else
                 SSL_CTX_set_default_verify_paths(c);
+#endif
                 SSL_CTX_set_verify(c, SSL_VERIFY_PEER, nullptr);
                 verifying = c;
             } else {

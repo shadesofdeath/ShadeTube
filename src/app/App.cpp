@@ -6,7 +6,10 @@
 #include "app/WinCompat_linux.h"   // the Win32 names of the dev switches (GetEnvironmentVariableW...)
 
 #include <gio/gio.h>
-#include <gtk/gtk.h>
+#include <gtk/gtk.h>   // Android: src/core/android/gtk/gtk.h
+#ifdef __ANDROID__
+#include "core/Android.h"
+#endif
 #include <malloc.h>
 #include <cstring>
 #endif
@@ -129,6 +132,9 @@ GSettings* interfaceSettings() {
 // Linux: the desktop's color scheme ("prefer-dark" / "prefer-light"); its "default", or no such setting: GTK's own
 // dark preference or a dark theme name; otherwise light (as Windows' default app mode).
 bool systemUsesLightTheme() {
+#ifdef __ANDROID__
+    return !android::callBool("isNightMode", "()Z");   // Android: the system's dark theme (Configuration.uiMode)
+#endif
     if (GSettings* s = interfaceSettings()) {
         gchar* scheme = g_settings_get_string(s, "color-scheme");
         const bool dark = scheme && std::strcmp(scheme, "prefer-dark") == 0;
@@ -256,8 +262,23 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
     // Its own corners follow Ayarlar › Görünüm › Köşe yuvarlaklığı (with the custom chrome Windows 11 would leave them
     // square otherwise).
     wo.themeCorners = true;
+    // Dev: SHADETUBE_WINDOW_SIZE=412x914 opens the window at that size (DIPs), any size allowed: the phone layout
+    // (Shell's compact mode) on a desktop.
+    if (wchar_t v[32] = {}; GetEnvironmentVariableW(L"SHADETUBE_WINDOW_SIZE", v, 32) > 0) {
+        int w = 0, h = 0;
+        if (swscanf_s(v, L"%dx%d", &w, &h) == 2 && w > 0 && h > 0) {
+            wo.width = w, wo.height = h, wo.minWidth = std::min(w, 320), wo.minHeight = std::min(h, 480);
+            wo.maximized = false;
+        }
+    }
     window_ = std::make_unique<ui::Window>(wo);
     c.window = window_.get();
+    // The phone layout from the first page on (Shell::layout switches it when the window's width crosses 600 DIPs).
+#ifdef __ANDROID__
+    gfx::metrics::setCompact(android::callBool("isPhone", "()Z"));
+#else
+    gfx::metrics::setCompact(window_->clientRect().w < 600);
+#endif
 #ifdef _WIN32
     // A second launch (main.cpp) posts this to bring the running instance back from the tray / mini player.
     activateMsg_ = RegisterWindowMessageW(kActivateMessage);
@@ -378,10 +399,22 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
     // Its frame times: GTK draws the frames (Windows' loop below times its own render() calls).
     window_->onFramePainted = [](double cpuMs) { memdemo::noteFrame(cpuMs); };
 #endif
-    window_->onNavButton = [](ui::MouseButton b) {
+    window_->onNavButton = [this](ui::MouseButton b) {
         if (!ctx().router) return;
-        if (b == ui::MouseButton::Back) ctx().router->back();
-        else ctx().router->forward();
+        if (b != ui::MouseButton::Back) {
+            ctx().router->forward();
+            return;
+        }
+#ifdef __ANDROID__
+        // The back gesture: Now Playing, then an open panel, then the page history; on the first page the app goes to
+        // the background (it keeps playing), as Android apps do.
+        if (shell_ && shell_->nowPlaying()) return ctx().toggleNowPlaying(false);
+        if (shell_ && shell_->jamOpen()) return shell_->setJamOpen(false);
+        if (shell_ && shell_->friendsOpen()) return shell_->setFriendsOpen(false);
+        if (shell_ && shell_->queueOpen()) return shell_->setQueueOpen(false);
+        if (!ctx().router->canBack()) return window_->minimize();
+#endif
+        ctx().router->back();
     };
     window_->onMinimizeChanged = [this](bool minimized) {
         // Release GPU memory we can rebuild cheaply while nobody is looking.

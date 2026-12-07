@@ -48,10 +48,18 @@ else()
     target_sources(st_gfx PRIVATE
         Bitmap_cairo.cpp
         Blur.cpp Blur.h
-        Canvas_cairo.cpp
         Device_linux.cpp
         Icons_rsvg.cpp
         ImageDecode_linux.cpp
         Text_pango.cpp)
     target_link_libraries(st_gfx PUBLIC st_core PkgConfig::ST_GFX_DEPS)
+    if(ST_ANDROID)
+        # Android: the Canvas over Skia (frames on the GPU); bitmaps, text layout and icons as on Linux.
+        find_package(unofficial-skia CONFIG REQUIRED)
+        target_sources(st_gfx PRIVATE Canvas_skia.cpp)
+        target_link_libraries(st_gfx PUBLIC unofficial::skia::skia)
+        target_compile_definitions(st_gfx PUBLIC ST_SKIA)
+    else()
+        target_sources(st_gfx PRIVATE Canvas_cairo.cpp)
+    endif()
 endif()
