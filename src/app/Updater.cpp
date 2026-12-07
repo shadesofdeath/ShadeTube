@@ -889,6 +889,8 @@ void downloadAndInstall(const Release& release, const fs::path&, const ProgressF
         ST_LOG_INFO("update", "downloading {} ({} bytes) from {}", asset->name, asset->size, asset->url);
         download(asset->url, apk, progress, cancel);
         const std::string hash = sha256File(apk);
+        if (asset->sha256.empty() && release.notesSha256.empty())
+            fail(tr(L"Yayında SHA-256 özeti yok; güncelleme indirilemez."));
         if (!asset->sha256.empty() && hash != asset->sha256) fail(tr(L"İndirilen dosyanın SHA-256 özeti GitHub'dakiyle tutmuyor."));
         if (!release.notesSha256.empty() && std::find(release.notesSha256.begin(), release.notesSha256.end(), hash) == release.notesSha256.end())
             fail(tr(L"İndirilen dosyanın SHA-256 özeti sürüm notlarındakiyle tutmuyor."));

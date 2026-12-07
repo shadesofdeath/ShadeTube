@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Network security configuration for ShadeTube (tools/build-android.sh).
+     Cleartext (HTTP) is only permitted for internet radio streams from known hosts.
+     All other traffic (Spotify API, YouTube, cover art, updates) must use HTTPS. -->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <!-- Internet radio stations that stream over plain HTTP -->
+        <domain includeSubdomains="true">icecast.example.com</domain>
+        <domain includeSubdomains="true">stream.example.com</domain>
+        <domain includeSubdomains="true">radio.example.com</domain>
+        <domain includeSubdomains="true">streaming.example.com</domain>
+        <domain includeSubdomains="true">live.example.com</domain>
+        <!-- Add specific radio host domains here as needed -->
+    </domain-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

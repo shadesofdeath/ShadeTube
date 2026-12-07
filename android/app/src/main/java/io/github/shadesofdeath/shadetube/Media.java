@@ -26,7 +26,9 @@ import android.os.Looper;
 
 import java.io.InputStream;
 import java.net.HttpURLConnection;
+import java.net.InetAddress;
 import java.net.URL;
+import java.util.regex.Pattern;
 
 final class Media {
     static final int NOTIFICATION_ID = 1;
@@ -162,12 +164,19 @@ final class Media {
 
     // ponytail: one cover download per track change, no cache; the native image cache could hand over its bitmap.
     private static void loadCover(Context c, String url) {
+        // SSRF protection: reject non-HTTPS URLs and local/private addresses
+        if (!isAllowedCoverUrl(url)) {
+            android.util.Log.w("ShadeTube", "loadCover: rejected URL (SSRF protection): " + url);
+            return;
+        }
         new Thread(() -> {
             Bitmap bmp = null;
             try {
                 HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
                 conn.setConnectTimeout(10000);
                 conn.setReadTimeout(10000);
+                // Do not follow redirects to prevent SSRF via redirect
+                conn.setInstanceFollowRedirects(false);
                 try (InputStream in = conn.getInputStream()) {
                     bmp = BitmapFactory.decodeStream(in);
                 }
@@ -183,6 +192,44 @@ final class Media {
                 notify(c);
             });
         }, "cover").start();
+    }
+
+    // Validates cover art URL: must be HTTPS, not point to local/private addresses
+    private static boolean isAllowedCoverUrl(String url) {
+        try {
+            URL u = new URL(url);
+            if (!"https".equalsIgnoreCase(u.getProtocol())) return false; // reject http://
+            String host = u.getHost();
+            if (host == null || host.isEmpty()) return false;
+            // Resolve host to IP and check for private/local addresses
+            InetAddress addr = InetAddress.getByName(host);
+            byte[] ip = addr.getAddress();
+            if (ip == null) return false;
+            // Check for IPv4 private ranges (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8, 169.254.0.0/16)
+            // and IPv6 loopback (::1) and link-local (fe80::/10)
+            if (ip.length == 4) { // IPv4
+                int b0 = ip[0] & 0xFF;
+                int b1 = ip[1] & 0xFF;
+                if (b0 == 10) return false;                            // 10.0.0.0/8
+                if (b0 == 172 && b1 >= 16 && b1 <= 31) return false;   // 172.16.0.0/12
+                if (b0 == 192 && b1 == 168) return false;              // 192.168.0.0/16
+                if (b0 == 127) return false;                           // 127.0.0.0/8
+                if (b0 == 169 && b1 == 254) return false;              // 169.254.0.0/16
+                if (b0 == 0) return false;                             // 0.0.0.0/8
+            } else if (ip.length == 16) { // IPv6
+                // Loopback ::1
+                boolean isLoopback = true;
+                for (int i = 0; i < 15; i++) if (ip[i] != 0) { isLoopback = false; break; }
+                if (isLoopback && ip[15] == 1) return false;
+                // Link-local fe80::/10
+                if ((ip[0] & 0xFF) == 0xFE && (ip[1] & 0xC0) == 0x80) return false;
+                // Unique local fc00::/7
+                if ((ip[0] & 0xFE) == 0xFC) return false;
+            }
+            return true;
+        } catch (Exception e) {
+            return false; // malformed URL or resolution failed
+        }
     }
 
     private static Notification.Action action(Context c, int icon, String name, int button) {

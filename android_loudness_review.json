@@ -1,0 +1,314 @@
+[
+  {
+    "file": "src/core/Android.cpp",
+    "line": "17-25",
+    "summary": "pthread_key_t detach callback registered in init() may not be called if VM is destroyed before thread exits",
+    "failure_scenario": "Process shutdown: JNI_OnUnload or VM destruction occurs while native threads still attached. pthread_key_destructor not guaranteed to run. Threads exit attached -> memory leak / crash on subsequent VM creation.",
+    "severity": "high",
+    "angle": "D"
+  },
+  {
+    "file": "src/core/Android.cpp",
+    "line": "61-68",
+    "summary": "env() attaches thread but never detaches on explicit detach request; no public detachThread() for callers",
+    "failure_scenario": "Long-lived native thread (e.g., audio capture thread in Capture_android.cpp) calls env() once, stays attached forever. On thread pool reuse or shutdown, thread exits attached -> resource leak, potential crash.",
+    "severity": "medium",
+    "angle": "D"
+  },
+  {
+    "file": "src/core/Android.cpp",
+    "line": "75-98",
+    "summary": "callVoid/callBool/callString do not check if activity global ref is still valid (activity may have been recreated)",
+    "failure_scenario": "Activity recreated (config change): setActivity() called with new activity, old global ref deleted. In-flight call on old thread uses stale jobject -> JNI ERROR (invalid global ref), crash or silent failure.",
+    "severity": "high",
+    "angle": "A"
+  },
+  {
+    "file": "src/core/Android.cpp",
+    "line": "118-145",
+    "summary": "toUtf8() and newString() manual UTF-8/UTF-16 conversion duplicates standard library; from_chars shim in AndroidCompat.h also manually parses",
+    "failure_scenario": "Manual UTF conversion errors on edge cases (surrogate pairs, overlong sequences, invalid bytes). from_chars shim copies strings to std::string then strtod -> 2x allocation per parse. Non-standard behavior vs std::from_chars.",
+    "severity": "medium",
+    "angle": "D"
+  },
+  {
+    "file": "src/app/main_android.cpp",
+    "line": "150-178",
+    "summary": "nativeStart() uses g_started flag but no synchronization with setActivity() on activity recreation",
+    "failure_scenario": "Activity recreated (rotation): new nativeStart() called before old app thread shuts down. g_started=true prevents re-initialization but setActivity() replaces global ref. Old thread may use new activity ref; new thread may use old. Race condition on global state.",
+    "severity": "high",
+    "angle": "A"
+  },
+  {
+    "file": "src/app/main_android.cpp",
+    "line": "180-197",
+    "summary": "nativeSurfaceDestroyed() waits 2s for setSurface(nullptr) but uses future.wait_for without checking if promise was set",
+    "failure_scenario": "UI thread blocked (deadlock, ANR) -> post() never runs -> promise never set -> wait_for times out -> nativeSurfaceDestroyed returns while surface still in use by renderer -> use-after-free on ANativeWindow, GPU crash.",
+    "severity": "high",
+    "angle": "A"
+  },
+  {
+    "file": "src/app/main_android.cpp",
+    "line": "142",
+    "summary": "ST_JNI macro hardcodes package name 'io_github_shadesofdeath_shadetube_MainActivity'",
+    "failure_scenario": "Package rename breaks all JNIEXPORTs silently at runtime (UnsatisfiedLinkError). No compile-time check.",
+    "severity": "medium",
+    "angle": "F"
+  },
+  {
+    "file": "src/app/Window_android.cpp",
+    "line": "1-50",
+    "summary": "EGL context/surface management lacks error recovery for EGL_BAD_SURFACE, EGL_CONTEXT_LOST",
+    "failure_scenario": "GPU context lost (system reclaims memory, screen lock). makeCurrent fails -> frame pump continues posting invalid frames -> black screen, crash, or ANR. No reset/recreate logic visible.",
+    "severity": "high",
+    "angle": "C"
+  },
+  {
+    "file": "src/app/Window_android.cpp",
+    "line": "100-200",
+    "summary": "Partial frame invalidation via EGL_KHR_partial_update / swap_buffers_with_damage assumes extension available",
+    "failure_scenario": "Device lacks EGL_KHR_partial_update or EGL_KHR_swap_buffers_with_damage -> eglSwapBuffersWithDamageKHR returns EGL_FALSE -> frame not presented -> UI freezes. No fallback to full swap.",
+    "severity": "medium",
+    "angle": "C"
+  },
+  {
+    "file": "src/app/Capture_android.cpp",
+    "line": "92-95",
+    "summary": "AAudioStreamBuilder_setInputPreset(VOICE_RECOGNITION) may enable noise suppression/AEC that distorts music recognition",
+    "failure_scenario": "VOICE_RECOGNITION preset applies aggressive noise suppression on some devices (Pixel, Samsung). Music fingerprint fails -> false negatives. Should use AAUDIO_INPUT_PRESET_UNPROCESSED or AAUDIO_INPUT_PRESET_GENERIC.",
+    "severity": "high",
+    "angle": "B"
+  },
+  {
+    "file": "src/app/Capture_android.cpp",
+    "line": "106-137",
+    "summary": "Capture thread uses std::jthread but AAudioStream_read timeout (100ms) + stop_token check creates 100ms shutdown latency",
+    "failure_scenario": "App exits while capture running. stop() requests stop, joins thread. Thread blocked in AAudioStream_read for up to 100ms -> 100ms delay in shutdown. Acceptable but not ideal for fast restart.",
+    "severity": "low",
+    "angle": "A"
+  },
+  {
+    "file": "src/app/AudioFocus_android.cpp",
+    "line": "23-36",
+    "summary": "personalNow() calls FindClass/GetStaticMethodID on every invocation; caches nothing",
+    "failure_scenario": "Frequent calls (e.g., on every audio focus change) -> JNI overhead, local ref churn. Should cache jclass/jmethodID in static init.",
+    "severity": "low",
+    "angle": "D"
+  },
+  {
+    "file": "src/app/AudioFocus_android.cpp",
+    "line": "48-50",
+    "summary": "Watcher constructor calls personalNow() before registering g_sink; race with nativeAudioRoute callback",
+    "failure_scenario": "AudioRoute.java callback fires between personalNow() and g_sink registration -> event dropped. First route change after startup missed -> wrong initial device state.",
+    "severity": "medium",
+    "angle": "A"
+  },
+  {
+    "file": "src/app/Smtc_android.cpp",
+    "line": "51-68",
+    "summary": "Impl::push() calls android::env() and android::activity() without checking if VM/activity still valid",
+    "failure_scenario": "App shutting down, VM detaching. env() returns nullptr or attaches to dying VM. activity() returns stale global ref. Crash in JNI call.",
+    "severity": "high",
+    "angle": "C"
+  },
+  {
+    "file": "src/app/Smtc_android.cpp",
+    "line": "73-75",
+    "summary": "Smtc::~Smtc() calls mediaClear() but g_live cleared after; race with concurrent push()",
+    "failure_scenario": "Smtc destroyed while push() in progress on another thread. g_live still points to destroyed object -> use-after-free when nativeMediaButton posts to Dispatcher.",
+    "severity": "high",
+    "angle": "A"
+  },
+  {
+    "file": "src/app/LoginWindow_android.cpp",
+    "line": "68-92",
+    "summary": "LoginWindow::open() creates local refs (jstring, jobjectArray) but doesn't use PushLocalFrame/PopLocalFrame",
+    "failure_scenario": "Many required cookies (large array) -> local ref table overflow (512 limit) -> JNI ERROR. Should wrap in PushLocalFrame.",
+    "severity": "medium",
+    "angle": "D"
+  },
+  {
+    "file": "src/app/LoginWindow_android.cpp",
+    "line": "96-101",
+    "summary": "nativeLoginResult posts to Dispatcher but g_pending accessed without synchronization from finish()",
+    "failure_scenario": "Concurrent login cancel (user back) + nativeLoginResult callback -> g_pending moved twice -> double-free or use-after-move. finish() called from both paths.",
+    "severity": "high",
+    "angle": "A"
+  },
+  {
+    "file": "android/app/src/main/java/io/github/shadesofdeath/shadetube/AudioRoute.java",
+    "line": "25-35",
+    "summary": "AudioDeviceCallback registered on main looper but scan() called without synchronization; personal field not volatile",
+    "failure_scenario": "Callback on main thread updates 'personal'; native thread reads via personal() (JNI call to static method). No memory barrier -> stale read possible. Should be volatile or AtomicBoolean.",
+    "severity": "medium",
+    "angle": "D"
+  },
+  {
+    "file": "android/app/src/main/java/io/github/shadesofdeath/shadetube/Media.java",
+    "line": "60-70",
+    "summary": "Media.update() calls requestFocus() synchronously on main thread; may block on audio focus acquisition",
+    "failure_scenario": "Another app holds audio focus (e.g., phone call). requestFocus() returns immediately but focus change callback runs later. If denied, nativeMediaButton(PAUSE) posted but UI may have already started playback -> flicker.",
+    "severity": "low",
+    "angle": "C"
+  },
+  {
+    "file": "android/app/src/main/java/io/github/shadesofdeath/shadetube/Media.java",
+    "line": "130-150",
+    "summary": "loadCover() downloads cover art on new thread per track change; no cancellation, no cache, no deduplication",
+    "failure_scenario": "Rapid track changes (next/next/next) -> multiple concurrent downloads -> wasted bandwidth, out-of-order cover updates (wrong cover shown). Thread leak if activity destroyed before completion.",
+    "severity": "medium",
+    "angle": "B"
+  },
+  {
+    "file": "android/app/src/main/java/io/github/shadesofdeath/shadetube/PlaybackService.java",
+    "line": "15-25",
+    "summary": "static 'running' field holds Service instance; no cleanup if Service recreated by system",
+    "failure_scenario": "System kills process, restarts PlaybackService. Old 'running' reference stale. startForeground called on new instance but old reference never cleared -> memory leak, potential crash if old instance methods called.",
+    "severity": "medium",
+    "angle": "B"
+  },
+  {
+    "file": "android/app/src/main/java/io/github/shadesofdeath/shadetube/InstallReceiver.java",
+    "line": "15-20",
+    "summary": "onReceive() starts confirm activity with FLAG_ACTIVITY_NEW_TASK from BroadcastReceiver context",
+    "failure_scenario": "Android 10+ restricts background activity starts. If app not in foreground, startActivity throws SecurityException -> update install silently fails. Should check if app is foreground or use Notification.",
+    "severity": "high",
+    "angle": "B"
+  },
+  {
+    "file": "src/app/Updater.cpp",
+    "line": "886-917",
+    "summary": "downloadAndInstall() writes APK to cache dir, verifies SHA-256, then calls installApk; no atomic rename",
+    "failure_scenario": "Crash/power loss after download but before install -> partial APK in cache. Next update sees existing file, may skip download (writeFile truncates) but hash mismatch -> update fails. Should write to temp + rename.",
+    "severity": "medium",
+    "angle": "A"
+  },
+  {
+    "file": "src/app/Updater.cpp",
+    "line": "895-910",
+    "summary": "installApk JNI call passes local path string; PackageInstaller needs content URI (FileProvider) on Android 10+",
+    "failure_scenario": "Android 10+ scoped storage: app cannot pass raw file path to PackageInstaller. installApk must use FileProvider.getUriForFile. Current code will fail with 'Permission Denial' or 'File not found'.",
+    "severity": "critical",
+    "angle": "B"
+  },
+  {
+    "file": "src/app/Shell.cpp",
+    "line": "2484-2520",
+    "summary": "Shell::layout() toggles metrics::compact() and posts router->navigate() which triggers another layout -> potential infinite loop",
+    "failure_scenario": "Width crosses 600 DIP threshold -> compact toggles -> navigate(true) rebuilds page -> layout() called again -> width still same -> compact toggles back. Layout loop detected in comment but fix incomplete.",
+    "severity": "high",
+    "angle": "A"
+  },
+  {
+    "file": "src/app/Shell.cpp",
+    "line": "2550-2650",
+    "summary": "layoutCompact() hides sidebar_, connect_, edge_ but paint() still iterates them; bottomNav_ visibility toggled in paint()",
+    "failure_scenario": "In compact mode: sidebar_ visible=false but paint() iterates all children. bottomNav_ visibility set in paint() (side-effect during paint) -> layout/paint contract violation. May cause render glitches.",
+    "severity": "medium",
+    "angle": "A"
+  },
+  {
+    "file": "src/gfx/Canvas_skia.cpp",
+    "line": "1-100",
+    "summary": "Skia canvas implementation wraps cairo surfaces for bitmaps; dual backend (Skia + cairo) increases complexity and memory",
+    "failure_scenario": "Bitmap created via cairo, drawn via Skia -> format conversion, double memory. Skia can create GPU-backed bitmaps directly. Current approach negates Skia GPU benefits for bitmap-heavy UI.",
+    "severity": "medium",
+    "angle": "E"
+  },
+  {
+    "file": "src/gfx/Canvas_skia.cpp",
+    "line": "200-300",
+    "summary": "Text rendering uses Pango (via cairo) not Skia's text shaping; inconsistent glyph positioning vs Linux",
+    "failure_scenario": "Pango + cairo for text, Skia for rest -> different hinting, kerning, line metrics. Text measurement in layout (PlayerBar::layoutCompact) uses gfx::Text which may use different backend -> layout/paint mismatch, clipped text.",
+    "severity": "high",
+    "angle": "E"
+  },
+  {
+    "file": "src/core/AndroidCompat.h",
+    "line": "25-45",
+    "summary": "from_chars shim in std namespace violates ODR; copies string to parse; doesn't handle chars_format parameter",
+    "failure_scenario": "Code using std::from_chars with chars_format::hex or scientific gets decimal-only parsing. String copy per call -> allocation overhead. ODR violation if libc++ updates.",
+    "severity": "medium",
+    "angle": "D"
+  },
+  {
+    "file": "tools/build-android.sh",
+    "line": "41",
+    "summary": "printf 'INPUT(-lc++_static -lc++abi)\\n' > libc++.a creates linker script but assumes static libc++ exists",
+    "failure_scenario": "NDK version without static libc++ (some older NDKs) -> link fails. Should check for existence or use -static-libstdc++.",
+    "severity": "low",
+    "angle": "B"
+  },
+  {
+    "file": "tools/build-android.sh",
+    "line": "91",
+    "summary": "llvm-strip --strip-debug/--strip-all removes debug info but NDK stack traces need .debug_info for ndk-stack",
+    "failure_scenario": "Release build crash -> ndk-stack shows only addresses. No function names, line numbers. Debug build keeps symbols but larger APK.",
+    "severity": "low",
+    "angle": "B"
+  },
+  {
+    "file": "android/app/src/main/AndroidManifest.xml",
+    "line": "20-25",
+    "summary": "android:extractNativeLibs=\"false\" with android:usesCleartextTraffic=\"true\"",
+    "failure_scenario": "extractNativeLibs=false means libshadetube.so stays compressed in APK. System must decompress on first load -> slower cold start. Cleartext traffic allowed for radio streams but security risk.",
+    "severity": "low",
+    "angle": "F"
+  },
+  {
+    "file": "android/app/src/main/AndroidManifest.xml",
+    "line": "30-35",
+    "summary": "configChanges lists everything but not 'mcc|mnc' (SIM change); singleTask + extensive configChanges",
+    "failure_scenario": "SIM change triggers activity restart despite configChanges. singleTask + many configChanges = complex lifecycle. Native app must handle surface destroy/recreate correctly.",
+    "severity": "low",
+    "angle": "C"
+  },
+  {
+    "file": "src/app/Platform_android.cpp",
+    "line": "54-71",
+    "summary": "File dialogs (save/open/folder) return empty/log 'not available on Android yet' - violates FileDialog.h contract",
+    "failure_scenario": "UI code expects file dialog to return path or empty on cancel. Silent failure -> user action does nothing. Should implement Storage Access Framework (ACTION_OPEN_DOCUMENT) or show toast.",
+    "severity": "medium",
+    "angle": "B"
+  },
+  {
+    "file": "src/app/SystemOpen_android.cpp",
+    "line": "23-30",
+    "summary": "path/folder/reveal return empty/log 'not available on Android yet' - no FileProvider for private files",
+    "failure_scenario": "User taps 'Open folder' for downloads -> nothing happens. Should use MediaStore or FileProvider for app-specific files.",
+    "severity": "medium",
+    "angle": "B"
+  },
+  {
+    "file": "src/app/main_android.cpp",
+    "line": "168-173",
+    "summary": "writeCaBundle() iterates /apex/com.android.conscrypt/cacerts and /system/etc/security/cacerts; assumes PEM format",
+    "failure_scenario": "Android 14+ may change cert store format/location. Hardcoded paths -> SSL_CERT_FILE invalid -> all HTTPS fails (login, API, streaming). Should use Android's KeyChain or NetworkSecurityConfig.",
+    "severity": "high",
+    "angle": "B"
+  },
+  {
+    "file": "src/app/main_android.cpp",
+    "line": "53-64",
+    "summary": "writeFontConfig() hardcodes /system/fonts, /product/fonts; Roboto/Droid Sans Mono may not exist on all OEM builds",
+    "failure_scenario": "Custom OEM fonts (Samsung One UI, Xiaomi HyperOS) -> fontconfig finds no sans-serif -> fallback to generic -> text rendering broken (missing glyphs, wrong metrics).",
+    "severity": "medium",
+    "angle": "B"
+  },
+  {
+    "file": "src/ui/Window_android.cpp",
+    "line": "frame pump",
+    "summary": "GLib main loop source for frame pump; no vsync alignment with Android Choreographer",
+    "failure_scenario": "Frame pump runs at fixed interval (ui::kWaveFrameMs ~33ms) but display refresh may be 60/90/120Hz. No Choreographer callback -> frame pacing judder, wasted GPU work. Linux uses frame callback, Android should too.",
+    "severity": "medium",
+    "angle": "C"
+  },
+  {
+    "file": "src/app/AudioFocus_android.cpp",
+    "line": "1-5",
+    "summary": "Comment: 'System sound would need MediaProjection's screen-capture consent; Android has no plain loopback' - misleading",
+    "failure_scenario": "Android 10+ AudioPlaybackCapture API allows loopback capture with user consent (not MediaProjection). Comment suggests impossible -> feature not implemented. Capture only supports microphone.",
+    "severity": "low",
+    "angle": "F"
+  }
+]

@@ -51,7 +51,9 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.URL;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 public class MainActivity extends Activity implements SurfaceHolder.Callback {
     static {
@@ -151,6 +153,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     }
 
     // A link to open: a VIEW intent's URI, or the text of a share (the first URL in it).
+    // Validates the link before passing to native code: only shadetube:// or known Spotify/YouTube domains.
     private void handleIntent(Intent intent) {
         if (intent == null) return;
         String link = null;
@@ -167,8 +170,31 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                 }
             }
         }
-        if (link != null) nativeOpenLink(link);
+        if (link != null && isAllowedLink(link)) {
+            nativeOpenLink(link);
+        }
     }
+
+    // Validates that the link is a supported scheme/domain before passing to native code.
+    // Allowed: shadetube:// (invites, remote), https://open.spotify.com, https://spotify.link,
+    // https://youtu.be, https://youtube.com, https://m.youtube.com, https://music.youtube.com
+    private boolean isAllowedLink(String link) {
+        try {
+            URL url = new URL(link);
+            String scheme = url.getProtocol().toLowerCase();
+            if ("shadetube".equals(scheme)) return true;
+            if (!"https".equals(scheme)) return false; // reject http:// and other schemes
+            String host = url.getHost().toLowerCase();
+            if (host.startsWith("www.")) host = host.substring(4);
+            return ALLOWED_HOSTS.matcher(host).matches();
+        } catch (Exception e) {
+            return false; // malformed URL
+        }
+    }
+
+    private static final Pattern ALLOWED_HOSTS = Pattern.compile(
+        "^(open\\.spotify\\.com|spotify\\.link|youtu\\.be|youtube\\.com|m\\.youtube\\.com|music\\.youtube\\.com)$"
+    );
 
     @Override
     protected void onResume() {

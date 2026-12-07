@@ -144,12 +144,14 @@ std::optional<Invite> parseWith(std::string_view text, std::string_view prefix) 
     if (!bytes || bytes->size() <= kHeader || bytes->size() > kHeader + kMaxBroker || (*bytes)[0] != kVersion) return std::nullopt;
     const uint8_t flags = (*bytes)[1];
     if (flags & ~kFlagPlainWs) return std::nullopt;
+    // Reject plain WebSocket (ws://) brokers: MITM risk on live session traffic. Only wss:// is allowed.
+    if (flags & kFlagPlainWs) return std::nullopt;
     Invite i;
     i.roomId.assign(bytes->begin() + 2, bytes->begin() + 2 + kRoomIdBytes);
     i.key.assign(bytes->begin() + 2 + kRoomIdBytes, bytes->begin() + kHeader);
     const std::string rest(bytes->begin() + kHeader, bytes->end());
     if (!std::all_of(rest.begin(), rest.end(), [](char c) { return c > 0x20 && c < 0x7F; })) return std::nullopt;
-    i.broker = std::string((flags & kFlagPlainWs) ? "ws://" : "wss://") + rest;
+    i.broker = "wss://" + rest;
     if (!mqtt::parseBrokerUrl(i.broker)) return std::nullopt;
     return i;
 }
