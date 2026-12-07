@@ -51,5 +51,11 @@ else()
     # GLib: the UI thread's main loop (Dispatcher), XDG paths, Unicode casing / normalization, GSettings (the GNOME
     # proxy); libcurl: Http and the proxies; libsecret + OpenSSL: secrets at rest (Secret).
     target_link_libraries(st_core PUBLIC st_options YoutubeExplode::YoutubeExplode PkgConfig::ST_GLIB CURL::libcurl
-                          PRIVATE PkgConfig::ST_SECRET OpenSSL::Crypto)
+                          PRIVATE OpenSSL::Crypto)
+    if(ST_ANDROID)
+        target_sources(st_core PRIVATE Android.cpp Android.h)   # the JNI bridge to the activity
+        target_link_libraries(st_core PUBLIC log android)   # logcat; the NDK's ANativeWindow / AAsset APIs
+    else()
+        target_link_libraries(st_core PRIVATE PkgConfig::ST_SECRET)
+    endif()
 endif()

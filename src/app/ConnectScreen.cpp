@@ -98,6 +98,10 @@ ConnectScreen::ConnectScreen()
 
 void ConnectScreen::layout() {
     const Rect r = rect();
+    if (gfx::metrics::compact()) {
+        layoutCompact();
+        return;
+    }
     // Two columns that never overlap: margins and the gap shrink with the window, the hero gets 55 % of what is left.
     const float margin = std::clamp(r.w * 0.065f, 40.f, 96.f), gap = std::clamp(r.w * 0.05f, 40.f, 80.f);
     const float inner = std::max(320.f, r.w - margin * 2 - gap);
@@ -168,6 +172,50 @@ void ConnectScreen::layout() {
     y += gfx::metrics::pillH + 8;
     // The Ghost button's label lines up with the column (its pill bleeds 12 DIP to the left, like its hover fill).
     skip_->setRect({colX - 12, y, skip_->naturalWidth(), gfx::metrics::ghostH});
+}
+
+// A phone: one column (the hero, its line, the steps, the buttons at full width), centered when it is shorter than
+// the screen.
+void ConnectScreen::layoutCompact() {
+    const Rect r = rect();
+    const float m = 24, w = r.w - m * 2;
+    lockup_ = false;
+    for (const float size : {48.f, 40.f, 36.f, 32.f}) {
+        heroSize_ = size;
+        title1_.setStyle(type::displayL.withSize(size));
+        title2_.setStyle(type::displayL.withSize(size).withWeight(300));
+        if (std::max(title1_.measure().w, title2_.measure().w) <= w) break;
+    }
+    const float lineH = std::ceil(heroSize_ * 1.12f);
+    const float subH = std::ceil(subtitle_.measure(w).h);
+    float stepH[3], stepsH = 0;
+    for (int i = 0; i < 3; ++i) {
+        stepH[i] = std::max(24.f, std::ceil(steps_[i].measure(w - 40).h));
+        stepsH += stepH[i] + 14;
+    }
+    const float connectH = gfx::metrics::pillH + 8;
+    const float total = lineH * 2 + 16 + subH + 32 + 34 + stepsH + 22 + connectH + 20 + 26 + gfx::metrics::pillH + 8 +
+                        gfx::metrics::ghostH;
+    float y = std::max(24.f, std::floor((r.h - total) * 0.5f));
+    hero1_ = {m - 4, y, w + 8, lineH};
+    hero2_ = {m - 4, y + lineH, w + 8, lineH};
+    y += lineH * 2 + 16;
+    sub_ = {m, y, w, subH + 2};
+    y += subH + 32;
+    stepsHeadR_ = {m, y, w, 16};
+    y += 34;
+    for (int i = 0; i < 3; ++i) {
+        stepR_[i] = {m + 40, y, w - 40, stepH[i] + 2};
+        y += stepH[i] + 14;
+    }
+    y += 22;
+    connect_->setRect({m, y, w, connectH});
+    y += connectH + 20;
+    withoutR_ = {m, y, w, 16};
+    y += 26;
+    ytm_->setRect({m, y, w, gfx::metrics::pillH});
+    y += gfx::metrics::pillH + 8;
+    skip_->setRect({m, y, w, gfx::metrics::ghostH});
 }
 
 void ConnectScreen::paint(ui::Canvas& c) {

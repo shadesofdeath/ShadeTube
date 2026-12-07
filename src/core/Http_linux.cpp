@@ -193,6 +193,10 @@ long resolveFor(const std::string& url) {
 void prepare(CURL* h, const std::string& url) {
     Share::attach(h);
     curl_easy_setopt(h, CURLOPT_URL, url.c_str());
+#ifdef __ANDROID__
+    // OpenSSL ignores SSL_CERT_FILE in an app (it runs with AT_SECURE): the bundle main_android.cpp writes, by name.
+    if (const char* ca = std::getenv("SSL_CERT_FILE")) curl_easy_setopt(h, CURLOPT_CAINFO, ca);
+#endif
     curl_easy_setopt(h, CURLOPT_NOSIGNAL, 1L);
 #if LIBCURL_VERSION_NUM >= 0x075500
     curl_easy_setopt(h, CURLOPT_PROTOCOLS_STR, "http,https");

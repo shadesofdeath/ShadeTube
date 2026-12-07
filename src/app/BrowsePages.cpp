@@ -263,11 +263,13 @@ private:
             if (sort->visible()) {
                 const float sw = sort->naturalWidth();
                 sort->setRect({x - sw, 4, sw, 36});
+                // The "SIRALA" tag only while the search box keeps 160 DIPs beside it (a phone drops it).
                 const float lw = sortTag->naturalWidth();
-                sortTag->setRect({x - sw - 4 - lw, 4, lw, 36});
-                x -= sw + 4 + lw + 24;
+                const bool tag = x - sw - 4 - lw - 24 >= 160;
+                sortTag->setRect(tag ? Rect{x - sw - 4 - lw, 4, lw, 36} : Rect{});
+                x -= sw + (tag ? 4 + lw : 0.f) + (tag ? 24.f : 12.f);
             }
-            const float bw = std::clamp(x * 0.5f, 200.f, 300.f);
+            const float bw = std::min(std::clamp(x * 0.5f, 200.f, 300.f), std::max(0.f, x));
             box->setRect({0, 0, bw, 44});
             count->setRect({bw + 16, 4, std::max(0.f, x - bw - 16), 36});
         };

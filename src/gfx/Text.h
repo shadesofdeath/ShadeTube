@@ -212,6 +212,9 @@ ComPtr<TextLayout> makeFamilyLayout(std::wstring_view text, const std::wstring& 
 // Creates a layout. maxHeight <= 0 means "one line tall" for single-line text or unbounded for wrap.
 ComPtr<TextLayout> makeLayout(std::wstring_view text, const TextStyle& style, float maxWidth,
                               const TextOptions& opts = {}, float maxHeight = 0);
+// The same, shared: the layout made for these arguments the last time (Fonts::generation() the same). Only to read
+// (measure, draw), never to change: the string forms of Canvas::text and measurements made every frame.
+ComPtr<TextLayout> sharedLayout(std::wstring_view text, const TextStyle& style, float maxWidth, const TextOptions& opts = {});
 
 // Cached layout: rebuilds only when text/style/width/options change. Cheap to keep per widget.
 class Text {

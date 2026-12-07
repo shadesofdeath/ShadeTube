@@ -32,8 +32,9 @@ void paintEqualizer(gfx::Canvas& c, Widget* owner, const Rect& box, const Color&
         c.fillRounded({x, bottom - h, barW, h}, barW * 0.5f, color);
         x += barW + gap;
     }
+    // Only the bars change: their area (Linux and Android repaint just that; `box` is in the owner's rect() space).
     if (clk.moving() && motion::micro() && owner)
-        if (auto* w = owner->window()) w->invalidateAfterShown(equalizer::kFrameMs);
+        if (auto* w = owner->window()) w->invalidateAfterShown(equalizer::kFrameMs, owner->toWindow(box));
 }
 
 void paintSkeleton(gfx::Canvas& c, Widget* owner, const Rect& r, float radius) {

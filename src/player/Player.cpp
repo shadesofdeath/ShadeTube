@@ -61,7 +61,11 @@ Player::Player(youtube::MatchService& matcher) : matcher_(matcher) {
     engine_ = std::make_unique<audio::AudioEngine>(makeEvents());
     allowWebm_ = audio::AudioEngine::supportsWebm();
     const auto& s = Settings::get();
+#ifdef __ANDROID__
+    engine_->setVolume(1.f);   // Android: the system's media volume alone (no volume control in the app)
+#else
     engine_->setVolume(s.volume);
+#endif
     applyAudioSettings();
     shuffle_ = s.shuffle;
     repeat_ = s.repeat;
@@ -764,9 +768,9 @@ void Player::matchChanged(const std::string& trackId) {
 
 // Loudness normalisation (Settings::normalizeVolume) brings every track to Settings::loudnessTarget: YouTube reports a
 // stream's loudness against its -14 LUFS reference, local files carry ReplayGain (a gain to -18 LUFS). Without the
-// peak levels boosts stay modest (+4 dB, +8 dB at the loud target) and the engine's limiter catches their peaks.
+// peak levels boosts stay modest (+6 dB, +8 dB at the loud target) and the engine's limiter catches their peaks.
 namespace {
-double maxBoostDb() { return Settings::get().loudnessTarget >= -12 ? 8.0 : 4.0; }
+double maxBoostDb() { return Settings::get().loudnessTarget >= -12 ? 8.0 : 6.0; }
 } // namespace
 
 audio::StreamSource Player::sourceFor(const Resolution& res, uint64_t tag, int64_t durationHint, bool keep) const {

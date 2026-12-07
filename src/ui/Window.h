@@ -384,7 +384,8 @@ private:
     HWND hwnd_ = nullptr;
     std::unique_ptr<gfx::WindowTarget> target_;
 #else
-    struct Gtk;                        // the GTK widgets, the frame image, input state (Window_gtk.cpp)
+    struct Gtk;                        // the GTK widgets, the frame image, input state (Window_gtk.cpp; Android: the
+                                       // frame image, touch state, Window_android.cpp)
     std::unique_ptr<Gtk> gtk_;
     float scale_ = 1.f;                // pixels per DIP (the surface scale times the zoom)
     double areaWakeAt_ = 1e300;        // invalidateAfterShown(ms, area): when, and the areas (addDirtyArea)

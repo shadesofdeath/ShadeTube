@@ -365,12 +365,23 @@ void Visualizer::layout() {
     x -= 6 + bs;
     lyricsBtn_->setRect({x, cy - bs / 2, bs, bs});
     x -= 20;
-    for (int i = kModes - 1; i >= 0; --i) {
-        auto* b = modeBtns_[static_cast<size_t>(i)];
-        const float w = std::ceil(b->naturalWidth());
-        x -= w;
-        b->setRect({x, cy - 14, w, 28});
-        x -= 6;
+    float chipsW = 6.f * (kModes - 1);
+    for (auto* b : modeBtns_) chipsW += std::ceil(b->naturalWidth());
+    if (x - chipsW < pad) {   // a narrow window (a phone): the chips on a row of their own, under the buttons
+        float cx = pad;
+        for (auto* b : modeBtns_) {
+            const float w = std::ceil(b->naturalWidth());
+            b->setRect({cx, cy + 40 - 14, w, 28});
+            cx += w + 6;
+        }
+    } else {
+        for (int i = kModes - 1; i >= 0; --i) {
+            auto* b = modeBtns_[static_cast<size_t>(i)];
+            const float w = std::ceil(b->naturalWidth());
+            x -= w;
+            b->setRect({x, cy - 14, w, 28});
+            x -= 6;
+        }
     }
     drag_->setRect({0, 0, std::max(0.f, x - 10), kTopH});
     // The corner (title, artist, progress), the lyric line above it, the visual over the rest.

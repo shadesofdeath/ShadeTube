@@ -477,9 +477,16 @@ private:
         const int i = static_cast<int>((y - rect().y) / kRowH);
         return i < static_cast<int>(sections_.size()) ? i : -1;
     }
-    Rect moreRect(const Rect& row) const { return {row.right() - 12 - 32, row.cy() - 16, 32, 32}; }
-    Rect downloadRect(const Rect& row) const { return {row.right() - 12 - 32 - 8 - 32, row.cy() - 16, 32, 32}; }
-    Rect durationRect(const Rect& row) const { return {row.right() - 12 - 32 - 8 - 32 - 16 - 72, row.y, 72, row.h}; }
+    // A phone has no hover to show a row's download / menu buttons on: they go, and the title gets their room (a long
+    // press opens the same menu, downloads included).
+    Rect moreRect(const Rect& row) const { return gfx::metrics::compact() ? Rect{} : Rect{row.right() - 12 - 32, row.cy() - 16, 32, 32}; }
+    Rect downloadRect(const Rect& row) const {
+        return gfx::metrics::compact() ? Rect{} : Rect{row.right() - 12 - 32 - 8 - 32, row.cy() - 16, 32, 32};
+    }
+    Rect durationRect(const Rect& row) const {
+        return gfx::metrics::compact() ? Rect{row.right() - 12 - 56, row.y, 56, row.h}
+                                       : Rect{row.right() - 12 - 32 - 8 - 32 - 16 - 72, row.y, 72, row.h};
+    }
     Part partAt(int row, gfx::Point p) const {
         const Rect rr = rowRect(row);
         if (downloadRect(rr).contains(p)) return Part::Download;
@@ -547,6 +554,7 @@ private:
         const Rect num{r.x + 12, r.cy() - 10, 32, 20};
         if (playing) drawPlayingBars(c, this, num.center(14, 14), acc.base);
         else if (hot && hoverPart_ == Part::Row) c.icon("play", num.center(14, 14), col.fgPrimary);
+        else if (played && gfx::metrics::compact()) c.icon("check", num.center(14, 14), col.fgTertiary);   // a phone: no state column
         else c.text(row.number, num, current ? acc.base : col.fgTertiary, gfx::VAlign::Center);
 
         const Rect dl = downloadRect(r), more = moreRect(r), dur = durationRect(r);
@@ -557,10 +565,14 @@ private:
             if (const int64_t d = ctx().player->durationMs(); d > 0) length = d;
             live = live || playing;
         }
-        const Rect state{dur.x - 56, r.y, 48, r.h};
-        if (played) c.icon("check", state.center(14, 14), col.fgTertiary);
-        else if (pos > 0 && length > 0) {
-            const Rect bar{state.x, r.cy() - 1.5f, state.w, 3};
+        // A phone: no column for the state; the heard mark takes the number's place, the bar runs under the texts.
+        const bool compact = gfx::metrics::compact();
+        const float textX = num.right() + 12;
+        const Rect state = compact ? Rect{textX, r.y, std::max(0.f, dur.x - 8 - textX), r.h} : Rect{dur.x - 56, r.y, 48, r.h};
+        if (played) {
+            if (!compact) c.icon("check", state.center(14, 14), col.fgTertiary);
+        } else if (pos > 0 && length > 0) {
+            const Rect bar{state.x, compact ? r.bottom() - 7 : r.cy() - 1.5f, state.w, 3};
             c.fillRounded(bar, 1.5f, col.hairStrong);
             c.fillRounded({bar.x, bar.y, bar.w * std::clamp(static_cast<float>(pos) / static_cast<float>(length), 0.f, 1.f), bar.h}, 1.5f,
                           acc.base);
@@ -568,7 +580,7 @@ private:
         c.text(row.duration, dur, played ? col.fgTertiary : col.fgSecondary, gfx::VAlign::Center);
 
         // Title and readers.
-        const float x = num.right() + 12, tw = std::max(0.f, state.x - 16 - x);
+        const float x = textX, tw = compact ? state.w : std::max(0.f, state.x - 16 - x);
         const Color titleColor = current ? acc.base : played ? col.fgSecondary : col.fgPrimary;
         if (row.readers.empty()) {
             c.text(row.title, {x, r.y, tw, r.h}, titleColor, gfx::VAlign::Center);
@@ -577,6 +589,10 @@ private:
             c.text(row.readers, {x, r.y + 32, tw, 16}, col.fgTertiary, gfx::VAlign::Center);
         }
 
+        if (dl.w <= 0) {   // a phone (downloadRect)
+            c.hline(r.x + 12, r.right() - 12, r.bottom() - 1, col.hairSubtle);
+            return;
+        }
         // Download: arrow, progress ring (click cancels) or the downloaded mark (click deletes).
         const bool dlHot = hot && hoverPart_ == Part::Download;
         if (dlHot) c.fillCircle({dl.cx(), dl.cy()}, 16, col.overlayHover);
@@ -681,23 +697,17 @@ public:
         else HeroHeader::drawCover(c, r, radius);
     }
 
-    float preferredHeight(float) override { return 232 + 28 + 56 + 8; }
+    float preferredHeight(float w) override { return heightFor(w, 56 + 8); }
     void layout() override {
         const Rect r = rect();
-        const float y = 232 + 28;
-        play_->setRect({0, y, 56, 56});
-        const float lw = library_->naturalWidth();
-        library_->setRect({56 + 16, y + 8, lw, 40});
-        download_->setRect({56 + 16 + lw + 14, y + 8, 40, 40});
-        more_->setRect({56 + 16 + lw + 14 + 40 + 8, y + 8, 40, 40});
-        progressX_ = 56 + 16 + lw + 14 + 40 + 8 + 40 + 24;
-        // Texts (header-local): the title beside the cover, the line, the readers, two lines of the description.
-        const float tx = kCoverSize + 32, tw = std::max(0.f, r.w - tx);
+        // Texts (header-local): the title beside the cover (a phone: under it), the line, the readers, two lines of the
+        // description; then the buttons.
+        const float tx = textX(), tw = std::max(0.f, r.w - tx);
         const float th = fitTitle(tw, {72.f, 56.f, 44.f, 36.f, 28.f}, 44.f, type::displayXL);
         descW_ = std::min(tw, 640.f);
         descH_ = desc_.empty() ? 0.f : std::ceil(desc_.measure(descW_).h);
         const float block = th + 10 + 22 + (readers_.empty() ? 0.f : 4 + 18) + (desc_.empty() ? 0.f : 10 + descH_);
-        float ty = std::max(40.f, kCoverSize - block);
+        float ty = textTop(std::max(40.f, kCoverSize - block));
         labelY_ = ty - 26;
         contentTop_ = labelY_;
         titleBox_ = {tx - titleSize_ * 0.04f, ty, tw, th};
@@ -709,6 +719,13 @@ public:
             ty += 4 + 18;
         }
         descY_ = ty + 10;
+        const float y = rowTop(desc_.empty() ? ty : descY_ + descH_);
+        play_->setRect({0, y, 56, 56});
+        const float lw = library_->naturalWidth();
+        library_->setRect({56 + 16, y + 8, lw, 40});
+        download_->setRect({56 + 16 + lw + 14, y + 8, 40, 40});
+        more_->setRect({56 + 16 + lw + 14 + 40 + 8, y + 8, 40, 40});
+        progressX_ = 56 + 16 + lw + 14 + 40 + 8 + 40 + 24;
     }
 
     Button *library_, *download_, *more_;
@@ -717,7 +734,7 @@ protected:
     void paintContent(Canvas& c) override {
         const Rect r = rect();
         const auto& col = colors();
-        const float tx = r.x + kCoverSize + 32, tw = std::max(0.f, r.right() - tx);
+        const float tx = r.x + textX(), tw = std::max(0.f, r.right() - tx);
         c.text(label_, {tx, r.y + labelY_, tw, 14}, col.fgSecondary);
         c.text(line_, {tx, r.y + lineY_, tw, 22}, col.fgPrimary, gfx::VAlign::Center);
         if (!readers_.empty()) c.text(readers_, {tx, r.y + readersY_, tw, 18}, col.fgSecondary, gfx::VAlign::Center);
@@ -726,7 +743,7 @@ protected:
         if (fraction_ >= 0 && !progress_.empty()) {
             const float x = r.x + progressX_, w = std::min(320.f, r.right() - x);
             if (w >= 140) {
-                const float y = r.y + 232 + 28;
+                const float y = r.y + rowY_;
                 c.text(progress_, {x, y + 12, w, 16}, col.fgSecondary, gfx::VAlign::Center);
                 const Rect bar{x, y + 36, std::min(w, 200.f), 3};
                 c.fillRounded(bar, 1.5f, col.hairStrong);

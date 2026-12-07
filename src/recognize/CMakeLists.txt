@@ -10,6 +10,9 @@ add_library(st_recognize STATIC
 if(WIN32)
     target_sources(st_recognize PRIVATE Capture_win.cpp)   # WASAPI process / endpoint loopback, microphone
     target_link_libraries(st_recognize PUBLIC st_core PRIVATE st_audio ole32 avrt mmdevapi)
+elseif(ST_ANDROID)
+    target_sources(st_recognize PRIVATE Capture_android.cpp) # AAudio: the microphone
+    target_link_libraries(st_recognize PUBLIC st_core PRIVATE st_audio aaudio)
 elseif(ST_MAC)
     # The microphone through miniaudio's Core Audio backend, AVFoundation for its permission; the system sound through a
     # Core Audio process tap.

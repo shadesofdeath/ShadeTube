@@ -487,7 +487,7 @@ void Canvas::text(std::wstring_view s, const TextStyle& style, const Rect& r, co
                   VAlign valign) {
     TextOptions o;
     o.align = align;
-    auto l = makeLayout(s, style, r.w, o);
+    auto l = sharedLayout(s, style, r.w, o);
     if (!l) return;
     float y = r.y;
     if (valign != VAlign::Top) {
@@ -624,6 +624,15 @@ void Canvas::shadow(const Rect& r, float radius, float blur, float offsetY, cons
     cairo_save(cr_);
     cairo_translate(cr_, r.x, r.y + offsetY);
     cairo_scale(cr_, 1.0 / scale_, 1.0 / scale_);
+    // On whole device pixels: a mask at a fractional offset is sampled bilinearly (pixman's slow path, most of a
+    // phone's frame for the mini player's glow); a blur moved by under a pixel looks the same.
+    cairo_matrix_t m;
+    cairo_get_matrix(cr_, &m);
+    if (m.xy == 0 && m.yx == 0) {
+        m.x0 = std::round(m.x0);
+        m.y0 = std::round(m.y0);
+        cairo_set_matrix(cr_, &m);
+    }
     setSource(c);
     cairo_mask_surface(cr_, mask->surface, -mask->pad, -mask->pad);
     cairo_restore(cr_);

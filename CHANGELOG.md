@@ -2,6 +2,10 @@
 
 All notable changes to ShadeTube, newest first.
 
+## Unreleased
+
+- **Audio: YTM-web loudness target (-7 LUFS)** — added a fourth loudness normalisation target "YTM-web" (-7 LUFS) matching YouTube Music web's reference level, alongside the existing Quiet (-19), Normal (-14), and Loud (-11) presets. The boost cap for quiet/normal targets is raised from +4 dB to +6 dB (loud/YTM-web keep +8 dB cap). This brings ShadeTube's loudness closer to YouTube Music web and LiMusic without sacrificing audio quality — the look-ahead limiter still protects peaks at -0.3 dBFS. The new preset appears in *Settings → Audio → Hedef ses seviyesi*.
+
 ## 0.16.0 — 2026-12-05
 
 - **New: Daylist.** The first card of **Made for you** (Home and Library) is a playlist for the part of the day you're

@@ -112,6 +112,7 @@ Button::Button(ButtonKind kind, std::wstring label, std::string icon) : kind_(ki
 }
 
 void Button::setLabel(std::wstring label) {
+    if (label == label_.text()) return;   // a layout() that sets it each time (CollectionPage's DetailHeader) must not loop
     label_.setText(std::move(label));
     requestLayout();
     invalidate();

@@ -13,6 +13,8 @@
 //   cleanup  every file the updater creates or parks (unique temp names created with CREATE_NEW, the parked old
 //            exe) is recorded in paths::appData()\update-leftovers.txt BEFORE it exists; the next start deletes
 //            exactly those recorded files (cleanupAfterUpdate) and never anything else next to the exe.
+// Android: install = the release's ShadeTube-<ver>-android.apk into the cache, the same SHA-256 checks, then the
+//            system's package installer (MainActivity.installApk); cleanup = that APK.
 // User-facing failures are thrown as std::runtime_error with a message in the UI language (UTF-8; shown in a toast
 // as is).
 #include <YoutubeExplode/Common/Cancellation.hpp>
