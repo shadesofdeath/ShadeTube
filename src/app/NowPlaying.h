@@ -198,6 +198,8 @@ private:
     std::vector<gfx::TextAlign> aligns_;
     lyricsview::SubLines bg_;
     std::vector<float> fill_;            // the fill's scratch
+    std::vector<float> fillLater_;       // ... a moment later (fillSpeed_)
+    float fillSpeed_ = 0;                // the sung line's fill edge, DIP per ms as last painted (0: held)
     // The sung line in the bigger, bolder style, and the one easing out of it: each line cross-fades between its two
     // styles while it grows or shrinks (lyricsview::LineMotion's emphasis).
     struct Big {

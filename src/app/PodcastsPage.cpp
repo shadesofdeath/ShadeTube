@@ -536,9 +536,15 @@ private:
         const int i = static_cast<int>((y - rect().y) / kEpRowH);
         return i < static_cast<int>(episodes_.size()) ? i : -1;
     }
-    Rect moreRect(const Rect& row) const { return {row.right() - 12 - 32, row.cy() - 16, 32, 32}; }
-    Rect downloadRect(const Rect& row) const { return {row.right() - 12 - 32 - 8 - 32, row.cy() - 16, 32, 32}; }
-    Rect playRect(const Rect& row) const { return {row.right() - 12 - 32 - 8 - 32 - 12 - 40, row.cy() - 20, 40, 40}; }
+    // A phone has no hover to show a row's download / menu buttons on: they go (a long press opens the same menu,
+    // downloads included), play moves to the row's end and the texts get the room.
+    Rect moreRect(const Rect& row) const { return gfx::metrics::compact() ? Rect{} : Rect{row.right() - 12 - 32, row.cy() - 16, 32, 32}; }
+    Rect downloadRect(const Rect& row) const {
+        return gfx::metrics::compact() ? Rect{} : Rect{row.right() - 12 - 32 - 8 - 32, row.cy() - 16, 32, 32};
+    }
+    Rect playRect(const Rect& row) const {
+        return {row.right() - 12 - (gfx::metrics::compact() ? 0.f : 32 + 8 + 32 + 12) - 40, row.cy() - 20, 40, 40};
+    }
     Part partAt(int row, gfx::Point p) const {
         const Rect rr = rowRect(row);
         if (playRect(rr).contains(p)) return Part::Play;
@@ -642,6 +648,10 @@ private:
             c.strokeCircle(pc, 19.5f, playHot ? col.fgSecondary : col.hairControl);
             c.icon("play", play.center(14, 14), current ? acc.base : col.fgPrimary);
         }
+        if (dl.w <= 0) {   // a phone (downloadRect)
+            c.hline(r.x + 12, r.right() - 12, r.bottom() - 1, col.hairSubtle);
+            return;
+        }
         // Download: arrow, progress ring (click cancels) or the downloaded mark (click deletes).
         const bool dlHot = hot && hoverPart_ == Part::Download;
         if (dlHot) c.fillCircle({dl.cx(), dl.cy()}, 16, col.overlayHover);
@@ -735,27 +745,17 @@ public:
         order_->setLabel(on ? tr(L"En yeni önce") : tr(L"En eski önce"));
         requestLayout();
     }
-    float preferredHeight(float) override { return 232 + 28 + 56 + 8; }
+    // A phone: the search field on a row of its own under the buttons while it is open.
+    float preferredHeight(float w) override { return heightFor(w, 56.f + 8.f + (stacked() && filter_->visible() ? 48.f : 0.f)); }
     void layout() override {
         const Rect r = rect();
-        const float y = 232 + 28;
-        play_->setRect({0, y, 56, 56});
-        const float sw = subscribe_->naturalWidth();
-        subscribe_->setRect({56 + 16, y + 8, sw, 40});
-        more_->setRect({56 + 16 + sw + 14, y + 8, 40, 40});
-        // The collection header's right end (CollectionPage DetailHeader): search icon, the order, "SIRALA".
-        search_->setRect({r.w - 32, y + 12, 32, 32});
-        const float ow = order_->naturalWidth();
-        order_->setRect({r.w - 32 - 8 - ow, y + 10, ow, 36});
-        order_->setVisible(!filter_->visible());
-        filter_->setRect({r.w - 32 - 8 - 240, y + 8, 240, 40});
-        sortLabelX_ = r.w - 32 - 8 - ow - 8;
-        // Texts (header-local): the title beside the artwork, the notes (two lines at most), the author line.
-        const float tx = kCoverSize + 32, tw = std::max(0.f, r.w - tx);
+        // Texts (header-local): the title beside the artwork (a phone: under it), the notes (two lines at most), the
+        // author line; then the buttons.
+        const float tx = textX(), tw = std::max(0.f, r.w - tx);
         const float th = fitTitle(tw, {72.f, 56.f, 44.f, 36.f, 28.f}, 44.f, type::displayXL);
         descW_ = std::min(tw, 640.f);
         descH_ = desc_.empty() ? 0.f : std::ceil(desc_.measure(descW_).h);
-        float ty = kCoverSize - th - 30 - (desc_.empty() ? 0.f : descH_ + 6);
+        float ty = textTop(kCoverSize - th - 30 - (desc_.empty() ? 0.f : descH_ + 6));
         labelY_ = ty - 26;
         contentTop_ = labelY_;
         titleBox_ = {tx - titleSize_ * 0.04f, ty, tw, th};
@@ -763,6 +763,20 @@ public:
         descY_ = ty;
         if (!desc_.empty()) ty += descH_ + 6;
         lineY_ = ty;
+        const float y = rowTop(lineY_ + 22);
+        play_->setRect({0, y, 56, 56});
+        const float sw = subscribe_->naturalWidth();
+        subscribe_->setRect({56 + 16, y + 8, sw, 40});
+        more_->setRect({56 + 16 + sw + 14, y + 8, 40, 40});
+        // The collection header's right end (CollectionPage DetailHeader): search icon, the order, "SIRALA". A phone:
+        // the order only where it fits after the buttons, no "SIRALA", the search field below the row.
+        search_->setRect({r.w - 32, y + 12, 32, 32});
+        const float ow = order_->naturalWidth();
+        const bool orderFits = !stacked() || 56 + 16 + sw + 14 + 40 + 16 + ow + 8 + 32 <= r.w;
+        order_->setRect(orderFits ? Rect{r.w - 32 - 8 - ow, y + 10, ow, 36} : Rect{});
+        order_->setVisible(stacked() ? orderFits : !filter_->visible());
+        filter_->setRect(stacked() ? Rect{0, y + 56 + 8, r.w, 40} : Rect{r.w - 32 - 8 - 240, y + 8, 240, 40});
+        sortLabelX_ = stacked() ? -1.f : r.w - 32 - 8 - ow - 8;
     }
 
     Button *subscribe_, *more_, *order_, *search_;
@@ -772,14 +786,14 @@ protected:
     void paintContent(Canvas& c) override {
         const Rect r = rect();
         const auto& col = colors();
-        const float tx = r.x + kCoverSize + 32, tw = std::max(0.f, r.right() - tx);
+        const float tx = r.x + textX(), tw = std::max(0.f, r.right() - tx);
         // Laid out when the show changes (setShow), not on every frame of a scroll.
         c.text(label_, {tx, r.y + labelY_, tw, 14}, col.fgSecondary);
         if (!desc_.empty()) c.text(desc_, {tx, r.y + descY_, descW_, descH_}, col.fgSecondary);
         c.text(line_, {tx, r.y + lineY_, tw, 22}, col.fgPrimary, gfx::VAlign::Center);
-        if (!filter_->visible()) {
+        if (!filter_->visible() && sortLabelX_ >= 0) {
             const float sw = std::ceil(sortW_);
-            c.text(sortLabel_, {r.x + sortLabelX_ - sw - 1, r.y + 232 + 28, sw + 1, 56}, col.fgTertiary, gfx::VAlign::Center);
+            c.text(sortLabel_, {r.x + sortLabelX_ - sw - 1, r.y + rowY_, sw + 1, 56}, col.fgTertiary, gfx::VAlign::Center);
         }
     }
 

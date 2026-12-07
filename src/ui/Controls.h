@@ -71,6 +71,7 @@ public:
 
     void setLabel(std::wstring label);
     void setIcon(std::string icon);
+    const std::string& icon() const { return icon_; }
     void setActive(bool active);         // toggled state (shuffle on, nav selected, chip selected)
     bool active() const { return active_; }
     void setTrailing(std::wstring trailing);   // SidebarItem count / Chip close etc.

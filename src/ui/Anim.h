@@ -21,6 +21,25 @@ int presentInterval();        // the sync interval this frame asked for (1 unles
 bool consumeRequest();        // loop: was another frame requested during this one? (resets the interval too)
 double realNow();             // current QPC time in ms (not frame-stable)
 double begunAt();             // realNow() when this frame began (profiling)
+// The display's refresh period (ms; 1000 / 60 until the platform reports it: Android, on every change).
+double refreshMs();
+void setRefreshMs(double ms);   // any thread
+// A wait of `ms` as whole refresh periods (at least one), a little short of the last, so the frame makes it: frames
+// land on every n-th refresh instead of alternating between n and n + 1 (a 16 ms wait on a 90 Hz display).
+double alignToRefresh(double ms);
+// While one is alive, animations read on this thread do not ask for another frame of the whole window: requested()
+// says whether one did, and the caller asks for a frame of just the area they paint (invalidateAfterShown(0, area)).
+class LocalScope {
+public:
+    LocalScope();
+    ~LocalScope();
+    LocalScope(const LocalScope&) = delete;
+    LocalScope& operator=(const LocalScope&) = delete;
+    bool requested() const;   // an animation read inside wants another frame
+
+private:
+    bool outer_;   // the enclosing scope's request so far
+};
 } // namespace frame
 
 enum class Ease { Standard, Decelerate, Accelerate, Spring, Linear, Emphasized };

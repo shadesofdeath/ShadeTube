@@ -18,6 +18,9 @@
 #ifndef _WIN32
 typedef struct _cairo cairo_t;
 #endif
+#ifdef ST_SKIA
+class SkCanvas;
+#endif
 
 namespace st::gfx {
 
@@ -29,6 +32,13 @@ public:
     static void drawColored(cairo_t* cr, std::string_view name, const Rect& r, float scale, float opacity = 1.f);
     static void drawRecolored(cairo_t* cr, std::string_view name, const Rect& r, float scale, const Color& key,
                               const Color& color);
+#ifdef ST_SKIA
+    // Android (Canvas_skia): the same cached rasters as images; documents drawn from a raster of their own.
+    static void draw(SkCanvas* canvas, std::string_view name, const Rect& r, const Color& color, float scale);
+    static void drawColored(SkCanvas* canvas, std::string_view name, const Rect& r, float scale, float opacity = 1.f);
+    static void drawRecolored(SkCanvas* canvas, std::string_view name, const Rect& r, float scale, const Color& key,
+                              const Color& color);
+#endif
 #else
     // Tinted icon inside `r` (square). Pixel-snapped.
     static void draw(ID2D1DeviceContext5* dc, std::string_view name, const Rect& r, const Color& color, float scale);

@@ -391,6 +391,7 @@ void Acrylic::capture(Canvas& c, Window& w, const Rect& area, Color surface) {
 
 void Acrylic::captureCairo(Canvas& c, Window& w, const Rect& area, Color surface) {
     const float s = c.scale();
+    if (!c.cr()) return release();   // Android draws on the GPU (Canvas_skia): no pixels to read back, the plain surface
     cairo_surface_t* target = cairo_get_target(c.cr());
     if (!target || cairo_surface_get_type(target) != CAIRO_SURFACE_TYPE_IMAGE) return release();
     cairo_surface_flush(target);

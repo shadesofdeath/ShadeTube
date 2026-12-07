@@ -36,6 +36,8 @@
 #include "gfx/ImageCache.h"
 #include "gfx/Theme.h"
 #include "ui/Popups.h"
+
+#include <array>
 #include "ui/Window.h"
 
 #include <algorithm>
@@ -107,21 +109,38 @@ float TitleBar::captionWidth() const {
 
 void TitleBar::layout() {
     const Rect r = rect();
-    const float caption = captionWidth();
+#ifdef __ANDROID__
+    constexpr bool kPhone = true;   // no window to move, minimize or close; the system's back gesture goes back
+#else
+    constexpr bool kPhone = false;
+#endif
+    // Compact (a phone, or a desktop window under 600 DIPs): back / forward and the friend activity are left to the
+    // bottom navigation and the pages. The caption buttons and macOS' traffic lights stay on a desktop at any width.
+    const bool compact = metrics::compact();
+    const float caption = kPhone ? 0.f : captionWidth();
     const float lead = ctx().window ? ctx().window->leadingCaptionWidth() : 0.f;   // macOS: the traffic lights
-    const bool own = !(ctx().window && ctx().window->systemCaptionWidth() > 0) && lead == 0;
+    const bool own = !kPhone && !(ctx().window && ctx().window->systemCaptionWidth() > 0) && lead == 0;
     min_->setVisible(own);
     max_->setVisible(own);
     close_->setVisible(own);
     close_->setRect({r.w - 8 - 40, 6, 40, 28});
     max_->setRect({r.w - 8 - 80, 6, 40, 28});
     min_->setRect({r.w - 8 - 120, 6, 40, 28});
+    back_->setVisible(!compact && !nowPlaying_);
+    forward_->setVisible(!compact && !nowPlaying_);
     friends_->setRect({r.w - caption - 12 - 28, 6, 28, 28});
     back_->setRect({lead + 130, 8, 24, 24});
     forward_->setRect({lead + 156, 8, 24, 24});
     collapse_->setRect({lead + 8, 4, collapse_->naturalWidth(), 32});
-    // Where the source tag was painted (x 196), up to the friend activity button.
     auto* chip = static_cast<accounts::AccountChip*>(account_);
+    if (compact) {
+        // The mark (Now Playing: "Küçült") and the account chip, up to the caption buttons.
+        const float x = lead + 132, maxW = std::max(0.f, r.w - x - caption - 12);
+        account_->setRect({x, 6, std::min(chip->naturalWidth(), maxW), 28});
+        private_->setRect({});
+        return;
+    }
+    // Where the source tag was painted (x 196), up to the friend activity button.
     const float maxW = std::max(0.f, r.w - caption - 12 - 28 - 16 - 188 - lead);
     account_->setRect({lead + 188, 6, std::min(chip->naturalWidth(), maxW), 28});
     // Gizli oturum: right after the account chip while there is room for it.
@@ -138,7 +157,7 @@ void TitleBar::paint(Canvas& c) {
     forward_->setEnabled(ctx().router && ctx().router->canForward());
     // Friend activity: with a Spotify session, outside Now Playing; lit while its panel is open.
     if (auto* shell = dynamic_cast<Shell*>(parent())) {
-        friends_->setVisible(!nowPlaying_ && socialAvailable());
+        friends_->setVisible(!nowPlaying_ && socialAvailable() && !metrics::compact());
         friends_->setActive(shell->friendsOpen());
     }
     private_->setVisible(!nowPlaying_ && PrivateSessionChip::visibleNow() && private_->rect().w > 0);
@@ -1250,6 +1269,7 @@ void PlayerBar::setNowPlayingMode(bool on) {
 void PlayerBar::sync() {
     auto* p = ctx().player;
     const auto* t = p ? p->current() : nullptr;
+    if (metrics::compact() && parent()) parent()->requestLayout();   // the compact bar shows once something plays
     // A new track: what was shown so far becomes the outgoing layer of the transition.
     if (swap_.update(p)) {
         old_ = shown_;
@@ -1320,7 +1340,11 @@ void PlayerBar::sync() {
     sleep_->setActive(sleepTimerActive());
     sleep_->setTooltip(sleepTimerActive() ? i18n::format(tr(L"Uyku zamanlayıcı · {}"), {sleepTimerLabel()})
                                           : std::wstring(tr(L"Uyku zamanlayıcı")));
+#ifdef __ANDROID__
+    video_->setVisible(false);   // video mode is a window of its own (NowPlaying: the same)
+#else
     video_->setVisible(videomode::offered());   // not for podcasts and radio
+#endif
     video_->setEnabled(videomode::enabled());   // a file / stand-in source has no video to follow
     video_->setActive(videomode::on());
     video_->setTooltip(!videomode::enabled() ? std::wstring(tr(L"Bu şarkı için video yok"))
@@ -1364,6 +1388,12 @@ void PlayerBar::sync() {
 
 void PlayerBar::layout() {
     const Rect r = rect();
+    if (metrics::compact()) {
+        layoutCompact();
+        return;
+    }
+    for (Widget* w : std::initializer_list<Widget*>{shuffle_, prev_, repeat_, lyrics_, queue_, mini_, expand_, sleep_, knob_, cast_})
+        w->setVisible(true);
     const float cy = kBarMidY;
     // Right group.
     float rx = r.w - 20;
@@ -1373,9 +1403,17 @@ void PlayerBar::layout() {
         rx -= gapAfter;
     };
     place(expand_, 32, 6);
+#ifndef __ANDROID__
     place(mini_, 32, 12);
+#endif
+#ifdef __ANDROID__   // the phone's own media volume (the keys, the system slider); no mini player, no casting
+    for (Widget* w : std::initializer_list<Widget*>{knob_, mini_, cast_}) w->setVisible(false);
+#else
     place(knob_, 36, 12);
+#endif
+#ifndef __ANDROID__
     place(cast_, 32, 6);
+#endif
     place(queue_, 32, 6);
     place(lyrics_, 32, 6);
     // The visualizer's button only where it costs the center column nothing it needs: shown while the column keeps its
@@ -1503,8 +1541,32 @@ void PlayerBar::layout() {
     }
 }
 
+// The compact (phone) bar, one row under a thin seek line: cover, title / artist (a tap opens Now Playing, which has
+// every other control), play / pause and next.
+void PlayerBar::layoutCompact() {
+    const Rect r = rect();
+    const float cy = 6 + (kCompactH - 6) * 0.5f;
+    for (Widget* w : std::initializer_list<Widget*>{shuffle_, prev_, repeat_, heart_, lyrics_, queue_, mini_, expand_, sleep_,
+                                                   speed_, jam_, jamLabel_, cast_, castLabel_, video_, viz_, knob_})
+        if (w) w->setVisible(false);
+    seek_->setRect({0, -5, r.w, 12});
+    next_->setRect({r.w - 8 - 40, cy - 20, 40, 40});
+    play_->setRect({r.w - 8 - 40 - 4 - 44, cy - 22, 44, 44});
+    artRect_ = {12, cy - 22, 44, 44};
+    const float textX = artRect_.right() + 12;
+    const float maxW = std::max(40.f, play_->rect().x - 8 - textX);
+    shown_.titleW = std::min(maxW, std::ceil(title_.measure().w)) + 2;
+    infoRect_ = {textX, cy - 20, maxW, 40};
+    elapsedRect_ = totalRect_ = {};
+}
+
 bool PlayerBar::onMouseDown(const ui::MouseEvent& e) {
     const gfx::Point p{e.pos.x - rect().x, e.pos.y - rect().y};
+    if (metrics::compact() && e.button == ui::MouseButton::Left && !nowPlaying_ &&
+        (artRect_.contains(p) || infoRect_.contains(p)) && ctx().player->current()) {
+        ctx().toggleNowPlaying(true);
+        return true;
+    }
     if (e.button == ui::MouseButton::Left && nowPlaying_ && stripRect_.contains(p)) {   // the spectrum strip
         commands::run("visualizer");
         return true;
@@ -1571,7 +1633,7 @@ void PlayerBar::paintInfo(Canvas& c, bool outgoing) {
     else if (outgoing) drawArtwork(c, s.images, artRect_, gfx::radii().art);
     else art_.draw(c, s.images, artRect_, gfx::radii().art);   // a cover still loading fades in over the placeholder
     c.text(title, {infoRect_.x, infoRect_.y + 1, s.titleW, 20}, col.fgPrimary, gfx::VAlign::Center);
-    c.text(artist, {infoRect_.x, infoRect_.y + 21, 320, 18}, infoHover_ && !outgoing ? col.fgPrimary : col.fgSecondary,
+    c.text(artist, {infoRect_.x, infoRect_.y + 21, metrics::compact() ? infoRect_.w : 320.f, 18}, infoHover_ && !outgoing ? col.fgPrimary : col.fgSecondary,
            gfx::VAlign::Center);
     float bx = infoRect_.x + std::min(320.f, std::ceil(artist.measure().w)) + 8;
     if (s.recommended)   // smart shuffle / "Geliştir"
@@ -1655,9 +1717,13 @@ void PlayerBar::paint(Canvas& c) {
     if (p && p->isPlaying()) {
         const bool flowing = seek_->waveMoving() && !LyricsFullscreen::isOpen();
         if (auto* w = window()) {   // the flowing wave: paced by presentation (~30 fps at any refresh rate)
-            // Only the bar changes (the wave, the times): Linux repaints just its area (Windows: whole frames).
-            if (flowing) w->invalidateAfterShown(ui::kWaveFrameMs, toWindow(r));
-            else w->invalidateAfter(nowPlaying_ ? 33 : 250);
+            // Only the wave and the times change (Now Playing: the spectrum strip too): Linux and Android repaint just
+            // those (Windows: whole frames). Not the whole bar: its cover glow and titles are most of a phone's frame.
+            // Not flowing (a straight bar): the same areas, for the time and the progress head.
+            const double ms = flowing ? ui::kWaveFrameMs : nowPlaying_ ? 33 : 250;
+            // (the bar's rects are its own: from its origin; the wave's head reaches a few DIPs past the wave)
+            for (const Rect& a : {seek_->rect().inset(-6, -8), elapsedRect_, totalRect_, nowPlaying_ ? stripRect_ : Rect{}})
+                if (!a.empty()) w->invalidateAfterShown(ms, toWindow(a.offset(r.x, r.y)));
         }
     }
 }
@@ -2405,6 +2471,8 @@ Shell::Shell() {
     jam_ = add<JamPanel>();
     jam_->setVisible(false);
     playerBar_ = add<PlayerBar>();
+    bottomNav_ = add<BottomNav>();
+    bottomNav_->setVisible(false);
     // Now Playing covers the player bar too (it has its own controls): above it in paint and hit-test order.
     nowPlayingView_ = add<NowPlayingView>();
     nowPlayingView_->setVisible(false);
@@ -2484,6 +2552,20 @@ void Shell::paintSidePanel(Canvas& c, ui::Widget* panel, float t, bool leaving) 
 
 void Shell::layout() {
     const Rect r = rect();
+    // The phone layout below 600 DIPs. A switch rebuilds the page (pages take their margins when they are built).
+    if (const bool compact = r.w < 600; compact != metrics::compact()) {
+        metrics::setCompact(compact);
+        Dispatcher::post([ref = life_.ref()] {
+            if (!ref.expired() && ctx().router) ctx().router->navigate(ctx().router->current(), true);
+        });
+    }
+    // Each widget's visibility set once per layout: setting it one way and then back requests another layout (a
+    // loop: Now Playing on a phone laid the window out every frame).
+    if (metrics::compact() && !connectMode_) {
+        layoutCompact();
+        return;
+    }
+    bottomNav_->setVisible(false);
     const float top = metrics::titleBarH, bottom = r.h - metrics::playerBarH;
     titleBar_->setRect({0, 0, r.w, top});
     if (connectMode_) {
@@ -2546,6 +2628,129 @@ void Shell::layout() {
     edge_->setVisible(!nowPlaying_);
 }
 
+// ---- BottomNav ---------------------------------------------------------------------------------------------------------
+
+namespace {
+
+struct NavItem {
+    const wchar_t* name;
+    const char* icon;
+    RouteKind kind;
+};
+
+const std::array<NavItem, 4>& navItems() {
+    static const std::array<NavItem, 4> items{{{L"Ana Sayfa", "home", RouteKind::Home},
+                                               {L"Ara", "search", RouteKind::Search},
+                                               {L"Kitaplık", "library", RouteKind::Library},
+                                               {L"Daha fazla", "more", RouteKind::Settings}}};
+    return items;
+}
+
+} // namespace
+
+// The pages behind "Daha fazla": the sidebar's own entries (its folding group as available now, then Ayarlar), so a
+// page the sidebar gains shows here too.
+std::vector<ui::Button*> BottomNav::moreButtons() const {
+    const Sidebar* sb = static_cast<Shell*>(parent())->sidebar();
+    auto out = sb->groupButtons();
+    out.push_back(sb->settings_);
+    return out;
+}
+
+int BottomNav::itemAt(float x) const {
+    const Rect r = rect();
+    const int n = static_cast<int>(navItems().size());
+    return std::clamp(static_cast<int>((x - r.x) / (r.w / n)), 0, n - 1);
+}
+
+void BottomNav::paint(Canvas& c) {
+    const Rect r = rect();
+    const auto& col = colors();
+    c.fillSurface(r);
+    c.hline(r.x, r.right(), r.y, col.hairSubtle);
+    const RouteKind cur = ctx().router ? ctx().router->current().kind : RouteKind::Home;
+    const auto more = moreButtons();
+    const bool inMore = std::any_of(more.begin(), more.end(), [](const ui::Button* b) { return b->active(); });
+    const auto& items = navItems();
+    const float w = r.w / static_cast<float>(items.size());
+    for (size_t i = 0; i < items.size(); ++i) {
+        const auto& it = items[i];
+        const bool active = it.kind == RouteKind::Settings ? inMore : cur == it.kind;
+        const Rect cell{r.x + w * static_cast<float>(i), r.y, w, r.h};
+        const Color fg = active ? col.fgPrimary : col.fgTertiary;
+        if (!Rect{cell.x, r.y + 8, cell.w, 46}.intersects(c.clip())) continue;   // a partial frame along its top edge
+        if (active) c.fillRounded({cell.cx() - 28, r.y + 8, 56, 28}, 14, accent().tint12);
+        if (static_cast<int>(i) == pressed_) c.fillRounded({cell.cx() - 28, r.y + 8, 56, 28}, 14, col.fgPrimary.withAlpha(0.08f));
+        c.icon(it.icon, {cell.cx() - 11, r.y + 11, 22, 22}, active ? accent().base : fg);
+        gfx::Text& label = labels_[i];
+        label.setText(tr(it.name));
+        label.setStyle(type::caption.withSize(11).withWeight(active ? 600.f : 500.f));
+        label.setOptions({.align = gfx::TextAlign::Center});
+        c.text(label, {cell.x, r.y + 38, cell.w, 16}, fg, gfx::VAlign::Center);
+    }
+}
+
+bool BottomNav::onMouseDown(const ui::MouseEvent& e) {
+    if (e.button != ui::MouseButton::Left) return false;
+    pressed_ = itemAt(e.pos.x);
+    invalidate();
+    return true;
+}
+
+void BottomNav::onMouseUp(const ui::MouseEvent& e) {
+    const int i = pressed_;
+    pressed_ = -1;
+    invalidate();
+    if (i < 0 || !rect().contains(e.pos) || itemAt(e.pos.x) != i || !ctx().router) return;
+    const auto& it = navItems()[static_cast<size_t>(i)];
+    if (it.kind != RouteKind::Settings) {
+        ctx().router->navigate({it.kind});
+        return;
+    }
+    const Sidebar* sb = static_cast<Shell*>(parent())->sidebar();
+    std::vector<ui::MenuItem> menu;
+    for (ui::Button* b : moreButtons()) {
+        if (b == sb->settings_) menu.push_back(ui::MenuItem::sep());
+        const auto named = std::find_if(sb->navNames_.begin(), sb->navNames_.end(), [b](const auto& n) { return n.first == b; });
+        menu.push_back({named != sb->navNames_.end() ? named->second : std::wstring(), b->icon(), L"", [b] {
+                            if (b->onClick) b->onClick();
+                        }});
+    }
+    const Rect r = rect();
+    if (auto* w = window()) ui::Menu::open(w, {r.right() - 8, r.y - 4}, std::move(menu));
+}
+
+void Shell::layoutCompact() {
+    const Rect r = rect();
+    // No player bar until something plays (nothing to show or control).
+    const bool playing = ctx().player && ctx().player->current();
+    const float top = metrics::titleBarH, navY = r.h - BottomNav::kHeight,
+                barY = navY - (playing ? PlayerBar::kCompactH : 0.f);
+    titleBar_->setRect({0, 0, r.w, top});
+    connect_->setVisible(false);
+    sidebar_->setVisible(false);
+    edge_->setVisible(false);
+    playerBar_->setVisible(playing && (!nowPlaying_ || npAnim_.running()));
+    playerBar_->setRect({0, barY, r.w, PlayerBar::kCompactH});
+    bottomNav_->setRect({0, navY, r.w, BottomNav::kHeight});
+    pageHost_->setRect({0, top, r.w, barY - top});
+    // The side panels take the whole page area, one at a time, over the page.
+    const bool jam = jamOpen_ && !nowPlaying_;
+    const bool friends = friendsOpen_ && !nowPlaying_ && socialAvailable() && !jam;
+    const bool queue = queueOpen_ && !nowPlaying_ && !friends && !jam;
+    for (auto [panel, on] : {std::pair<ui::Widget*, bool>{queue_, queue}, {friends_, friends}, {jam_, jam}}) {
+        panel->setRect({0, top, r.w, barY - top});
+        panel->setVisible(on);
+    }
+    pageHost_->setVisible(!nowPlaying_ && !queue && !friends && !jam);
+    sideShown_ = nullptr;
+    sideLeaving_ = nullptr;
+    nowPlayingView_->setTopInset(top);
+    nowPlayingView_->setRect({0, 0, r.w, r.h});
+    nowPlayingView_->setVisible(nowPlaying_ || npAnim_.running());
+    bottomNav_->setVisible(!nowPlaying_);
+}
+
 void Shell::paint(Canvas& c) {
     if (connectMode_) {
         c.fillSurface(rect());
@@ -2559,7 +2764,7 @@ void Shell::paint(Canvas& c) {
     const float t = npAnim_;
     if (npAnim_.running()) {
         requestLayout();
-        sidebar_->setVisible(true);
+        sidebar_->setVisible(!metrics::compact());
         pageHost_->setVisible(true);
     }
     // Now Playing spans the window: the title bar goes over it (after it), not under it.
@@ -2589,9 +2794,10 @@ void Shell::paint(Canvas& c) {
             continue;
         }
         if ((child.get() == sidebar_ || child.get() == pageHost_ || child.get() == edge_ || child.get() == queue_ ||
-             child.get() == friends_ || child.get() == jam_) &&
+             child.get() == friends_ || child.get() == jam_ || child.get() == bottomNav_) &&
             t > 0.999f)
             continue;
+        if (!child->rect().intersects(c.clip())) continue;   // a partial frame: as Widget::paintChildren
         child->paint(c);
     }
     // Kenar ışığı: the light round the window's edge, over everything of the tree (app/EdgeLightUi).

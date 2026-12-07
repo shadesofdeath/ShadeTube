@@ -61,7 +61,11 @@ Player::Player(youtube::MatchService& matcher) : matcher_(matcher) {
     engine_ = std::make_unique<audio::AudioEngine>(makeEvents());
     allowWebm_ = audio::AudioEngine::supportsWebm();
     const auto& s = Settings::get();
+#ifdef __ANDROID__
+    engine_->setVolume(1.f);   // Android: the system's media volume alone (no volume control in the app)
+#else
     engine_->setVolume(s.volume);
+#endif
     applyAudioSettings();
     shuffle_ = s.shuffle;
     repeat_ = s.repeat;

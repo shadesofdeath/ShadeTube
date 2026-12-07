@@ -10,6 +10,7 @@
 #include "ui/Controls.h"
 #include "ui/Layout.h"
 
+#include <array>
 #include <memory>
 
 namespace st::app {
@@ -92,6 +93,7 @@ public:
 private:
     friend class NavBox;
     friend class NavGroup;
+    friend class BottomNav;   // the phone's "Daha fazla" menu: the same pages
     void setFolderOpen(const std::string& folderId, bool open);   // Settings::expandedFolders, then refresh()
     SidebarRow* rowAt(gfx::Point windowPos) const;
     std::vector<ui::Button*> navButtons() const;   // the page entries, top to bottom (Ayarlar last)
@@ -132,6 +134,7 @@ class SidebarEdge;
 // (assets/icons, as the whole app) and the outline play button; a track change slides the info over (TrackSwap).
 class PlayerBar : public ui::Widget {
 public:
+    static constexpr float kCompactH = 64;   // the compact layout's bar (gfx::metrics::compact())
     PlayerBar();
     void sync();                         // player state changed
     void setNowPlayingMode(bool on);
@@ -142,6 +145,7 @@ public:
 private:
     // Cover, title and artist of the current track (or of the outgoing one during a track change).
     void paintInfo(Canvas& c, bool outgoing);
+    void layoutCompact();
 
     ui::Slider* seek_;
     ui::Button *shuffle_, *prev_, *next_, *repeat_, *heart_;
@@ -273,6 +277,22 @@ private:
 
 // Hosts the current page and the page transition (app/PageTransition): the replaced page fades / shifts out while the
 // new one slides in, a cover that opened the page flies into its header.
+// The compact layout's bottom navigation (gfx::metrics::compact(), a phone): Ana Sayfa, Ara, Kitaplık and "Daha fazla"
+// (a menu with the sidebar's other pages and Ayarlar), the current page's entry lit.
+class BottomNav : public ui::Widget {
+public:
+    static constexpr float kHeight = 60;
+    void paint(Canvas& c) override;
+    bool onMouseDown(const ui::MouseEvent& e) override;
+    void onMouseUp(const ui::MouseEvent& e) override;
+
+private:
+    int itemAt(float x) const;
+    std::vector<ui::Button*> moreButtons() const;   // the sidebar's pages behind "Daha fazla" (Ayarlar last)
+    int pressed_ = -1;
+    std::array<gfx::Text, 4> labels_;               // kept: a frame along the bar's edge repaints them (edge light)
+};
+
 class PageHost : public ui::Widget {
 public:
     PageHost() { clipsChildren = true; hitTestVisible = false; }
@@ -326,7 +346,9 @@ public:
     NowPlayingView* nowPlayingView() const { return nowPlayingView_; }
 
 private:
+    void layoutCompact();   // the phone layout (gfx::metrics::compact())
     TitleBar* titleBar_;
+    BottomNav* bottomNav_ = nullptr;
     Sidebar* sidebar_;
     PageHost* pageHost_;
     QueuePanel* queue_;

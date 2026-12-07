@@ -2,6 +2,7 @@
 
 #include "ui/Platform.h"
 
+#include <atomic>
 #include <algorithm>
 #include <cmath>
 #ifndef _WIN32
@@ -13,6 +14,8 @@ namespace st::ui {
 namespace {
 double g_now = 0, g_begunAt = 0;
 bool g_request = false;
+int g_local = 0;              // frame::LocalScope depth
+bool g_localRequest = false;  // a frame asked for inside one
 int g_interval = 0;   // the smallest sync interval asked for this frame (0 = none)
 bool g_reduced = false;
 
@@ -69,10 +72,18 @@ void begin(double ms) {
     g_begunAt = qpcMs();
 }
 void requestNext() {
+    if (g_local > 0) {
+        g_localRequest = true;
+        return;
+    }
     g_request = true;
     g_interval = 1;
 }
 void requestNextEvery(int vblanks) {
+    if (g_local > 0) {
+        g_localRequest = true;
+        return;
+    }
     g_request = true;
     const int v = std::clamp(vblanks, 1, 4);
     g_interval = g_interval == 0 ? v : std::min(g_interval, v);
@@ -86,6 +97,27 @@ bool consumeRequest() {
 }
 double realNow() { return qpcMs(); }
 double begunAt() { return g_begunAt; }
+namespace {
+std::atomic<double> g_refreshMs{1000.0 / 60};
+}
+double refreshMs() { return g_refreshMs.load(std::memory_order_relaxed); }
+void setRefreshMs(double ms) {
+    if (ms >= 2 && ms <= 100) g_refreshMs.store(ms, std::memory_order_relaxed);
+}
+double alignToRefresh(double ms) {
+    const double period = refreshMs();
+    const double n = std::max(1.0, std::ceil(ms / period - 0.05));
+    return std::max(1.0, n * period - 1.0);
+}
+LocalScope::LocalScope() : outer_(g_localRequest) {
+    ++g_local;
+    g_localRequest = false;
+}
+LocalScope::~LocalScope() {
+    --g_local;
+    g_localRequest = g_local > 0 && (outer_ || g_localRequest);   // a nested one's request is its outer one's too
+}
+bool LocalScope::requested() const { return g_localRequest; }
 } // namespace frame
 
 namespace motion {

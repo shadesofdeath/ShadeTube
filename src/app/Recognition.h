@@ -54,7 +54,11 @@ public:
     void add(Entry e);                               // newest first; the same song (title + artist) moves up
     void setTrack(const recognize::Song& song, const catalog::Track& track);   // the resolved track of that entry
     void clear();
+#ifdef __ANDROID__
+    recognize::Source source() const { return recognize::Source::Microphone; }   // the only one there (Capture_android)
+#else
     recognize::Source source() const { return source_; }
+#endif
     void setSource(recognize::Source s) { source_ = s; }
 
 private:

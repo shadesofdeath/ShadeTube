@@ -14,14 +14,29 @@ if(WIN32)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(ST_LINUX ON)
     set(ST_MAC OFF)
+    set(ST_ANDROID OFF)
+elseif(ANDROID)
+    # Android (arm64-v8a, API 29+; tools/build-android.sh): the Linux sources against static libraries built by vcpkg
+    # (android/vcpkg.json); ST_ANDROID swaps in the _android files where Linux uses GTK, WebKitGTK, libsecret or
+    # PulseAudio (docs/DEVELOPMENT.md, Android). The app is libshadetube.so, loaded by the Java activity in android/.
+    # The NDK's libc++ keeps std::jthread / std::stop_token behind its experimental switch (header-only: no library).
+    add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fexperimental-library>
+                        "$<$<COMPILE_LANGUAGE:CXX>:SHELL:-include ${CMAKE_SOURCE_DIR}/src/core/AndroidCompat.h>")
+    # Stand-ins for the system headers Android lacks or has older (gtk/gtk.h, libsecret/secret.h, librsvg/rsvg.h,
+    # unicode/ucol.h): the shared Linux sources build unchanged.
+    include_directories(BEFORE ${CMAKE_SOURCE_DIR}/src/core/android)
+    set(ST_LINUX ON)
+    set(ST_MAC OFF)
+    set(ST_ANDROID ON)
 elseif(APPLE)
     # macOS reuses the Linux (POSIX / GLib / GTK4 / cairo) sources from Homebrew; ST_MAC swaps in the few _mac files
     # where Linux-only APIs (D-Bus, PulseAudio, /proc, eventfd, WebKitGTK...) are used.
     set(ST_LINUX ON)
     set(ST_MAC ON)
+    set(ST_ANDROID OFF)
     enable_language(OBJCXX)
 else()
-    message(FATAL_ERROR "ShadeTube builds on Windows, Linux and macOS.")
+    message(FATAL_ERROR "ShadeTube builds on Windows, Linux, macOS and Android.")
 endif()
 
 if(ST_LINUX)
@@ -30,7 +45,9 @@ if(ST_LINUX)
     find_package(PkgConfig REQUIRED)
     find_package(Threads REQUIRED)
     pkg_check_modules(ST_GLIB REQUIRED IMPORTED_TARGET glib-2.0>=2.72 gio-2.0 gobject-2.0)   # main loop, GIO, Unicode
-    pkg_check_modules(ST_SECRET REQUIRED IMPORTED_TARGET libsecret-1)                       # secrets at rest (DPAPI's job)
+    if(NOT ST_ANDROID)   # Android: none (src/core/android/libsecret/secret.h: the derived key)
+        pkg_check_modules(ST_SECRET REQUIRED IMPORTED_TARGET libsecret-1)                   # secrets at rest (DPAPI's job)
+    endif()
     find_package(CURL 7.80 REQUIRED)                                                          # HTTP (WinHTTP's job)
     find_package(OpenSSL 3 REQUIRED COMPONENTS Crypto)                                        # hashes, HMAC, AES (bcrypt's job)
 endif()
@@ -165,6 +182,6 @@ if(ST_BUILD_TESTS)
 endif()
 
 # Linux packages (AppImage / Flatpak / .deb), owned by the packaging files under cmake/.
-if(UNIX AND NOT APPLE)
+if(UNIX AND NOT APPLE AND NOT ANDROID)
     include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/LinuxPackaging.cmake OPTIONAL)
 endif()

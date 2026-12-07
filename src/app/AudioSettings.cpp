@@ -6,6 +6,7 @@
 #include "app/PodcastExtras.h"
 #include "app/Podcasts.h"
 #include "app/SettingsWidgets.h"
+#include "app/Features.h"
 #include "audio/AudioEngine.h"
 #include "core/Async.h"
 #include "core/I18n.h"
@@ -562,6 +563,7 @@ void buildAudioRows(ui::Column* c, const std::function<void()>& rebuild) {
     };
 
     // Output device.
+    if (features::outputDevice)   // Android routes the sound itself (speaker, wired, Bluetooth)
     {
 #ifdef _WIN32
         auto* row = c->add<SettingRow>(tr(L"Çıkış aygıtı"),

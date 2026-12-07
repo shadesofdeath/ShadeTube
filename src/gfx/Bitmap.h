@@ -39,11 +39,16 @@ public:
     uint8_t* data();
     int stride() const;
     void markDirty();
+    // Changes with every markDirty(): a copy made of the pixels (Android's GPU texture, Canvas_skia) is out of date.
+    uint32_t generation() const { return generation_; }
+    // Called as a bitmap goes (any thread): Canvas_skia drops its copy.
+    static inline void (*destroyed)(Bitmap*) = nullptr;
 
 private:
     ~Bitmap() override;
     cairo_surface_t* surface_;
     int w_ = 0, h_ = 0;
+    uint32_t generation_ = 0;
 };
 
 } // namespace st::gfx

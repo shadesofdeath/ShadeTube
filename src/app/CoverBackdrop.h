@@ -79,10 +79,11 @@ private:
     uint64_t fieldRenders_ = 0;    // renders of the field so far
     gfx::BitmapPtr grainTile_;
     uint64_t grainGen_ = 0;
-#ifndef _WIN32
-    // Linux draws on the CPU: the field stretched over the view (bilinear) and the grain over it cost ~6 ms a frame
+#if !defined(_WIN32) && !defined(ST_SKIA)
+    // cairo draws on the CPU: the field stretched over the view (bilinear) and the grain over it cost ~6 ms a frame
     // at 2560 x 1440, though they change only when the field is rendered again (~12 times a second while it drifts).
-    // They are baked into one picture at the view's device size then, which every frame copies (paintPlate).
+    // They are baked into one picture at the view's device size then, which every frame copies (paintPlate). Not
+    // with Skia (Android): the GPU stretches them for nothing, and baking them on the CPU cost a phone a whole core.
     bool paintPlate(Canvas& c, const Rect& r, bool grain);
     std::unique_ptr<gfx::Offscreen> plate_;
     float plateScale_ = 0;
@@ -92,7 +93,7 @@ private:
     gfx::DeviceHook deviceHook_{[this] {   // idle release: nothing may keep the device alive
         field_.Reset();
         grainTile_.Reset();
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(ST_SKIA)
         plate_.reset();
 #endif
     }};
