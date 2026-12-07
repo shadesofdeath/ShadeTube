@@ -16,6 +16,7 @@
 #include "app/Router.h"
 #include "app/Shell.h"
 #include "app/SmartShuffle.h"
+#include "app/Taste.h"
 #include "app/Snooze.h"
 #include "app/Source.h"
 #include "app/Stations.h"
@@ -1003,6 +1004,15 @@ void showTrackMenu(const std::vector<Track>& picked, gfx::Point windowPos, const
     const Track track = tracks.front();
     const bool many = tracks.size() > 1;
     std::vector<ui::MenuItem> items;
+    // Öğrenen öneriler: why the app picked this song (app/Taste).
+    if (!many)
+        if (std::wstring why = taste::reasonText(track.id); !why.empty()) {
+            ui::MenuItem m{std::move(why), "sparkle", L"", {}};
+            m.enabled = false;
+            m.tooltip = tr(L"Öğrenen öneriler bu şarkıyı bu yüzden seçti");
+            items.push_back(std::move(m));
+            if (!recommended) items.push_back(ui::MenuItem::sep());
+        }
     if (recommended) {
         if (smartshuffle::canAdd(recommendKey, recommendation))
             items.push_back({tr(L"Bu öneriyi listeye ekle"), "plus", L"",

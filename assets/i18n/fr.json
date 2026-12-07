@@ -3481,5 +3481,27 @@
   "Şarkılar bilgisayardan bu tarayıcıya gelir ve burada çalar": "Les titres arrivent de l'ordinateur dans ce navigateur et sont lus ici",
   "Sesi başlatmak için oynat düğmesine dokun": "Touche lecture pour lancer le son",
   "Kodu kopyala": "Copier le code",
-  "Kod kopyalandı": "Code copié"
+  "Kod kopyalandı": "Code copié",
+  "Şu an dinlediklerine uyuyor": "Correspond à ce que tu écoutes en ce moment",
+  "Genel zevkine uyuyor": "Correspond à tes goûts",
+  "Sık dinlediğin bir sanatçıdan": "D'un artiste que tu écoutes souvent",
+  "Günün bu saatinde dinlediklerine benziyor": "Ressemble à ce que tu écoutes à cette heure-ci",
+  "Beğendiğin bir şarkı": "Un titre que tu aimes",
+  "Sevdiğin sanatçılara benzer": "Ressemble à des artistes que tu adores",
+  "Yeni bir şey denemen için": "Quelque chose de nouveau à essayer",
+  "Öğrenen öneriler": "Recommandations qui apprennent",
+  "Nasıl dinlediğinden bu bilgisayarda öğrenir: sonuna kadar dinlediğin, atladığın, beğendiğin ve engellediğin şarkılar. Akıllı karıştırma, sonsuz çalma, radyo ve istasyonlar önerilerini buna göre sıralar. Hiçbir şey bir sunucuya gönderilmez; gizli oturumda öğrenmez.": "Apprend sur ce PC à partir de ta façon d'écouter : les titres que tu écoutes jusqu'au bout, passes, aimes et bloques. La lecture aléatoire intelligente, la lecture sans fin, la radio et les stations classent leurs recommandations en conséquence. Rien n'est envoyé à un serveur ; rien n'est appris en session privée.",
+  "Henüz bir şey öğrenmedi. Birkaç şarkı dinledikçe önerilerin sana göre sıralanır.": "Rien appris pour l'instant. Au fil de quelques titres, tes recommandations seront classées pour toi.",
+  "{} şarkıdan öğrendi": {
+    "one": "A appris de {} titre",
+    "other": "A appris de {} titres"
+  },
+  "Sonuna kadar dinlenen öneriler: %{}": "Recommandations écoutées jusqu'au bout : {} %",
+  "dinleme geçmişin büyüdükçe daha iyi tanır": "te connaît mieux à mesure que ton historique grandit",
+  "Öğrendikleri": "Ce qu'il a appris",
+  "Sıfırla": "Réinitialiser",
+  "Öğrendikleri sıfırlansın mı?": "Réinitialiser ce qu'il a appris ?",
+  "Öneriler baştan öğrenilir. Dinleme geçmişin ve istatistiklerin olduğu gibi kalır.": "Les recommandations réapprennent depuis le début. Ton historique d'écoute et tes statistiques restent intacts.",
+  "Öğrenen öneriler sıfırlandı": "Recommandations qui apprennent réinitialisées",
+  "Öğrenen öneriler bu şarkıyı bu yüzden seçti": "Les recommandations qui apprennent ont choisi ce titre pour cette raison"
 }

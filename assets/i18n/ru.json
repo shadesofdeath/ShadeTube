@@ -3781,5 +3781,29 @@
   "Şarkılar bilgisayardan bu tarayıcıya gelir ve burada çalar": "Песни идут с компьютера в этот браузер и играют здесь",
   "Sesi başlatmak için oynat düğmesine dokun": "Нажми «Играть», чтобы включить звук",
   "Kodu kopyala": "Копировать код",
-  "Kod kopyalandı": "Код скопирован"
+  "Kod kopyalandı": "Код скопирован",
+  "Şu an dinlediklerine uyuyor": "Подходит к тому, что ты слушаешь сейчас",
+  "Genel zevkine uyuyor": "Подходит к твоему вкусу",
+  "Sık dinlediğin bir sanatçıdan": "От исполнителя, которого ты часто слушаешь",
+  "Günün bu saatinde dinlediklerine benziyor": "Похоже на то, что ты слушаешь в это время дня",
+  "Beğendiğin bir şarkı": "Трек, который тебе нравится",
+  "Sevdiğin sanatçılara benzer": "Похоже на исполнителей, которых ты любишь",
+  "Yeni bir şey denemen için": "Что-то новое, чтобы попробовать",
+  "Öğrenen öneriler": "Обучаемые рекомендации",
+  "Nasıl dinlediğinden bu bilgisayarda öğrenir: sonuna kadar dinlediğin, atladığın, beğendiğin ve engellediğin şarkılar. Akıllı karıştırma, sonsuz çalma, radyo ve istasyonlar önerilerini buna göre sıralar. Hiçbir şey bir sunucuya gönderilmez; gizli oturumda öğrenmez.": "Учится на этом ПК по тому, как ты слушаешь: какие треки дослушиваешь, пропускаешь, лайкаешь и блокируешь. Умное перемешивание, бесконечное воспроизведение, радио и станции упорядочивают рекомендации по этому. Ничего не отправляется на сервер; в приватном сеансе не учится.",
+  "Henüz bir şey öğrenmedi. Birkaç şarkı dinledikçe önerilerin sana göre sıralanır.": "Пока ничему не научились. Послушай несколько треков, и рекомендации будут упорядочены под тебя.",
+  "{} şarkıdan öğrendi": {
+    "one": "Учтён {} трек",
+    "few": "Учтено {} трека",
+    "many": "Учтено {} треков",
+    "other": "Учтено {} трека"
+  },
+  "Sonuna kadar dinlenen öneriler: %{}": "Рекомендации, дослушанные до конца: {}%",
+  "dinleme geçmişin büyüdükçe daha iyi tanır": "узнаёт тебя лучше по мере роста истории",
+  "Öğrendikleri": "Чему научились",
+  "Sıfırla": "Сбросить",
+  "Öğrendikleri sıfırlansın mı?": "Сбросить то, чему научились?",
+  "Öneriler baştan öğrenilir. Dinleme geçmişin ve istatistiklerin olduğu gibi kalır.": "Рекомендации начнут учиться с нуля. История прослушивания и статистика останутся без изменений.",
+  "Öğrenen öneriler sıfırlandı": "Обучаемые рекомендации сброшены",
+  "Öğrenen öneriler bu şarkıyı bu yüzden seçti": "Обучаемые рекомендации выбрали этот трек по этой причине"
 }

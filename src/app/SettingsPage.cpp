@@ -409,6 +409,7 @@ private:
                    s.sponsorBlockEnabled, [](bool v) { Settings::get().sponsorBlockEnabled = v; });
             buildEndlessPlaybackRows(c, rebuilder());
             buildSmartShuffleRows(c, rebuilder());
+            buildTasteRows(c, rebuilder());
             buildAltSourceRows(c, rebuilder());
             buildPreviewRows(c, rebuilder());
             buildVideoRows(c, rebuilder());

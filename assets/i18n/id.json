@@ -3130,5 +3130,26 @@
   "Şarkılar bilgisayardan bu tarayıcıya gelir ve burada çalar": "Lagu dikirim dari komputer ke browser ini dan diputar di sini",
   "Sesi başlatmak için oynat düğmesine dokun": "Ketuk putar untuk memulai suara",
   "Kodu kopyala": "Salin kode",
-  "Kod kopyalandı": "Kode disalin"
+  "Kod kopyalandı": "Kode disalin",
+  "Şu an dinlediklerine uyuyor": "Cocok dengan yang sedang kamu dengarkan",
+  "Genel zevkine uyuyor": "Cocok dengan seleramu",
+  "Sık dinlediğin bir sanatçıdan": "Dari artis yang sering kamu putar",
+  "Günün bu saatinde dinlediklerine benziyor": "Mirip dengan yang kamu putar di jam segini",
+  "Beğendiğin bir şarkı": "Lagu yang kamu sukai",
+  "Sevdiğin sanatçılara benzer": "Mirip dengan artis yang kamu sukai",
+  "Yeni bir şey denemen için": "Sesuatu yang baru untuk dicoba",
+  "Öğrenen öneriler": "Rekomendasi yang belajar",
+  "Nasıl dinlediğinden bu bilgisayarda öğrenir: sonuna kadar dinlediğin, atladığın, beğendiğin ve engellediğin şarkılar. Akıllı karıştırma, sonsuz çalma, radyo ve istasyonlar önerilerini buna göre sıralar. Hiçbir şey bir sunucuya gönderilmez; gizli oturumda öğrenmez.": "Belajar di PC ini dari caramu mendengarkan: lagu yang kamu dengarkan sampai habis, lewati, sukai, dan blokir. Acak cerdas, putar tanpa henti, radio, dan stasiun mengurutkan rekomendasinya berdasarkan ini. Tidak ada yang dikirim ke server; tidak belajar dalam sesi pribadi.",
+  "Henüz bir şey öğrenmedi. Birkaç şarkı dinledikçe önerilerin sana göre sıralanır.": "Belum mempelajari apa pun. Setelah kamu mendengarkan beberapa lagu, rekomendasimu akan diurutkan untukmu.",
+  "{} şarkıdan öğrendi": {
+    "other": "Belajar dari {} lagu"
+  },
+  "Sonuna kadar dinlenen öneriler: %{}": "Rekomendasi yang didengarkan sampai habis: {}%",
+  "dinleme geçmişin büyüdükçe daha iyi tanır": "makin mengenalmu seiring riwayatmu bertambah",
+  "Öğrendikleri": "Yang dipelajari",
+  "Sıfırla": "Atur ulang",
+  "Öğrendikleri sıfırlansın mı?": "Atur ulang yang dipelajari?",
+  "Öneriler baştan öğrenilir. Dinleme geçmişin ve istatistiklerin olduğu gibi kalır.": "Rekomendasi akan belajar dari awal. Riwayat dan statistik mendengarkanmu tetap seperti semula.",
+  "Öğrenen öneriler sıfırlandı": "Rekomendasi yang belajar diatur ulang",
+  "Öğrenen öneriler bu şarkıyı bu yüzden seçti": "Rekomendasi yang belajar memilih lagu ini karena alasan ini"
 }

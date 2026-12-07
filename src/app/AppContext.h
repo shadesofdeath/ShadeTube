@@ -215,6 +215,7 @@ void initStations();           // app/Stations.cpp       (Radyo oluştur: saved 
 void initContentFilters();     // app/ContentFilterUi.cpp (İçerik filtreleri: AI music, explicit songs; genres)
 void initHeadphoneEq();        // app/HeadphoneEqSettings.cpp (Kulaklık düzeltmesi: per-device AutoEq profiles)
 void initYtmSync();            // app/YtmSyncUi.cpp      (YouTube Music senkronu: likes and playlists to the account)
+void initTaste();              // app/Taste.cpp          (Öğrenen öneriler: the taste model learns from how the user listens)
 inline void initFeatures() {
     initListenStats();
     initPlaybackFeatures();
@@ -250,6 +251,7 @@ inline void initFeatures() {
     initContentFilters();
     initHeadphoneEq();
     initYtmSync();
+    initTaste();   // after initListenStats / initPlaybackFeatures: its hooks read their state
 }
 
 // YouTube Music senkronu (app/YtmSyncUi.cpp): the user corrected a song's match ("Yanlış eşleşme?"); a synced like or

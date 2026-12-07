@@ -3481,5 +3481,27 @@
   "Şarkılar bilgisayardan bu tarayıcıya gelir ve burada çalar": "Songs come from the computer to this browser and play here",
   "Sesi başlatmak için oynat düğmesine dokun": "Tap play to start the sound",
   "Kodu kopyala": "Copy code",
-  "Kod kopyalandı": "Code copied"
+  "Kod kopyalandı": "Code copied",
+  "Şu an dinlediklerine uyuyor": "Fits what you're listening to now",
+  "Genel zevkine uyuyor": "Fits your overall taste",
+  "Sık dinlediğin bir sanatçıdan": "From an artist you play often",
+  "Günün bu saatinde dinlediklerine benziyor": "Like what you play at this time of day",
+  "Beğendiğin bir şarkı": "A song you liked",
+  "Sevdiğin sanatçılara benzer": "Similar to artists you love",
+  "Yeni bir şey denemen için": "Something new to try",
+  "Öğrenen öneriler": "Learning recommendations",
+  "Nasıl dinlediğinden bu bilgisayarda öğrenir: sonuna kadar dinlediğin, atladığın, beğendiğin ve engellediğin şarkılar. Akıllı karıştırma, sonsuz çalma, radyo ve istasyonlar önerilerini buna göre sıralar. Hiçbir şey bir sunucuya gönderilmez; gizli oturumda öğrenmez.": "Learns on this PC from how you listen: the songs you finish, skip, like and block. Smart shuffle, endless playback, radio and stations order their recommendations by it. Nothing is sent to a server; it doesn't learn in a private session.",
+  "Henüz bir şey öğrenmedi. Birkaç şarkı dinledikçe önerilerin sana göre sıralanır.": "Nothing learned yet. As you listen to a few songs, your recommendations are ordered for you.",
+  "{} şarkıdan öğrendi": {
+    "one": "Learned from {} song",
+    "other": "Learned from {} songs"
+  },
+  "Sonuna kadar dinlenen öneriler: %{}": "Recommendations played to the end: {}%",
+  "dinleme geçmişin büyüdükçe daha iyi tanır": "gets to know you better as your history grows",
+  "Öğrendikleri": "What it learned",
+  "Sıfırla": "Reset",
+  "Öğrendikleri sıfırlansın mı?": "Reset what it learned?",
+  "Öneriler baştan öğrenilir. Dinleme geçmişin ve istatistiklerin olduğu gibi kalır.": "Recommendations start learning from scratch. Your listening history and stats stay as they are.",
+  "Öğrenen öneriler sıfırlandı": "Learning recommendations reset",
+  "Öğrenen öneriler bu şarkıyı bu yüzden seçti": "Learning recommendations picked this song for this reason"
 }

@@ -3130,5 +3130,26 @@
   "Şarkılar bilgisayardan bu tarayıcıya gelir ve burada çalar": "曲はコンピューターからこのブラウザに届き、ここで再生されます",
   "Sesi başlatmak için oynat düğmesine dokun": "再生をタップすると音が出ます",
   "Kodu kopyala": "コードをコピー",
-  "Kod kopyalandı": "コードをコピーしました"
+  "Kod kopyalandı": "コードをコピーしました",
+  "Şu an dinlediklerine uyuyor": "今聴いている曲に合っています",
+  "Genel zevkine uyuyor": "あなたの好みに合っています",
+  "Sık dinlediğin bir sanatçıdan": "よく聴くアーティストの曲",
+  "Günün bu saatinde dinlediklerine benziyor": "この時間帯によく聴く曲に似ています",
+  "Beğendiğin bir şarkı": "お気に入りの曲",
+  "Sevdiğin sanatçılara benzer": "好きなアーティストに似ています",
+  "Yeni bir şey denemen için": "新しい発見のために",
+  "Öğrenen öneriler": "学習するおすすめ",
+  "Nasıl dinlediğinden bu bilgisayarda öğrenir: sonuna kadar dinlediğin, atladığın, beğendiğin ve engellediğin şarkılar. Akıllı karıştırma, sonsuz çalma, radyo ve istasyonlar önerilerini buna göre sıralar. Hiçbir şey bir sunucuya gönderilmez; gizli oturumda öğrenmez.": "このPC上で聴き方から学習します：最後まで聴いた曲、スキップした曲、いいねした曲、ブロックした曲。スマートシャッフル、エンドレス再生、ラジオ、ステーションはこれに基づいておすすめを並べます。サーバーには何も送信されず、プライベートセッション中は学習しません。",
+  "Henüz bir şey öğrenmedi. Birkaç şarkı dinledikçe önerilerin sana göre sıralanır.": "まだ何も学習していません。何曲か聴くと、おすすめがあなた向けに並びます。",
+  "{} şarkıdan öğrendi": {
+    "other": "{}曲から学習しました"
+  },
+  "Sonuna kadar dinlenen öneriler: %{}": "最後まで再生されたおすすめ: {}%",
+  "dinleme geçmişin büyüdükçe daha iyi tanır": "履歴が増えるほどあなたをよく知ります",
+  "Öğrendikleri": "学習内容",
+  "Sıfırla": "リセット",
+  "Öğrendikleri sıfırlansın mı?": "学習内容をリセットしますか？",
+  "Öneriler baştan öğrenilir. Dinleme geçmişin ve istatistiklerin olduğu gibi kalır.": "おすすめは最初から学習し直します。再生履歴と統計はそのまま残ります。",
+  "Öğrenen öneriler sıfırlandı": "学習するおすすめをリセットしました",
+  "Öğrenen öneriler bu şarkıyı bu yüzden seçti": "学習するおすすめはこの理由でこの曲を選びました"
 }

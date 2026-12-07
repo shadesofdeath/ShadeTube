@@ -12,6 +12,7 @@
 #include "app/SettingsWidgets.h"
 #include "app/SmartMix.h"
 #include "app/Source.h"
+#include "app/Taste.h"
 #include "catalog/TrackKind.h"
 #include "core/Dispatcher.h"
 #include "core/I18n.h"
@@ -243,6 +244,8 @@ void deliver(const std::string& key, const std::vector<Track>& collection, const
     if (guard.expired()) return;
     const auto& pool = g_pools[key].tracks;
     auto recs = smartmix::candidates(pool, exclusionsFor(key, collection), blockedPick, smartmix::hash(key));
+    // Öğrenen öneriler: the best fits first (the candidates' order is a seeded shuffle, not a ranking).
+    recs = taste::rerank(std::move(recs), taste::Source::Radio, {.sourceOrder = false});
     done(std::move(recs));
 }
 

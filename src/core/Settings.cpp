@@ -97,6 +97,7 @@ void Settings::load() {
     read(j, "sponsorBlockEnabled", sponsorBlockEnabled);
     read(j, "endlessPlayback", endlessPlayback);
     read(j, "smartShuffle", smartShuffle);
+    read(j, "tasteModel", tasteModel);
     read(j, "enhancedCollections", enhancedCollections);
     read(j, "altSource", altSource);
     read(j, "altSourceInstance", altSourceInstance);
@@ -255,6 +256,7 @@ void Settings::save() const {
         {"sponsorBlockEnabled", sponsorBlockEnabled},
         {"endlessPlayback", endlessPlayback},
         {"smartShuffle", smartShuffle},
+        {"tasteModel", tasteModel},
         {"enhancedCollections", enhancedCollections},
         {"altSource", altSource},
         {"altSourceInstance", altSourceInstance},

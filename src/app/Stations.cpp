@@ -11,6 +11,7 @@
 #include "app/Scrobbler.h"
 #include "app/SmartMix.h"
 #include "app/Source.h"
+#include "app/Taste.h"
 #include "catalog/TrackKind.h"
 #include "core/I18n.h"
 #include "core/Log.h"
@@ -316,6 +317,36 @@ std::vector<Candidate> familiarPool(const Station& s, const std::vector<Candidat
 
 void finishBatch(const std::string& stationId, bool starting, uint64_t generation, std::vector<Track> tracks);
 
+// A pool in the taste model's order (its own order is one of the features); each song keeps its year.
+std::vector<Candidate> tastePool(const std::vector<Candidate>& pool, taste::Source source, double discovery) {
+    if (pool.size() < 2 || !taste::enabled()) return pool;
+    std::vector<Track> tracks;
+    tracks.reserve(pool.size());
+    std::unordered_map<std::string, std::vector<size_t>> at;   // id (or folded name) -> places in the pool
+    auto keyOf = [](const Track& t) { return t.id.empty() ? smartmix::trackKey(t) : t.id; };
+    for (size_t i = 0; i < pool.size(); ++i) {
+        tracks.push_back(pool[i].track);
+        at[keyOf(pool[i].track)].push_back(i);
+    }
+    const auto ordered = taste::rerank(std::move(tracks), source, {.discovery = discovery, .diversity = 0.15f});
+    std::vector<Candidate> out;
+    out.reserve(pool.size());
+    std::vector<bool> used(pool.size(), false);
+    for (const auto& t : ordered) {
+        auto it = at.find(keyOf(t));
+        if (it == at.end()) continue;
+        for (size_t i : it->second)
+            if (!used[i]) {
+                used[i] = true;
+                out.push_back(pool[i]);
+                break;
+            }
+    }
+    for (size_t i = 0; i < pool.size(); ++i)   // what the model left out (a duplicate song): after the rest
+        if (!used[i]) out.push_back(pool[i]);
+    return out;
+}
+
 // Mixes a batch from the pool and finds its new songs in the active catalog.
 void mixAndResolve(const std::string& stationId, bool starting, uint64_t generation) {
     auto* p = ctx().player;
@@ -326,8 +357,10 @@ void mixAndResolve(const std::string& stationId, bool starting, uint64_t generat
     }
     Pool& pool = g_pools[stationId];
     MixInput in;
-    in.discovery = pool.discovery;
-    in.familiar = familiarPool(*s, pool.discovery);
+    // Öğrenen öneriler: both pools in the model's order, leaning as the station's knob says (mix() keeps the shares,
+    // the era and the artist rules).
+    in.discovery = tastePool(pool.discovery, taste::Source::Similar, s->discovery);
+    in.familiar = tastePool(familiarPool(*s, pool.discovery), taste::Source::Familiar, s->discovery);
     in.knob = s->discovery;
     in.eraFrom = s->eraFrom;
     in.eraTo = s->eraTo;

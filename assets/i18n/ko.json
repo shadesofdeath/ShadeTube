@@ -3130,5 +3130,26 @@
   "Şarkılar bilgisayardan bu tarayıcıya gelir ve burada çalar": "노래가 컴퓨터에서 이 브라우저로 전송되어 여기서 재생됩니다",
   "Sesi başlatmak için oynat düğmesine dokun": "소리를 시작하려면 재생을 누르세요",
   "Kodu kopyala": "코드 복사",
-  "Kod kopyalandı": "코드를 복사했습니다"
+  "Kod kopyalandı": "코드를 복사했습니다",
+  "Şu an dinlediklerine uyuyor": "지금 듣는 곡과 어울려요",
+  "Genel zevkine uyuyor": "평소 취향과 어울려요",
+  "Sık dinlediğin bir sanatçıdan": "자주 듣는 아티스트의 곡",
+  "Günün bu saatinde dinlediklerine benziyor": "이 시간대에 듣는 곡과 비슷해요",
+  "Beğendiğin bir şarkı": "좋아요한 곡",
+  "Sevdiğin sanatçılara benzer": "좋아하는 아티스트와 비슷해요",
+  "Yeni bir şey denemen için": "새로운 곡을 시도해 보세요",
+  "Öğrenen öneriler": "학습하는 추천",
+  "Nasıl dinlediğinden bu bilgisayarda öğrenir: sonuna kadar dinlediğin, atladığın, beğendiğin ve engellediğin şarkılar. Akıllı karıştırma, sonsuz çalma, radyo ve istasyonlar önerilerini buna göre sıralar. Hiçbir şey bir sunucuya gönderilmez; gizli oturumda öğrenmez.": "이 PC에서 듣는 방식을 학습해요: 끝까지 들은 곡, 건너뛴 곡, 좋아요한 곡, 차단한 곡. 스마트 셔플, 끝없는 재생, 라디오, 스테이션이 이를 바탕으로 추천을 정렬해요. 서버로 아무것도 보내지 않으며, 비공개 세션에서는 학습하지 않아요.",
+  "Henüz bir şey öğrenmedi. Birkaç şarkı dinledikçe önerilerin sana göre sıralanır.": "아직 학습한 것이 없어요. 몇 곡을 들으면 추천이 회원님에게 맞게 정렬돼요.",
+  "{} şarkıdan öğrendi": {
+    "other": "{}곡에서 학습했어요"
+  },
+  "Sonuna kadar dinlenen öneriler: %{}": "끝까지 들은 추천: {}%",
+  "dinleme geçmişin büyüdükçe daha iyi tanır": "기록이 늘수록 회원님을 더 잘 알게 돼요",
+  "Öğrendikleri": "학습한 내용",
+  "Sıfırla": "초기화",
+  "Öğrendikleri sıfırlansın mı?": "학습한 내용을 초기화할까요?",
+  "Öneriler baştan öğrenilir. Dinleme geçmişin ve istatistiklerin olduğu gibi kalır.": "추천이 처음부터 다시 학습해요. 재생 기록과 통계는 그대로 유지돼요.",
+  "Öğrenen öneriler sıfırlandı": "학습하는 추천을 초기화했어요",
+  "Öğrenen öneriler bu şarkıyı bu yüzden seçti": "학습하는 추천이 이 이유로 이 곡을 골랐어요"
 }
