@@ -475,11 +475,12 @@ void buildAudioRows(ui::Column* c, const std::function<void()>& rebuild) {
     {
         auto* row = c->add<SettingRow>(tr(L"Hedef ses seviyesi"),
                                        tr(L"Sessiz: -19 LUFS, Normal: -14 LUFS (Spotify ve YouTube ile aynı), Yüksek sesli: "
-                                          L"-11 LUFS. Yükseltilen şarkıların tepeleri yumuşak bir sınırlayıcıyla korunur."));
-        const int cur = s.loudnessTarget <= -17 ? 0 : s.loudnessTarget >= -12 ? 2 : 1;
-        auto* seg = row->control<Segmented>(240.f, std::vector<std::wstring>{tr(L"Sessiz"), tr(L"Normal"), tr(L"Yüksek sesli")}, cur);
+                                          L"-11 LUFS, YTM-web: -7 LUFS (YouTube Music web ile aynı). Yükseltilen şarkıların tepeleri "
+                                          L"yumuşak bir sınırlayıcıyla korunur."));
+        const int cur = s.loudnessTarget <= -17 ? 0 : s.loudnessTarget >= -10 ? 3 : s.loudnessTarget >= -12 ? 2 : 1;
+        auto* seg = row->control<Segmented>(240.f, std::vector<std::wstring>{tr(L"Sessiz"), tr(L"Normal"), tr(L"Yüksek sesli"), tr(L"YTM-web")}, cur);
         seg->onChange = [](int i) {
-            static const int kTargets[] = {-19, -14, -11};
+            static const int kTargets[] = {-19, -14, -11, -7};
             Settings::get().loudnessTarget = kTargets[i];
             Settings::get().markDirty();
         };
