@@ -17,6 +17,7 @@ window.ST_I18N.fr = {
  "facts.zero": "pub, télémétrie ou serveur maison",
  "facts.langs": "langues",
  "facts.native": "rendu natif, aucune vue web",
+ "m.text": "Pas de pub. Pas de télémétrie. Pas de page web dans une fenêtre. Chaque pixel dessiné nativement, chaque morceau à un clic, et tout ce que tu écoutes reste sur ton appareil.",
  "t1.tag": "Catalogue",
  "t1.title": "Pas de compte ? Tout est là.",
  "t1.body": "Cherche des titres, albums, artistes, playlists, podcasts et profils, avec une carte du meilleur résultat et des résultats qui s'actualisent pendant que tu tapes. Sans compte Spotify, tout le catalogue YouTube Music est là, et chaque titre est rattaché exactement à cet enregistrement.",

@@ -97,6 +97,12 @@
   </div>
 </section>
 
+<section class="manifesto">
+  <div class="wrap">
+    <p class="mani" data-i18n="m.text">No ads. No telemetry. No web page in a window. Every pixel drawn natively, every song a click away, and everything you play stays on your own device.</p>
+  </div>
+</section>
+
 <section class="news" id="new">
   <div class="wrap">
     <p class="tag reveal" data-i18n="new.tag">New in 0.17</p>
@@ -127,8 +133,8 @@
 </section>
 
 <section class="tour" id="tour">
-  <div class="wrap">
-    <div class="row reveal">
+  <div class="wrap tour-in">
+    <div class="row step reveal">
       <div class="row-text">
         <p class="tag" data-i18n="t1.tag">Catalog</p>
         <h2 data-i18n="t1.title">No account? Still everything.</h2>
@@ -142,7 +148,7 @@
       <figure class="shot"><img loading="lazy" src="img/search.webp" width="1800" height="950" alt="Search results"></figure>
     </div>
 
-    <div class="row row-flip reveal">
+    <div class="row row-flip step reveal">
       <div class="row-text">
         <p class="tag" data-i18n="t2.tag">Lyrics</p>
         <h2 data-i18n="t2.title">Words that move with the song.</h2>
@@ -156,7 +162,7 @@
       <figure class="shot"><img loading="lazy" src="img/lyrics.webp" width="1680" height="1050" alt="Now Playing with synced lyrics"></figure>
     </div>
 
-    <div class="row reveal">
+    <div class="row step reveal">
       <div class="row-text">
         <p class="tag" data-i18n="t3.tag">Statistics</p>
         <h2 data-i18n="t3.title">Your listening stays yours.</h2>
@@ -170,7 +176,7 @@
       <figure class="shot"><img loading="lazy" src="img/stats.webp" width="1800" height="950" alt="Listening statistics"></figure>
     </div>
 
-    <div class="row row-flip reveal">
+    <div class="row row-flip step reveal">
       <div class="row-text">
         <p class="tag" data-i18n="t4.tag">Library</p>
         <h2 data-i18n="t4.title">Download it. Keep it.</h2>
@@ -182,6 +188,15 @@
         </ul>
       </div>
       <figure class="shot"><img loading="lazy" src="img/library.webp" width="1800" height="950" alt="Library"></figure>
+    </div>
+    <div class="tour-screen" aria-hidden="true">
+      <div class="tour-frame edge">
+        <img class="on" loading="lazy" src="img/search.webp" width="1800" height="950" alt="">
+        <img loading="lazy" src="img/lyrics.webp" width="1680" height="1050" alt="">
+        <img loading="lazy" src="img/stats.webp" width="1800" height="950" alt="">
+        <img loading="lazy" src="img/library.webp" width="1800" height="950" alt="">
+      </div>
+      <div class="tour-dots"><i></i><i></i><i></i><i></i></div>
     </div>
   </div>
 </section>

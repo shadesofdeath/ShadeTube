@@ -17,6 +17,7 @@ window.ST_I18N.de = {
  "facts.zero": "Werbung, Telemetrie oder eigene Server",
  "facts.langs": "Sprachen",
  "facts.native": "native Darstellung, kein Web-View",
+ "m.text": "Keine Werbung. Keine Telemetrie. Keine Webseite in einem Fenster. Jedes Pixel nativ gezeichnet, jeder Song nur einen Klick entfernt, und alles, was du hörst, bleibt auf deinem Gerät.",
  "t1.tag": "Katalog",
  "t1.title": "Kein Konto? Trotzdem alles.",
  "t1.body": "Suche nach Songs, Alben, Künstlern, Playlists, Podcasts und Profilen, mit Top-Ergebnis-Karte und Ergebnissen, die sich schon beim Tippen aktualisieren. Ohne Spotify-Konto steht dir der komplette YouTube-Music-Katalog offen, und jeder Song ist fest mit genau dieser Aufnahme verknüpft.",

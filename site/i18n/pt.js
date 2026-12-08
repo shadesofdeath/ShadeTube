@@ -17,6 +17,7 @@ window.ST_I18N.pt = {
  "facts.zero": "anúncios, telemetria ou servidores nossos",
  "facts.langs": "idiomas",
  "facts.native": "renderização nativa, sem web view",
+ "m.text": "Sem anúncios. Sem telemetria. Sem uma página web dentro de uma janela. Cada pixel desenhado de forma nativa, cada música a um clique, e tudo o que você ouve fica no seu dispositivo.",
  "t1.tag": "Catálogo",
  "t1.title": "Sem conta? Ainda tem tudo.",
  "t1.body": "Pesquise músicas, álbuns, artistas, playlists, podcasts e perfis, com um card de melhor resultado e resultados que se atualizam enquanto você digita. Sem conta do Spotify, o catálogo inteiro do YouTube Music está lá, e cada música fica fixada exatamente naquela gravação.",

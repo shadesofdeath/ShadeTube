@@ -523,3 +523,90 @@ h2.reveal.in, .tag.reveal.in, .lead.reveal.in, .g-sub.reveal.in { filter: none; 
   .stage-in { transform: none; }
   h1.reveal > *, h2.reveal, .tag.reveal, .lead.reveal, .g-sub.reveal, .row.reveal .row-text, .ticks li { opacity: 1; transform: none; filter: none; transition: none; }
 }
+/* ==== 0.17 design, second pass: the sound floor, the sticky tour, words that light up ======================== */
+@view-transition { navigation: auto; }   /* index <-> changelog cross-fade */
+:root.vt { transition: none; }           /* a swatch's circle reveal (app.js) shows the new accent at once */
+:root.vt::view-transition-old(root), :root.vt::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+.nav { animation: nav-drop .9s .05s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes nav-drop { from { opacity: 0; translate: 0 -14px; } }
+
+/* the hero ends on a floor of sound: the app floats above it */
+.hero { padding-bottom: clamp(96px, 12vw, 180px); }
+.ticker { margin-top: 0; }
+.waves { -webkit-mask-image: linear-gradient(180deg, #000 0, #000 78%, transparent 100%); mask-image: linear-gradient(180deg, #000 0, #000 78%, transparent 100%); }
+.ticker-track.js { animation: none; will-change: transform; }
+
+/* a soft light that follows the pointer */
+.aura { position: fixed; left: 0; top: 0; width: 600px; height: 600px; border-radius: 50%; pointer-events: none; z-index: 40; opacity: 0; transition: opacity .8s;
+  mix-blend-mode: screen; background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 9%, transparent), transparent); will-change: transform; }
+.aura.on { opacity: 1; }
+
+/* headings rise word by word */
+h2.big.words.reveal { opacity: 1; transform: none; filter: none; }
+.words .fw-o { display: inline-block; overflow: clip; vertical-align: top; padding: .08em .03em .16em; margin: -.08em -.03em -.16em; }
+.words .fw { display: inline-block; transform: translateY(112%) rotate(5deg); transform-origin: 0 100%;
+  transition: transform 1.05s cubic-bezier(.2,.8,.2,1) calc(var(--i) * 55ms); }
+.words.in .fw { transform: none; }
+
+/* the statement: lit word by word with the scroll, the current word in the accent */
+.manifesto { padding: clamp(110px, 15vw, 210px) 0 clamp(40px, 6vw, 90px); }
+.mani { font-size: clamp(30px, 4.5vw, 66px); font-weight: 720; line-height: 1.1; letter-spacing: -.026em; max-width: 23ch; text-wrap: pretty; }
+.mani .fw { opacity: .14; transition: opacity .3s, color .3s, text-shadow .3s; }
+.mani .fw.cur { color: var(--accent); text-shadow: 0 0 30px color-mix(in srgb, var(--accent) 45%, transparent); }
+:lang(zh) .mani, :lang(ja) .mani, :lang(ko) .mani { max-width: 18em; line-height: 1.25; letter-spacing: 0; }
+
+/* the news phones open like a fan; light runs over their glass */
+.phones .shot.phone { position: relative; transform-origin: 50% 60%; will-change: transform; }
+.phones .shot.phone::after { content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+  background: linear-gradient(115deg, transparent 35%, rgba(255,255,255,.13) 47%, rgba(255,255,255,.04) 53%, transparent 62%); transform: translateX(var(--sheen, -80%)); }
+
+/* cards lean toward the pointer */
+.card, .dl { transition: transform .7s cubic-bezier(.2,.7,.2,1), opacity .7s cubic-bezier(.2,.7,.2,1), border-color .25s, box-shadow .3s; }
+.card.tilting, .dl.tilting { transition: transform .18s ease-out, opacity .7s, border-color .25s, box-shadow .3s; border-color: var(--line2); }
+
+/* the download card of this system: an edge light runs around it */
+.dl.mine::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1.5px; pointer-events: none;
+  background: conic-gradient(from var(--edge), transparent 0deg 240deg, color-mix(in srgb, var(--accent) 40%, transparent) 300deg, var(--accent) 340deg, transparent 356deg);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: edge 7s linear infinite; }
+
+/* the gallery bends like a wide screen (fx.js turns each slide) */
+.g-track.bend .g-slide { transition: opacity .35s; will-change: transform; }
+
+/* the tour: on wide screens the text scrolls by and one screen stays, changing with it */
+.tour-screen { display: none; }
+.tour-frame { position: relative; height: 0; border-radius: 14px; background: var(--raised); border: 1px solid var(--line2);
+  box-shadow: 0 0 0 1px rgba(0,0,0,.6), 0 50px 130px -20px rgba(0,0,0,.85), 0 0 160px -40px color-mix(in srgb, var(--accent) 35%, transparent);
+  transition: height .8s cubic-bezier(.2,.7,.2,1); }
+.tour-frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; border-radius: 13px;
+  opacity: 0; transform: scale(1.06); filter: blur(10px) saturate(.5);
+  transition: opacity .7s cubic-bezier(.2,.7,.2,1), transform 1.1s cubic-bezier(.2,.7,.2,1), filter .8s; }
+.tour-frame img.on { opacity: 1; transform: none; filter: none; }
+.tour-dots { display: flex; gap: 8px; }
+.tour-dots i { position: relative; flex: 1; height: 3px; border-radius: 2px; background: var(--line2); overflow: hidden; }
+.tour-dots i::after { content: ""; position: absolute; inset: 0; background: var(--accent); transform-origin: 0 50%; transform: scaleX(var(--p, 0)); }
+@media (min-width: 1001px) {
+  .tour { padding: 40px 0 60px; }
+  .tour-in { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); column-gap: clamp(48px, 6vw, 96px); }
+  .tour-in > .row { grid-column: 1; display: flex; flex-direction: column; justify-content: center; min-height: 86vh; padding: 0; }
+  .tour-in > .row > .shot { display: none; }
+  .tour-in > .row-flip .row-text { order: 0; }
+  .tour-in > .row.reveal .row-text { transform: none; transition: opacity .6s cubic-bezier(.2,.7,.2,1); }
+  .tour-in > .row.in:not(.on) .row-text { opacity: .2; }
+  .tour-in > .row:not(.on) .ticks li { opacity: 0; transform: translateX(-10px); transition-delay: 0s; }
+  .tour-in > .row.on .ticks li { opacity: 1; transform: none; }
+  .tour-in > .row.on .ticks li:nth-child(2) { transition-delay: .12s; } .tour-in > .row.on .ticks li:nth-child(3) { transition-delay: .24s; }
+  .tour-screen { display: flex; flex-direction: column; justify-content: center; gap: 24px; grid-column: 2; grid-row: 1 / span 4; position: sticky; top: 0; height: 100vh; }
+}
+
+/* the footer's wordmark: each letter its own light */
+@property --hot { syntax: "<number>"; inherits: true; initial-value: 0; }
+.foot-mark { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: inherit; }
+.foot-mark .fl { display: inline-block; transition: --hot .5s cubic-bezier(.2,.7,.2,1);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) calc(var(--hot) * 85%), color-mix(in srgb, var(--fg) 16%, transparent)) 0%, transparent 82%);
+  -webkit-background-clip: text; background-clip: text; color: transparent; transform: translateY(calc(var(--hot) * -9%)); }
+
+@media (prefers-reduced-motion: reduce) {
+  .nav, .dl.mine::after { animation: none; }
+  .aura { display: none; }
+  .tour-frame, .tour-frame img, .mani .fw, .foot-mark .fl, .card, .dl { transition: none; }
+}

@@ -17,6 +17,7 @@ window.ST_I18N.id = {
  "facts.zero": "iklan, telemetri, atau server milik kami",
  "facts.langs": "bahasa",
  "facts.native": "tampilan native, tanpa web view",
+ "m.text": "Tanpa iklan. Tanpa telemetri. Bukan halaman web di dalam jendela. Setiap piksel digambar secara native, setiap lagu cukup sekali klik, dan semua yang kamu putar tetap di perangkatmu sendiri.",
  "t1.tag": "Katalog",
  "t1.title": "Tak punya akun? Tetap lengkap.",
  "t1.body": "Cari lagu, album, artis, playlist, podcast, dan profil, lengkap dengan kartu hasil teratas dan hasil yang langsung diperbarui saat kamu mengetik. Tanpa akun Spotify, seluruh katalog YouTube Music tersedia, dan setiap lagu terkunci ke rekaman yang tepat itu.",

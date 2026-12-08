@@ -21,6 +21,7 @@ window.ST_I18N.zh = {
  "facts.zero": "广告、遥测、自有服务器",
  "facts.langs": "支持的语言",
  "facts.native": "原生绘制，无 WebView",
+ "m.text": "没有广告。没有遥测。也不是套在窗口里的网页。每个像素都原生绘制，每首歌一键即播，你听的一切都只留在你自己的设备上。",
  "new.tag": "0.17 新功能",
  "new.title": "现在，也能装进口袋。",
  "n1.t": "ShadeTube Android 版",

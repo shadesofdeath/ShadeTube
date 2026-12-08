@@ -147,8 +147,25 @@
     root.style.setProperty("--accent", c);
     doc.querySelectorAll(".sw").forEach(function (b) { b.classList.toggle("on", b.dataset.accent === c); });
   }
+  // A new accent spreads from the swatch as a circle (View Transitions); without them, or with reduce motion, the
+  // registered --accent fades over the page instead.
   doc.querySelectorAll(".sw").forEach(function (b) {
-    b.addEventListener("click", function () { setAccent(b.dataset.accent); store.set("st-accent", b.dataset.accent); });
+    b.addEventListener("click", function () {
+      var c = b.dataset.accent;
+      store.set("st-accent", c);
+      var calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (!doc.startViewTransition || calm || b.classList.contains("on")) return setAccent(c);
+      var r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+      var end = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+      root.classList.add("vt");
+      var done = function () { root.classList.remove("vt"); };
+      var vt = doc.startViewTransition(function () { setAccent(c); });
+      vt.ready.then(function () {
+        root.animate({ clipPath: ["circle(0px at " + x + "px " + y + "px)", "circle(" + end + "px at " + x + "px " + y + "px)"] },
+                     { duration: 950, easing: "cubic-bezier(.2,.7,.2,1)", pseudoElement: "::view-transition-new(root)" });
+      }, done);
+      vt.finished.then(done, done);
+    });
   });
   var savedAccent = store.get("st-accent");
   if (savedAccent && doc.querySelector('.sw[data-accent="' + savedAccent + '"]')) setAccent(savedAccent);

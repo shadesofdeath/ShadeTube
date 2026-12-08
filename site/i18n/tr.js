@@ -17,6 +17,7 @@ window.ST_I18N.tr = {
  "facts.zero": "reklam, telemetri ya da bize ait sunucu",
  "facts.langs": "dil",
  "facts.native": "yerel çizim, web görünümü yok",
+ "m.text": "Reklam yok. Telemetri yok. Pencereye gömülmüş bir web sayfası da yok. Her piksel yerel olarak çiziliyor, her şarkı bir tık uzağında ve dinlediğin her şey kendi cihazında kalıyor.",
  "t1.tag": "Katalog",
  "t1.title": "Hesabın yok mu? Yine de her şey var.",
  "t1.body": "Şarkı, albüm, sanatçı, çalma listesi, podcast ve profil ara; en iyi sonuç kartı ve yazarken güncellenen sonuçlarla. Spotify hesabın yoksa YouTube Music kataloğunun tamamı önünde, her şarkı da tam o kayda sabitlenir.",
