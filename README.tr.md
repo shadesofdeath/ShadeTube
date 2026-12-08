@@ -5,7 +5,7 @@
 # ShadeTube
 
 **Spotify kitaplığın, YouTube'dan çalan sesle — Windows, Linux, macOS ve Android için hızlı, yerel bir uygulamada.**<br/>
-Reklam yok. Premium yok. Electron yok. Sıfırdan C++ ile yazılmış, yaklaşık 20 MB'lık tek bir exe.
+Electron yok, telemetri yok. Sıfırdan C++ ile yazılmış, yaklaşık 20 MB'lık tek bir exe.
 
 [![Sürüm](https://img.shields.io/github/v/release/shadesofdeath/ShadeTube?style=flat-square&color=DDFF47&labelColor=0F0D0B&label=s%C3%BCr%C3%BCm)](https://github.com/shadesofdeath/ShadeTube/releases/latest)
 [![İndirme](https://img.shields.io/github/downloads/shadesofdeath/ShadeTube/total?style=flat-square&color=DDFF47&labelColor=0F0D0B&label=indirme)](https://github.com/shadesofdeath/ShadeTube/releases)
@@ -67,9 +67,9 @@ tamamı Direct2D ile çizilir, anında açılır ve hafif kalır.
 - 🔄 **Liste içe / dışa aktarma** — her listeyi, Beğenilen Şarkılar'ı, bir albümü ya da sırayı M3U8, CSV (Excel),
   XSPF veya JSON olarak kaydet; M3U, XSPF, Exportify / TuneMyMusic / Soundiiz CSV'si ya da bir YouTube / YouTube
   Music listesi bağlantısı kendi listen olarak içe aktarılır.
-- 🚫 **Reklam ve Premium yok** — ses YouTube'dan, otomatik eşleşmeyle gelir; yanlışsa "Yanlış eşleşme?" ile başka
+- 🎧 **Ses YouTube'dan** — otomatik eşleşmeyle gelir; yanlışsa "Yanlış eşleşme?" ile başka
   bir video seçersin (önerilerden, istediğin bir aramadan ya da yapıştırdığın bir YouTube bağlantısından).
-- ✨ **Akıllı karıştırma ve Geliştir** — Spotify Premium'un önerileri ücretsiz: akıllı karıştırma sıraya uyan şarkıları
+- ✨ **Akıllı karıştırma ve Geliştir** — dinlediklerine uyan öneriler: akıllı karıştırma sıraya uyan şarkıları
   karıştırır (Spotify listelerinde ve Beğenilen Şarkılar'da Spotify'ın kendi akıllı karıştırma önerileri), Geliştir onları çalma listesinin arasına ekler; beğendiğini tek tıkla listeye kat.
 - 📻 **Radyo ve sonsuz çalma** — şarkıdan, sanatçıdan, albümden ya da listeden radyo başlat; sıra bitince benzer
   şarkılarla devam eder.

@@ -5,7 +5,7 @@
 # ShadeTube
 
 **Your Spotify library, played from YouTube — in a fast, native app for Windows, Linux, macOS and Android.**<br/>
-No ads. No Premium. No Electron. One ~20 MB exe, written from scratch in C++.
+No Electron, no telemetry. One ~20 MB exe, written from scratch in C++.
 
 [![Release](https://img.shields.io/github/v/release/shadesofdeath/ShadeTube?style=flat-square&color=DDFF47&labelColor=0F0D0B)](https://github.com/shadesofdeath/ShadeTube/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/shadesofdeath/ShadeTube/total?style=flat-square&color=DDFF47&labelColor=0F0D0B)](https://github.com/shadesofdeath/ShadeTube/releases)
@@ -67,9 +67,9 @@ the whole UI is drawn with Direct2D, so it starts instantly and stays light.
 - 🔄 **Import & export playlists** — save any playlist, Liked Songs, an album or the queue as M3U8, CSV (Excel),
   XSPF or JSON; import M3U, XSPF, CSV from Exportify / TuneMyMusic / Soundiiz, or a YouTube / YouTube Music
   playlist link, as a playlist of your own.
-- 🚫 **No ads, no Premium** — audio comes from YouTube, matched automatically; pick another video with
+- 🎧 **Audio from YouTube** — matched automatically; pick another video with
   "Wrong match?" if one is off (its suggestions, any search or a pasted YouTube link).
-- ✨ **Smart shuffle & Enhance** — Spotify Premium's recommendations for free: smart shuffle mixes songs that fit into
+- ✨ **Smart shuffle & Enhance** — recommendations that fit what you play: smart shuffle mixes songs that fit into
   the queue (on Spotify playlists and Liked Songs, Spotify's own smart shuffle picks), Enhance mixes them into a
   playlist; add one for real with a click.
 - 🧠 **Learning recommendations** — a small model learns on your PC from how you listen (the songs you finish, skip,
