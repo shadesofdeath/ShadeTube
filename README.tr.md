@@ -4,7 +4,7 @@
 
 # ShadeTube
 
-**Spotify kitaplığın, YouTube'dan çalan sesle — Windows, Linux ve macOS için hızlı, yerel bir uygulamada.**<br/>
+**Spotify kitaplığın, YouTube'dan çalan sesle — Windows, Linux, macOS ve Android için hızlı, yerel bir uygulamada.**<br/>
 Reklam yok. Premium yok. Electron yok. Sıfırdan C++ ile yazılmış, yaklaşık 20 MB'lık tek bir exe.
 
 [![Sürüm](https://img.shields.io/github/v/release/shadesofdeath/ShadeTube?style=flat-square&color=DDFF47&labelColor=0F0D0B&label=s%C3%BCr%C3%BCm)](https://github.com/shadesofdeath/ShadeTube/releases/latest)
@@ -12,6 +12,7 @@ Reklam yok. Premium yok. Electron yok. Sıfırdan C++ ile yazılmış, yaklaşı
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-DDFF47?style=flat-square&labelColor=0F0D0B)](#-indir)
 [![Linux](https://img.shields.io/badge/Linux-x86__64-DDFF47?style=flat-square&labelColor=0F0D0B)](#linux)
 [![macOS](https://img.shields.io/badge/macOS-Apple%20Silicon-DDFF47?style=flat-square&labelColor=0F0D0B)](#macos)
+[![Android](https://img.shields.io/badge/Android-arm64-DDFF47?style=flat-square&labelColor=0F0D0B)](#android)
 [![Lisans](https://img.shields.io/badge/lisans-BSD--4--Clause-DDFF47?style=flat-square&labelColor=0F0D0B)](LICENSE)
 [![Bir kahve ısmarla](https://img.shields.io/badge/Bir%20kahve%20%C4%B1smarla-destek%20ol-DDFF47?style=flat-square&logo=buymeacoffee&logoColor=DDFF47&labelColor=0F0D0B)](https://buymeacoffee.com/berkayay)
 
@@ -44,7 +45,8 @@ tamamı Direct2D ile çizilir, anında açılır ve hafif kalır.
   yöneteceğine oturum sahibi karar verir. Podcast bölümleri ve radyo istasyonları da paylaşılır; oturum yeniden
   başlatmada sürer.
 - 📱 **Telefondan kumanda** — QR kodu tara, aynı Wi-Fi'daki telefonunun tarayıcısından ShadeTube'u yönet: çalma, ses,
-  sıra, arama, kitaplığın. Hiçbir şey yüklemen gerekmez.
+  sıra, arama, kitaplığın. Hiçbir şey yüklemen gerekmez; **Bu tarayıcıda çal** ise sekmeyi kendi başına bir oynatıcı
+  yapar (web oynatıcı, kısa bir kodla eşleşir).
 - 📺 **Cihazda çal** — Chromecast'te, Google / Nest hoparlörde, Android TV'de, DLNA TV ya da alıcıda veya Sonos
   hoparlörde çal; ShadeTube kumanda olarak kalır (kuyruk, ileri sarma, ses, sözler), "Bu bilgisayar" çalmayı aynı
   saniyeden geri getirir.
@@ -79,7 +81,8 @@ tamamı Direct2D ile çizilir, anında açılır ve hafif kalır.
 - 🎚️ **Ses** — hazır ayarlı 10 bantlı ekolayzer, akıllı şarkı geçişi (albümler kesintisiz kalır, sessiz bitişler
   atlanır), her şarkıyı aynı seviyede çalan ses dengeleme, tonu bozmadan çalma hızı ve çıkış aygıtı seçimi.
   YouTube'un en iyi sesini (Opus) ShadeTube kendisi çözer; isteğe bağlı WASAPI özel modu her şarkıyı kendi örnekleme
-  hızında çalar. Oynatıcı çubuğundaki bir rozet çalanın kodek ve bit hızını gösterir.
+  hızında çalar. YouTube Premium hesabı ve YouTube Music girişiyle **Maksimum** kalite Premium'un 256 kbps sesini
+  çalar. Oynatıcı çubuğundaki bir rozet çalanın kodek ve bit hızını gösterir.
 - 🔀 **AutoMix** — şarkılar bir DJ miksi gibi birbirine akar: vuruşlar, ölçüler ve cümleler bulunur, sonraki
   şarkının temposu perdesi değişmeden eşlenir, bas hatları güçlü vuruşta yer değiştirir.
 - 🎧 **Kulaklık düzeltmesi** — kulaklığını AutoEq veritabanından (binlerce model) seç ya da ParametricEQ / Equalizer
@@ -126,9 +129,10 @@ tamamı Direct2D ile çizilir, anında açılır ve hafif kalır.
 - 🪟 **Windows'a tam uyum** — medya tuşları ve kilit ekranı kontrolleri, görev çubuğu düğmeleri ve ilerlemesi,
   üç boyutlu mini oynatıcı (şerit, kare kapak, sözlü geniş), sistem tepsisi, koyu / açık / sistem teması, Windows ile başlatma (istersen tepside).
 - 🎨 **Sana göre görünüm** — tema stüdyosu (AMOLED, Kuzey, Sepya, Grafit, Pastel, Kar ya da kendi teman; renk
-  seçici, köşe stili ve yüklü her yazı tipi; temalar dışa / içe aktarılır); vurgu rengi kapağa uyar (başlık çubuğu, görev çubuğu ve tepsi ikonları da); genişliği
+  seçici, köşe yuvarlaklığı ve yüklü her yazı tipi; temalar dışa / içe aktarılır); vurgu rengi kapağa uyar (başlık çubuğu, görev çubuğu ve tepsi ikonları da); genişliği
   ayarlanan ya da ikon şeridine daralan kenar çubuğu (Ctrl+B), %80–150 arayüz ölçeği (Ctrl + / −), sıkı şarkı
-  listeleri, her yerde akıcı kaydırma ve isteğe bağlı Windows 11 Mica arka planı.
+  listeleri, her yerde akıcı kaydırma, müzik çalarken vurgu renginde bir kenar ışığı ve isteğe bağlı Windows 11 Mica
+  arka planı.
 - 🏠 **Ana sayfayı düzenle** — Ana sayfanın raflarını sırala ve gizle; albüm, liste ya da sanatçıları en üste sabitle.
 - ⌨️ **Klavyeyle her şey** — her şeye ulaşan komut paleti (Ctrl+K), tam klavye desteği, değiştirilebilir kısayollar
   ve uygulama arka plandayken de çalışan isteğe bağlı genel kısayollar.
@@ -247,6 +251,18 @@ katkısıdır.
 Kendin derlemek için gereken Homebrew paketleri ve derleme adımları [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#macos)'de,
 neyin nasıl çalıştığı [3.88](docs/DEVELOPMENT.md#388-macos-port)'de.
 
+### Android
+
+ShadeTube, 64 bit ARM (arm64) telefonlarda Android 10 ve sonrasında çalışır: telefona uyan düzeniyle (alt gezinme,
+dokunma hareketleri) aynı uygulama. Telefonundan [son sürümü](https://github.com/shadesofdeath/ShadeTube/releases/latest)
+aç, **`ShadeTube-<sürüm>-android.apk`** dosyasını (`.sha256`'sıyla) indir ve aç. İlk seferde Android, tarayıcının ya
+da dosya yöneticinin uygulama yükleyip yükleyemeyeceğini sorar: izin ver, sonra **Yükle**'ye dokun.
+
+ShadeTube yeni sürüm çıkınca haber verir ve uygulamanın içinden kurar; Android onay ister (ilk seferde ShadeTube'un
+uygulama yüklemesine izin vermeni de). Android'de olmayanlar: mini oynatıcı ve öbür pencereler, yayınlama (cast),
+telefondan kumanda (uygulama zaten telefonda), çıkış aygıtı seçimi, masaüstü bildirimleri (medya bildirimi çalışır),
+Discord durumu, dosya pencereleri ve sistem sesinden şarkı tanıma (mikrofon çalışır).
+
 ## ❓ SSS
 
 **Spotify Premium gerekir mi?** Hayır. Spotify kitaplığını ve bilgileri verir; ses YouTube'dan çalar.
@@ -340,9 +356,11 @@ Ayrıntılar: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Koda katkı veren herkese teşekkürler: [@andrsrjld](https://github.com/andrsrjld) (Linux giriş düzeltmesi),
 [@BlackSoul1337](https://github.com/BlackSoul1337) (karıştırma düğmesi düzeltmesi, Spotify'ın kendi akıllı karıştırma
-önerileri), [@bastiman85](https://github.com/bastiman85) (macOS sürümü ve indirmesi, IPv4 / IPv6 yeniden denemeleri)
-ve [@deDannyHH](https://github.com/deDannyHH) (kalite rozeti, düz ilerleme çubuğu ve YouTube Music geçmişini gerçek
-bir hesapla denemesi). Hataları ve fikirleri
+önerileri), [@bastiman85](https://github.com/bastiman85) (macOS sürümü ve indirmesi, IPv4 / IPv6 yeniden denemeleri, web
+oynatıcı), [@deDannyHH](https://github.com/deDannyHH) (Maksimum ses kalitesi, kalite rozeti, düz ilerleme çubuğu,
+arka planda grafiklerin bırakılması ve YouTube Music geçmişini gerçek bir hesapla denemesi),
+[@aziz-mokni](https://github.com/aziz-mokni) (Android sürümü) ve [@lucasdmarshall](https://github.com/lucasdmarshall)
+(öğrenen öneriler). Hataları ve fikirleri
 [issue'larda](https://github.com/shadesofdeath/ShadeTube/issues) bildiren herkese de teşekkürler. Tüm katkıda
 bulunanlar: [contributors](https://github.com/shadesofdeath/ShadeTube/graphs/contributors).
 

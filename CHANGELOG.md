@@ -2,19 +2,54 @@
 
 All notable changes to ShadeTube, newest first.
 
-## Unreleased
+## 0.17.0 — 2026-12-08
 
-- **New: Simplified Chinese (简体中文).** The whole interface, dates and the world map's country names (#54). It is
-  picked on its own when Windows is in Chinese, or in **Settings → Appearance → Language**.
-- **Fixed: a proxy server typed into the two fields wasn't saved** (#55). A host in the first field and a port in the
-  second were refused since 0.13.0; only `host:port` in the first field worked. They are saved now, and the fields
-  apply when you leave them, not only with Enter or *Test connection*.
+- **New: ShadeTube for Android** (arm64, Android 10 or newer): `ShadeTube-0.17.0-android.apk` on the releases page.
+  The same app with a phone layout (bottom navigation, touch gestures), drawn by Skia on the GPU. It tells you when a
+  new version is out and installs it from inside the app. By [@aziz-mokni](https://github.com/aziz-mokni)
+  ([#41](https://github.com/shadesofdeath/ShadeTube/pull/41), [#2](https://github.com/shadesofdeath/ShadeTube/issues/2)).
+- **New: Max audio quality.** With the YouTube Music sign-in and a YouTube Premium account, **Settings → Playback →
+  Audio quality → Max** plays Premium's 256 kbps audio (AAC / Opus) where a song has it; without them Max plays what
+  High plays. By [@deDannyHH](https://github.com/deDannyHH) ([#39](https://github.com/shadesofdeath/ShadeTube/pull/39),
+  [#20](https://github.com/shadesofdeath/ShadeTube/issues/20)).
+- **New: a web player.** The phone remote's page has **Play in this browser**: the browser tab becomes a device you
+  can play on, so you can listen on another computer or a phone. Pairing takes a short 8-character code. By
+  [@bastiman85](https://github.com/bastiman85) ([#47](https://github.com/shadesofdeath/ShadeTube/pull/47),
+  [#42](https://github.com/shadesofdeath/ShadeTube/issues/42)).
 - **New: learning recommendations.** A small model learns on your PC from how you listen: the songs you play to the
   end, skip, like and block, the songs you play together and at what time of day. Smart shuffle, endless playback,
   radio and stations order their songs by it, so the ones that fit you and what you're playing now come first, with
   a few new ones to try. Right-click a picked song to see why it was chosen. Nothing is sent anywhere, it learns
   nothing in a private session, and **Settings → Playback → Learning recommendations** turns it off or resets what it
-  learned.
+  learned. By [@lucasdmarshall](https://github.com/lucasdmarshall) ([#48](https://github.com/shadesofdeath/ShadeTube/pull/48)).
+- **New: Simplified Chinese (简体中文).** The whole interface, dates and the world map's country names
+  ([#54](https://github.com/shadesofdeath/ShadeTube/issues/54)). It is picked on its own when Windows is in Chinese,
+  or in **Settings → Appearance → Language**.
+- **New: edge light.** While music plays, a soft light in the accent color travels slowly round the main window's
+  edge. **Settings → Appearance → Edge light** turns it off; it also rests with reduced motion, in full screen and
+  while the window is hidden.
+- **New: corner roundness.** One slider (0 to 16 px) in **Settings → Appearance** replaces Sharp / Default / Round
+  and rounds the windows' own corners too: on Windows 11 the main window's corners were square.
+- **Fixed: a proxy server typed into the two fields wasn't saved**
+  ([#55](https://github.com/shadesofdeath/ShadeTube/issues/55)). A host in the first field and a port in the second
+  were refused since 0.13.0; only `host:port` in the first field worked. They are saved now, and the fields apply
+  when you leave them, not only with Enter or *Test connection*.
+- **Fixed: "Wrong match?" on a downloaded song** kept playing the old file: it is downloaded again from the picked
+  video. A next song already prepared is prepared again, and a remix in the title now matches that remix
+  ([#46](https://github.com/shadesofdeath/ShadeTube/issues/46)).
+- **Fixed: Listen together.** Guests follow the host's "Wrong match?" pick without rejoining, and songs added by
+  anyone play in the order they were added ([#45](https://github.com/shadesofdeath/ShadeTube/issues/45)).
+- **Fixed: sorting a long playlist** sorted only the rows loaded so far; it now covers the whole list and is kept
+  per playlist. YouTube Music playlists from the cache no longer repeat from row 101
+  ([#43](https://github.com/shadesofdeath/ShadeTube/issues/43)).
+- **Fixed: local files' folder art** is found whatever its case and under more names (`Cover.JPG`, `AlbumArt_*`,
+  `portada`, `carátula`, `.webp`), else the folder's only picture. Reported by
+  [@LosTomobri](https://github.com/LosTomobri) ([#44](https://github.com/shadesofdeath/ShadeTube/issues/44)).
+- **Fixed: Search's top result card** fits a two-line title above its play button
+  ([#22](https://github.com/shadesofdeath/ShadeTube/issues/22)).
+- **Linux, macOS and Android** use less CPU while ShadeTube is in the background: the graphics are released once
+  instead of every 2 seconds. By [@deDannyHH](https://github.com/deDannyHH)
+  ([#53](https://github.com/shadesofdeath/ShadeTube/pull/53)).
 
 ## 0.16.0 — 2026-12-05
 

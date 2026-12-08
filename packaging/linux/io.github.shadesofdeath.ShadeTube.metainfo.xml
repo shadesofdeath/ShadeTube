@@ -96,6 +96,14 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.17.0" date="2026-12-08">
+      <url>https://github.com/shadesofdeath/ShadeTube/releases/tag/v0.17.0</url>
+      <description>
+        <p>ShadeTube for Android; Max audio quality with YouTube Premium; a web player in the phone remote's browser
+          tab; learning recommendations; Simplified Chinese; an edge light and one corner roundness slider; fixes for
+          the proxy fields, "Wrong match?" on downloads, Listen together and sorting long playlists.</p>
+      </description>
+    </release>
     <release version="0.16.0" date="2026-12-05">
       <url>https://github.com/shadesofdeath/ShadeTube/releases/tag/v0.16.0</url>
       <description>

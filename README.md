@@ -4,7 +4,7 @@
 
 # ShadeTube
 
-**Your Spotify library, played from YouTube — in a fast, native app for Windows, Linux and macOS.**<br/>
+**Your Spotify library, played from YouTube — in a fast, native app for Windows, Linux, macOS and Android.**<br/>
 No ads. No Premium. No Electron. One ~20 MB exe, written from scratch in C++.
 
 [![Release](https://img.shields.io/github/v/release/shadesofdeath/ShadeTube?style=flat-square&color=DDFF47&labelColor=0F0D0B)](https://github.com/shadesofdeath/ShadeTube/releases/latest)
@@ -12,6 +12,7 @@ No ads. No Premium. No Electron. One ~20 MB exe, written from scratch in C++.
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-DDFF47?style=flat-square&labelColor=0F0D0B)](#-download)
 [![Linux](https://img.shields.io/badge/Linux-x86__64-DDFF47?style=flat-square&labelColor=0F0D0B)](#linux)
 [![macOS](https://img.shields.io/badge/macOS-Apple%20Silicon-DDFF47?style=flat-square&labelColor=0F0D0B)](#macos)
+[![Android](https://img.shields.io/badge/Android-arm64-DDFF47?style=flat-square&labelColor=0F0D0B)](#android)
 [![License](https://img.shields.io/badge/license-BSD--4--Clause-DDFF47?style=flat-square&labelColor=0F0D0B)](LICENSE)
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-support-DDFF47?style=flat-square&logo=buymeacoffee&logoColor=DDFF47&labelColor=0F0D0B)](https://buymeacoffee.com/berkayay)
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-DDFF47?style=flat-square&labelColor=0F0D0B)](docs/DEVELOPMENT.md)
@@ -44,7 +45,8 @@ the whole UI is drawn with Direct2D, so it starts instantly and stays light.
   without Spotify accounts and without a server of ours (end-to-end encrypted). Guests add songs; the host decides who
   controls playback. Podcast episodes and radio stations are shared too, and a session survives a restart.
 - 📱 **Phone remote** — scan a QR code and control ShadeTube from your phone's browser on the same Wi-Fi: playback,
-  volume, queue, search, your library. Nothing to install.
+  volume, queue, search, your library. Nothing to install, and **Play in this browser** makes the tab a player of its
+  own (the web player, paired with a short code).
 - 📺 **Cast to a device** — play on a Chromecast, a Google / Nest speaker, an Android TV, a DLNA TV or receiver,
   or a Sonos speaker; ShadeTube stays the remote (queue, seeking, volume, lyrics), and "This computer" brings
   playback back at the same second.
@@ -83,7 +85,8 @@ the whole UI is drawn with Direct2D, so it starts instantly and stays light.
 - 🎚️ **Sound** — a 10-band equalizer with presets, smart crossfade between songs (albums stay gapless, silent endings
   are skipped), volume normalization so every song plays at the same level, playback speed without a pitch change and
   a choice of output device. YouTube's best audio (Opus) is decoded by ShadeTube itself, and an optional WASAPI
-  exclusive mode plays each song at its own sample rate. A badge in the player bar shows the codec and bitrate.
+  exclusive mode plays each song at its own sample rate. With a YouTube Premium account and the YouTube Music sign-in,
+  **Max** quality plays Premium's 256 kbps audio. A badge in the player bar shows the codec and bitrate.
 - 🔀 **AutoMix** — songs flow into each other like a DJ mix: beats, bars and phrases are found, the next song's
   tempo is matched without a pitch change, and the basslines swap on a downbeat.
 - 🎧 **Headphone correction** — pick your headphones from the AutoEq database (thousands of models) or import a
@@ -128,9 +131,10 @@ the whole UI is drawn with Direct2D, so it starts instantly and stays light.
 - 🪟 **Made for Windows** — media keys and lock-screen controls, taskbar buttons and progress, a mini player in
   three sizes (strip, square cover, wide with lyrics), system tray, dark / light / system theme, start with Windows (optionally in the tray).
 - 🎨 **Make it yours** — a theme studio (AMOLED, Nordic, Sepia, Graphite, Pastel, Snow or your own, with a color
-  picker, corner style and any installed font; themes can be exported and imported); the accent color follows the album art (title bar, taskbar and tray icons too), a sidebar
+  picker, corner roundness and any installed font; themes can be exported and imported); the accent color follows the album art (title bar, taskbar and tray icons too), a sidebar
   you can resize or fold into an icon rail (Ctrl+B), interface scale from 80 to 150 % (Ctrl + / −), compact song lists,
-  smooth scrolling everywhere and an optional Windows 11 Mica background.
+  smooth scrolling everywhere, an edge light in the accent color while music plays and an optional Windows 11 Mica
+  background.
 - 🏠 **Customize Home** — reorder and hide Home's shelves and pin albums, playlists or artists to the top.
 - ⌨️ **Keyboard first** — a command palette (Ctrl+K) for everything, full keyboard navigation, shortcuts you can
   change and optional global hotkeys that work in the background.
@@ -249,6 +253,20 @@ folders. Not on macOS yet: a Developer ID signature, Intel Macs, and installing 
 To build it yourself, the Homebrew packages and the build steps are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#macos),
 what works and how in [3.88](docs/DEVELOPMENT.md#388-macos-port).
 
+### Android
+
+ShadeTube runs on Android 10 or newer on 64-bit ARM phones (arm64): the same app with a phone layout (bottom
+navigation, touch gestures). On your phone, open the
+[latest release](https://github.com/shadesofdeath/ShadeTube/releases/latest), download
+**`ShadeTube-<version>-android.apk`** (with its `.sha256`) and open it. The first time, Android asks whether your
+browser or file manager may install apps: allow it, then tap **Install**.
+
+ShadeTube tells you when a new version is out and installs it from inside the app; Android asks you to confirm (the
+first time also to allow installs from ShadeTube). Not on Android: the mini player and other windows, casting, the
+phone remote (the app is on the phone already), a choice of output device, desktop notifications (the media
+notification works), Discord presence, file dialogs, and song recognition from the system's sound (the microphone
+works).
+
 ## ❓ FAQ
 
 **Do I need Spotify Premium?** No. Spotify provides your library and metadata; the audio is streamed from YouTube.
@@ -343,9 +361,11 @@ See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Thanks to everyone who contributed code: [@andrsrjld](https://github.com/andrsrjld) (the Linux sign-in fix),
 [@BlackSoul1337](https://github.com/BlackSoul1337) (the shuffle button fix, Spotify's own smart shuffle picks),
-[@bastiman85](https://github.com/bastiman85) (the macOS port and its download, the IPv4 / IPv6 retries) and
-[@deDannyHH](https://github.com/deDannyHH) (the quality badge, the straight seek bar, and checking the YouTube Music
-history on a real account). Thanks also to everyone who reports bugs and ideas in the
+[@bastiman85](https://github.com/bastiman85) (the macOS port and its download, the IPv4 / IPv6 retries, the web
+player), [@deDannyHH](https://github.com/deDannyHH) (Max audio quality, the quality badge, the straight seek bar, the
+idle graphics release, and checking the YouTube Music history on a real account),
+[@aziz-mokni](https://github.com/aziz-mokni) (the Android port) and
+[@lucasdmarshall](https://github.com/lucasdmarshall) (learning recommendations). Thanks also to everyone who reports bugs and ideas in the
 [issues](https://github.com/shadesofdeath/ShadeTube/issues). See all
 [contributors](https://github.com/shadesofdeath/ShadeTube/graphs/contributors).
 
