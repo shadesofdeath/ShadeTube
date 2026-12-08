@@ -764,9 +764,9 @@ void Player::matchChanged(const std::string& trackId) {
 
 // Loudness normalisation (Settings::normalizeVolume) brings every track to Settings::loudnessTarget: YouTube reports a
 // stream's loudness against its -14 LUFS reference, local files carry ReplayGain (a gain to -18 LUFS). Without the
-// peak levels boosts stay modest (+6 dB, +8 dB at the loud target) and the engine's limiter catches their peaks.
+// peak levels boosts stay modest (+4 dB, +8 dB at the loud / very loud targets) and the engine's limiter catches their peaks.
 namespace {
-double maxBoostDb() { return Settings::get().loudnessTarget >= -12 ? 8.0 : 6.0; }
+double maxBoostDb() { return Settings::get().loudnessTarget >= -12 ? 8.0 : 4.0; }
 } // namespace
 
 audio::StreamSource Player::sourceFor(const Resolution& res, uint64_t tag, int64_t durationHint, bool keep) const {

@@ -537,7 +537,7 @@ gets `src/<module>/CMakeLists.txt`, links only what it uses and is added to this
   read by the decode thread before the decoder opens; Ogg files: `REPLAYGAIN_TRACK_GAIN`, or Opus' `R128_TRACK_GAIN` + 5 dB,
   from the comments the built-in decoder reads) plus `target + 18`; no tag = no gain. MP3 downloads carry the
   stream's loudness as a `REPLAYGAIN_TRACK_GAIN` TXXX frame (`-4 - loudnessDb`), so they play at the same level.
-  Without the peak levels, boosts are capped at +6 dB (+8 dB at the loud/YTM-web targets); cuts go down to -20 dB.
+  Without the peak levels, boosts are capped at +4 dB (+8 dB at the loud / very loud targets); cuts go down to -20 dB.
 - **Limiter** (`audio/Limiter`): the whole device block goes through a look-ahead peak limiter (-0.3 dBFS ceiling,
   5 ms look-ahead: the needed gain is min-filtered and averaged over the window, ~150 ms release) instead of hard
   clipping, so EQ boosts, normalisation boosts and hot masters are turned down without overshoot or clicks. Its delay
