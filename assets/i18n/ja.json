@@ -2853,7 +2853,7 @@
   "Sistem: Windows'un proxy ayarı. Kapalı: her zaman doğrudan. HTTP ya da SOCKS5 seçersen uygulamanın bütün bağlantıları (Spotify girişi ve birlikte dinle dahil) o sunucudan geçer; sunucuya ulaşılamazsa istekler doğrudan gitmez, başarısız olur. Yeniden başlatma gerekmez; açık bir Spotify giriş penceresi yeni ayarı yeniden açılınca kullanır.": "システム：Windows のプロキシ設定を使います。オフ：常に直接接続します。HTTP または SOCKS5 を選ぶと、アプリのすべての接続（Spotify へのログインや一緒に聴くを含む）がそのサーバーを経由します。サーバーに届かない場合、リクエストは直接接続に切り替わらず失敗します。再起動は不要です。開いている Spotify のログインウィンドウは、開き直すと新しい設定を使います。",
   "Sistem: http_proxy gibi ortam değişkenleri, yoksa masaüstünün proxy ayarı. Kapalı: her zaman doğrudan. HTTP ya da SOCKS5 seçersen uygulamanın bütün bağlantıları (Spotify girişi ve birlikte dinle dahil) o sunucudan geçer; sunucuya ulaşılamazsa istekler doğrudan gitmez, başarısız olur. Yeniden başlatma gerekmez; açık bir Spotify giriş penceresi yeni ayarı yeniden açılınca kullanır.": "システム：http_proxy などの環境変数を使い、なければデスクトップのプロキシ設定を使います。オフ：常に直接接続します。HTTP または SOCKS5 を選ぶと、アプリのすべての接続（Spotify へのログインや一緒に聴くを含む）がそのサーバーを経由します。サーバーに届かない場合、リクエストは直接接続に切り替わらず失敗します。再起動は不要です。開いている Spotify のログインウィンドウは、開き直すと新しい設定を使います。",
   "Sunucu": "サーバー",
-  "Proxy sunucusunun adı ya da IP adresi ve portu. Enter'a basınca ya da bağlantıyı test edince hemen geçerli olur.": "プロキシサーバーの名前または IP アドレスとポート。Enter キーを押すか接続をテストすると適用されます。",
+  "Proxy sunucusunun adı ya da IP adresi ve portu. Alandan çıkınca, Enter'a basınca ya da bağlantıyı test edince geçerli olur.": "プロキシサーバーの名前または IP アドレスとポート。入力欄から離れるか、Enter キーを押すか、接続をテストすると適用されます。",
   "Adlar sunucuda çözülür: bu bilgisayar DNS sorgusu yapmaz.": "名前はサーバー側で解決されます。この PC は DNS 問い合わせを行いません。",
   "Sunucu adı ya da IP": "サーバー名または IP",
   "Kullanıcı adı ve şifre": "ユーザー名とパスワード",

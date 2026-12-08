@@ -28,6 +28,8 @@ public:
     std::function<void(const std::wstring&)> onSubmit;
     std::function<void()> onEscape;
     std::function<bool(const KeyEvent&)> onKey;   // e.g. arrow keys for suggestion lists
+    // Focus moved to another widget or went away (not when the box itself is destroyed: its page is going).
+    std::function<void()> onBlur;
 
     // Replaces the text from code (a new baseline: the undo history starts over).
     void setText(std::wstring text, bool notify = false);

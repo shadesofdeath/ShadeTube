@@ -131,6 +131,7 @@ void TextBox::onFocusChanged(bool f) {
     history_.close();
     if (!f) anchor_ = caret_;
     invalidate();
+    if (!f && onBlur) onBlur();   // last: it may change this box's text
 }
 
 void TextBox::changed() {

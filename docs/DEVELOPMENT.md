@@ -4525,8 +4525,14 @@ startup apply and the failure toasts.
   `proxyUser`, `proxyBypassLocal`; the password DPAPI-encrypted (this Windows user) in `proxy.dat` in the profile, like
   the Spotify cookie. It is never logged; the log names the mode, the server and "with a user name". The mode and the
   toggle apply as they change; the text fields on Enter or with the test (the button reads *Uygula ve test et* while
-  they are edited), so typing a host doesn't reconnect the app on every key. A pasted `socks5://host:1080` or
-  `host:port` is split into the two fields. Applied at startup before the first request (`main.cpp`).
+  they are edited), so typing a host doesn't reconnect the app on every key. They also apply, silently and only once
+  the server is valid, when a field loses focus (`TextBox::onBlur`) and when the page goes away edited: another page,
+  the rebuild after a mode switch (the draft's destructor, from the text it mirrors, the widgets being gone), the app
+  closing (a `persistHooks` entry, before settings.json is written). The port field is `parseAuthority()`'s default
+  port for a host typed alone: from 0.13.0 to 0.16.0 it wasn't, so a host and a port typed into the two fields (the
+  usual way) were refused as invalid and never saved; only `host:port` in the first field worked (#55). A pasted
+  `socks5://host:1080` or `host:port` is split into the two fields; a port in the second field wins. Applied at
+  startup before the first request (`main.cpp`).
 - **A session per kind**: WinHTTP refuses `WINHTTP_OPTION_PROXY` on automatic-proxy sessions and their requests
   (error 12011), so the way is fixed when a session opens. `proxy::openSession(agent, flags)` opens one for the current
   kind: *Automatic* (Sistem; `DEFAULT_PROXY` before Windows 8.1), *None* (Kapalı) or *Bridge* (`NAMED_PROXY

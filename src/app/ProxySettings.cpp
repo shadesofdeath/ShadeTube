@@ -1,9 +1,11 @@
 // Ayarlar › Bağlantılar › Proxy (core/Proxy): Sistem / Kapalı / HTTP / SOCKS5, the server, an optional user name and
 // password, "Yerel adresleri atla" and a connection test. Everything applies at once (core/Proxy picks the session per
-// request; streams and listen together reconnect): the mode and the toggle as they change, the text fields on Enter
-// or with the test (typing a host or a port must not reconnect the app on every key).
+// request; streams and listen together reconnect): the mode and the toggle as they change, the text fields on Enter,
+// with the test, when they lose focus and when the page goes away (typing a host or a port must not reconnect the app
+// on every key).
 #include "app/ProxySettings.h"
 
+#include "app/AppContext.h"
 #include "app/SettingsWidgets.h"
 #include "core/Async.h"
 #include "core/Dispatcher.h"
@@ -31,6 +33,7 @@
 #include <iterator>
 #include <memory>
 #include <optional>
+#include <utility>
 #include <string>
 
 
@@ -63,14 +66,16 @@ std::string readPassword() {
 }
 
 // Overwrites a password in memory before it is dropped.
-void wipe(std::string& s) {
-    if (s.empty()) return;
+void wipeBytes(void* p, size_t n) {
+    if (n == 0) return;
 #ifdef _WIN32
-    SecureZeroMemory(s.data(), s.size());
+    SecureZeroMemory(p, n);
 #else
-    explicit_bzero(s.data(), s.size());
+    explicit_bzero(p, n);
 #endif
 }
+void wipe(std::string& s) { wipeBytes(s.data(), s.size()); }
+void wipe(std::wstring& s) { wipeBytes(s.data(), s.size() * sizeof(wchar_t)); }
 
 // Empty: the file goes.
 bool writePassword(const std::string& secret) {
@@ -145,7 +150,72 @@ public:
     Lifetime life;
 };
 
-// The text fields as typed and not yet applied.
+// The server typed in the two fields; nothing when it isn't valid. A pasted URL's scheme goes ("socks5://host:1080"),
+// and "host:port" typed in the first field fills both.
+std::optional<proxy::Target> parseServer(const std::wstring& hostText, const std::wstring& portText) {
+    std::string h = toUtf8(hostText);
+    h.erase(0, h.find_first_not_of(" \t"));
+    while (!h.empty() && (h.back() == ' ' || h.back() == '\t' || h.back() == '/')) h.pop_back();
+    for (const char* scheme : {"http://", "https://", "socks5h://", "socks5://", "socks://"})
+#ifdef _WIN32
+        if (const size_t n = std::strlen(scheme); h.size() > n && _strnicmp(h.c_str(), scheme, n) == 0) {
+#else
+        if (const size_t n = std::strlen(scheme); h.size() > n && strncasecmp(h.c_str(), scheme, n) == 0) {
+#endif
+            h.erase(0, n);
+            break;
+        }
+    std::string p = toUtf8(portText);
+    std::erase_if(p, [](char ch) { return ch == ' ' || ch == '\t'; });
+    uint16_t fieldPort = 0;
+    if (!p.empty()) {
+        const bool digits = p.size() <= 5 && std::all_of(p.begin(), p.end(), [](char ch) { return ch >= '0' && ch <= '9'; });
+        const int n = digits ? std::stoi(p) : 0;
+        if (n < 1 || n > 65535) return std::nullopt;
+        fieldPort = static_cast<uint16_t>(n);
+    }
+    // The port field is the default for a host typed alone: parseAuthority() refuses a bare host without one, which
+    // turned away every server typed into the two fields, the usual way, since the rows came in 0.13.0 (#55).
+    auto target = proxy::parseAuthority(h, fieldPort);
+    if (!target) return std::nullopt;   // also "host" alone with the port field empty
+    if (fieldPort) target->port = fieldPort;   // the port field wins over a "host:port" typed in the first
+    return target;
+}
+
+std::string trimmedUser(const std::wstring& text) {
+    std::string u = toUtf8(text);
+    u.erase(0, u.find_first_not_of(" \t"));
+    while (!u.empty() && (u.back() == ' ' || u.back() == '\t')) u.pop_back();
+    return u;
+}
+
+// Saves a server with its user name and password (an empty password typed keeps the saved one) and applies it, now
+// or (`later`) on the next turn of the UI loop. False: the password could not be written.
+bool commit(const proxy::Target& target, const std::string& user, const std::wstring& typedPassword, bool later) {
+    std::string typed = toUtf8(typedPassword);
+    std::string pw = user.empty() ? std::string() : (typed.empty() ? savedPassword() : typed);
+    wipe(typed);
+    if (pw != savedPassword()) {
+        if (!writePassword(pw)) {
+            wipe(pw);
+            return false;
+        }
+        savedPassword() = pw;
+    }
+    wipe(pw);
+    auto& s = Settings::get();
+    s.proxyHost = target.host;
+    s.proxyPort = target.port;
+    s.proxyUser = user;
+    s.markDirty();
+    if (later) Dispatcher::post([] { applySettings(); });
+    else applySettings();
+    return true;
+}
+
+// The text fields as typed and not yet applied. They apply on Enter, with the test, when they lose focus and when the
+// page goes away with them edited (another page, a rebuild after a mode switch, the app closing): a server typed
+// and left without Enter was lost before (#55). Only a valid server applies without Enter or the test, silently.
 struct Draft {
     ui::TextBox* host = nullptr;
     ui::TextBox* port = nullptr;
@@ -154,6 +224,13 @@ struct Draft {
     ui::Button* test = nullptr;
     TestRow* testRow = nullptr;
     bool dirty = false;
+    // The fields' text as typed (setText() doesn't notify): what the page saves when it goes, its widgets gone by then.
+    std::wstring hostText, portText, userText, passwordText;
+
+    ~Draft() {
+        saveTyped(/*later=*/true);
+        wipe(passwordText);
+    }
 
     void markDirty() {
         if (dirty) return;
@@ -162,63 +239,43 @@ struct Draft {
         testRow->requestLayout();
     }
 
+    // Without the widgets (the page is going): saves a valid edited server, silently.
+    void saveTyped(bool later) {
+        if (!dirty) return;
+        if (auto target = parseServer(hostText, portText); target && commit(*target, trimmedUser(userText), passwordText, later)) {
+            dirty = false;
+            ST_LOG_INFO(kTag, "{}", "the edited proxy server was saved as the page went");
+        }
+    }
+
+    // A field lost focus: applies an edited server once it is valid, silently (half typed: nothing yet).
+    void applyIfValid() {
+        if (dirty && parseServer(hostText, portText)) apply(false);
+    }
+
     // Saves and applies the fields. `report`: a toast for invalid input or for the change itself. False: invalid.
     bool apply(bool report) {
-        std::string h = toUtf8(host->text());
-        h.erase(0, h.find_first_not_of(" \t"));
-        while (!h.empty() && (h.back() == ' ' || h.back() == '\t' || h.back() == '/')) h.pop_back();
-        // A pasted URL: its scheme goes ("socks5://host:1080").
-        for (const char* scheme : {"http://", "https://", "socks5h://", "socks5://", "socks://"})
-#ifdef _WIN32
-            if (const size_t n = std::strlen(scheme); h.size() > n && _strnicmp(h.c_str(), scheme, n) == 0) {
-#else
-            if (const size_t n = std::strlen(scheme); h.size() > n && strncasecmp(h.c_str(), scheme, n) == 0) {
-#endif
-                h.erase(0, n);
-                break;
-            }
-        std::string p = toUtf8(port->text());
-        std::erase_if(p, [](char ch) { return ch == ' ' || ch == '\t'; });
-        auto target = proxy::parseAuthority(h);
-        bool valid = target.has_value();
-        if (valid && !p.empty()) {
-            const bool digits = p.size() <= 5 && std::all_of(p.begin(), p.end(), [](char ch) { return ch >= '0' && ch <= '9'; });
-            const int n = digits ? std::stoi(p) : 0;
-            valid = n >= 1 && n <= 65535;
-            if (valid) target->port = static_cast<uint16_t>(n);
-        }
-        if (valid && target->port == 0) valid = false;   // "host" alone: the port is missing
-        host->setError(!valid);
-        port->setError(!valid);
-        if (!valid) {
+        auto target = parseServer(hostText, portText);
+        host->setError(!target);
+        port->setError(!target);
+        if (!target) {
             if (report) toast(tr(L"Geçersiz proxy sunucusu: bir ad ya da IP adresi ve 1-65535 arası bir port yaz."), true);
             return false;
         }
-        // The fields show what is kept ("host:port" typed in one goes into both).
-        host->setText(toWide(target->host));
-        port->setText(std::to_wstring(target->port));
-
-        auto& s = Settings::get();
-        std::string u = toUtf8(user->text());
-        u.erase(0, u.find_first_not_of(" \t"));
-        while (!u.empty() && (u.back() == ' ' || u.back() == '\t')) u.pop_back();
-        const std::string typed = toUtf8(password->text());
-        std::string pw = u.empty() ? std::string() : (typed.empty() ? savedPassword() : typed);   // empty: the saved one stays
-        if (pw != savedPassword()) {
-            if (!writePassword(pw)) {
-                if (report) toast(tr(L"Şifre kaydedilemedi."), true);
-                return false;
-            }
-            savedPassword() = pw;
+        const std::string u = trimmedUser(userText);
+        if (!commit(*target, u, passwordText, /*later=*/false)) {
+            if (report) toast(tr(L"Şifre kaydedilemedi."), true);
+            return false;
         }
-        wipe(pw);
+        // The fields show what is kept ("host:port" typed in one goes into both).
+        hostText = toWide(target->host);
+        portText = std::to_wstring(target->port);
+        host->setText(hostText);
+        port->setText(portText);
+        wipe(passwordText);
+        passwordText.clear();
         password->setText({});
         password->setPlaceholder(savedPassword().empty() ? tr(L"Şifre") : tr(L"Şifre kayıtlı"));
-        s.proxyHost = target->host;
-        s.proxyPort = target->port;
-        s.proxyUser = u;
-        s.markDirty();
-        applySettings();
         dirty = false;
         test->setLabel(tr(L"Bağlantıyı test et"));
         testRow->requestLayout();
@@ -226,6 +283,12 @@ struct Draft {
         return true;
     }
 };
+
+// The page's draft, for the exit hook (App::persist saves settings.json before the pages are destroyed).
+std::weak_ptr<Draft>& liveDraft() {
+    static std::weak_ptr<Draft> d;
+    return d;
+}
 
 void runTest(const std::shared_ptr<Draft>& draft) {
     if (draft->dirty && !draft->apply(true)) return;
@@ -288,8 +351,8 @@ void buildProxyRows(ui::Column* c, const std::function<void()>& rebuild) {
     if (mode == proxy::Mode::Http || mode == proxy::Mode::Socks5) {
         auto* server = c->add<SettingRow>(
             tr(L"Sunucu"),
-            tr(L"Proxy sunucusunun adı ya da IP adresi ve portu. Enter'a basınca ya da bağlantıyı test edince hemen "
-               L"geçerli olur.") +
+            tr(L"Proxy sunucusunun adı ya da IP adresi ve portu. Alandan çıkınca, Enter'a basınca ya da bağlantıyı test "
+               L"edince geçerli olur.") +
                 (mode == proxy::Mode::Socks5 ? L" " + std::wstring(tr(L"Adlar sunucuda çözülür: bu bilgisayar DNS sorgusu yapmaz."))
                                              : std::wstring()));
         auto* pair = server->control<FieldPair>(320.f, 84.f, tr(L"Sunucu adı ya da IP"),
@@ -324,11 +387,34 @@ void buildProxyRows(ui::Column* c, const std::function<void()>& rebuild) {
     draft->test = testRow->control<ui::Button>(160.f, ui::ButtonKind::Secondary, tr(L"Bağlantıyı test et"), "refresh");
     draft->test->onClick = [draft] { runTest(draft); };
     if (draft->host) {
-        for (ui::TextBox* box : {draft->host, draft->port, draft->user, draft->password}) {
-            box->onChange = [draft](const std::wstring&) { draft->markDirty(); };
+        draft->hostText = draft->host->text();
+        draft->portText = draft->port->text();
+        draft->userText = draft->user->text();
+        const std::pair<ui::TextBox*, std::wstring Draft::*> fields[] = {
+            {draft->host, &Draft::hostText}, {draft->port, &Draft::portText},
+            {draft->user, &Draft::userText}, {draft->password, &Draft::passwordText}};
+        // The draft lives as long as the last of these callbacks, i.e. until the page's widgets are destroyed; its
+        // destructor then saves what was typed (it never touches the widgets).
+        for (const auto& [box, text] : fields) {
+            box->onChange = [draft, text](const std::wstring& t) {
+                if (text == &Draft::passwordText) wipe((*draft).*text);
+                (*draft).*text = t;
+                draft->markDirty();
+            };
             box->onSubmit = [draft](const std::wstring&) { draft->apply(true); };
+            box->onBlur = [draft] { draft->applyIfValid(); };
         }
     }
+    liveDraft() = draft;
+    static const bool exitHook = [] {
+        // App::persist (the app closing) saves settings.json before the pages are destroyed: a server typed and not
+        // yet applied goes in now.
+        ctx().persistHooks.push_back([] {
+            if (auto d = liveDraft().lock()) d->saveTyped(/*later=*/true);
+        });
+        return true;
+    }();
+    (void)exitHook;
 }
 
 namespace proxysettings {
