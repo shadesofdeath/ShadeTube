@@ -1,9 +1,9 @@
 #pragma once
-// Kurallı listeler in the app (app/RuleLists is the pure part): the lists the user made (rule-lists.json, per account),
-// the engine that keeps them evaluated, the list page, the editor, and the hooks the sidebar / Library / Home use.
+// Kurallı listeler in the app (app/RuleLists is the pure part): the lists the user made (rule-lists.json), the engine
+// that keeps them evaluated, the list page, the editor, and the hooks the sidebar / Library / Home use.
 //
 // Engine: one rules::Pool, owned by a chain of jobs on a Low priority worker (one job at a time; the UI thread never
-// touches it). Every change of an input (the local likes / playlists, the Spotify collections cached by app/RuleSources,
+// touches it). Every change of an input (the local likes / playlists, the saved albums cached by app/RuleSources,
 // the local library, the downloads, the listening history, the liked / downloaded ids, BPMs, the day) posts a job with
 // only what changed (fingerprints on the UI side: nothing unchanged is copied or folded again); the job applies it to the
 // pool and evaluates again only the lists whose dependencies moved (rules::depsOf + the pool's revisions). Results: a

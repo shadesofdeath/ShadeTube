@@ -23,8 +23,11 @@ struct DownloadItem {
     std::string error;           // set when Failed
     int64_t sizeBytes = 0;
     int64_t addedAt = 0;
-    int cutSegments = 0;         // SponsorBlock segments removed from the file (0 = none / not trimmed)
+    int cutSegments = 0;         // SponsorBlock segments an older version cut out of its MP3 (0 = none / not trimmed)
     int64_t cutMs = 0;           // audio removed by those cuts, ms
+    std::string videoId;         // the YouTube video the file was taken from ("" in older records)
+    std::string sponsorKey;      // that video's SponsorBlock segments (SponsorBlock::categoriesKey, segmentsToJson), kept
+    std::string sponsorJson;     // so playing the file skips them and keeps the lyrics in time, also offline
     bool synced = false;         // queued by the download sync (app/DownloadSync), not by the user; a manual download
                                  // or a folder add makes it the user's own (sync never deletes those)
 };

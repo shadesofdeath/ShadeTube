@@ -4,7 +4,7 @@
 //   chunks    : lines grouped under the request size, an over-long line alone
 //   mapping   : lines sent joined and mapped back; an answer that merges lines is asked again in halves; a failed
 //               request fails the whole translation
-//   lyrics    : gaps / "♪" / unchanged lines left empty, "same language", the source's own translation (Spotify)
+//   lyrics    : gaps / "♪" / unchanged lines left empty, "same language", the source's own translation (Apple's TTML)
 //   cache     : a translation read back instead of asked again, per language, dropped when the lyrics change
 //   languages : language codes compared by language; Windows' offline detection on a few texts
 //
@@ -192,18 +192,18 @@ static void testLyrics() {
     t = lyrics::translate(withLang, "", "de-DE", g);
     CHECK(t && t->sameLanguage && f.requests == 0);
 
-    // The lyrics' own translation (Spotify's): no request, unchanged lines dropped.
+    // The lyrics' own translation (the ones in Apple's TTML): no request, unchanged lines dropped.
     auto sp = song({"Bir", "", "Rock'n'roll"});
-    sp.source = lyrics::kSourceSpotify;
+    sp.source = lyrics::kSourceApple;
     sp.language = "tr";
     sp.translations["en"] = {"One", "", "Rock'n'roll"};
     f.requests = 0;
-    t = lyrics::translate(sp, "spotify:track:x", "en-US", g);
-    CHECK(t && t->provider == lyrics::kSourceSpotify && t->lines.size() == 3 && t->lines[0] == "One" && t->lines[2].empty());
-    CHECK(f.requests == 0 && !lyrics::cachedTranslation(sp, "spotify:track:x", "en-US"));
+    t = lyrics::translate(sp, "yt:x", "en-US", g);
+    CHECK(t && t->provider == lyrics::kSourceApple && t->lines.size() == 3 && t->lines[0] == "One" && t->lines[2].empty());
+    CHECK(f.requests == 0 && !lyrics::cachedTranslation(sp, "yt:x", "en-US"));
     // ... but not for another language.
     f.lang = "tr";
-    t = lyrics::translate(sp, "spotify:track:x", "de", g);
+    t = lyrics::translate(sp, "yt:x", "de", g);
     CHECK(t && t->provider == std::string(lyrics::kTranslatorGoogle) && t->lines[0] == "de:Bir" && f.requests == 1);
 
     // Nothing translatable: an empty translation, no request.

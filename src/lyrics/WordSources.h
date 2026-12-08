@@ -15,8 +15,8 @@
 //                 then /download?fmt=krc -> base64 "krc1" + XOR + zlib = KRC text, "[start,dur]<offset,dur,0>word...".
 //   netease       NetEase Cloud Music: music.163.com/api/cloudsearch/pc?s=&type=1 -> songs, then /api/song/lyric/v1
 //                 ?id=&yv=-1 -> "yrc" ("[start,dur](start,dur,0)word...", absolute times), else its line LRC.
-//   (LRCLIB and Spotify stay in lyrics/Lyrics.cpp and app/LyricsService; enhanced LRC "<mm:ss.xx>word" from any of
-//   them, and from local .lrc files, is read by parseLrc.)
+//   (LRCLIB stays in lyrics/Lyrics.cpp; enhanced LRC "<mm:ss.xx>word" from it, and from local .lrc files, is read by
+//   parseLrc.)
 // Left out: Musixmatch's richsync needs a user token taken from its desktop app (against its terms); QQ Music's QRC
 // needs its client's DES keys; the "lyricsplus" worker is gone (Cloudflare 1042).
 //
@@ -46,8 +46,8 @@ struct SourceInfo {
     bool wordLevel;     // can give word timing
     bool defaultOn;
 };
-// Every online source, in the default order: betterlyrics, apple, lrclib, spotify, kugou, netease (NetEase off: slow,
-// and Apple's lyrics already cover most of what it has).
+// Every online source, in the default order: betterlyrics, apple, lrclib, kugou, netease (NetEase off: slow, and
+// Apple's lyrics already cover most of what it has).
 const std::vector<SourceInfo>& knownSources();
 bool isWordSource(std::string_view id);   // betterlyrics, apple, kugou, netease
 
@@ -57,8 +57,8 @@ struct SourceSetting {
     bool operator==(const SourceSetting&) const = default;
 };
 // Settings::lyricsSources ("betterlyrics,apple,lrclib,-netease,...": "-" = off; "" = the default) -> every known
-// source once, in the stored order. Unknown ids and repeats are dropped; a source the text doesn't name (one added in a
-// later version) goes in at its default place with its default state.
+// source once, in the stored order. Unknown ids (also "spotify", a source of older versions) and repeats are dropped; a
+// source the text doesn't name (one added in a later version) goes in at its default place with its default state.
 std::vector<SourceSetting> parseSourceOrder(std::string_view setting);
 std::string formatSourceOrder(const std::vector<SourceSetting>& order);
 // The ids switched on, in order (Query::order).

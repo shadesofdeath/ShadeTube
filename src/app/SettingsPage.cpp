@@ -12,8 +12,8 @@
 #ifndef _WIN32
 #include "app/Tray.h"   // Tray::shownInDesktop (Windows: the notification area is always there)
 #endif
-#include "app/Social.h"
 #include "app/Source.h"
+#include "app/SpotifyExport.h"
 #include "app/SystemOpen.h"
 #include "core/CrashHandler.h"
 #include "core/I18n.h"
@@ -23,7 +23,6 @@
 #include "gfx/ImageCache.h"
 #include "gfx/Theme.h"
 #include "player/AudioCache.h"
-#include "spotify/Session.h"
 #include "ui/Controls.h"
 #include "ui/Popups.h"
 #include "ui/TextBox.h"
@@ -58,7 +57,6 @@ std::unique_ptr<Page> makeRadioPage(const std::string& id);
 std::unique_ptr<Page> makePodcastsPage(const std::string& id);
 std::unique_ptr<Page> makeAudiobooksPage(const std::string& id);
 std::unique_ptr<Page> makeSmartListPage(const std::string& id);
-std::unique_ptr<Page> makeProfilePage(const std::string& id);
 
 using gfx::accent;
 using gfx::colors;
@@ -67,16 +65,6 @@ using ui::ButtonKind;
 namespace type = gfx::type;
 
 namespace {
-
-#ifndef _WIN32
-// The default download folder as Linux names it (core/Paths_linux downloadsDir, without creating it): the desktop's
-// Music folder (XDG, e.g. /home/ada/Müzik) / ShadeTube, written in full (the UI font's small "~" reads as a dash).
-std::wstring defaultDownloadsShown() {
-    const char* music = g_get_user_special_dir(G_USER_DIRECTORY_MUSIC);
-    const std::string base = music && *music ? std::string(music) : std::string(g_get_home_dir()) + "/Music";
-    return toWide(base + "/ShadeTube");
-}
-#endif
 
 uintmax_t folderSize(const std::filesystem::path& p) {
     std::error_code ec;
@@ -97,7 +85,7 @@ std::wstring mb(uintmax_t bytes) {
 
 // The category cards in page order. The ids are the deep links (Route{Settings, <id>}: "--route settings:<id>", the
 // command palette), unchanged from the sections the page had before the cards.
-constexpr const char* kCardIds[] = {"spotify", "connections", "playback", "lyrics", "audio", "appearance", "window",
+constexpr const char* kCardIds[] = {"catalog", "connections", "playback", "lyrics", "audio", "appearance", "window",
                                     "keyboard", "downloads", "local", "storage", "remote", "jam", "filters", "blocklist",
                                     "about"};
 
@@ -155,12 +143,6 @@ public:
         buildFrame();
         build();
         if (!devQuery.empty()) search_->setText(devQuery, true);
-        if (ctx().session)
-            ctx().session->subscribe(life_.ref(), [this] {
-                Dispatcher::post([this, ref = life_.ref()] {
-                    if (!ref.expired()) build();
-                });
-            });
         // The page takes over the Scrobbler's single change slot while it is alive (connect / disconnect).
         if (auto* sc = ctx().scrobbler)
             sc->onChanged = [this, ref = life_.ref()] {
@@ -304,79 +286,15 @@ private:
         cardList_.clear();
         ui::Column* c = nullptr;
 
-        c = card("spotify", "spotify-link", tr(L"Spotify hesabı"), tr(L"Hesap bağlantısı ve yeni çıkan bildirimleri"));
+        c = card("catalog", "library", tr(L"Katalog"),
+                 spotify_export::kCanImport ? tr(L"Arama, albümler ve sanatçıların kaynağı; Spotify kitaplığını içe aktarma")
+                                            : tr(L"Arama, albümler ve sanatçıların kaynağı"));
         {
-            auto* sess = ctx().session;
-            // Connection trouble of the account on: Spotify refused its cookie (sign in again), or Spotify can't be
-            // reached right now (the session keeps trying; the music and what is on screen stay).
-            if (sess && sess->loggedIn() && sess->expired()) {
-                auto* row = c->add<SettingRow>(tr(L"Spotify oturumu sona erdi"), tr(L"Spotify bu oturumu artık kabul etmiyor: çıkış yapılmış ya da süresi dolmuş. Kitaplığına yeniden ulaşmak için tekrar giriş yap."));
-                auto* again = row->control<Button>(160.f, ButtonKind::Primary, tr(L"Tekrar bağlan"), "spotify-link");
-                again->onClick = [] {
-                    if (ctx().startSpotifyLogin) ctx().startSpotifyLogin();
-                };
-            } else if (sess && sess->loggedIn() && sess->offline()) {
-                auto* row = c->add<SettingRow>(tr(L"Çevrimdışı"), tr(L"Spotify'a şu an ulaşılamıyor. Bağlantı gelince kendiliğinden yeniden denenir; oturumun açık kalır."));
-                auto* again = row->control<Button>(140.f, ButtonKind::Secondary, tr(L"Tekrar dene"), "refresh");
-                again->onClick = [] {
-                    if (ctx().session) ctx().session->retryNow();
-                };
-            }
-            if (sess && sess->loggedIn()) {
-                const auto& p = sess->profile();
-                const std::wstring who = toWide(p.name.empty() ? p.username : p.name);
-                auto* row = c->add<SettingRow>(
-                    tr(L"Spotify hesabı"),
-                    i18n::format(tr(L"{} olarak bağlısın. Kitaplığın, çalma listelerin ve araman Spotify'dan gelir; "
-                                    L"sesler eşleşen YouTube kaydından çalar."),
-                                 {who}));
-                auto* out = row->control<Button>(120.f, ButtonKind::Secondary, tr(L"Çıkış yap"), "logout");
-                out->onClick = [] {
-                    if (ctx().logoutSpotify) ctx().logoutSpotify();
-                };
-#ifndef __ANDROID__   // desktop notifications (Android: none sent yet)
-                toggle(c, tr(L"Yeni çıkan bildirimleri"),
-#ifdef _WIN32
-                       tr(L"Takip ettiğin bir sanatçı yeni bir albüm, tekli ya da EP yayımladığında Windows bildirimi "
-                          L"gösterilir. Yeni çıkanlar birkaç saatte bir denetlenir."),
-#else
-                       tr(L"Takip ettiğin bir sanatçı yeni bir albüm, tekli ya da EP yayımladığında masaüstü bildirimi "
-                          L"gösterilir. Yeni çıkanlar birkaç saatte bir denetlenir."),
-#endif
-                       s.newReleaseNotifications, [](bool v) { Settings::get().newReleaseNotifications = v; });
-#endif
-            } else if (sess && sess->state() == spotify::SessionState::Connecting && sess->offline()) {
-                // A saved account that couldn't connect (no network at startup): tried again, the cookie stays.
-                auto* row = c->add<SettingRow>(L"Spotify", tr(L"Spotify'a şu an ulaşılamıyor. Bağlantı gelince kendiliğinden yeniden denenir; oturumun açık kalır."));
-                auto* btn = row->control<Button>(160.f, ButtonKind::Secondary, tr(L"Tekrar dene"), "refresh");
-                btn->onClick = [] {
-                    if (ctx().session) ctx().session->retryNow();
-                };
-            } else if (sess && sess->state() == spotify::SessionState::LoggedOut && sess->expired()) {
-                auto* row = c->add<SettingRow>(tr(L"Spotify oturumu sona erdi"), tr(L"Spotify bu oturumu artık kabul etmiyor: çıkış yapılmış ya da süresi dolmuş. Kitaplığına yeniden ulaşmak için tekrar giriş yap."));
-                auto* btn = row->control<Button>(160.f, ButtonKind::Primary, tr(L"Tekrar bağlan"), "spotify-link");
-                btn->onClick = [] {
-                    if (ctx().startSpotifyLogin) ctx().startSpotifyLogin();
-                };
-            } else {
-                const bool connecting = sess && sess->state() == spotify::SessionState::Connecting;
-                auto* row = c->add<SettingRow>(
-                    L"Spotify", tr(L"Kitaplığını, çalma listelerini ve aramanı getirmek için Spotify hesabınla bağlan. "
-                                   L"Şifren ShadeTube'a değil, doğrudan Spotify'a gider."));
-                auto* btn = row->control<Button>(160.f, ButtonKind::Primary,
-                                                 connecting ? tr(L"Bağlanıyor…") : tr(L"Spotify ile bağlan"),
-                                                 "spotify-link");
-                btn->onClick = [] {
-                    if (ctx().startSpotifyLogin) ctx().startSpotifyLogin();
-                };
-            }
-            // The other accounts on this PC (Geç / Çıkış yap) and "Hesap ekle" (app/Accounts).
-            accounts::buildSettingsRows(c, rebuilder());
-            // The open catalog: what search, albums, artists and Home read while no Spotify account is connected.
+            // The open catalog: what search, albums, artists and Home read.
             auto* row = c->add<SettingRow>(
-                tr(L"Spotify olmadan katalog"),
-                tr(L"Spotify'a bağlı değilken arama, albümler, sanatçılar ve Ana Sayfa buradan gelir. YouTube Music: "
-                   L"şarkılar tam o kayıttan çalar, çalma listeleri ve radyo da var. MusicBrainz: açık müzik veritabanı."));
+                tr(L"Katalog"),
+                tr(L"Arama, albümler, sanatçılar ve Ana Sayfa buradan gelir. YouTube Music: şarkılar tam o kayıttan "
+                   L"çalar, çalma listeleri ve radyo da var. MusicBrainz: açık müzik veritabanı."));
             auto* seg = row->control<Segmented>(260.f, std::vector<std::wstring>{L"YouTube Music", L"MusicBrainz"},
                                                 s.openCatalog == "ytmusic" ? 0 : 1);
             seg->onChange = [](int i) {
@@ -384,6 +302,16 @@ private:
                 Settings::get().markDirty();
                 source::applyOpenCatalog();
             };
+            // Spotify's own data export (app/SpotifyExport): liked songs, playlists, albums and artists as local ones.
+            if (spotify_export::kCanImport) {
+                auto* imp = c->add<SettingRow>(
+                    tr(L"Spotify kitaplığını içe aktar"),
+                    tr(L"Spotify'ın Gizlilik ayarlarından \"Verilerini indir\" ile gelen dosyayı (my_spotify_data.zip) "
+                       L"seç: beğendiğin şarkılar, çalma listelerin, albümlerin ve sanatçıların bu katalogda "
+                       L"eşleştirilip kitaplığına eklenir."));
+                auto* btn = imp->control<Button>(160.f, ButtonKind::Secondary, tr(L"İçe aktar…"), "library");
+                btn->onClick = [] { spotify_export::openImport(); };
+            }
         }
 
         c = card("connections", "link", tr(L"Bağlantılar"), tr(L"Last.fm ve ListenBrainz scrobble, YouTube Music geçmişi, Discord durumu, proxy"));
@@ -413,8 +341,7 @@ private:
                    s.preloadNext, [](bool v) { Settings::get().preloadNext = v; });
             toggle(c, tr(L"Müzik dışı bölümleri atla"),
                    tr(L"SponsorBlock topluluk verisiyle müzik videolarındaki konuşma, sponsor ve tanıtım bölümleri "
-                      L"çalarken otomatik atlanır, MP3 indirmelerde ise dosyadan kesilir. Hangi videoyu dinlediğin "
-                      L"sunucuya gönderilmez."),
+                      L"çalarken otomatik atlanır; indirilen şarkılarda da. Hangi videoyu dinlediğin sunucuya gönderilmez."),
                    s.sponsorBlockEnabled, [](bool v) { Settings::get().sponsorBlockEnabled = v; });
             buildEndlessPlaybackRows(c, rebuilder());
             buildSmartShuffleRows(c, rebuilder());
@@ -601,53 +528,11 @@ private:
         buildShortcutRows(c, rebuilder());
 #endif
 
-        c = card("downloads", "download", tr(L"İndirme ve çevrimdışı"), tr(L"İndirme kalitesi, klasör, çevrimdışı senkron"));
+        c = card("downloads", "download", tr(L"İndirme ve çevrimdışı"), tr(L"Çevrimdışı dinleme ve senkron"));
         {
-#ifdef _WIN32
-            auto* row = c->add<SettingRow>(
-                tr(L"İndirme kalitesi"),
-                tr(L"Şarkılar YouTube'dan indirilip gerçek MP3'e dönüştürülür (Music\\ShadeTube\\Sanatçı\\Albüm). "
-                   L"Yüksek kalite = daha büyük dosya. \"Orijinal\" dönüştürmeden m4a olarak kaydeder."));
-#else
-            auto* row = c->add<SettingRow>(
-                tr(L"İndirme kalitesi"),
-                i18n::format(tr(L"Şarkılar YouTube'dan indirilip gerçek MP3'e dönüştürülür ({}/Sanatçı/Albüm). "
-                                L"Yüksek kalite = daha büyük dosya. \"Orijinal\" dönüştürmeden m4a olarak kaydeder."),
-                             {defaultDownloadsShown()}));
-#endif
-            const int cur = s.downloadMp3Kbps == 0 ? 3 : s.downloadMp3Kbps >= 320 ? 0 : s.downloadMp3Kbps >= 256 ? 1 : 2;
-            // Bit rates are not words; only "Orijinal" is a text.
-            auto* seg = row->control<Segmented>(
-                320.f, std::vector<std::wstring>{L"MP3 320", L"256", L"192", tr(L"Orijinal")}, cur);
-            seg->onChange = [](int i) {
-                static const int kbps[] = {320, 256, 192, 0};
-                Settings::get().downloadMp3Kbps = kbps[i];
-                Settings::get().markDirty();
-            };
             toggle(c, tr(L"Sözleri indirmelere ekle"),
-                   tr(L"Şarkı sözleri MP3 dosyasının etiketine yazılır; senkronize sözler ayrıca dosyanın yanına aynı "
-                      L"adla bir .lrc dosyası olarak kaydedilir."),
+                   tr(L"Senkronize sözler indirilen şarkıyla birlikte saklanır: internet olmadan da görünür."),
                    s.lyricsInDownloads, [](bool v) { Settings::get().lyricsInDownloads = v; });
-#ifndef __ANDROID__   // the app's own Music folder (a file manager shows it under Android/data): no row
-#ifdef _WIN32
-            auto* row2 = c->add<SettingRow>(
-                tr(L"İndirme klasörü"), tr(L"Varsayılan: Müzik\\ShadeTube. Dosyalar Sanatçı/Albüm alt klasörlerine, "
-                                           L"kapak ve etiketleriyle yazılır."));
-#else
-            auto* row2 = c->add<SettingRow>(
-                tr(L"İndirme klasörü"),
-                i18n::format(tr(L"Varsayılan: {}. Dosyalar Sanatçı/Albüm alt klasörlerine, kapak ve etiketleriyle yazılır."),
-                             {defaultDownloadsShown()}));
-#endif
-            auto* open = row2->control<Button>(140.f, ButtonKind::Secondary, tr(L"Klasörü aç"), "folder");
-            open->onClick = [] {
-                const auto& st = Settings::get();
-                std::filesystem::path p = st.downloadsDir.empty() ? paths::downloadsDir() : std::filesystem::path(toWide(st.downloadsDir));
-                std::error_code ec;
-                std::filesystem::create_directories(p, ec);
-                openPath(p.wstring());
-            };
-#endif
             buildDownloadSyncRows(c, rebuilder());
         }
 
@@ -1031,7 +916,7 @@ private:
         auto* row = c->add<SettingRow>(
             tr(L"Söz çevirisi dili"),
             tr(L"Şarkı sözlerindeki Çeviri düğmesi her satırın bu dildeki çevirisini altında gösterir; sözler zaten bu "
-               L"dildeyse düğme görünmez. Spotify'ın kendi çevirisi varsa o, yoksa Google Çeviri kullanılır."));
+               L"dildeyse düğme görünmez. Sözlerin kaynağının kendi çevirisi varsa o, yoksa Google Çeviri kullanılır."));
         auto* pick = row->control<Button>(200.f, ButtonKind::Secondary,
                                           chosen.empty() ? tr(L"Arayüz dili") : lyricsTranslationLanguageName(chosen),
                                           "chevron-down");
@@ -1158,8 +1043,6 @@ std::unique_ptr<Page> createPage(const Route& route) {
     case RouteKind::Podcasts: return makePodcastsPage(route.id);
     case RouteKind::Audiobooks: return makeAudiobooksPage(route.id);
     case RouteKind::SmartList: return makeSmartListPage(route.id);
-    case RouteKind::NewReleases: return makeNewReleasesPage();
-    case RouteKind::Profile: return makeProfilePage(route.id);
     }
     return makeHomePage();
 }

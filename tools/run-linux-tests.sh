@@ -16,7 +16,7 @@ else
         on { sub(/#.*/, ""); end = sub(/\).*/, ""); for (i = 1; i <= NF; i++) print $i; if (end) on = 0 }')
 fi
 # Arguments that select a program's offline mode (docs/DEVELOPMENT.md 5.2), by program; the others are offline by default.
-declare -A ARGS=([spotify_test]=offline [mb_test]=--offline)
+declare -A ARGS=([mb_test]=--offline)
 # Folders whose programs need the network (real YouTube streams) and have no offline mode: skipped unless
 # ST_TESTS_ONLINE=1 (CI runners are often refused by YouTube).
 declare -A ONLINE=([audio]=1)

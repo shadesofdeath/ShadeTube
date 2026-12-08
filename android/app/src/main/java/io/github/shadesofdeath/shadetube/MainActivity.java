@@ -3,7 +3,7 @@ package io.github.shadesofdeath.shadetube;
 // The Android shell around libshadetube.so (src/app/main_android.cpp): one activity whose SurfaceView shows the app's
 // frames, inside the system bars and above the soft keyboard. It forwards the surface, touches, keys, typed text, the
 // back gesture and opened links to the native code, and does what only Java can for it: the soft keyboard, the
-// clipboard, links, haptics, the bar colors and the Spotify login (a WebView whose cookies are handed back).
+// clipboard, links, haptics, the bar colors and the sign-in window (a WebView whose cookies are handed back).
 // The native side calls the public methods below from its own thread; anything touching views hops to the UI thread.
 
 import android.app.Activity;

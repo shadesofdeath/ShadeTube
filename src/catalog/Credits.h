@@ -1,7 +1,7 @@
 #pragma once
 // Song credits: who made a song - the performers, the writers (composers, lyricists), the producers, the engineers and
-// everyone else credited - and the sources (labels / distributors) that delivered it, like Spotify's "Credits". Filled
-// by the Spotify client (the web player's credits) and the MusicBrainz client (recording and work relationships);
+// everyone else credited - and the sources (labels / distributors) that delivered it, like a streaming service's "Credits".
+// Filled by the MusicBrainz client (recording and work relationships);
 // app/Credits caches them per track and shows them (Now Playing's Hakkında, the "Krediler" dialog).
 #include <array>
 #include <cstddef>
@@ -17,12 +17,12 @@ inline constexpr size_t kCreditGroups = 5;
 
 struct Credit {
     std::string name;
-    std::string artistId;            // spotify:artist: URI or artist MBID when the person has an artist page, else ""
+    std::string artistId;            // artist MBID when the person has an artist page, else ""
     std::vector<std::string> roles;  // canonicalRole() forms ("composer", "producer", "piano"...), in credit order
 };
 
 struct Credits {
-    std::string provider;            // "spotify" | "musicbrainz" ("" = nothing known)
+    std::string provider;            // "musicbrainz" ("" = nothing known; "spotify" in older caches)
     std::array<std::vector<Credit>, kCreditGroups> groups;   // by CreditGroup, people in credit order
     std::vector<std::string> sources;   // labels / distributors ("Columbia", "Sony Music Entertainment")
 

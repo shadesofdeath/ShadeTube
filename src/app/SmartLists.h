@@ -2,8 +2,8 @@
 // Akıllı listeler ("Senin için listeler"): playlists computed on this PC from what the user really listened to
 // (app/ListenStats: this PC's plays and the imported Spotify history) and their liked songs. The pure part lives here:
 // build() turns a copy of the history into lists, mixFresh() blends recommendations into a daily mix. The app side
-// (app/SmartListsPage.cpp: when to rebuild, the recommendations from Spotify / ListenBrainz, the cache file, the pages)
-// calls them on a worker.
+// (app/SmartListsPage.cpp: when to rebuild, the recommendations from YouTube Music / ListenBrainz, the cache file, the
+// pages) calls them on a worker.
 //
 // The lists (a list with fewer songs than its minimum is left out):
 //   month        Bu ayın favorileri       streamed at least twice in the last 30 days, most streamed first
@@ -44,8 +44,8 @@ struct List {
     std::vector<catalog::Track> tracks;
     std::vector<bool> fresh;               // parallel to tracks (mixes, daylist): a recommendation, not heard before
     std::vector<std::string> artists;      // mix: its artists (the lead one first), for the title line
-    std::string seedTrackId;               // mix: the lead artist's most streamed song (a Spotify radio seed when it is one);
-                                           // daylist: its most characteristic song
+    std::string seedTrackId;               // mix: the lead artist's most streamed song (a radio seed when it is a
+                                           // YouTube Music song); daylist: its most characteristic song
     std::string seedArtistId;              // mix: the lead artist's id (a ListenBrainz seed when it is an MBID); daylist:
                                            // the same for its leading songs
     int streams = 0;                       // the streams behind the list (the "why" line)
@@ -73,7 +73,7 @@ inline constexpr size_t kDaylistMinFamiliar = 15;   // ...and is hidden with few
 struct Input {
     std::vector<ListenStats::Track> tracks;   // the history's distinct tracks (ListenStats::tracks())
     std::vector<ListenStats::Play> plays;     // oldest first (ListenStats::plays())
-    std::vector<catalog::Track> liked;        // the user's liked songs (Spotify's or the local library's)
+    std::vector<catalog::Track> liked;        // the user's liked songs (the local library's)
     int64_t now = 0;                          // unix seconds
     LocalClock clock;                         // local wall clock (days, years); empty = UTC
 };

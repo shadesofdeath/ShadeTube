@@ -108,6 +108,7 @@ target_sources(ShadeTube PRIVATE
     HeaderCollapse.cpp HeaderCollapse.h
     HeadphoneEqSettings.cpp HeadphoneEqSettings.h
     HistoryImport.cpp HistoryImport.h
+    LegacySpotify.cpp LegacySpotify.h   # the Spotify sign-ins of older versions: files back to the root, cookies deleted
     HomePage.cpp
     HomeWidgets.cpp HomeWidgets.h
     HomeLayout.cpp HomeLayout.h     # Ana sayfayı düzenle: shelf order / hidden / pins (standalone)
@@ -156,6 +157,7 @@ target_sources(ShadeTube PRIVATE
     PlaylistIO.cpp PlaylistIO.h
     PlaylistTransfer.cpp PlaylistTransfer.h
     ServiceImport.cpp ServiceImport.h
+    SpotifyExport.cpp SpotifyExport.h SpotifyExportUi.cpp   # Spotify's account data (YourLibrary.json) into the library
     CatalogMatch.cpp CatalogMatch.h
     Radio.cpp Radio.h
     RadioPage.cpp
@@ -168,8 +170,6 @@ target_sources(ShadeTube PRIVATE
     RemoteServer.cpp RemoteServer.h
     RemoteState.cpp RemoteState.h
     PodcastsPage.cpp PodcastUi.h
-    PodcastsSpotify.cpp PodcastsSpotify.h
-    ProfilePage.cpp
     ProxySettings.cpp ProxySettings.h
     Podcasts.cpp Podcasts.h
     PodcastChapters.cpp PodcastChapters.h
@@ -242,10 +242,8 @@ target_sources(ShadeTube PRIVATE
     WorldMapView.cpp WorldMapView.h    # Sanatçı dünya haritası: the map widget and the country panel (Stats)
     YearReview.cpp YearReview.h
     YearReviewView.cpp YearReviewView.h
-    FriendActivity.cpp Social.h
     NewReleases.cpp NewReleases.h
     NetworkWatch.cpp NetworkWatch.h
-    NewReleasesPage.cpp
     ArtistEvents.cpp ArtistEvents.h
     ArtistEventsUi.cpp ArtistEventsUi.h
     SongInfo.cpp SongInfo.h
@@ -262,11 +260,11 @@ if(WIN32)
     # windowsapp: C++/WinRT SystemMediaTransportControls (Smtc). bcrypt: MD5 for Last.fm signatures, AES-GCM / ECDH for
     # "Birlikte dinle". crypt32: DPAPI. winhttp: the MQTT WebSocket of "Birlikte dinle". secur32: the Windows display name.
     # ws2_32 + iphlpapi + qrcodegen: the phone remote control (LAN server, adapter addresses, pairing QR code).
-    target_link_libraries(ShadeTube PRIVATE st_ui st_video st_recognize st_player st_lyrics st_musicbrainz st_spotify st_youtube st_ytmusic st_catalog st_audio st_install st_core webview2
+    target_link_libraries(ShadeTube PRIVATE st_ui st_video st_recognize st_player st_lyrics st_musicbrainz st_youtube st_ytmusic st_catalog st_audio st_install st_core webview2
         windowsapp bcrypt crypt32 winhttp secur32 ws2_32 iphlpapi qrcodegen)
 else()
     # Linux (docs/DEVELOPMENT.md 3.86): the Windows-only sources out, their Linux counterparts in. GtkApplication +
-    # GDBus (MPRIS, tray, notifications, single instance), WebKitGTK 6.0 (the Spotify login window), librsvg (the
+    # GDBus (MPRIS, tray, notifications, single instance), WebKitGTK 6.0 (the sign-in window), librsvg (the
     # tray icon), OpenSSL (TLS for Cast / "Birlikte dinle", AES-GCM / ECDH). Secrets at rest: core/Secret.
     get_target_property(_st_app_sources ShadeTube SOURCES)
     list(REMOVE_ITEM _st_app_sources
@@ -295,7 +293,7 @@ else()
         WinShell_linux.cpp)
     st_embed_assets(ShadeTube ALL)
     if(ST_MAC)
-        # macOS: no WebKitGTK; the Spotify login window is an NSWindow + WKWebView.
+        # macOS: no WebKitGTK (app/LoginWindow_mac.mm).
         get_target_property(_st_app_sources ShadeTube SOURCES)
         list(REMOVE_ITEM _st_app_sources LoginWindow_linux.cpp Smtc_linux.cpp Tray_linux.cpp StatusNotifier.h StatusNotifier_linux.cpp)
         set_target_properties(ShadeTube PROPERTIES SOURCES "${_st_app_sources}")
@@ -305,7 +303,7 @@ else()
         set(_st_mac_sources LoginWindow_mac.mm Smtc_mac.mm Tray_mac.mm MacMenu.mm MacNotify.mm)
         target_sources(ShadeTube PRIVATE ${_st_mac_sources} MacMenu.h MacNotify.h)
         set_source_files_properties(${_st_mac_sources} PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
-        target_link_libraries(ShadeTube PRIVATE "-framework AppKit" "-framework WebKit" "-framework MediaPlayer"
+        target_link_libraries(ShadeTube PRIVATE "-framework AppKit" "-framework MediaPlayer"
             "-framework UserNotifications" "-framework CoreAudio")
         pkg_check_modules(ST_APP_DESKTOP REQUIRED IMPORTED_TARGET gtk4>=4.14 librsvg-2.0 gio-unix-2.0)
     elseif(ST_ANDROID)
@@ -330,7 +328,7 @@ else()
         pkg_check_modules(ST_ICU REQUIRED IMPORTED_TARGET icu-i18n icu-uc)
         target_link_libraries(ShadeTube PRIVATE PkgConfig::ST_ICU)
     endif()
-    target_link_libraries(ShadeTube PRIVATE st_ui st_recognize st_player st_lyrics st_musicbrainz st_spotify st_youtube st_ytmusic st_catalog st_audio st_install st_core
+    target_link_libraries(ShadeTube PRIVATE st_ui st_recognize st_player st_lyrics st_musicbrainz st_youtube st_ytmusic st_catalog st_audio st_install st_core
         qrcodegen PkgConfig::ST_APP_DESKTOP PkgConfig::ST_GLIB OpenSSL::SSL OpenSSL::Crypto
         PkgConfig::ST_FFMPEG    # LocalLibrary reads durations and the tags of WAV / WMA / AAC through libavformat
         st_video)

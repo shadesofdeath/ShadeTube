@@ -323,7 +323,7 @@ void buildContentFilterRows(ui::Column* c, const std::function<void()>& rebuild)
     // Müstehcen içerik: İzin ver / Atla.
     auto* ex = c->add<SettingRow>(
         tr(L"Müstehcen içerik"),
-        tr(L"Atla: Spotify ve YouTube Music'in müstehcen (E) olarak işaretlediği şarkılar soluk görünür; sırada, radyoda, "
+        tr(L"Atla: YouTube Music'in müstehcen (E) olarak işaretlediği şarkılar soluk görünür; sırada, radyoda, "
            L"sonsuz çalmada ve önerilerde atlanır. Listede tıkladığın şarkı yine çalar. MusicBrainz ve yerel dosyalar bu "
            L"bilgiyi vermez: onlar her zaman çalar."));
     auto* exSeg = ex->control<Segmented>(200.f, std::vector<std::wstring>{tr(L"İzin ver"), tr(L"Atla")}, st.skipExplicit ? 1 : 0);

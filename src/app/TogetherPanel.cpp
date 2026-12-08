@@ -255,8 +255,8 @@ void JamPanel::rebuild() {
     builtFor_ = v.role;
     switch (v.role) {
     case together::Role::None: {
-        paragraph(c, tr(L"Arkadaşlarınla aynı şarkıyı aynı anda dinle. Katılanların Spotify hesabı olması gerekmez: "
-                        L"şarkılar herkesin bilgisayarında aynı YouTube kaydından çalar."));
+        paragraph(c, tr(L"Arkadaşlarınla aynı şarkıyı aynı anda dinle. Kimsenin hesabı olması gerekmez: şarkılar "
+                        L"herkesin bilgisayarında aynı YouTube kaydından çalar."));
         c->add<Spacer>(16.f);
         auto* row = c->add<ButtonRow>();
         row->button(ButtonKind::Primary, tr(L"Oturum başlat"), "users", [] { together::startHosting(); });

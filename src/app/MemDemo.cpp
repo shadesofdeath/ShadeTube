@@ -91,7 +91,6 @@ Route routeFrom(const std::string& r) {
     if (auto v = after("local:")) return {RouteKind::LocalFiles, *v};
     if (r == "radio") return {RouteKind::Radio};
     if (r == "podcasts") return {RouteKind::Podcasts};
-    if (r == "releases") return {RouteKind::NewReleases};
     if (auto v = after("smart:")) return {RouteKind::SmartList, *v};
     if (r == "settings") return {RouteKind::Settings};
     if (auto v = after("settings:")) return {RouteKind::Settings, *v};

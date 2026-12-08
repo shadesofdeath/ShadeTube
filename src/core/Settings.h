@@ -76,20 +76,18 @@ struct Settings {
     std::string uiFont;                  // "" = the bundled Bricolage Grotesque, else an installed family name
 
     // Misc
-    std::string downloadsDir;            // empty = default (Music\ShadeTube)
-    int downloadMp3Kbps = 320;           // MP3 transcode bitrate for downloads; 0 = keep original (m4a)
     // Download sync (app/DownloadSync): collections marked "Çevrimdışı kullanılabilir" are kept downloaded.
     bool syncPaused = false;             // the user paused it (nothing is listed or downloaded for sync)
     bool syncOnMetered = false;          // also sync on a metered connection (off: waits for an unmetered one)
     bool syncRemoveDropped = false;      // delete synced files of songs that left every synced collection
     int syncCapGb = 0;                   // storage cap for synced downloads in GB; 0 = no limit
     bool lyricsEnabled = true;
-    bool lyricsInDownloads = true;       // MP3 downloads: lyrics in the ID3 tag + a synced .lrc next to the file
+    bool lyricsInDownloads = true;       // downloads: the synced lyrics as a .lrc next to the file (offline lyrics)
     bool lyricsTranslate = false;        // the lyrics views' "Çeviri": each line's translation shown under it
     std::string lyricsTranslateTo;       // the language it translates into; "" = the UI language
     bool lyricsRomanize = false;         // "Romanizasyon": Japanese / Korean / Cyrillic lines in Latin letters under them
     // The online lyrics sources in the order they are asked, "-" before a source switched off ("betterlyrics,apple,
-    // lrclib,spotify,kugou,-netease"); "" = the default order (lyrics/WordSources parseSourceOrder).
+    // lrclib,kugou,-netease"); "" = the default order (lyrics/WordSources parseSourceOrder).
     std::string lyricsSources;
 
     // Integrations
@@ -98,7 +96,7 @@ struct Settings {
     bool discordEnabled = false;         // Discord Rich Presence ("dinliyor")
     std::string discordAppId;            // the user's Discord application id (required by Discord RPC)
     bool sponsorBlockEnabled = true;     // skip non-music / sponsor segments of the matched YouTube video
-    bool endlessPlayback = true;         // queue ended: continue with Spotify's radio of the last tracks (logged in)
+    bool endlessPlayback = true;         // queue ended: continue with the radio of the last tracks (app/Radio)
     // Smart shuffle / "Geliştir" (app/SmartShuffle): with shuffle on, recommended songs mixed into the queue; and the
     // collections ("liked" or a playlist id) whose page shows recommendations in the list.
     bool smartShuffle = false;
@@ -113,34 +111,32 @@ struct Settings {
     // With the backup source on: when neither YouTube nor a backup server plays a song, look for it on SoundCloud
     // (full-length uploads whose duration matches; youtube/SoundCloud).
     bool altSoundCloud = true;
-    // The catalog used while no Spotify account is connected (app/Source): "musicbrainz" (MusicBrainz / ListenBrainz)
-    // or "ytmusic" (YouTube Music, src/ytmusic). Picked on the connect screen or in Ayarlar › Spotify.
-    std::string openCatalog = "musicbrainz";
+    // The catalog (app/Source): "ytmusic" (YouTube Music, src/ytmusic) or "musicbrainz" (MusicBrainz / ListenBrainz).
+    // Picked on the welcome screen (app/ConnectScreen), in the title bar's catalog menu or in Ayarlar › Katalog.
+    std::string openCatalog = "ytmusic";
+    // The welcome screen's choice was made (it shows until then). Missing in a profile that already had a catalog
+    // saved: true. A profile that signed in to Spotify before 0.18 sees it once more (app/LegacySpotify).
+    bool catalogChosen = false;
     std::vector<std::string> localFolders;   // "Yerel dosyalar": folders scanned for the user's own music files
     std::string localView;               // its view: "songs" (also ""), "albums", "artists", "folders"
     std::string localFolder;             // the folder its Klasörler view showed last ("" = the top level)
-    std::vector<std::string> expandedFolders;   // sidebar: Spotify library folders left open (rootlist group ids)
     // Kitaplık, per tab ("playlists" | "albums" | "artists"; app/LibrarySort): the view ("grid" | "list") and the sort
     // ("recents" | "added" | "alpha" | "creator"). Missing = grid, recents.
     std::map<std::string, std::string> libraryView, librarySort;
     // A playlist's or Beğenilen Şarkılar' sort on its page (app/CollectionPage), keyed like "Geliştir" ("liked" or the
     // playlist id): TrackTable::sortValue ("added:desc", "title"...). Missing = the list's own order (Özel sıra).
     std::map<std::string, std::string> listSort;
-    bool friendActivityOpen = false;     // "Arkadaş etkinliği" panel open (Spotify; app/FriendActivity)
     // Sidebar (app/Shell): its width when expanded (DIPs, 200..420; dragged at its right edge) and the icon-only rail
     // (Ctrl+B, or the edge dragged narrower than 150 DIPs).
     float sidebarWidth = 240;
     bool sidebarCollapsed = false;
     int sidebarMore = -1;                // its "Daha fazla" page group: 1 open, 0 folded, -1 automatic (by its height)
-    // "Birlikte dinle" (app/Together): the name others see ("" = Spotify / Windows name) and a broker of the user's own
+    // "Birlikte dinle" (app/Together): the name others see ("" = the system user name) and a broker of the user's own
     // tried before the built-in public ones (wss://host[:port]/path, "" = none).
     std::string jamName;
     std::string jamBroker;
-    bool newReleaseNotifications = false;   // Windows notification for new releases of followed artists
-    // Concerts and upcoming releases (app/ArtistEvents): the scan of the played / followed artists, and the cities of
-    // "Yakınındaki konserler" ("İstanbul, İzmir"; "" = where Spotify places the connection).
+    // Upcoming releases (app/ArtistEvents): the scan of the played / followed MusicBrainz artists.
     bool artistEvents = true;
-    std::string concertCities;
     // Phone remote control (app/RemoteControl): a LAN web server the phone's browser talks to. Off by default.
     bool remoteEnabled = false;
     int remotePort = 48484;              // the first port tried (the next free ones follow)

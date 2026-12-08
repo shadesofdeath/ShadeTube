@@ -17,7 +17,7 @@ const std::filesystem::path& appData();
 std::filesystem::path logDir();
 std::filesystem::path cacheDir();      // disposable: images, stream metadata
 std::filesystem::path imageCacheDir();
-std::filesystem::path downloadsDir();  // default for offline downloads (the user's Music folder \ ShadeTube)
+std::filesystem::path downloadsDir();  // offline downloads, kept for the app's own use (<appData>\downloads)
 std::filesystem::path settingsFile();
 std::filesystem::path runtimeDir();    // per-session, private (Windows: appData())
 #ifndef _WIN32

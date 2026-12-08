@@ -7,7 +7,6 @@
 #include "core/Settings.h"
 #include "gfx/Types.h"
 #include "player/Player.h"
-#include "spotify/Session.h"
 #include "youtube/MatchService.h"
 
 #include <nlohmann/json.hpp>
@@ -51,8 +50,8 @@ public:
 
     // Liked songs (newest first)
     const std::vector<catalog::Track>& liked() const { return liked_; }
-    bool isLiked(const std::string& trackId) const;   // Spotify heart when logged in, else local
-    // Logged in only Spotify tracks can be hearted (a local file / MusicBrainz id is never sent to Spotify).
+    bool isLiked(const std::string& trackId) const;
+    // Every song but a radio station or a podcast episode can be hearted.
     bool canLike(const std::string& trackId) const;
     void setLiked(const catalog::Track& t, bool liked);
     void toggleLiked(const catalog::Track& t) { setLiked(t, !isLiked(t.id)); }
@@ -67,6 +66,10 @@ public:
     const std::vector<catalog::Artist>& artists() const { return artists_; }
     bool isFollowing(const std::string& id) const;
     void setFollow(const catalog::Artist& a, bool follow);
+    // Several at once (an import, app/SpotifyExport): one write, no toast, the first one ends up on top. Those already in
+    // the library (and empty ids) are skipped; returns how many were added.
+    int saveAlbums(const std::vector<catalog::Album>& albums);
+    int followArtists(const std::vector<catalog::Artist>& artists);
 
     // Local playlists
     const std::vector<catalog::Playlist>& playlists() const { return playlists_; }
@@ -125,7 +128,6 @@ struct AppContext {
     player::AudioCache* audioCache = nullptr;   // song cache: played streams on disk (owned by App; file work on workers)
     ui::Window* window = nullptr;
     Router* router = nullptr;
-    spotify::Session* session = nullptr;        // the user's Spotify session (nullptr only during teardown)
     Scrobbler* scrobbler = nullptr;             // Last.fm / ListenBrainz scrobbling (owned by App)
     YtmHistory* ytmHistory = nullptr;           // YouTube Music listening history (owned by App; app/YtmHistory)
     DiscordRpc* discord = nullptr;              // Discord Rich Presence (owned by App)
@@ -134,12 +136,9 @@ struct AppContext {
 
     std::function<void(bool)> toggleNowPlaying; // full-screen Now Playing
     std::function<void(bool)> toggleQueue;      // side queue panel
-    std::function<void()> toggleFriendActivity; // "Arkadaş etkinliği" side panel (Spotify; app/Social.h)
     std::function<void()> openMiniPlayer;
     std::function<void(const catalog::Track&)> showMatchPicker;
-    std::function<void()> startSpotifyLogin;    // opens the WebView2 login window
-    std::function<void()> logoutSpotify;        // signs the active account out (another one takes over, else the connect screen)
-    std::function<void(bool)> showConnect;      // toggles the full-window Spotify connect overlay
+    std::function<void(bool)> showConnect;      // toggles the full-window catalog picker overlay (app/ConnectScreen)
     std::function<void()> syncDiscord;          // re-apply Settings (enabled / app id) + the playing track
     std::function<void()> applyTrayIcon;        // re-apply Settings::trayIconMono to the tray icon (Windows)
     std::function<void()> applyTheme;           // re-resolve the theme mode (+ Windows app mode) and switch live
@@ -166,10 +165,6 @@ struct AppContext {
     std::vector<std::function<void(const catalog::Track&)>> trackChangedHooks; // a new track started
     std::vector<std::function<void()>> housekeepingHooks;                      // every ~2 s (+ periodic saves)
     std::vector<std::function<void()>> persistHooks;                           // save everything (exit)
-    // Several Spotify accounts (app/Accounts): right before the active account changes (save what belongs to it to
-    // accounts::dataDir(), drop work in flight for it) and right after (load the new account's files from there).
-    std::vector<std::function<void()>> accountLeaveHooks;
-    std::vector<std::function<void()>> accountEnterHooks;
     // Offline playback: asked after the downloads, first non-empty path wins (e.g. the local music library).
     std::vector<std::function<std::wstring(const std::string& trackId)>> localFileResolvers;
     // Windows of features (the video window, app/VideoMode), rendered by App's loop like the main window and the mini
@@ -194,7 +189,6 @@ void initLibraryViews();       // app/LibraryView.cpp    (Kitaplık: when each c
 void initPodcasts();           // app/PodcastsPage.cpp   (Podcastler: RSS feeds, progress, downloads)
 void initAudiobooks();         // app/AudiobooksPage.cpp (Sesli kitaplar: LibriVox books, where each book is)
 void initSmartShuffle();       // app/SmartShuffle.cpp   (smart shuffle: recommendations mixed into the queue)
-void initNewReleases();        // app/NewReleasesPage.cpp (Yeni çıkanlar: followed artists' releases, notifications)
 void initRemote();             // app/RemoteControl.cpp  (Telefondan kumanda: the LAN server for the phone's browser)
 void initTogether();           // app/Together.cpp       (Birlikte dinle: listen together sessions)
 void initPreview();            // app/Preview.cpp        (song preview: press and hold, the key, the menu item)
@@ -230,7 +224,6 @@ inline void initFeatures() {
     initPodcasts();
     initAudiobooks();   // after initPodcasts: its hooks read the podcast store's positions
     initSmartShuffle();
-    initNewReleases();
     initRemote();
     initTogether();
     initPreview();
@@ -263,8 +256,8 @@ void ytmSyncMatchChanged(const catalog::Track& track);
 void togglePrivateSession();
 ui::MenuItem privateSessionMenuItem();
 
-// Radio (app/Radio.cpp). Spotify's radio for a seed (spotify:track: / artist: / album: / playlist: URI) replaces the
-// queue and starts playing; toasts on failure. Needs a Spotify session (radioAvailable()).
+// Radio (app/Radio.cpp). YouTube Music's radio for a seed (a ytm: song / album / artist / playlist id) replaces the
+// queue and starts playing; toasts on failure. Needs YouTube Music as the open catalog (radioAvailable()).
 bool radioAvailable();
 void startRadio(const std::string& seedUri, const std::wstring& seedName);
 
@@ -279,8 +272,7 @@ void showTrackMenu(const std::vector<catalog::Track>& tracks, gfx::Point windowP
 void showAddToPlaylistMenu(const std::vector<catalog::Track>& tracks, gfx::Point windowPos);
 // The items of that menu ("Yeni çalma listesi…", then the playlists): a "Çalma listesine ekle" submenu (ui/Popups.h).
 std::vector<ui::MenuItem> addToPlaylistItems(const std::vector<catalog::Track>& tracks);
-// Adds songs to the playlist `id` and reports with a toast: an editable Spotify playlist (logged in; only its Spotify
-// songs, the others are noted) or a local playlist. Used by the menu above and by drag and drop.
+// Adds songs to the local playlist `id` and reports with a toast. Used by the menu above and by drag and drop.
 void addToPlaylistWithToast(const std::string& id, const std::vector<catalog::Track>& tracks);
 void showDownloadFolderMenu(const std::vector<catalog::Track>& tracks, gfx::Point windowPos);
 
@@ -291,24 +283,17 @@ void setSleepAtTrackEnd();
 bool sleepTimerActive();
 std::wstring sleepTimerLabel();            // "23 dk kaldı" / "Parça bitince" / ""
 void showSleepTimerMenu(gfx::Point windowPos);
-// Playlists. Logged in, these write to the user's Spotify account (create / rename / delete run on a worker and
-// report with a toast); logged out they edit the local playlists. `id` is a local id or a spotify:playlist: URI.
-// promptNewPlaylist: asks for a name, creates the playlist, adds `tracks` (Spotify: only Spotify tracks), then
-// calls `created(id)` (Spotify: once the playlist exists).
+// Local playlists. promptNewPlaylist: asks for a name, creates the playlist, adds `tracks`, then calls `created(id)`.
 void promptNewPlaylist(std::function<void(const std::string& id)> created = {}, std::vector<catalog::Track> tracks = {});
 void promptRenamePlaylist(const std::string& id, const std::wstring& currentName);
-// "Ayrıntıları düzenle" (app/PlaylistDetails.cpp): name, description and cover of a local playlist or of a Spotify
-// playlist the user owns. `name` / `description` / `images`: what the playlist shows now.
+// "Ayrıntıları düzenle" (app/PlaylistDetails.cpp): name, description and cover of a local playlist. `name` / `description` / `images`: what the playlist shows now.
 void editPlaylistDetails(const std::string& id, const std::wstring& name, const std::wstring& description,
                          const std::vector<catalog::Image>& images);
 // A picture file (JPEG / PNG / WebP...) picked in a dialog owned by the main window; "" = cancelled. Modal: call it
 // posted, outside a widget event (app/PlaylistDetails.cpp; also the tag editor's cover).
 std::wstring pickImageFile();
-// Confirm dialog, then delete (Spotify: removes it from the library — Spotify's "delete" for an owned playlist,
-// unfollow otherwise). Leaves the playlist's page (-> Library) if it is open.
+// Confirm dialog, then delete. Leaves the playlist's page (-> Library) if it is open.
 void confirmDeletePlaylist(const std::string& id, const std::wstring& name);
-bool isEditableSpotifyPlaylist(const std::string& id);   // logged in, in the library, and the user may edit it
-std::vector<std::string> spotifyTrackUris(const std::vector<catalog::Track>& tracks);   // spotify:track: ids only
 // Toast in the main window. While the main window is hidden/minimized it goes to the visible mini player instead;
 // with no app window on screen, errors and `important` messages become a (throttled) tray notification and the
 // rest is dropped.

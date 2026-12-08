@@ -7,9 +7,8 @@
 // - MusicBrainz' tags of an artist (its community genres): learnt whenever the app reads a MusicBrainz artist (the
 //   artist page, the statistics' lookups) and, for the Library's and the rule lists' artists, looked up by name in
 //   MusicBrainz' artist search (an exact name match), a few a minute in the background, kept 30 days.
-// Spotify has no genres in what the app reads (Pathfinder's artist overview has none; spclient metadata/4/artist dropped
-// its "genre" field, checked 2026-12-02), YouTube Music gives none per song or artist. Moods: no source has them per
-// song (YouTube Music's "Moods & moments" are editorial playlists), so there are none.
+// YouTube Music gives no genres per song or artist. Moods: no source has them per song (YouTube Music's "Moods &
+// moments" are editorial playlists), so there are none.
 //
 // Standalone (core only): tests compile it directly. ArtistGenres is not thread-safe (one owner thread).
 #include "catalog/Models.h"

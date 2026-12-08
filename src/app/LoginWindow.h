@@ -1,9 +1,9 @@
 #pragma once
-// Sign-in windows that hand back cookies. Spotify login: a WebView2 window shows accounts.spotify.com;
-// when the user signs in, Spotify sets the long-lived `sp_dc` cookie on .spotify.com. We watch for it and hand it back
-// — that cookie is all Auth needs to mint web-player tokens. No credentials ever pass through ShadeTube.
-// The same window serves other sign-ins through a LoginSpec (the YouTube Music history: app/YtmHistory, a Google
-// sign-in whose youtube.com cookies are handed back as one Cookie header).
+// A sign-in window that hands back cookies. A LoginSpec says what it shows: the start page, the URL whose cookies are
+// read, the cookies that end the sign-in once they are all set, and whether the answer is the first one's value or
+// every cookie of that URL as one Cookie header. The user signs in on the site itself: no credentials pass through
+// ShadeTube. Its user: the YouTube Music history (app/YtmHistory), a Google sign-in whose youtube.com cookies are
+// handed back as one Cookie header.
 #include <functional>
 #include <string>
 #include <utility>
@@ -19,7 +19,7 @@ struct LoginSpec {
     std::vector<std::string> required;   // the sign-in is done once all of these cookies are set (non-empty)
     // false: hand back required[0]'s value; true: every cookie for cookieUrl as a Cookie header ("a=1; b=2").
     bool wholeJar = false;
-    std::string logTag = "spotify";      // the log channel (cookie values are never logged)
+    std::string logTag = "login";        // the log channel (cookie values are never logged)
     // Dev / tests: environment variables that replace startUrl / cookieUrl when set ("" = none).
     std::string startUrlEnv, cookieUrlEnv;
 };
@@ -50,18 +50,17 @@ inline std::string loginCookies(const LoginSpec& spec, const std::vector<std::pa
 
 class LoginWindow {
 public:
-    // Spotify: opens a modal WebView2 window centered over `parentHwnd`, its browser profile in `userDataDir` (a folder
-    // of its own per login: Session::beginLogin). When the sp_dc cookie is captured, calls onDone(sp_dc) on the UI
-    // thread and closes; if the user closes the window first, calls onDone("").
-    // Requires the Evergreen WebView2 Runtime; if it's missing, onDone("") is invoked and a hint is logged.
-    // Linux (LoginWindow_linux.cpp): a GTK window with a WebKitGTK 6.0 view; `parentHwnd` is the parent GtkWindow* (or
-    // null), the profile is a WebKitNetworkSession in `userDataDir`. Dev: SHADETUBE_LOGIN_URL / SHADETUBE_LOGIN_COOKIE_URL.
+    // The sign-in `spec` describes. Windows: a modal WebView2 window centered over `parentHwnd`, its browser profile in
+    // `userDataDir` (the caller's folder for this sign-in); needs the Evergreen WebView2 Runtime (missing: a hint is
+    // logged, onDone("")). Linux (LoginWindow_linux.cpp): a GTK window with a WebKitGTK 6.0 view; `parentHwnd` is the
+    // parent GtkWindow* (or null), the profile is a WebKitNetworkSession in `userDataDir`. Android
+    // (LoginWindow_android.cpp): the activity's full-screen WebView. macOS: not yet (onDone("") on the next turn,
+    // logged).
+    // Once the required cookies are set, calls onDone(required[0]'s value, or with wholeJar the Cookie header) on the
+    // UI thread and closes; onDone("") when the window is closed first or the browser fails.
+    // Dev / tests (Windows, Linux): spec.startUrlEnv / cookieUrlEnv name environment variables that point it at a local
+    // page.
     // Self-owning: the instance frees itself once finished. Call only from the UI (STA) thread.
-    static void open(void* parentHwnd, std::wstring userDataDir, std::function<void(std::string spDc)> onDone);
-
-    // Any sign-in, as `spec` describes it: onDone(required[0]'s value, or with wholeJar the Cookie header) once the
-    // required cookies are set, onDone("") when the window is closed first or the browser fails. Windows and Linux;
-    // macOS: not yet (onDone("") on the next turn, logged).
     static void open(void* parentHwnd, std::wstring userDataDir, LoginSpec spec, std::function<void(std::string)> onDone);
 };
 

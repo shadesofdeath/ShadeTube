@@ -5,7 +5,6 @@
 #include "app/Genres.h"
 #include "app/LocalLibrary.h"
 #include "app/SettingsWidgets.h"
-#include "app/Source.h"
 #include "core/I18n.h"
 #include "core/Log.h"
 #include "core/Paths.h"
@@ -134,12 +133,6 @@ void seed() {
     s.seeded = true;
     std::vector<catalog::ArtistRef> want;
     auto& lib = ctx().library;
-    if (source::loggedIn() && ctx().session) {
-        const auto& snap = ctx().session->library();
-        for (const auto& a : snap.artists) want.push_back({a.id, a.name});
-        for (const auto& al : snap.albums)
-            if (!al.artists.empty()) want.push_back(al.artists[0]);
-    }
     for (const auto& a : lib.artists()) want.push_back({a.id, a.name});
     for (const auto& al : lib.albums())
         if (!al.artists.empty()) want.push_back(al.artists[0]);
@@ -298,8 +291,8 @@ void buildSettingsRows(ui::Column* c, const std::function<void()>&) {
     const size_t known = knownArtists();
     std::wstring desc = tr(L"Kitaplığındaki sanatçıların türlerini arka planda MusicBrainz'den öğrenir (dakikada birkaç "
                            L"sanatçı). Kitaplık'taki tür çipleri, şarkı listelerinde \"tür:\" araması ve kurallı listelerin "
-                           L"Tür alanı bunları kullanır; yerel dosyaların tür etiketi her zaman kullanılır. Spotify ve "
-                           L"YouTube Music tür bilgisi vermiyor.");
+                           L"Tür alanı bunları kullanır; yerel dosyaların tür etiketi her zaman kullanılır. YouTube "
+                           L"Music tür bilgisi vermiyor.");
     if (known > 0) desc += L"\n" + i18n::plural(L"{} sanatçının türü biliniyor", static_cast<int64_t>(known));
     settingsToggle(c, tr(L"Türleri MusicBrainz'den öğren"), desc, Settings::get().genreLookup, [](bool v) {
         Settings::get().genreLookup = v;

@@ -1,6 +1,6 @@
 #pragma once
 // Lyrics translation: each line of a song's lyrics in another language, shown under the line ("Çeviri" in the lyrics
-// views). The translation comes from the lyrics' own source when it carries one (Spotify's translations,
+// views). The translation comes from the lyrics' own source when it carries one (the translations in Apple's TTML,
 // Lyrics::translations), else from a machine translator behind the Translator interface (GoogleTranslator: the free
 // translate.googleapis.com endpoint the Google Translate web widgets use, no key). Results are cached on disk per track
 // and language (cache/lyrics-translations/<key>.<lang>.json), together with "already in that language", so replaying a
@@ -27,7 +27,7 @@ inline constexpr const char* kTranslatorGoogle = "google";
 struct Translation {
     std::string target;               // the language asked for ("en")
     std::string sourceLanguage;       // the lyrics' language as the provider saw it ("tr"; "" = unknown)
-    std::string provider;             // kSourceSpotify / kTranslatorGoogle
+    std::string provider;             // the lyrics' source (kSourceApple...) / kTranslatorGoogle
     bool sameLanguage = false;        // the lyrics already are in `target`: nothing to show
     std::vector<std::string> lines;   // aligned with Lyrics::lines; "" = nothing under that line (empty when sameLanguage)
 };

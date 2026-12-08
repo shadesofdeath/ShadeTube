@@ -7,8 +7,8 @@
   <project_license>BSD-4-Clause</project_license>
 
   <name>ShadeTube</name>
-  <summary>Your Spotify library, played from YouTube</summary>
-  <summary xml:lang="tr">Spotify kitaplığın, YouTube'dan çalınır</summary>
+  <summary>The YouTube Music catalog and your own library</summary>
+  <summary xml:lang="tr">YouTube Music kataloğu ve kendi kitaplığın</summary>
 
   <developer id="io.github.shadesofdeath">
     <name>shadesofdeath</name>
@@ -16,14 +16,14 @@
 
   <description>
     <p>
-      ShadeTube is a fast, native music player written in C++. Sign in with your Spotify account and your library,
-      playlists and personal home feed are right there; every song plays from its matching YouTube recording. No
-      account? Browse YouTube Music or the open MusicBrainz catalog instead.
+      ShadeTube is a fast, native music player written in C++. Browse YouTube Music or the open MusicBrainz catalog
+      without an account, keep your library on your computer and bring your Spotify library along from Spotify's data
+      export; every song plays from its matching YouTube recording.
     </p>
     <ul>
-      <li>Your Spotify playlists, Liked Songs, albums, artists and home feed; edits are written back to your account</li>
+      <li>Your playlists, Liked Songs, albums and artists, kept on your computer; import them from Spotify's data export</li>
       <li>Synced, word-by-word lyrics, a karaoke view and a lyrics synchronizer</li>
-      <li>Downloads for offline listening, a local music library and listening statistics</li>
+      <li>Downloads for offline listening inside the app, a local music library and listening statistics</li>
       <li>Podcasts, internet radio, smart shuffle, radio from any song and gapless playback</li>
       <li>Equalizer, loudness normalization, crossfade and headphone correction</li>
       <li>Themes, a mini player and a full-screen Now Playing view</li>
@@ -96,6 +96,14 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.18.0" date="2026-12-09">
+      <url>https://github.com/shadesofdeath/ShadeTube/releases/tag/v0.18.0</url>
+      <description>
+        <p>No Spotify sign-in any more: the catalog is YouTube Music or MusicBrainz, and a Spotify library comes over
+          from Spotify's own data export (liked songs, playlists, albums, artists). Downloads keep the original audio
+          inside the app for offline listening, with SponsorBlock skips. A Very loud volume level.</p>
+      </description>
+    </release>
     <release version="0.17.0" date="2026-12-08">
       <url>https://github.com/shadesofdeath/ShadeTube/releases/tag/v0.17.0</url>
       <description>

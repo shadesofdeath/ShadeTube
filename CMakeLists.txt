@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(ShadeTube VERSION 0.17.0 LANGUAGES CXX C)   # C: the vendored Xiph decoders
+project(ShadeTube VERSION 0.18.0 LANGUAGES CXX C)   # C: the vendored Xiph decoders
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -115,7 +115,7 @@ endif()
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Assets.cmake)
 
 if(WIN32)
-    # WebView2 (Spotify sp_dc login window). Downloads the SDK at configure time and links the STATIC loader so
+    # WebView2 (the sign-in window, app/LoginWindow). Downloads the SDK at configure time and links the STATIC loader so
     # the app stays a single self-contained exe. Needs the Evergreen WebView2 Runtime at run time (Win 11 ships it).
     include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/WebView2.cmake)
 endif()
@@ -129,8 +129,6 @@ set(ST_LINUX_core ON)
 set(ST_LINUX_catalog ON)
 
 set(ST_LINUX_musicbrainz ON)
-
-set(ST_LINUX_spotify ON)
 
 set(ST_LINUX_youtube ON)
 
@@ -161,7 +159,6 @@ endfunction()
 st_add_module(core)
 st_add_module(catalog)
 st_add_module(musicbrainz)
-st_add_module(spotify)
 st_add_module(youtube)
 st_add_module(ytmusic)
 st_add_module(audio)

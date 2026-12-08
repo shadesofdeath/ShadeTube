@@ -41,7 +41,6 @@ static st::app::LaunchOptions parseArgs() {
     for (int i = 1; i < argc; ++i) {
         const std::wstring a = argv[i];
         if (a == L"--preview") o.preview = true;
-        else if (a == L"--login") o.login = true;
         else if (a == L"--play" && i + 1 < argc) o.previewPlay = st::toUtf8(argv[++i]);
         else if (a == L"--download" && i + 1 < argc) o.download = st::toUtf8(argv[++i]);
         else if (a == L"--open-link" && i + 1 < argc) o.openLink = argv[++i];

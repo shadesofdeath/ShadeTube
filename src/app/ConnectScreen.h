@@ -1,8 +1,8 @@
 #pragma once
-// The Spotify connect screen ("Nocturne" hero). Shown as a full-window overlay by the Shell when there is no
-// Spotify session and the user hasn't chosen to browse the open catalog. "Spotify ile bağlan" opens the
-// WebView2 login; "YouTube Music ile keşfet" / "MusicBrainz ile keşfet" set that open catalog
-// (Settings::openCatalog) and dismiss the overlay.
+// The welcome screen ("Nocturne" hero). Shown as a full-window overlay by the Shell on the first start (until a catalog
+// is picked: Settings::catalogChosen). "YouTube Music ile keşfet" / "MusicBrainz ile keşfet" set that open catalog
+// (Settings::openCatalog) and dismiss the overlay; "Spotify kitaplığını içe aktar…" picks YouTube Music the same way and
+// opens the import of Spotify's data export (app/SpotifyExport).
 #include "app/AppContext.h"
 #include "gfx/Text.h"
 #include "ui/Widget.h"
@@ -21,10 +21,9 @@ public:
     void paint(ui::Canvas& c) override;
 
 private:
-    ui::Button* connect_;
-    ui::Button* cookie_;   // "Çerezle giriş yap": Ayarlar' pasted sp_dc (app/Accounts), beside or under connect_
-    ui::Button* ytm_;
-    ui::Button* skip_;
+    ui::Button* ytm_;      // the primary choice
+    ui::Button* mb_;       // beside or under it
+    ui::Button* import_;   // under "Spotify'dan mı geliyorsun?"
     gfx::Text brand_, tag_, title1_, title2_, subtitle_, stepsHead_, without_;
     gfx::Text steps_[3];
     // Geometry from layout(), for paint(): it follows the window (a 960 DIP minimum, 150 % zoom, long languages). The
@@ -33,7 +32,6 @@ private:
     bool lockup_ = true;
     float heroSize_ = 64;
     gfx::Rect hero1_{}, hero2_{}, sub_{}, stepsHeadR_{}, stepR_[3]{}, withoutR_{};
-    Lifetime life_;
 };
 
 } // namespace st::app

@@ -1,8 +1,8 @@
 // login_test (Windows) - app/LoginWindow.cpp, the WebView2 login window, against a fake local page.
 //
-// Never talks to Spotify or Google: the LoginSpec's start / cookie URLs (and, for Spotify's overload,
-// SHADETUBE_LOGIN_URL / SHADETUBE_LOGIN_COOKIE_URL) point the window at a server on 127.0.0.1. Checks:
-//   1. Spotify's window (the old overload): a page that sets a fake sp_dc -> onDone gets the value only;
+// Never signs in anywhere: the LoginSpec's start / cookie URLs (in check 1 through the environment variables the spec
+// names, the dev override) point the window at a server on 127.0.0.1. Checks:
+//   1. a value-only spec: a page that sets a fake `session` cookie -> onDone gets the value only;
 //   2. a whole-jar spec (the YouTube Music history's): cookies set over two pages -> onDone gets every cookie of the
 //      site once SAPISID and SID are both there, not before;
 //   3. a spec whose required cookies never come: closing the window calls onDone("").
@@ -35,7 +35,7 @@ void check(bool ok, const std::string& what) {
     if (!ok) ++g_failures;
 }
 
-// Routes: /sp -> sets sp_dc; /yt -> sets PREF and SID, then the page moves on to /yt2 -> sets SAPISID; /none -> sets
+// Routes: /one -> sets session; /yt -> sets PREF and SID, then the page moves on to /yt2 -> sets SAPISID; /none -> sets
 // nothing. Every answer is a small HTML page.
 class Pages {
 public:
@@ -91,8 +91,8 @@ private:
         }
         const size_t sp1 = req.find(' '), sp2 = req.find(' ', sp1 + 1);
         const std::string path = req.substr(sp1 + 1, sp2 - sp1 - 1);
-        if (path == "/sp") {
-            reply(c, "<p>signed in</p>", "Set-Cookie: sp_dc=FAKE-sp_dc-for-tests; Path=/\r\n");
+        if (path == "/one") {
+            reply(c, "<p>signed in</p>", "Set-Cookie: session=FAKE-session-for-tests; Path=/\r\n");
         } else if (path == "/yt") {
             // The first page: part of the session only; a moment later the next page brings the rest.
             reply(c, "<p>step 1</p><script>setTimeout(() => location.href = '/yt2', 400)</script>",
@@ -149,16 +149,25 @@ int main() {
     std::filesystem::create_directories(root);
     testenv::setEnv("SHADETUBE_DATA_DIR", root / "profile");
 
-    // 1. Spotify's overload: the dev start page, the value of sp_dc only.
+    // 1. A value-only spec whose start page comes from the variable it names: the value of `session` only.
     {
-        std::printf("Spotify (sp_dc):\n");
-        testenv::setEnv("SHADETUBE_LOGIN_URL", pages.base() + "/sp");
-        testenv::setEnv("SHADETUBE_LOGIN_COOKIE_URL", pages.base());
+        std::printf("value only (session):\n");
+        testenv::setEnv("SHADETUBE_LOGIN_TEST_URL", pages.base() + "/one");
+        testenv::setEnv("SHADETUBE_LOGIN_TEST_COOKIE_URL", pages.base());
+        LoginSpec s;
+        s.title = L"login_test";
+        s.startUrl = pages.base() + "/none";   // replaced by SHADETUBE_LOGIN_TEST_URL
+        s.cookieUrl = pages.base();
+        s.required = {"session"};
+        s.logTag = "login_test";
+        s.startUrlEnv = "SHADETUBE_LOGIN_TEST_URL";
+        s.cookieUrlEnv = "SHADETUBE_LOGIN_TEST_COOKIE_URL";
         bool done = false;
         std::string got;
-        LoginWindow::open(nullptr, (root / "sp").wstring(), [&](std::string v) { done = true, got = std::move(v); });
+        LoginWindow::open(nullptr, (root / "one").wstring(), s,
+                          [&](std::string v) { done = true, got = std::move(v); });
         check(pumpUntil([&] { return done; }, 60'000), "onDone called");
-        check(got == "FAKE-sp_dc-for-tests", "the cookie's value only");
+        check(got == "FAKE-session-for-tests", "the cookie's value only, the start page from the variable");
         check(!FindWindowW(L"ShadeTube.LoginWindow", nullptr), "the window is gone");
     }
 

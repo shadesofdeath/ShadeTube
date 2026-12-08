@@ -1,13 +1,13 @@
 #pragma once
-// Download manager: a background queue that resolves each track to a YouTube stream, downloads it and
-// transcodes to MP3 (audio::downloadTrack), writes it under Music\ShadeTube\<Artist>\<Album>\ and records it
-// in downloads.json. Users also group downloads into their own "collections" (virtual folders). UI-thread
-// facing; the actual work runs on the worker pool. One download at a time (gentle on YouTube).
-// With Settings::sponsorBlockEnabled, MP3 downloads are trimmed: the matched video's SponsorBlock segments
-// (music_offtopic / sponsor / selfpromo / interaction) are cut out before encoding. A failed lookup never fails
-// the download (it's just not trimmed). Passthrough (.m4a) downloads are never trimmed (no re-encode).
-// Two records can share one file (the Spotify and the YouTube Music copy of a song map to the same
-// Artist \ Album \ Title): the second one takes the file the first downloaded, and a file is deleted only with its last record.
+// Download manager: a background queue that resolves each track to a YouTube stream and keeps its audio for offline
+// playback (audio::downloadTrack: the stream's own AAC bytes as .m4a, no re-encode) under
+// <appData>\downloads\<Artist>\<Album>\, recorded in downloads.json. The files are the app's own: they play inside
+// ShadeTube (Player::localFileFor). Users also group downloads into their own "collections" (virtual folders).
+// UI-thread facing; the actual work runs on the worker pool. One download at a time (gentle on YouTube).
+// With Settings::sponsorBlockEnabled the record keeps the video's SponsorBlock segments: playing the file skips them
+// as the stream does, also offline. A failed lookup never fails the download.
+// Two records can share one file (two catalogs' copies of a song map to the same Artist \ Album \ Title): the second
+// one takes the file the first downloaded, and a file is deleted only with its last record.
 // The user's own queued downloads are kept in downloads.json (a quit or a crash doesn't lose them); at exit the active
 // download stops (shutdown()) and comes back queued at the next start.
 #include "app/DownloadRecords.h"
@@ -92,7 +92,7 @@ private:
     std::string activeId_;                 // trackId currently downloading ("" = idle)
     std::unordered_set<std::string> fresh_;    // redownload(): not given another record's file (that's the old video's)
     std::unordered_set<std::string> restart_;  // redownload() of the active one: queued again once it stopped
-    std::shared_ptr<std::atomic<bool>> cancelFlag_;   // for the active download (the transcode)
+    std::shared_ptr<std::atomic<bool>> cancelFlag_;   // for the active download (the copy)
     std::shared_ptr<YoutubeExplode::CancellationTokenSource> cts_;   // the same, for its requests
     bool quitting_ = false;
     Lifetime life_;
@@ -100,11 +100,11 @@ private:
     bool dirty_ = false;
 };
 
-// Absolute file path a track would download to (Music\ShadeTube\<Artist>\<Album>\<Title>.<ext>), every part through
+// Absolute file path a track would download to (<appData>\downloads\<Artist>\<Album>\<Title>.m4a), every part through
 // st::sanitizeFileName (80 characters).
-std::wstring downloadTargetPath(const catalog::Track& t, bool mp3);
+std::wstring downloadTargetPath(const catalog::Track& t);
 
-// "2 bölüm kesildi (54 sn)" / "7 bölüm kesildi (3 dk 12 sn)"; "" when nothing was cut.
+// "2 bölüm kesildi (54 sn)" / "7 bölüm kesildi (3 dk 12 sn)"; "" when nothing was cut (MP3s of older versions).
 std::wstring cutSummary(int segments, int64_t ms);
 
 } // namespace st::app

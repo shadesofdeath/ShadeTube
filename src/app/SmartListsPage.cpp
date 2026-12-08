@@ -14,7 +14,6 @@
 #include "app/Pages.h"
 #include "app/RuleListsPage.h"
 #include "app/Snooze.h"
-#include "app/Source.h"
 #include "core/Dispatcher.h"
 #include "core/Env.h"
 #include "core/I18n.h"
@@ -25,8 +24,6 @@
 #include "gfx/Theme.h"
 #include "musicbrainz/MusicBrainz.h"
 #include "player/Player.h"
-#include "spotify/Session.h"
-#include "spotify/SpotifyApi.h"
 #include "ui/Popups.h"
 #include "ui/Window.h"
 #include "ytmusic/YtMusic.h"
@@ -62,13 +59,12 @@ namespace smart {
 namespace {
 
 constexpr int64_t kRebuildAfterMs = 20 * 60 * 1000;   // the history changed: rebuild at most this often
-constexpr int kLikedPages = 5;                        // Spotify's liked songs: the newest 5 x 100
 constexpr size_t kCoverLookups = 16;                  // artwork lookups per build for the covers
 constexpr size_t kDaylistGenreLookups = 12;           // the daylist's artists queued for a genre lookup per build
 constexpr int64_t kPeriodRecheckMs = 60 * 1000;       // a build for a new part of the day that didn't land: tried again
 constexpr int kCacheVersion = 1;
 
-// The active Spotify account's (app/Accounts). Read on the UI thread: workers get the path.
+// In the app data folder (app/Accounts). Read on the UI thread: workers get the path.
 std::filesystem::path cacheFile() { return accounts::file(L"smart-lists.json"); }
 
 struct State {
@@ -82,21 +78,16 @@ struct State {
     int64_t builtPeriod = -1;          // the part of the day of the build (daylist::Period::key())
     int64_t periodCheckAfterMs = 0;    // housekeeping: the next look for a new part of the day (steadyMs())
     bool daylistWhole = false;         // the daylist was built knowing the genres and the BPM store (else again once known)
-    std::string builtUser;             // Spotify user id of the build ("" = logged out)
     size_t builtPlays = 0;             // history size at the build (change detection)
     int64_t builtAtMs = 0;             // steadyMs()
     bool builtOnce = false;            // a build or the cache has landed (else: still loading)
-    // Kept for the day: Spotify's liked songs and the fresh songs of each mix lead.
-    std::vector<Track> liked;
-    int64_t likedDay = -1;
-    std::string likedUser;
+    // Kept for the day: the fresh songs of each mix lead.
     std::unordered_map<std::string, std::vector<Track>> fresh;
     int64_t freshDay = -1;
-    std::string freshUser;
     bool notifyPosted = false;
     std::vector<std::pair<Lifetime::Ref, std::function<void()>>> listeners;
     Lifetime life;   // subscriptions
-    Lifetime work;   // builds, cache reads / writes, artwork lookups (renewed at an account switch)
+    Lifetime work;   // builds, cache reads / writes, artwork lookups
     LocalClock clock;
 };
 
@@ -132,11 +123,6 @@ int64_t currentPeriod() {
 // The genres (app/GenreLookup's first snapshot follows reading artist-genres.json) and the BPM store (bpm.json) have
 // loaded: a daylist built before that (at startup) is built again once, so it gets its genres, mood and title.
 bool musicKnown() { return genrelookup::revision() > 0 && bpm::loaded(); }
-
-std::string currentUser() {
-    if (!source::loggedIn() || !ctx().session) return {};
-    return ctx().session->profile().id;
-}
 
 void notifyNow() {
     auto& s = state();
@@ -260,7 +246,7 @@ std::optional<List> listFrom(const json& j, int64_t day) {
 void saveCache() {
     auto& s = state();
     json j = {{"v", kCacheVersion}, {"day", s.builtDay}, {"period", s.builtPeriod}, {"whole", s.daylistWhole},
-              {"user", s.builtUser}, {"plays", s.builtPlays}};
+              {"plays", s.builtPlays}};
     json lists = json::array();
     for (const auto& l : s.raw) lists.push_back(listJson(l));
     j["lists"] = std::move(lists);
@@ -269,12 +255,6 @@ void saveCache() {
         for (const auto& [lead, tracks] : s.fresh) fresh[lead] = tracksJson(tracks);
         j["fresh"] = std::move(fresh);
         j["freshDay"] = s.freshDay;
-        j["freshUser"] = s.freshUser;
-    }
-    if (!s.liked.empty() && s.likedDay == s.builtDay) {
-        j["liked"] = tracksJson(s.liked);
-        j["likedDay"] = s.likedDay;
-        j["likedUser"] = s.likedUser;
     }
     auto text = std::make_shared<std::string>(j.dump(-1, ' ', false, json::error_handler_t::replace));
     // A cache (built again when lost or damaged): flushed and renamed in place, no .old copy (core/SafeFile).
@@ -304,22 +284,19 @@ void loadCache() {
                 const int64_t day = j.value("day", int64_t{-1});
                 for (const auto& e : j.value("lists", json::array()))
                     if (auto l = listFrom(e, day)) s.raw.push_back(std::move(*l));
-                s.builtDay = day;
+                // Built by an older version for a Spotify account (a "user" id: its liked songs and Spotify radios):
+                // shown until the build that follows at once, its fresh songs and daylist not reused.
+                const auto user = j.find("user");
+                const bool spotifyBuild = user != j.end() && user->is_string() && !user->get<std::string>().empty();
+                s.builtDay = spotifyBuild ? -1 : day;
                 s.builtPeriod = j.value("period", int64_t{-1});
-                s.daylistWhole = j.value("whole", false);
-                s.builtUser = j.value("user", std::string{});
+                s.daylistWhole = !spotifyBuild && j.value("whole", false);
                 s.builtPlays = j.value("plays", size_t{0});
                 s.builtAtMs = steadyMs();
                 s.builtOnce = true;
-                if (const auto fresh = j.find("fresh"); fresh != j.end() && fresh->is_object()) {
+                if (const auto fresh = j.find("fresh"); !spotifyBuild && fresh != j.end() && fresh->is_object()) {
                     for (const auto& [lead, tracks] : fresh->items()) s.fresh[lead] = tracksFrom(tracks);
                     s.freshDay = j.value("freshDay", int64_t{-1});
-                    s.freshUser = j.value("freshUser", std::string{});
-                }
-                if (const auto liked = j.find("liked"); liked != j.end()) {
-                    s.liked = tracksFrom(*liked);
-                    s.likedDay = j.value("likedDay", int64_t{-1});
-                    s.likedUser = j.value("likedUser", std::string{});
                 }
                 applyBlocklist();
                 enrichCovers(0);
@@ -343,11 +320,7 @@ std::string leadKey(const List& mix) {
 
 struct Job {
     Input input;
-    spotify::Api* api = nullptr;       // logged in: Spotify's liked songs and radios
-    std::string user;
     int64_t day = 0;
-    std::vector<Track> liked;          // what is known already (the local library's, or Spotify's of today)
-    bool fetchLiked = false;
     std::unordered_map<std::string, std::vector<Track>> fresh;   // today's, per mix / daylist lead
     // Günün listesi: the part of the day, the one built for it already (kept for the whole part), and what is known
     // of the songs' genres and sound (immutable snapshots, safe on the worker).
@@ -360,45 +333,20 @@ struct Job {
 
 struct Built {
     std::vector<List> lists;
-    std::vector<Track> liked;
-    bool likedFetched = false;
     std::unordered_map<std::string, std::vector<Track>> fresh;
     int64_t day = 0;
     int64_t period = -1;
     bool whole = false;
-    std::string user;
     size_t plays = 0;
 };
 
-std::vector<Track> spotifyLiked(spotify::Api* api) {
-    std::vector<Track> out;
-    int offset = 0;
-    for (int page = 0; page < kLikedPages; ++page) {
-        if (page) Sleep(300);
-        auto p = api->playlistTracks(spotify::Api::kLikedSongsUri, offset, 100);
-        const int next = p.nextOffset >= 0 ? p.nextOffset : offset + static_cast<int>(p.items.size());
-        for (auto& t : p.items) out.push_back(std::move(t));
-        if (next <= offset || next >= p.total) break;
-        offset = next;
-    }
-    return out;
-}
-
-// Fresh songs for one mix lead: YouTube Music's radio of a YouTube Music song, Spotify's radio of its song (logged in),
-// else ListenBrainz's similar artists' hits.
-std::vector<Track> freshFor(spotify::Api* api, const List& mix) {
+// Fresh songs for one mix lead: YouTube Music's radio of a YouTube Music song, else ListenBrainz's similar artists'
+// hits.
+std::vector<Track> freshFor(const List& mix) {
     std::vector<Track> out;
     if (ytm::isTrackId(mix.seedTrackId)) {
         out = ytm::radio(mix.seedTrackId, 50);
         if (!out.empty()) out.erase(out.begin());   // the seed itself
-        return out;
-    }
-    if (api) {
-        if (mix.seedTrackId.rfind("spotify:track:", 0) != 0) return out;
-        const std::string uri = api->radioPlaylist(mix.seedTrackId);
-        if (uri.empty()) return out;
-        Sleep(300);
-        out = api->playlistTracks(uri, 0, 50).items;
         return out;
     }
     if (!isMbid(mix.seedArtistId)) return out;
@@ -411,19 +359,8 @@ std::vector<Track> freshFor(spotify::Api* api, const List& mix) {
 Built runJob(Job job) {
     Built b;
     b.day = job.day;
-    b.user = job.user;
     b.plays = job.input.plays.size();
     job.input.clock = systemLocalClock();   // a clock per thread
-    if (job.fetchLiked && job.api) {
-        try {
-            job.liked = spotifyLiked(job.api);
-            b.likedFetched = true;
-        } catch (const std::exception& e) {
-            ST_LOG_WARN("smart", "liked songs: {}", e.what());   // keep the previous ones
-        }
-    }
-    job.input.liked = job.liked;
-    b.liked = std::move(job.liked);
     b.lists = build(job.input);
     // Fresh songs of the mixes (those of today are reused), then blended in.
     std::vector<std::wstring> known;
@@ -439,7 +376,7 @@ Built runJob(Job job) {
             try {
                 if (!first) Sleep(300);
                 first = false;
-                b.fresh[lead] = freshFor(job.api, l);
+                b.fresh[lead] = freshFor(l);
             } catch (const std::exception& e) {
                 ST_LOG_WARN("smart", "fresh songs for {}: {}", lead, e.what());   // asked again at the next build
             }
@@ -468,7 +405,7 @@ Built runJob(Job job) {
             if (!lead.empty() && !b.fresh.contains(lead)) {
                 try {
                     if (!first) Sleep(300);
-                    b.fresh[lead] = freshFor(job.api, *day);
+                    b.fresh[lead] = freshFor(*day);
                 } catch (const std::exception& e) {
                     ST_LOG_WARN("smart", "fresh songs for the daylist: {}", e.what());   // none this time
                 }
@@ -488,20 +425,11 @@ void startBuild() {
     job.input.tracks = stats.tracks();
     job.input.plays = stats.plays();
     job.input.now = nowUnix();
+    job.input.liked = ctx().library.liked();
     job.day = today();
-    job.user = currentUser();
-    job.api = job.user.empty() ? nullptr : source::activeApi();
-    if (!job.api) {
-        job.liked = ctx().library.liked();
-    } else if (s.likedDay == job.day && s.likedUser == job.user) {
-        job.liked = s.liked;
-    } else {
-        job.fetchLiked = true;
-        if (s.likedUser == job.user) job.liked = s.liked;   // yesterday's, if today's fetch fails
-    }
-    if (s.freshDay == job.day && s.freshUser == job.user) job.fresh = s.fresh;
+    if (s.freshDay == job.day) job.fresh = s.fresh;
     job.period = currentPeriod();
-    if (s.builtUser == job.user && s.daylistWhole)
+    if (s.daylistWhole)
         for (const auto& l : s.raw)
             if (l.kind == Kind::Daylist && l.period == job.period) job.daylist = l;
     job.whole = job.daylist.has_value() || musicKnown();
@@ -521,18 +449,11 @@ void startBuild() {
               s.builtDay = r->day;
               s.builtPeriod = r->period;
               s.daylistWhole = r->whole;
-              s.builtUser = r->user;
               s.builtPlays = r->plays;
               s.builtAtMs = steadyMs();
               s.builtOnce = true;
-              if (r->likedFetched) {
-                  s.liked = std::move(r->liked);
-                  s.likedDay = r->day;
-                  s.likedUser = r->user;
-              }
               s.fresh = std::move(r->fresh);
               s.freshDay = r->day;
-              s.freshUser = r->user;
               ST_LOG_INFO("smart", "{} list(s) built from {} plays", s.raw.size(), s.builtPlays);
               applyBlocklist();
               enrichCovers(kCoverLookups);
@@ -554,7 +475,6 @@ void wire() {
     auto& s = state();
     s.wired = true;
     listenStats().subscribe(s.life.ref(), [] { ensure(); });
-    if (ctx().session) ctx().session->subscribe(s.life.ref(), [] { ensure(); });
     auto reapply = [] {
         applyBlocklist();
         enrichCovers(0);
@@ -570,32 +490,6 @@ void wire() {
         if (!s.builtOnce || s.building || s.cacheLoading || steadyMs() < s.periodCheckAfterMs) return;
         if (currentPeriod() == s.builtPeriod && (s.daylistWhole || !musicKnown())) return;
         s.periodCheckAfterMs = steadyMs() + kPeriodRecheckMs;   // a build that fails isn't started again every tick
-        ensure();
-    });
-    // Another Spotify account: its own lists (built from its history), from its cache file, rebuilt when due.
-    ctx().accountLeaveHooks.push_back([] {
-        auto& s = state();
-        s.work.renew();   // a build / cache read for the account that is leaving
-        s.building = s.cacheLoading = false;
-    });
-    ctx().accountEnterHooks.push_back([] {
-        auto& s = state();
-        s.raw.clear();
-        s.shown.clear();
-        s.builtOnce = false;
-        s.builtDay = -1;
-        s.builtPeriod = -1;
-        s.daylistWhole = false;
-        s.builtUser.clear();
-        s.builtPlays = 0;
-        s.liked.clear();
-        s.likedDay = -1;
-        s.likedUser.clear();
-        s.fresh.clear();
-        s.freshDay = -1;
-        s.freshUser.clear();
-        s.cacheTried = false;
-        notify();
         ensure();
     });
 }
@@ -618,12 +512,8 @@ void ensure() {
         return;
     }
     if (s.cacheLoading || s.building || !listenStats().loaded()) return;
-    // A saved Spotify session still connecting: build once it has (its notification calls ensure() again), not twice.
-    // One that waits offline for its next try may take long: build now.
-    if (ctx().session && ctx().session->state() == spotify::SessionState::Connecting && !ctx().session->offline()) return;
-    const std::string user = currentUser();
     const size_t plays = listenStats().playCount();
-    const bool due = !s.builtOnce || s.builtDay != today() || s.builtPeriod != currentPeriod() || s.builtUser != user ||
+    const bool due = !s.builtOnce || s.builtDay != today() || s.builtPeriod != currentPeriod() ||
                      (!s.daylistWhole && musicKnown()) ||
                      (plays != s.builtPlays && steadyMs() - s.builtAtMs >= kRebuildAfterMs);
     if (due) startBuild();

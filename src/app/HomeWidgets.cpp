@@ -1,6 +1,6 @@
 #include "app/HomeWidgets.h"
 
-#include "app/Source.h"
+#include "app/SpotifyExport.h"
 #include "core/Dispatcher.h"
 #include "core/I18n.h"
 #include "core/Settings.h"
@@ -331,10 +331,8 @@ Welcome::Welcome()
         buttons_.push_back(b);
     };
     button(ButtonKind::Primary, tr(L"Ara"), "search", [] { ctx().router->navigate({RouteKind::Search}); });
-    if (!source::loggedIn() && ctx().startSpotifyLogin)
-        button(ButtonKind::Secondary, tr(L"Spotify ile bağlan"), "spotify-link", [] {
-            if (ctx().startSpotifyLogin) ctx().startSpotifyLogin();
-        });
+    if (spotify_export::kCanImport)
+        button(ButtonKind::Secondary, tr(L"Spotify kitaplığını içe aktar…"), "library", [] { spotify_export::openImport(); });
     button(ButtonKind::Secondary, tr(L"Yerel dosyalar"), "music-note", [] { ctx().router->navigate({RouteKind::LocalFiles}); });
     button(ButtonKind::Secondary, tr(L"Radyo"), "radio", [] { ctx().router->navigate({RouteKind::Radio}); });
 }

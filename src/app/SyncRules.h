@@ -4,11 +4,11 @@
 // download that sync queued with "sy"). Standalone (core + catalog only) so tests compile it directly; the engine
 // that lists the collections, feeds the download queue and draws the UI is app/DownloadSync.
 //
-// A rule is one collection: Liked Songs (Spotify's while logged in, else the ones on this PC), a playlist (Spotify or
-// local) or an album (Spotify or MusicBrainz). Each sync of a rule lists the collection and remembers its track ids;
-// the planner then decides what to queue (not downloaded yet, not blocked, the retry policy for failed downloads, the
-// storage cap) and which sync downloads no rule wants any more. Downloads the user made themselves (or put in one of
-// their download folders) are never cancelled or deleted by sync.
+// A rule is one collection: the Liked Songs on this PC, a playlist (local or YouTube Music) or an album (MusicBrainz or
+// YouTube Music). Each sync of a rule lists the collection and remembers its track ids; the planner then decides what
+// to queue (not downloaded yet, not blocked, the retry policy for failed downloads, the storage cap) and which sync
+// downloads no rule wants any more. Downloads the user made themselves (or put in one of their download folders) are
+// never cancelled or deleted by sync.
 #include "catalog/Models.h"
 
 #include <nlohmann/json.hpp>
@@ -26,12 +26,12 @@ namespace st::app::sync {
 
 enum class Kind { Liked, Playlist, Album };
 
-// Why the last listing of a rule failed (translated only when shown).
-enum class ListError { None, NotFound, RateLimited, Network };
+// Why the last listing of a rule failed (translated only when shown). The numbers are stored in sync.json (2 was a
+// Spotify rate limit: read as Network).
+enum class ListError { None = 0, NotFound = 1, Network = 3 };
 
-// Rule id of the local Liked Songs (logged out). Spotify's Liked Songs use their collection URI.
+// Rule id of the Liked Songs (the local library's).
 inline constexpr const char* kLocalLikedId = "liked";
-inline constexpr const char* kSpotifyLikedId = "spotify:collection:tracks";
 
 // A song the user took out of a rule ("Senkrondan çıkar", or deleting its download): the rule's listings leave it out,
 // so it is not downloaded again, until the user lets it back in. Name and artists are kept for the list in Downloads.
@@ -43,7 +43,8 @@ struct Excluded {
 };
 
 struct Rule {
-    std::string id;                        // kSpotifyLikedId | kLocalLikedId | playlist id | album id (spotify: URI / MBID)
+    std::string id;                        // kLocalLikedId | a playlist id (local / "ytm:playlist:") | an album id
+                                           // (MBID / "ytm:album:")
     Kind kind = Kind::Playlist;
     std::string name;                      // shown in the Downloads page (refreshed by each listing)
     std::vector<catalog::Image> images;
@@ -57,10 +58,6 @@ struct Rule {
     int64_t retryAt = 0;                   // backoff: no listing before this (unix seconds)
     int64_t changedAt = 0;                 // the collection changed here after lastSync (not persisted)
     std::vector<Excluded> excluded;        // songs the user took out (never in trackIds), oldest first
-    // Spotify Liked Songs / playlists: the Spotify user (spotify:user:<name>) whose collection it is, listed only while
-    // that account is active (several accounts on one PC). "" = not known yet (a rule from before 0.11): the first
-    // listing stamps it with the account it ran under.
-    std::string account;
 };
 
 // Automatic download attempts of one track by sync (the retry policy for failures).
@@ -72,15 +69,12 @@ struct Attempt {
 struct State {
     std::vector<Rule> rules;               // in the order the user added them (queue order)
     std::unordered_map<std::string, Attempt> attempts;   // track id -> attempts (only tracks that failed / are pending)
+    // Rules of Spotify collections ("spotify:*": Liked Songs, playlists, albums) a version before 0.18 saved: read from
+    // the file but not kept (toJson leaves them out). The engine hands their downloads over to the user
+    // (app/DownloadSync), so dropping them never deletes a file.
+    std::vector<Rule> retired;
 };
 
-bool isSpotifyRule(const Rule& r);         // needs a Spotify session to list
-// A Spotify Liked Songs / playlist rule: it belongs to one account (Rule::account). Albums are the same for everyone.
-bool accountBound(const Rule& r);
-// Whether the rule can be listed with the session of Spotify user `user` ("" = logged out): local and MusicBrainz rules
-// always, Spotify albums with any session, Spotify Liked Songs / playlists only with their own account (or any, while
-// not stamped yet). A rule that can't be listed keeps its track ids, so none of its songs are dropped.
-bool listableBy(const Rule& r, const std::string& user);
 const Rule* findRule(const State& s, const std::string& id);
 Rule* findRule(State& s, const std::string& id);
 
@@ -95,7 +89,7 @@ std::vector<catalog::Track> withoutExcluded(const Rule& r, std::vector<catalog::
 
 // ---- Persistence ---------------------------------------------------------------------------------------------------
 nlohmann::json toJson(const State& s);
-State stateFromJson(const nlohmann::json& j);   // tolerant: unknown / broken entries are skipped
+State stateFromJson(const nlohmann::json& j);   // tolerant: unknown / broken entries are skipped, Spotify rules retired
 // Missing file = empty state. A damaged file is kept as sync.json.bad and an empty state returned.
 State loadState(const std::filesystem::path& file);
 bool saveState(const State& s, const std::filesystem::path& file);   // write-then-rename
@@ -114,8 +108,8 @@ using ItemLookup = std::function<ItemInfo(const std::string& trackId)>;
 // unplayable.
 bool downloadable(const catalog::Track& t);
 
-// Expected file size of a download (MP3 at `mp3Kbps`, or the original ~128 kbps AAC for 0) incl. cover + tag.
-int64_t estimateBytes(int durationMs, int mp3Kbps);
+// Expected file size of a download (the original ~128 kbps AAC in its container).
+int64_t estimateBytes(int durationMs);
 
 // Retry policy: a failed sync download is queued again after 1 h, then 6 h; after kMaxAttempts it waits for the user
 // ("Hataları yeniden dene" clears the attempts).
@@ -125,7 +119,6 @@ bool retryDue(const Attempt& a, int64_t now);
 struct Limits {
     int64_t capBytes = 0;                  // 0 = no cap
     int64_t usedBytes = 0;                 // sync downloads on disk + the estimate of the queued ones
-    int mp3Kbps = 320;
 };
 
 struct Plan {
@@ -174,16 +167,12 @@ inline constexpr int64_t kStartupDelaySec = 45;     // first pass after the app 
 inline constexpr int64_t kChangeDebounceSec = 5;    // a like / playlist edit is synced this long after it happened
 inline constexpr int64_t kPendingRelistSec = 30 * 60;   // tracks still missing: list again after this
 
-// How often a rule is listed again with no change seen: playlists 45 min, Spotify Liked Songs 6 h (likes made here
-// are seen at once through the library snapshot), albums 24 h, local collections 45 min (free: no network).
+// How often a rule is listed again with no change seen: albums 24 h, Liked Songs and playlists 45 min (local
+// collections are free: no network).
 int64_t relistInterval(const Rule& r);
-// Least time between two listings when changes keep coming (Spotify Liked Songs: 5 min, as a listing pages them all;
-// other Spotify lists: 1 min; local: none).
-int64_t minRelistGap(const Rule& r);
 // Whether a rule should be listed now. `pending` = some of its tracks are neither downloaded nor queued and could be.
 bool ruleDue(const Rule& r, int64_t now, bool pending);
-// Backoff after `failures` consecutive failed listings: 1, 5, 15, 60 min (capped); rate limited (HTTP 429): at least
-// 10 min.
-int64_t backoffSeconds(int failures, bool rateLimited);
+// Backoff after `failures` consecutive failed listings: 1, 5, 15, 60 min (capped).
+int64_t backoffSeconds(int failures);
 
 } // namespace st::app::sync

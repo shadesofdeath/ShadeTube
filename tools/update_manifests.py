@@ -34,27 +34,27 @@ REPO = "https://github.com/shadesofdeath/ShadeTube"
 MANIFEST_VERSION = "1.10.0"
 SCHEMA = "https://aka.ms/winget-manifest.{kind}.{version}.schema.json"
 
-SHORT_EN = "Your Spotify library, played from YouTube, in a fast native Windows app."
+SHORT_EN = "The YouTube Music catalog and your own library, in a fast native Windows app."
 DESCRIPTION_EN = (
-    "ShadeTube is a native Windows music player. Sign in with your Spotify account to get your "
-    "library, playlists and personal home; every song plays from its matching YouTube recording, without ads or "
-    "Premium. It also plays internet radio, local files and offline MP3 downloads, shows synced lyrics and listening "
-    "stats, and scrobbles to Last.fm and ListenBrainz. Without a Spotify account it browses the open MusicBrainz "
-    "catalog. A single self-contained exe drawn with Direct2D; no Electron, no telemetry."
+    "ShadeTube is a native Windows music player. Browse YouTube Music or the open MusicBrainz catalog without an "
+    "account, keep your library on your PC and bring your Spotify library along from Spotify's data export; every "
+    "song plays from its matching YouTube recording. It also plays internet radio, podcasts, local files and offline "
+    "downloads, shows synced lyrics and listening stats, and scrobbles to Last.fm and ListenBrainz. A single "
+    "self-contained exe drawn with Direct2D; no Electron, no telemetry."
 )
-SHORT_TR = "Spotify kitaplığın, YouTube'dan çalan sesle — hızlı, yerel bir Windows uygulamasında."
+SHORT_TR = "YouTube Music kataloğu ve kendi kitaplığın — hızlı, yerel bir Windows uygulamasında."
 DESCRIPTION_TR = (
-    "ShadeTube yerel bir Windows müzik çalardır. Spotify hesabınla giriş yaparsın; kitaplığın, "
-    "çalma listelerin ve sana özel ana sayfan gelir, her şarkı eşleşen YouTube kaydından reklamsız ve Premium'suz "
-    "çalar. İnternet radyosu, yerel dosyalar ve çevrimdışı MP3 indirmeleri, senkron şarkı sözleri, dinleme "
-    "istatistikleri ve Last.fm / ListenBrainz scrobble da var. Spotify hesabı olmadan açık MusicBrainz kataloğunu "
-    "gezer. Direct2D ile çizilen tek bir exe; Electron yok, telemetri yok."
+    "ShadeTube yerel bir Windows müzik çalardır. YouTube Music'i ya da açık MusicBrainz kataloğunu hesapsız gezersin; "
+    "kitaplığın bilgisayarında durur, Spotify kitaplığını da Spotify'ın veri dışa aktarımından getirirsin. Her şarkı "
+    "eşleşen YouTube kaydından çalar. İnternet radyosu, podcastler, yerel dosyalar ve çevrimdışı indirmeler, senkron "
+    "şarkı sözleri, dinleme istatistikleri ve Last.fm / ListenBrainz scrobble da var. Direct2D ile çizilen tek bir "
+    "exe; Electron yok, telemetri yok."
 )
 TAGS = ["music", "music-player", "spotify", "youtube", "youtube-music", "lyrics", "internet-radio", "mp3",
         "scrobbler", "last-fm", "listenbrainz", "musicbrainz", "native"]
 SCOOP_NOTES = [
-    "Settings, library and caches live in %LOCALAPPDATA%\\ShadeTube (kept across updates and uninstall).",
-    "Downloads go to Music\\ShadeTube. Update with 'scoop update shadetube'.",
+    "Settings, library, downloads and caches live in %LOCALAPPDATA%\\ShadeTube (kept across updates and uninstall).",
+    "Update with 'scoop update shadetube'.",
 ]
 
 

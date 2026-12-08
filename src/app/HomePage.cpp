@@ -1,8 +1,7 @@
 // Ana Sayfa (docs/DEVELOPMENT.md, "Home page"): the time-of-day greeting, the "continue where you left off" hero, the
 // quick-access grid, then shelves that scroll sideways (app/HomeWidgets).
-// Logged in: Yeni çıkanlar (followed artists), Spotify's personalized shelves ("home" feed: Made For You, Daily Mixes...),
-// Senin için listeler, recently played (local history) and the user's library (playlists, saved albums, followed
-// artists). Logged out: recently played, Senin için listeler, the local playlists, then what the open catalog gives:
+// Then Yakında (announced releases, app/ArtistEventsUi), recently played (local history), Senin için listeler, the local
+// playlists and what the open catalog gives:
 // MusicBrainz / ListenBrainz (trending this week + fresh releases, artists similar to what you play most, popular
 // artists, more albums) or YouTube Music (artists related to the one played most, then its home feed, new albums &
 // singles, trending songs, charts and top artists, titled as YouTube Music titles them).
@@ -21,7 +20,6 @@
 #include "app/Podcasts.h"
 #include "app/Shell.h"
 #include "app/SmartListsPage.h"
-#include "app/Social.h"
 #include "app/Source.h"
 #include "catalog/TrackKind.h"
 #include "core/Dispatcher.h"
@@ -30,14 +28,12 @@
 #include "core/Utf.h"
 #include "gfx/Theme.h"
 #include "musicbrainz/MusicBrainz.h"
-#include "spotify/Session.h"
 #include "ytmusic/YtMusic.h"
 
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <exception>
-#include <fstream>
 #include <functional>
 #include <optional>
 #include <unordered_set>
@@ -81,23 +77,13 @@ Route playing(Route r) {
 
 // ---- Resolving what the hero and the quick-access tiles show ---------------------------------------------------------
 // Player contexts ("playlist:<id>", "album:<id>", "artist:<id>", "liked", "smart:<id>") -> an Item from what the app
-// already holds (the Spotify snapshot or the local library, the listening history for albums / artists played song by
-// song). Nothing when it is not known here (a playlist since deleted, an album only ever heard elsewhere).
-
-const Playlist* findPlaylist(const std::string& id) {
-    if (source::loggedIn()) return ctx().session->findPlaylist(id);
-    return ctx().library.playlist(id);
-}
+// already holds (the local library, the listening history for albums / artists played song by song). Nothing when it
+// is not known here (a playlist since deleted, an album only ever heard elsewhere).
 
 std::optional<Item> likedItem() {
     Item it;
     it.title = tr(L"Beğenilen Şarkılar");
-    int count = static_cast<int>(ctx().library.liked().size());
-    if (source::loggedIn()) {
-        count = -1;
-        if (const auto* p = ctx().session->findPlaylist(spotify::Api::kLikedSongsUri); p && p->countKnown) count = p->totalTracks;
-    }
-    it.subtitle = count >= 0 ? i18n::plural(L"{} şarkı", static_cast<size_t>(count)) : std::wstring(tr(L"Çalma listesi"));
+    it.subtitle = i18n::plural(L"{} şarkı", ctx().library.liked().size());
     it.likedTile = true;
     it.context = "liked";
     it.open = go({RouteKind::Liked});
@@ -106,8 +92,7 @@ std::optional<Item> likedItem() {
 }
 
 std::optional<Item> playlistItem(const std::string& id) {
-    if (id == spotify::Api::kLikedSongsUri) return likedItem();
-    const Playlist* p = findPlaylist(id);
+    const Playlist* p = ctx().library.playlist(id);
     if (!p) return std::nullopt;
     Item it;
     it.title = toWide(p->name);
@@ -124,10 +109,9 @@ std::optional<Item> playlistItem(const std::string& id) {
 }
 
 std::optional<Item> albumItem(const std::string& id) {
-    const std::vector<Album>& saved = source::loggedIn() ? ctx().session->library().albums : ctx().library.albums();
     Item it;
     bool found = false;
-    for (const auto& a : saved)
+    for (const auto& a : ctx().library.albums())
         if (a.id == id) {
             it.title = toWide(a.name);
             it.subtitle = toWide(a.artists.empty() ? std::string() : a.artists[0].name);
@@ -154,9 +138,8 @@ std::optional<Item> albumItem(const std::string& id) {
 }
 
 std::optional<Item> artistItem(const std::string& id) {
-    const std::vector<Artist>& followed = source::loggedIn() ? ctx().session->library().artists : ctx().library.artists();
     Item it;
-    for (const auto& a : followed)
+    for (const auto& a : ctx().library.artists())
         if (a.id == id) {
             it.title = toWide(a.name);
             it.images = a.images;
@@ -300,8 +283,8 @@ std::optional<Item> heroItem() {
     return best;
 }
 
-// The quick-access tiles: Liked Songs, what is pinned on Spotify, the collections played most recently here, then the
-// library's playlists in its order; an almost empty profile gets pages to start from. `skip`: the hero's context.
+// The quick-access tiles: Liked Songs, the collections played most recently here, then the library's playlists in its
+// order; an almost empty profile gets pages to start from. `skip`: the hero's context.
 std::vector<Item> quickItems(const std::string& skip) {
     constexpr size_t kMax = 8;
     std::vector<Item> out;
@@ -312,19 +295,9 @@ std::vector<Item> quickItems(const std::string& skip) {
         if (!seen.insert(key).second) return;
         out.push_back(std::move(*it));
     };
-    const bool spotify = source::loggedIn();
-    if (spotify || !ctx().library.liked().empty()) push(likedItem());
-    if (spotify) {
-        const auto& lib = ctx().session->library();
-        for (const auto& p : lib.playlists)
-            if (const auto e = lib.entries.find(p.id); e != lib.entries.end() && e->second.pinned) push(playlistItem(p.id));
-    }
+    if (!ctx().library.liked().empty()) push(likedItem());
     for (const auto& [context, at] : libraryRecents().newest(24)) push(resolveContext(context));
-    if (spotify) {
-        for (const auto& p : ctx().session->library().playlists) push(playlistItem(p.id));
-    } else {
-        for (const auto& p : ctx().library.playlists()) push(playlistItem(p.id));
-    }
+    for (const auto& p : ctx().library.playlists()) push(playlistItem(p.id));
     if (out.size() < 4) {
         struct Dest {
             std::wstring name;
@@ -358,11 +331,10 @@ void addTop(ui::Column* c, std::wstring meta1, std::wstring meta2) {
     (void)hero;
 }
 
-// ---- Spotify's personalized shelves ----------------------------------------------------------------------------------
-// Spotify's personalized home shelves (Api::home), kept for the whole app session. Pages are rebuilt on every
-// navigation and the session notifies several times while the library loads, so the feed is fetched once per
-// user, refreshed when stale, and never retried in a tight loop after a failure (Spotify 429s hard).
-// UI thread only.
+// ---- YouTube Music's home feed -----------------------------------------------------------------------------------------
+// YouTube Music's home shelves (ytm::home(): no account, the same feed for everyone in the region), kept for the whole
+// app session. Pages are rebuilt on every navigation, so the feed is fetched once, refreshed when stale, and never
+// retried in a tight loop after a failure. UI thread only.
 class ShelfCache {
 public:
     static ShelfCache& instance() {
@@ -370,50 +342,28 @@ public:
         return cache;
     }
 
-    // Shelves for this user (possibly stale), or nullptr until the first fetch lands.
-    const std::vector<Shelf>* shelvesFor(const std::string& userId) const {
-        return hasData_ && userId_ == userId ? &shelves_ : nullptr;
-    }
-    bool loading() const { return inFlight_; }
+    // The shelves (possibly stale), or nullptr until the first fetch lands.
+    const std::vector<Shelf>* shelves() const { return hasData_ ? &shelves_ : nullptr; }
 
-    // Starts a background fetch when nothing fresh is cached for this user and no retry back-off is pending.
-    // The Api* is captured here, on the UI thread; the request runs on a worker. `owner` = the asking page.
-    // `userId` "ytm" is YouTube Music's home (no account: the same feed for everyone in the region).
-    void ensure(const std::string& userId, Lifetime::Ref owner) {
+    // Starts a background fetch when nothing fresh is cached and no retry back-off is pending. `owner` = the asking
+    // page.
+    void ensure(Lifetime::Ref owner) {
         using namespace std::chrono;
         const auto now = steady_clock::now();
-        if (userId != userId_) {
-            // Another account (app/Accounts): the one switched away from is kept, so switching back shows its shelves
-            // at once (refreshed when stale like any other).
-            Parked leaving{userId_, std::move(shelves_), fetchedAt_, hasData_};
-            reset();
-            if (parked_.hasData && parked_.userId == userId && !userId.empty()) {
-                shelves_ = std::move(parked_.shelves);
-                fetchedAt_ = parked_.fetchedAt;
-                hasData_ = true;
-            }
-            parked_ = std::move(leaving);
-            userId_ = userId;
-        }
         if (inFlight_ || (hasData_ && now - fetchedAt_ < kFreshFor) || now < retryAt_) return;
-        const bool ytmHome = userId == kYtmUser;
-        spotify::Api* api = ytmHome ? nullptr : source::activeApi();
-        if (!api && !ytmHome) return;
         inFlight_ = true;
         failed_ = false;
-        const unsigned gen = generation_;
         // The continuation runs on the cache's own Lifetime (never renewed): a fetch started by a page that is
         // navigated away from still fills the cache, so the next Home shows the shelves immediately. That Lifetime
         // never expires, so the asking page guards the START of the work instead: at app exit the thread pool drains
-        // its queue after ~App destroyed the Session (and its Api), and every page is gone by then.
+        // its queue after every page is gone, and the fetch is skipped then.
         async(
             Priority::Normal, life_.ref(),
-            [api, owner]() -> std::optional<std::vector<Shelf>> {
+            [owner]() -> std::optional<std::vector<Shelf>> {
                 if (owner.expired()) return std::nullopt;
-                return api ? api->home() : ytm::home();
+                return ytm::home();
             },
-            [this, gen](Result<std::optional<std::vector<Shelf>>> r) {
-                if (gen != generation_) return;   // logged out / switched account meanwhile
+            [this](Result<std::optional<std::vector<Shelf>>> r) {
                 inFlight_ = false;
                 if (r && !*r) {   // skipped: the asking page closed before a worker picked the fetch up
                     notify();     // a Home opened meanwhile saw this fetch in flight: let it ask again
@@ -423,44 +373,30 @@ public:
                     int status = 0;
                     try {
                         std::rethrow_exception(r.error());
-                    } catch (const spotify::ApiError& e) {
-                        status = e.status;
                     } catch (const ytm::ApiError& e) {
                         status = e.status;
                     } catch (...) {
                     }
                     failed_ = true;
                     error_ = r.errorMessage();
-                    retryAt_ = steady_clock::now() + (status == 429 ? minutes(10) : userId_ == kYtmUser ? seconds(20) : minutes(3));
-                    ST_LOG_WARN("home", "{} home shelves unavailable (HTTP {}): {}", userId_ == kYtmUser ? "YouTube Music" : "Spotify",
-                                status, r.errorMessage());
+                    retryAt_ = steady_clock::now() + (status == 429 ? minutes(10) : seconds(20));
+                    ST_LOG_WARN("home", "YouTube Music home shelves unavailable (HTTP {}): {}", status, r.errorMessage());
                     notify();   // the skeleton shelves go
                     return;
                 }
                 shelves_ = std::move(**r);
                 hasData_ = true;
                 fetchedAt_ = steady_clock::now();
-                ST_LOG_INFO("home", "{} {} home shelves", shelves_.size(), userId_ == kYtmUser ? "YouTube Music" : "Spotify");
+                ST_LOG_INFO("home", "{} YouTube Music home shelves", shelves_.size());
                 notify();
             });
     }
 
-    void reset() {
-        ++generation_;
-        inFlight_ = false;
-        hasData_ = false;
-        failed_ = false;
-        shelves_.clear();
-        userId_.clear();
-        retryAt_ = {};
-    }
     // The last fetch failed (and nothing is cached): its error, for a "try again" panel.
     bool failed() const { return failed_ && !hasData_; }
     const std::string& error() const { return error_; }
     // "Tekrar dene": the next ensure() fetches at once.
     void retryNow() { retryAt_ = {}; }
-
-    static constexpr const char* kYtmUser = "ytm";
 
     // Fired (UI thread) when fresh shelves arrive; dies with the owner's Lifetime.
     void subscribe(Lifetime::Ref owner, std::function<void()> fn) {
@@ -478,61 +414,25 @@ private:
             if (!owner.expired() && fn) fn();
     }
 
-    struct Parked {
-        std::string userId;
-        std::vector<Shelf> shelves;
-        std::chrono::steady_clock::time_point fetchedAt{};
-        bool hasData = false;
-    };
-    Parked parked_;   // the shelves of the account switched away from last
-    std::string userId_;
     std::vector<Shelf> shelves_;
     bool hasData_ = false;
     bool inFlight_ = false;
     bool failed_ = false;
     std::string error_;
-    unsigned generation_ = 0;
     std::chrono::steady_clock::time_point fetchedAt_{}, retryAt_{};
     std::vector<std::pair<Lifetime::Ref, std::function<void()>>> listeners_;
     Lifetime life_;
 };
 
-// Dev (SHADETUBE_SPOTIFY_DEMO, app/Social.h): home.json in that folder (Spotify's raw home answer) gives the logged-out
-// Home the personalized shelves too, so their layout can be checked without a session.
-const std::vector<Shelf>& demoShelves() {
-    static const std::vector<Shelf> shelves = [] {
-        std::vector<Shelf> out;
-        const auto dir = socialDemoDir();
-        if (dir.empty()) return out;
-        std::ifstream f(dir / L"home.json", std::ios::binary);
-        if (!f) return out;
-        const auto j = nlohmann::json::parse(f, nullptr, false);
-        if (!j.is_discarded() && j.contains("data")) out = spotify::Api::parseHome(j.at("data"));
-        return out;
-    }();
-    return shelves;
-}
-
-// Our own library sections already cover these Spotify shelves ("Your playlists" -> "Çalma listelerin"). Spotify
-// titles its shelves in the UI language (Accept-Language), so they are compared with our titles as shown.
-bool duplicatesLibrarySection(const Shelf& shelf) {
-    const std::wstring own[] = {toUpperTr(tr(L"Çalma listelerin")), toUpperTr(tr(L"Kaydettiğin albümler")),
-                                toUpperTr(tr(L"Takip ettiğin sanatçılar")), toUpperTr(tr(L"Son çalınanlar"))};
-    const std::wstring t = toUpperTr(toWide(shelf.title));
-    for (const auto& o : own)
-        if (t == o) return true;
-    return false;
-}
-
-// The Home layout's id of a Spotify / YouTube Music shelf (app/HomeLayout): Spotify's section URI, else its title.
+// The Home layout's id of a YouTube Music shelf (app/HomeLayout): its own id, else its title.
 std::string shelfId(const char* source, const Shelf& shelf) {
     if (!shelf.id.empty()) return shelf.id;
     return std::string(source) + ":" + toUtf8(toUpperTr(toWide(shelf.title)));
 }
 
-// One Spotify / YouTube Music shelf: header + a sideways row of cards. Playlists/albums get a hover play button
-// ("#play"). YouTube Music's songs play from the card (the shelf's songs from that one on) and open their album.
-void addSpotifyShelf(ui::Column* c, const Shelf& source, const std::wstring& fallbackLabel = {}) {
+// One YouTube Music shelf: header + a sideways row of cards. Playlists/albums get a hover play button ("#play"). Its
+// songs play from the card (the shelf's songs from that one on) and open their album.
+void addFeedShelf(ui::Column* c, const Shelf& source, const std::wstring& fallbackLabel = {}) {
     Shelf shelf = source;   // İçerik filtreleri: no AI / skipped explicit cards among the picks made for the user
     if (filters::dropKeptOut(shelf.items) > 0 && shelf.items.empty()) return;
     const std::wstring label = shelf.label.empty() ? fallbackLabel : toUpperTr(toWide(shelf.label));
@@ -549,7 +449,7 @@ void addSpotifyShelf(ui::Column* c, const Shelf& source, const std::wstring& fal
         const bool ytmSong = it.kind == CardItem::Kind::Track && ytm::isTrackId(it.track.id);
         switch (it.kind) {
         case CardItem::Kind::Playlist:
-            open = it.id == spotify::Api::kLikedSongsUri ? Route{RouteKind::Liked} : Route{RouteKind::Playlist, it.id};
+            open = {RouteKind::Playlist, it.id};
             playable = true;
             ph = Placeholder::Playlist;
             break;
@@ -714,22 +614,14 @@ void collectShelves(ui::Widget* w, std::vector<home::Shelf*>& out) {
 class HomePage : public ScrollPage {
 public:
     HomePage() {
-        // Rebuild when the Spotify session (and its library) changes: logging in swaps the whole feed.
-        if (ctx().session)
-            ctx().session->subscribe(life_.ref(), [this] { reload(); });
-        // ...and when the personalized shelves arrive (or refresh); logged out with YouTube Music, its home feed.
+        // YouTube Music's home feed arrived (or refreshed): its shelves.
         ShelfCache::instance().subscribe(life_.ref(), [this] {
-            if (source::loggedIn()) buildSpotify();
-            else if (source::ytmMode()) fillYtm();
-        });
-        // ...and when new releases of followed artists come in (the shelf on top).
-        subscribeNewReleases(life_.ref(), [this] {
-            if (source::loggedIn()) buildSpotify();
+            if (source::ytmMode()) fillYtm();
         });
         // Ana sayfayı düzenle (app/HomeCustomize): the sections follow the layout; editing shows the editor.
         homelayout::subscribe(life_.ref(), [this] { layoutChanged(); });
         home::subscribeEditing(life_.ref(), [this] { editingChanged(); });
-        // ...and when the concerts / announced releases change (app/ArtistEventsUi: a scan, the cities).
+        // Rebuild when the announced releases change (app/ArtistEventsUi: a scan).
         subscribeArtistEvents(life_.ref(), [this] { reload(); });
         reload();
     }
@@ -748,7 +640,7 @@ private:
         sections_->setEditing(home::editing());
         sections_->arrange();
     }
-    // Logged out: a section of the open catalog's part (dropped and built again when it lands).
+    // A section of the open catalog's part (dropped and built again when it lands).
     ui::Column* netSection(const std::string& id, std::wstring title, bool fixed = false) {
         return sections_->add(id, std::move(title), "net", fixed);
     }
@@ -757,9 +649,8 @@ private:
         if (!sections_) return;
         // A section whose data was not fetched while hidden is shown again: the open catalog's part is fetched again
         // (the rest of the page, and the editor, stay where they are; the group is replaced when it lands).
-        const bool refetch = netOpen_ && std::any_of(skipped_.begin(), skipped_.end(), [](const std::string& id) {
-                                 return !homelayout::current().isHidden(id);
-                             });
+        const bool refetch = std::any_of(skipped_.begin(), skipped_.end(),
+                                         [](const std::string& id) { return !homelayout::current().isHidden(id); });
         if (refetch) {
             netLife_.renew();
             if (source::ytmMode()) loadYtm();
@@ -783,22 +674,16 @@ private:
 
     void reload() {
         skipped_.clear();
-        if (source::loggedIn()) {
-            buildSpotify();
-            return;
-        }
-        if ((!ctx().session || ctx().session->state() == spotify::SessionState::LoggedOut) && !source::ytmMode())
-            ShelfCache::instance().reset();   // logged out: forget the previous user's feed
         buildLocal();
         if (source::ytmMode()) loadYtm();
         else load();
     }
 
-    // Logged out with YouTube Music: its home feed (ShelfCache, kept for the app session) under the local sections,
-    // and "Sana özel": the artists YouTube Music relates to the one played most here.
+    // YouTube Music: its home feed (ShelfCache, kept for the app session) under the local sections, and "Sana özel": the
+    // artists YouTube Music relates to the one played most here.
     void loadYtm() {
         auto& cache = ShelfCache::instance();
-        cache.ensure(ShelfCache::kYtmUser, life_.ref());
+        cache.ensure(life_.ref());
         fillYtm();
         skipped_.clear();
         if (homelayout::current().isHidden("ytm:for-you")) {   // hidden: not fetched (shown again: layoutChanged())
@@ -821,9 +706,9 @@ private:
     }
 
     void fillYtm() {
-        if (!sections_ || !netOpen_) return;
+        if (!sections_) return;
         auto& cache = ShelfCache::instance();
-        const std::vector<Shelf>* shelves = cache.shelvesFor(ShelfCache::kYtmUser);
+        const std::vector<Shelf>* shelves = cache.shelves();
         sections_->clearGroup("net");
         if (!forYou_.empty())
             addArtistCards(home::addShelf(netSection("ytm:for-you", tr(L"Sana özel")), tr(L"Sana özel"),
@@ -832,13 +717,13 @@ private:
         else if (skipped("ytm:for-you"))
             netSection("ytm:for-you", tr(L"Sana özel"));   // listed in the editor, empty
         if (shelves && !shelves->empty()) {
-            for (const auto& shelf : *shelves) addSpotifyShelf(netSection(shelfId("ytm", shelf), toWide(shelf.title)), shelf, L"YOUTUBE MUSIC");
+            for (const auto& shelf : *shelves) addFeedShelf(netSection(shelfId("ytm", shelf), toWide(shelf.title)), shelf, L"YOUTUBE MUSIC");
         } else if (cache.failed()) {
             errorState(netSection("net:error", {}, true), toWide(cache.error()), [this] {   // the shared error / offline state (app/PageWidgets)
                 ShelfCache::instance().retryNow();
                 Dispatcher::post([this, ref = life_.ref()] {
                     if (ref.expired()) return;
-                    ShelfCache::instance().ensure(ShelfCache::kYtmUser, life_.ref());
+                    ShelfCache::instance().ensure(life_.ref());
                     fillYtm();
                 });
             });
@@ -851,113 +736,6 @@ private:
         applyDemo();
     }
 
-    // While the library and the shelves are both still on their way: the greeting over placeholders.
-    void showHomeSkeleton() {
-        built_ = false;
-        dropCatalog();
-        sections_ = nullptr;
-        auto* c = resetContent();
-        c->add<home::Greeting>(todayLabel(), L"SPOTIFY");
-        c->add<home::TopSkeleton>();
-        c->add<home::ShelfSkeleton>();
-        c->add<home::ShelfSkeleton>();
-        scroll_->contentChanged();
-    }
-
-    void ready() {
-        contentReady();
-        applyDemo();
-    }
-
-    // Logged in: Spotify's personalized shelves (fetched in the background, cached per user by ShelfCache),
-    // then the user's library — playlists, saved albums, followed artists — plus what they've recently played on
-    // this PC. The library part is built straight from the session snapshot (no per-open network call). Never
-    // waits on the shelves: the library shows at once and the shelves slot in above it when they land (placeholders
-    // meanwhile); if the home query fails (hash rotated, 429) the page simply stays library-only.
-    void buildSpotify() {
-        const auto& snap = ctx().session->library();
-        const auto& prof = ctx().session->profile();
-        auto& shelfCache = ShelfCache::instance();
-        shelfCache.ensure(prof.id, life_.ref());
-        const std::vector<Shelf>* shelves = shelfCache.shelvesFor(prof.id);
-        const bool haveShelves = shelves && !shelves->empty();
-        if (!snap.loaded && !haveShelves) {
-            showHomeSkeleton();
-            return;
-        }
-        dropCatalog();
-        sections_ = nullptr;
-        auto* c = resetContent();
-        std::wstring meta = L"SPOTIFY";
-        if (snap.loaded)
-            meta += L" · " + i18n::plural(L"{} LİSTE", snap.playlists.size()) + L" · " +
-                    toUpperTr(i18n::plural(L"{} albüm", snap.albums.size()));   // two counts: one plural each
-        addTop(c, todayLabel(), meta);
-        // The sections (Ana sayfayı düzenle orders and hides them): Sabitlenenler and the support card first.
-        auto* s = beginSections(c);
-
-        // --- Yeni çıkanlar: new releases of followed artists from the last two weeks (when there are any).
-        addNewReleasesShelf(s->add("new-releases", tr(L"Yeni çıkanlar")), home::shelfRow);
-        // --- Yakınındaki konserler ("concerts") and Yakında ("upcoming"): app/ArtistEventsUi.
-        addNearbyConcertsShelf(s->add(kConcertsShelfId, tr(L"Yakınındaki konserler")), home::shelfRow);
-        addUpcomingShelf(s->add(kUpcomingShelfId, tr(L"Yakında")), home::shelfRow);
-
-        // --- Spotify's personalized shelves (placeholders while the first fetch runs).
-        if (haveShelves) {
-            for (const auto& shelf : *shelves)
-                if (!duplicatesLibrarySection(shelf)) addSpotifyShelf(s->add(shelfId("spotify", shelf), toWide(shelf.title)), shelf);
-        } else if (shelfCache.loading()) {
-            s->add("spotify:loading", {}, {}, true)->add<home::ShelfSkeleton>();
-            s->add("spotify:loading2", {}, {}, true)->add<home::ShelfSkeleton>();
-        }
-
-        // --- Senin için listeler (built on this PC from the listening history; hidden while there is none).
-        smart::addSection(s->add("smart", tr(L"Senin için listeler")), home::shelfRow);
-
-        if (!snap.loaded) {   // library still loading: the session notify rebuilds with it
-            s->add("library:loading", {}, {}, true)->add<home::ShelfSkeleton>();
-            finishSections();
-            ready();
-            return;
-        }
-
-        // --- Son çalınanlar (local history, works across sources).
-        addRecentShelf(s->add("recent", tr(L"Son çalınanlar")));
-
-        // --- Çalma listelerin (Spotify).
-        if (!snap.playlists.empty()) {
-            ui::Widget* row = home::addShelf(s->add("playlists", tr(L"Çalma listelerin")), tr(L"Çalma listelerin"),
-                                             std::to_wstring(snap.playlists.size()),
-                                             tr(L"Tümünü gör"), go({RouteKind::Library}));
-            for (const auto& p : snap.playlists) {
-                const bool liked = p.id == spotify::Api::kLikedSongsUri;
-                const std::wstring sub = p.countKnown ? i18n::plural(L"{} şarkı", p.totalTracks)
-                                         : !p.ownerName.empty() ? toWide(p.ownerName)
-                                                                : std::wstring(tr(L"Çalma listesi"));
-                auto* card = row->add<MediaCard>(toWide(p.name), sub, p.images, MediaCard::Shape::Square, Placeholder::Playlist);
-                const Route open = liked ? Route{RouteKind::Liked} : Route{RouteKind::Playlist, p.id};
-                card->previewTarget = preview::collectionTarget(open, toWide(p.name), p.images);
-                card->onOpen = [open] { ctx().router->navigate(open); };
-                card->onPlay = [play = playing(open)] { ctx().router->navigate(play); };
-                card->onContext = home::cardMenu(liked ? "liked" : "playlist", p.id, p.name, p.images);
-            }
-        }
-
-        // --- Kaydettiğin albümler.
-        if (!snap.albums.empty())
-            addAlbumCards(home::addShelf(s->add("albums", tr(L"Kaydettiğin albümler")), tr(L"Kaydettiğin albümler"),
-                                         std::to_wstring(snap.albums.size()), tr(L"Tümünü gör"), go({RouteKind::Library, "albums"})),
-                          snap.albums);
-
-        // --- Takip ettiğin sanatçılar.
-        if (!snap.artists.empty())
-            addArtistCards(home::addShelf(s->add("artists", tr(L"Takip ettiğin sanatçılar")), tr(L"Takip ettiğin sanatçılar"),
-                                          std::to_wstring(snap.artists.size()), tr(L"Tümünü gör"), go({RouteKind::Library, "artists"})),
-                           snap.artists, tr(L"Sanatçı"));
-        finishSections();
-        ready();
-    }
-
     struct Data {
         std::vector<Album> trendingAlbums;
         std::vector<Artist> trendingArtists;
@@ -968,9 +746,9 @@ private:
         std::string firstError;
     };
 
-    // Logged out: everything this PC holds at once (greeting, hero, quick access, recently played, Senin için
-    // listeler, the local playlists), the MusicBrainz / ListenBrainz sections under them as placeholders until load()
-    // fills them in.
+    // Everything this PC holds at once (greeting, hero, quick access, Yakında, recently played, Senin için listeler,
+    // the local playlists), the open catalog's sections under them as placeholders until load() / loadYtm() fills them
+    // in.
     void buildLocal() {
         sections_ = nullptr;
         auto* c = resetContent();
@@ -980,13 +758,8 @@ private:
                    toUpperTr(i18n::plural(L"{} beğeni", lib.liked().size())));
         auto* s = beginSections(c);
 
-        // --- Dev (SHADETUBE_SPOTIFY_DEMO): the social shelf and Spotify's shelves from the fixtures.
-        addNewReleasesShelf(s->add("new-releases", tr(L"Yeni çıkanlar")), home::shelfRow);
-        // --- Yakınındaki konserler ("concerts") and Yakında ("upcoming"): app/ArtistEventsUi.
-        addNearbyConcertsShelf(s->add(kConcertsShelfId, tr(L"Yakınındaki konserler")), home::shelfRow);
+        // --- Yakında ("upcoming"): announced releases of the artists played most and followed (app/ArtistEventsUi).
         addUpcomingShelf(s->add(kUpcomingShelfId, tr(L"Yakında")), home::shelfRow);
-        for (const auto& shelf : demoShelves())
-            if (!duplicatesLibrarySection(shelf)) addSpotifyShelf(s->add(shelfId("spotify", shelf), toWide(shelf.title)), shelf);
 
         // --- Son çalınanlar (local history).
         addRecentShelf(s->add("recent", tr(L"Son çalınanlar")));
@@ -1019,7 +792,6 @@ private:
 
         // --- The open catalog's sections: placeholders until they arrive.
         netLife_.renew();   // a load still running for an earlier build lands nowhere
-        netOpen_ = true;
         s->clearGroup("net");   // the group's place: the end
         netSection("net:loading", {}, true)->add<home::ShelfSkeleton>();
         netSection("net:loading2", {}, true)->add<home::ShelfSkeleton>(true);
@@ -1028,8 +800,9 @@ private:
     }
 
     void load() {
-        // Seeds are MusicBrainz artists only: history played while logged in to Spotify carries "spotify:artist:"
-        // URIs, which ListenBrainz/MusicBrainz reject (HTTP 400, then a wasted rate-limited tag-overlap fallback).
+        // Seeds are MusicBrainz artists only: history played while signed in to Spotify (before 0.18) carries
+        // "spotify:artist:" URIs, which ListenBrainz/MusicBrainz reject (HTTP 400, then a wasted rate-limited tag-overlap
+        // fallback), and YouTube Music ids mean nothing to them either.
         auto seeds = ctx().library.topArtists(4);
         std::erase_if(seeds, [](const ArtistRef& a) { return a.id.empty() || source::isSpotifyId(a.id) || source::isYtmId(a.id); });
         if (seeds.size() > 2) seeds.resize(2);
@@ -1070,7 +843,7 @@ private:
                 return d;
             },
             [this](Result<Data> r) {
-                if (!sections_ || !netOpen_) return;
+                if (!sections_) return;
                 sections_->clearGroup("net");
                 if (!r || (r->failures >= 3 && r->trendingAlbums.empty() && r->fresh.empty())) {
                     errorState(netSection("net:error", {}, true), toWide(r ? r->firstError : r.errorMessage()), [this] {
@@ -1093,7 +866,7 @@ private:
             });
     }
 
-    // The open catalog's sections (logged out).
+    // The MusicBrainz / ListenBrainz sections.
     void buildCatalog(const Data& d) {
         // Every section is added in its natural place, also an empty one: a hidden section that was not fetched stays in
         // the editor to be shown again (an empty one that is not hidden takes no room and is not listed).
@@ -1203,16 +976,9 @@ private:
         });
     }
 
-    // The logged-out page's open catalog part goes with a rebuild into the logged-in page.
-    void dropCatalog() {
-        netLife_.renew();
-        netOpen_ = false;
-    }
-
     home::Sections* sections_ = nullptr;   // the movable sections of the current build (app/HomeCustomize)
     std::vector<std::string> skipped_;     // hidden sections whose data was not fetched
-    bool netOpen_ = false;        // logged out: the open catalog's sections (group "net") are on the page
-    Lifetime netLife_;            // its load
+    Lifetime netLife_;            // the open catalog's load (its sections: group "net")
     std::vector<Artist> forYou_;  // YouTube Music: artists related to the one played most here
     std::wstring forYouSeed_;
     bool demoDone_ = false;

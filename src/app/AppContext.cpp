@@ -209,31 +209,16 @@ int Library::updateTrackInfo(const Track& t) {
 }
 
 bool Library::isLiked(const std::string& trackId) const {
-    if (source::loggedIn()) return ctx().session->isLiked(trackId);
     return likedIds_.contains(trackId);
 }
 
 bool Library::canLike(const std::string& trackId) const {
     // Radio stations have their own favorites (app/InternetRadio), not Liked Songs; podcast episodes have none.
-    return !trackId.empty() && !radio::isStationId(trackId) && !catalog::isPodcastId(trackId) && (!source::loggedIn() || trackId.rfind("spotify:track:", 0) == 0);
+    return !trackId.empty() && !radio::isStationId(trackId) && !catalog::isPodcastId(trackId);
 }
 
 void Library::setLiked(const Track& t, bool liked) {
     if (t.id.empty() || catalog::isPodcastId(t.id) || isLiked(t.id) == liked) return;
-    if (source::loggedIn()) {
-        if (!canLike(t.id)) {
-            toast(tr(L"Yalnızca Spotify şarkıları beğenilebilir"), true);
-            return;
-        }
-        // Spotify is the source of truth: update the heart optimistically and mirror the write.
-        ctx().session->markLiked(t.id, liked);
-        auto* api = &ctx().session->api();
-        const std::string id = t.id;
-        background(Priority::Low, [api, id, liked] { api->setTracksSaved({id}, liked); });
-        toast(liked ? tr(L"Beğenilen Şarkılar'a eklendi") : tr(L"Beğenilen Şarkılar'dan kaldırıldı"));
-        notify();
-        return;
-    }
     if (liked) {
         Track copy = t;
         copy.addedAt = nowUnix();
@@ -254,17 +239,6 @@ int Library::likeAll(const std::vector<Track>& tracks) {
     for (const auto& t : tracks)
         if (canLike(t.id) && !isLiked(t.id) && seen.insert(t.id).second) fresh.push_back(&t);
     if (fresh.empty()) return 0;
-    if (source::loggedIn()) {
-        std::vector<std::string> ids;
-        for (const Track* t : fresh) {
-            ctx().session->markLiked(t->id, true);
-            ids.push_back(t->id);
-        }
-        auto* api = &ctx().session->api();
-        background(Priority::Low, [api, ids] { api->setTracksSaved(ids, true); });
-        notify();
-        return static_cast<int>(fresh.size());
-    }
     // Newest first: the first of the dropped songs ends up on top.
     for (auto it = fresh.rbegin(); it != fresh.rend(); ++it) {
         Track copy = **it;
@@ -277,25 +251,11 @@ int Library::likeAll(const std::vector<Track>& tracks) {
 }
 
 bool Library::isSavedAlbum(const std::string& id) const {
-    if (source::loggedIn()) return ctx().session->isSavedAlbum(id);
     return std::any_of(albums_.begin(), albums_.end(), [&](const Album& a) { return a.id == id; });
 }
 
 void Library::setSavedAlbum(const Album& a, bool saved) {
     if (a.id.empty() || isSavedAlbum(a.id) == saved) return;
-    if (source::loggedIn()) {
-        if (a.id.rfind("spotify:album:", 0) != 0) {   // never send a MusicBrainz / local id to Spotify
-            toast(tr(L"Yalnızca Spotify albümleri kitaplığa eklenebilir"), true);
-            return;
-        }
-        ctx().session->markAlbumSaved(a, saved);
-        auto* api = &ctx().session->api();
-        const std::string id = a.id;
-        background(Priority::Low, [api, id, saved] { api->setAlbumsSaved({id}, saved); });
-        toast(saved ? tr(L"Albüm kitaplığa eklendi") : tr(L"Albüm kitaplıktan kaldırıldı"));
-        notify();
-        return;
-    }
     if (saved) {
         Album copy = a;
         copy.tracks.clear();   // tracklists come from the (cached) catalog
@@ -308,25 +268,40 @@ void Library::setSavedAlbum(const Album& a, bool saved) {
     touch();
 }
 
+int Library::saveAlbums(const std::vector<Album>& albums) {
+    std::vector<const Album*> fresh;
+    std::unordered_set<std::string> seen;
+    for (const auto& a : albums)
+        if (!a.id.empty() && !isSavedAlbum(a.id) && seen.insert(a.id).second) fresh.push_back(&a);
+    for (auto it = fresh.rbegin(); it != fresh.rend(); ++it) {
+        Album copy = **it;
+        copy.tracks.clear();   // tracklists come from the (cached) catalog
+        albums_.insert(albums_.begin(), std::move(copy));
+    }
+    if (!fresh.empty()) touch();
+    return static_cast<int>(fresh.size());
+}
+
+int Library::followArtists(const std::vector<Artist>& artists) {
+    std::vector<const Artist*> fresh;
+    std::unordered_set<std::string> seen;
+    for (const auto& a : artists)
+        if (!a.id.empty() && !isFollowing(a.id) && seen.insert(a.id).second) fresh.push_back(&a);
+    for (auto it = fresh.rbegin(); it != fresh.rend(); ++it) {
+        Artist copy = **it;
+        copy.tags.clear();
+        artists_.insert(artists_.begin(), std::move(copy));
+    }
+    if (!fresh.empty()) touch();
+    return static_cast<int>(fresh.size());
+}
+
 bool Library::isFollowing(const std::string& id) const {
-    if (source::loggedIn()) return ctx().session->isFollowing(id);
     return std::any_of(artists_.begin(), artists_.end(), [&](const Artist& a) { return a.id == id; });
 }
 
 void Library::setFollow(const Artist& a, bool follow) {
     if (a.id.empty() || isFollowing(a.id) == follow) return;
-    if (source::loggedIn()) {
-        if (a.id.rfind("spotify:artist:", 0) != 0) {   // never send a MusicBrainz / local id to Spotify
-            toast(tr(L"Yalnızca Spotify sanatçıları takip edilebilir"), true);
-            return;
-        }
-        ctx().session->markArtistFollowed(a, follow);
-        auto* api = &ctx().session->api();
-        const std::string id = a.id;
-        background(Priority::Low, [api, id, follow] { api->setArtistsFollowed({id}, follow); });
-        notify();
-        return;
-    }
     if (follow) {
         Artist copy = a;
         copy.tags.clear();
@@ -678,24 +653,6 @@ static std::wstring trimmed(std::wstring s) {
     return s.substr(i);
 }
 
-static spotify::Session* spotifySession() {
-    return source::loggedIn() && ctx().session ? ctx().session : nullptr;
-}
-
-std::vector<std::string> spotifyTrackUris(const std::vector<Track>& tracks) {
-    std::vector<std::string> out;
-    for (const auto& t : tracks)
-        if (t.id.rfind("spotify:track:", 0) == 0) out.push_back(t.id);
-    return out;
-}
-
-bool isEditableSpotifyPlaylist(const std::string& id) {
-    auto* s = spotifySession();
-    if (!s || id.rfind("spotify:playlist:", 0) != 0) return false;
-    const Playlist* p = s->findPlaylist(id);
-    return p && p->editable;
-}
-
 // Leave a playlist's page once the playlist is gone.
 static void leavePlaylistPage(const std::string& id) {
     auto* r = ctx().router;
@@ -705,46 +662,13 @@ static void leavePlaylistPage(const std::string& id) {
     if (cur.kind == RouteKind::Playlist && cur.id == id) r->navigate({RouteKind::Library}, true);
 }
 
-// Appended (after a space) to a playlist toast when local files / MusicBrainz rows were left out of a Spotify list.
-static std::wstring skippedNote(size_t skipped) {
-    return i18n::plural(L"(Spotify'da olmayan {} şarkı eklenmedi)", static_cast<long long>(skipped));
-}
-
 void promptNewPlaylist(std::function<void(const std::string&)> created, std::vector<Track> tracks) {
-    const bool sp = spotifySession() != nullptr;
-    // Logged in, playlists live on Spotify: songs that are not on Spotify (local files, MusicBrainz rows) cannot go
-    // there, so don't create an empty playlist for them.
-    if (sp && !tracks.empty() && spotifyTrackUris(tracks).empty()) {
-        toast(tr(L"Bu şarkılar Spotify'da olmadığı için Spotify çalma listesine kaydedilemez"), true);
-        return;
-    }
-    auto* d = ui::Dialog::open(ctx().window, tr(L"Yeni çalma listesi"),
-                               sp ? tr(L"Spotify hesabında oluşturulur. Adını sonradan değiştirebilirsin.")
-                                  : tr(L"Bir isim ver. Sonradan değiştirebilirsin."));
+    auto* d = ui::Dialog::open(ctx().window, tr(L"Yeni çalma listesi"), tr(L"Bir isim ver. Sonradan değiştirebilirsin."));
     if (!d) return;
     auto* box = d->body()->add<ui::TextBox>(ui::TextBox::Look::Field, tr(L"Çalma listesi adı"));
     auto submit = [box, created, tracks] {
         std::wstring name = trimmed(box->text());
         if (name.empty()) name = tr(L"Yeni çalma listesi");
-        if (auto* s = spotifySession()) {
-            const auto uris = spotifyTrackUris(tracks);
-            const size_t skipped = tracks.size() - uris.size();
-            s->createPlaylist(toUtf8(name), uris, [created, n = uris.size(), skipped](const std::string& uri, int added) {
-                if (uri.empty()) {
-                    toast(tr(L"Çalma listesi oluşturulamadı"), true);
-                    return;
-                }
-                // The playlist exists even if adding the songs failed: say so instead of claiming they were added.
-                const bool addFailed = n > 0 && added == 0;
-                std::wstring msg = addFailed   ? tr(L"Çalma listesi oluşturuldu ama şarkılar eklenemedi")
-                                   : added > 0 ? i18n::plural(L"Çalma listesi oluşturuldu, {} şarkı eklendi", added)
-                                               : tr(L"Çalma listesi oluşturuldu");
-                if (skipped > 0) msg += L" " + skippedNote(skipped);
-                toast(msg, addFailed);
-                if (created) created(uri);
-            });
-            return;
-        }
         const std::string id = ctx().library.createPlaylist(name);
         if (!tracks.empty()) ctx().library.addToPlaylist(id, tracks);
         toast(tr(L"Çalma listesi oluşturuldu"));
@@ -768,18 +692,6 @@ void promptRenamePlaylist(const std::string& id, const std::wstring& currentName
     auto apply = [box, id, currentName] {
         const std::wstring name = trimmed(box->text());
         if (name.empty() || name == currentName) return;
-        if (source::isSpotifyId(id)) {
-            auto* s = spotifySession();
-            if (!s) {
-                toast(tr(L"Spotify bağlantısı yok"), true);
-                return;
-            }
-            s->renamePlaylist(id, toUtf8(name), [](bool ok) {
-                toast(ok ? tr(L"Çalma listesi yeniden adlandırıldı") : tr(L"Çalma listesi yeniden adlandırılamadı"),
-                      !ok);
-            });
-            return;
-        }
         ctx().library.renamePlaylist(id, name);
     };
     box->onSubmit = [d, apply](const std::wstring&) {
@@ -792,31 +704,6 @@ void promptRenamePlaylist(const std::string& id, const std::wstring& currentName
 }
 
 void confirmDeletePlaylist(const std::string& id, const std::wstring& name) {
-    if (source::isSpotifyId(id)) {
-        auto* s = spotifySession();
-        if (!s) return;
-        const Playlist* p = s->findPlaylist(id);
-        const bool owned = p && p->owned;
-        ui::Dialog::confirm(
-            ctx().window, owned ? tr(L"Çalma listesi silinsin mi?") : tr(L"Kitaplıktan kaldırılsın mı?"),
-            i18n::format(owned ? tr(L"\"{}\" Spotify hesabından silinecek.")
-                               : tr(L"\"{}\" artık kitaplığında görünmeyecek."),
-                         {name}),
-            owned ? tr(L"Sil") : tr(L"Kaldır"),
-            [id, owned] {
-                if (auto* ss = spotifySession())
-                    ss->deletePlaylist(id, [id, owned](bool ok) {
-                        if (!ok) {
-                            toast(owned ? tr(L"Çalma listesi silinemedi") : tr(L"Kitaplıktan kaldırılamadı"), true);
-                            return;
-                        }
-                        toast(owned ? tr(L"Çalma listesi silindi") : tr(L"Kitaplıktan kaldırıldı"));
-                        leavePlaylistPage(id);
-                    });
-            },
-            true);
-        return;
-    }
     ui::Dialog::confirm(ctx().window, tr(L"Çalma listesi silinsin mi?"),
                         i18n::format(tr(L"\"{}\" kalıcı olarak silinecek."), {name}), tr(L"Sil"),
                         [id] {
@@ -833,17 +720,6 @@ std::vector<ui::MenuItem> addToPlaylistItems(const std::vector<Track>& tracks) {
     std::vector<ui::MenuItem> items;
     items.push_back({tr(L"Yeni çalma listesi…"), "plus", L"", [tracks] { promptNewPlaylist({}, tracks); }});
     items.back().pinned = true;
-    if (auto* s = spotifySession()) {
-        // The user's Spotify playlists they can add to (owned or collaborative), in library order.
-        const auto uris = spotifyTrackUris(tracks);
-        const auto editable = s->editablePlaylists();
-        if (!editable.empty()) items.push_back(ui::MenuItem::sep());
-        for (size_t i = 0; i < editable.size(); ++i) {
-            const std::string id = editable[i].id;
-            items.push_back({toWide(editable[i].name), "playlist", L"", [tracks, id] { addToPlaylistWithToast(id, tracks); }});
-        }
-        return items;
-    }
     if (!ctx().library.playlists().empty()) items.push_back(ui::MenuItem::sep());
     for (const auto& p : ctx().library.playlists()) {
         const std::string id = p.id;
@@ -857,23 +733,6 @@ void showAddToPlaylistMenu(const std::vector<Track>& tracks, gfx::Point windowPo
 }
 
 void addToPlaylistWithToast(const std::string& id, const std::vector<Track>& tracks) {
-    if (auto* ss = spotifySession()) {
-        const Playlist* p = ss->findPlaylist(id);
-        if (!p) return;
-        const std::wstring name = toWide(p->name);
-        const auto uris = spotifyTrackUris(tracks);
-        if (uris.empty()) {
-            toast(tr(L"Yalnızca Spotify şarkıları eklenebilir"), true);
-            return;
-        }
-        const size_t skipped = tracks.size() - uris.size();   // local files / MusicBrainz rows never go to Spotify
-        ss->addToPlaylist(id, uris, [name, skipped](bool ok) {
-            std::wstring msg = i18n::format(ok ? tr(L"\"{}\" listesine eklendi") : tr(L"\"{}\" listesine eklenemedi"), {name});
-            if (ok && skipped > 0) msg += L" " + skippedNote(skipped);
-            toast(msg, !ok);
-        });
-        return;
-    }
     const Playlist* p = ctx().library.playlist(id);
     if (!p) return;
     const std::wstring name = toWide(p->name);
@@ -1059,19 +918,17 @@ void showTrackMenu(const std::vector<Track>& picked, gfx::Point windowPos, const
         fileGroup = true;
     }
     if (fileGroup) items.push_back(ui::MenuItem::sep());
-    // Download (MP3).
+    // Download (offline, kept by the app: app/Downloads).
     if (!downloadable.empty()) {
         const bool downloaded = !many && ctx().downloads.isDownloaded(track.id);
         const bool downloading = !many && ctx().downloads.isActive(track.id);
-        items.push_back({downloaded    ? tr(L"İndirildi — dosyayı göster")
+        items.push_back({downloaded    ? tr(L"İndirildi — İndirilenler'de göster")
                          : downloading ? tr(L"İndiriliyor…")
                          : many        ? tr(L"Seçilenleri indir")
                                        : tr(L"İndir"),
                          downloaded ? "downloaded" : "download", L"", [downloadable, downloaded] {
                              if (downloaded) {
-                                 if (const auto* it = ctx().downloads.item(downloadable.front().id); it && !it->filePath.empty()) {
-                                     sysopen::reveal(toWide(it->filePath));
-                                 }
+                                 if (ctx().router) ctx().router->navigate({RouteKind::Downloads});
                                  return;
                              }
                              ctx().downloads.enqueue(downloadable);
@@ -1100,9 +957,8 @@ void showTrackMenu(const std::vector<Track>& picked, gfx::Point windowPos, const
         if (!track.artists.empty() && !track.artists[0].id.empty())
             items.push_back({tr(L"Sanatçıya git"), "artist", L"",
                              [track] { ctx().router->navigate({RouteKind::Artist, track.artists[0].id}); }});
-        // The song radio: Spotify tracks, YouTube videos / YouTube Music songs (a local file / MusicBrainz recording
-        // has no seed).
-        if (radioAvailable() && (track.id.rfind("spotify:track:", 0) == 0 || ytm::isTrackId(track.id)) && !radioSeed(track.id).empty())
+        // The song radio: YouTube videos / YouTube Music songs (a local file / MusicBrainz recording has no seed).
+        if (radioAvailable() && ytm::isTrackId(track.id) && !radioSeed(track.id).empty())
             items.push_back({tr(L"Şarkı radyosu"), "wifi", L"", [track] { startRadio(track.id, toWide(track.name)); }});
         // The radio builder (app/Stations) with this song as its first pick.
         if (stations::canSeed(track))
@@ -1183,23 +1039,6 @@ void showTrackMenu(const std::vector<Track>& picked, gfx::Point windowPos, const
                         "trash", L"", [tracks = ownRows, playlistId, removeRows] {
                             if (removeRows) {   // the open list removes them (with undo)
                                 removeRows(tracks);
-                                return;
-                            }
-                            if (source::isSpotifyId(playlistId)) {
-                                // Spotify removes playlist ROWS (uids), so a duplicate elsewhere in the list stays.
-                                std::vector<std::string> uids;
-                                for (const auto& t : tracks)
-                                    if (!t.uid.empty()) uids.push_back(t.uid);
-                                auto* s = spotifySession();
-                                if (!s || uids.empty()) {
-                                    toast(tr(L"Çalma listesinden kaldırılamadı"), true);
-                                    return;
-                                }
-                                s->removeFromPlaylist(playlistId, std::move(uids), [](bool ok) {
-                                    toast(ok ? tr(L"Çalma listesinden kaldırıldı")
-                                             : tr(L"Çalma listesinden kaldırılamadı"),
-                                          !ok);
-                                });
                                 return;
                             }
                             for (const auto& t : tracks) ctx().library.removeFromPlaylist(playlistId, t.id);

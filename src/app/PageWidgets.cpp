@@ -717,13 +717,13 @@ std::wstring friendlyError(const std::wstring& raw, bool* offline) {
     auto has = [&](const wchar_t* s) { return raw.find(s) != std::wstring::npos; };
     if (offline) *offline = false;
     if (has(L"Not signed in") || has(L"refresh token") || has(L"invalid_grant"))
-        return tr(L"Spotify oturumu yok ya da süresi doldu. Ayarlar'dan yeniden bağlan.");
+        return tr(L"Oturum yok ya da süresi doldu. Ayarlar'dan yeniden giriş yap.");
     if (has(L"WinHTTP") || has(L"HTTP request") || has(L"12007") || has(L"12029") || has(L"12002")) {
         if (offline) *offline = true;   // no route / name / timeout: the offline state
         return tr(L"İnternet bağlantısı kurulamadı. Bağlantını kontrol edip tekrar dene.");
     }
-    if (has(L"429")) return tr(L"Spotify çok fazla istek aldı. Birkaç saniye sonra tekrar dene.");
-    if (has(L"403")) return tr(L"Spotify bu içeriğe erişime izin vermiyor (geliştirici modu kısıtlaması olabilir).");
+    if (has(L"429")) return tr(L"Sunucu çok fazla istek aldı. Birkaç saniye sonra tekrar dene.");
+    if (has(L"403")) return tr(L"Bu içeriğe erişim izni yok.");
     if (has(L"404") || has(L"Invalid mbid") || has(L"HTTP 400")) return tr(L"İçerik bulunamadı. Silinmiş ya da gizli olabilir.");
     // Anything else technical (a URL, a status line): one plain sentence instead of the raw text.
     if (has(L"://") || has(L"HTTP ")) return tr(L"Sunucu beklenmeyen bir yanıt verdi. Birazdan tekrar dene.");

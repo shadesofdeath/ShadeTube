@@ -2,8 +2,29 @@
 
 All notable changes to ShadeTube, newest first.
 
-## Unreleased
+## 0.18.0 — 2026-12-09
 
+- **Changed: no more Spotify sign-in.** ShadeTube no longer signs in to Spotify or uses Spotify's web player behind
+  the scenes. Songs, albums, artists and the Home page come from an open catalog, YouTube Music (the default) or
+  MusicBrainz: a welcome screen asks which one on the first start, and **Settings → Catalog** changes it. No account
+  is needed. What only Spotify gave is gone with it: Spotify playlists and Liked Songs, friend activity, Spotify
+  profiles, New releases, concerts, Spotify podcasts, Spotify's lyrics and credits, and switching accounts. Spotify
+  links show a short note instead of opening. Upcoming albums (*Coming soon*) now come from MusicBrainz.
+- **New: bring your Spotify library over.** Ask Spotify for your data (Spotify's privacy page → *Download your data* →
+  Account data), then pick the `my_spotify_data.zip` it sends you (or its files) in **Import your Spotify library…**:
+  on the welcome screen, in the catalog menu of the title bar, on the empty Home page or in **Settings → Catalog**.
+  Your liked songs, playlists (with their descriptions and local files), saved albums and followed artists are
+  matched in your catalog and added to your library; a song the catalog doesn't have is kept by its name and found on
+  YouTube when it plays. Importing the same file again adds nothing twice. Nothing is sent to Spotify. The import of
+  your Spotify listening history (Statistics) stays as it was. On Windows, Linux and macOS: Android has no file
+  picker yet.
+- **If you signed in to Spotify before:** on the first start the stored sign-in is deleted, your listening history,
+  blocklist and other files of the last account you used come back to your profile, and a note offers the import.
+- **Changed: downloads are for listening offline in ShadeTube.** A download keeps the song's original audio (no
+  conversion) inside ShadeTube's own data folder and plays from there, also without internet. There is no MP3
+  conversion, download quality or download folder setting any more; songs you downloaded earlier stay where they are
+  and keep playing. Non-music parts (SponsorBlock) are skipped while a downloaded song plays, offline too, and synced
+  lyrics are kept with it.
 - **New: a Very loud volume level.** **Settings → Audio → Volume level** has a fourth choice, Very loud (-7 LUFS),
   next to Quiet (-19), Normal (-14) and Loud (-11). Like Loud it boosts quiet songs by up to 8 dB; it squeezes the
   dynamics of quiet or very dynamic songs, and the limiter keeps their peaks clean. By

@@ -345,15 +345,15 @@ Choice confirmUninstall(const fs::path& dir, bool running, bool others) {
     c.cButtons = 2;
     c.pButtons = buttons;
     c.nDefaultButton = kRemove;
-    c.pszVerificationText = tr(L"Ayarları, Spotify oturumunu, kitaplığı ve önbelleği de sil");
+    c.pszVerificationText = tr(L"Ayarları, kitaplığı, indirilen şarkıları ve önbelleği de sil");
     int button = 0;
     BOOL verified = FALSE;
     if (showTaskDialog(cc, c, &button, &verified)) return {button == kRemove, verified != FALSE};
     if (MessageBoxW(nullptr, (instruction + L"\n\n" + content).c_str(), L"ShadeTube", MB_OKCANCEL | MB_ICONQUESTION) != IDOK)
         return {};
     const bool data = MessageBoxW(nullptr,
-                                  tr(L"Ayarların, Spotify oturumun, kitaplığın ve önbellek de silinsin mi?\n\nHayır: bunlar bu "
-                                     L"bilgisayarda kalır."),
+                                  tr(L"Ayarların, kitaplığın, indirilen şarkılar ve önbellek de silinsin mi?\n\nHayır: bunlar "
+                                     L"bu bilgisayarda kalır."),
                                   L"ShadeTube", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES;
     return {true, data};
 }

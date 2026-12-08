@@ -63,11 +63,13 @@ namespace ytms {
 
 inline constexpr size_t kBatch = 50;          // videos in one playlist/create or edit_playlist request
 inline constexpr int kConfirmAbove = 20;      // song changes a pass may make without asking
-inline constexpr const char* kLocalLiked = "local";   // the liked source while no Spotify account is signed in
+// The liked source: the Liked Songs on this PC. Likes a version before 0.18 made for a Spotify account's Liked Songs
+// carry that account ("spotify:user:<id>"): no pass lists it any more, so they are never undone.
+inline constexpr const char* kLocalLiked = "local";
 
 // One collection as ShadeTube has it now, its songs matched to YouTube videos (app side: `collect`).
 struct Wanted {
-    std::string key;          // Liked Songs: the liked source ("local", "spotify:user:<id>"); a list: its id
+    std::string key;          // Liked Songs: the liked source (kLocalLiked); a list: its id
     std::string name;         // a list's name (the created playlist's title)
     bool listed = false;      // the listing worked; false: nothing of this collection changes this time
     bool complete = false;    // every song settled (matched, or surely without a match): only then removals
@@ -92,7 +94,7 @@ struct Item {
     std::string setVideoId;   // the playlist row; "" = the video is in the list but the row is not ShadeTube's to remove
 };
 struct List {
-    std::string key;          // the ShadeTube collection (a local playlist id, a spotify:playlist: URI)
+    std::string key;          // the ShadeTube collection (a local playlist id)
     std::string playlistId;   // the YouTube Music playlist ShadeTube created for it
     std::string name;
     std::vector<Item> items;

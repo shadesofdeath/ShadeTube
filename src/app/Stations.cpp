@@ -212,7 +212,7 @@ Discovery fetchDiscovery(const Station& s, const std::string& token, bool fresh,
 // The batch's discovery songs in the active catalog (MusicBrainz keeps the recordings; a song the catalog doesn't have
 // stays the recording: MatchService finds it by name when it plays).
 std::vector<Track> resolveBatch(MixResult batch, std::unordered_map<std::string, std::string> isrcs, source::Catalog cat,
-                                spotify::Api* api, const Lifetime::Ref& guard) {
+                                const Lifetime::Ref& guard) {
     if (cat == source::Catalog::MusicBrainz || guard.expired()) return std::move(batch.tracks);
     std::vector<svc::Song> songs;
     std::vector<size_t> at;
@@ -233,12 +233,11 @@ std::vector<Track> resolveBatch(MixResult batch, std::unordered_map<std::string,
     catmatch::Counters counters;
     const YoutubeExplode::CancellationToken ct;
     bool interrupted = false;
-    const auto results = catmatch::matchAll(songs, cat == source::Catalog::Spotify ? catmatch::Catalog::Spotify : catmatch::Catalog::YouTubeMusic,
-                                            cat == source::Catalog::Spotify ? api : nullptr, counters, ct, &interrupted);
+    const auto results = catmatch::matchAll(songs, catmatch::Catalog::YouTubeMusic, counters, ct, &interrupted);
     for (size_t k = 0; k < results.size() && k < at.size(); ++k)
         if (results[k].found) batch.tracks[at[k]] = results[k].track;
     ST_LOG_INFO("stations", "{} of {} new songs found in {}", counters.found.load(), songs.size(),
-                toUtf8(catmatch::catalogName(cat == source::Catalog::Spotify ? catmatch::Catalog::Spotify : catmatch::Catalog::YouTubeMusic)));
+                toUtf8(catmatch::catalogName(catmatch::Catalog::YouTubeMusic)));
     return std::move(batch.tracks);
 }
 
@@ -396,11 +395,10 @@ void mixAndResolve(const std::string& stationId, bool starting, uint64_t generat
         if (starting) toast(tr(L"Bu istasyon için şarkı bulunamadı. Başka sanatçılar ya da türler dene."), true);
         return;
     }
-    spotify::Api* api = source::activeApi();
     const source::Catalog cat = source::active();
     async(Priority::High, g_run.life.ref(),
-          [batch = std::move(batch), isrcs = pool.isrcs, cat, api, guard = g_run.life.ref()]() mutable {
-              return resolveBatch(std::move(batch), std::move(isrcs), cat, api, guard);
+          [batch = std::move(batch), isrcs = pool.isrcs, cat, guard = g_run.life.ref()]() mutable {
+              return resolveBatch(std::move(batch), std::move(isrcs), cat, guard);
           },
           [stationId, starting, generation](Result<std::vector<Track>> r) {
               g_run.inFlight = false;
@@ -575,14 +573,6 @@ void queueLow(bool fromPlayer) {
 void init() {
     setTagLabeler(&radio::genreLabel);   // "jazz" -> "Caz" (the Radyo page's genre names)
     load();
-    ctx().accountEnterHooks.push_back([] {
-        g_pools.clear();
-        load();
-    });
-    ctx().accountLeaveHooks.push_back([] {
-        g_run.life.renew();
-        g_run.inFlight = false;
-    });
     ctx().persistHooks.push_back([] {
         g_run.life.renew();
         g_run.inFlight = false;

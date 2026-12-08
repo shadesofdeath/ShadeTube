@@ -4,7 +4,7 @@
 
 # ShadeTube
 
-**Your Spotify library, played from YouTube — in a fast, native app for Windows, Linux, macOS and Android.**<br/>
+**The YouTube Music catalog and your own library — in a fast, native app for Windows, Linux, macOS and Android.**<br/>
 No Electron, no telemetry. One ~20 MB exe, written from scratch in C++.
 
 [![Release](https://img.shields.io/github/v/release/shadesofdeath/ShadeTube?style=flat-square&color=DDFF47&labelColor=0F0D0B)](https://github.com/shadesofdeath/ShadeTube/releases/latest)
@@ -31,18 +31,26 @@ No Electron, no telemetry. One ~20 MB exe, written from scratch in C++.
 
 ---
 
-ShadeTube is a music player for Windows. Sign in with your Spotify account and your library, playlists and personal
-home feed are right there; every song plays from its matching YouTube recording. It is not a web page in a window:
-the whole UI is drawn with Direct2D, so it starts instantly and stays light.
+ShadeTube is a music player for Windows. Browse YouTube Music or the open MusicBrainz catalog without an account,
+keep your library on your own PC and bring your Spotify library along from Spotify's data export; every song plays
+from its matching YouTube recording. It is not a web page in a window: the whole UI is drawn with Direct2D, so it
+starts instantly and stays light.
 
 ## ✨ Features
 
-- 🎧 **Your Spotify library** — playlists, Liked Songs, saved albums, followed artists and the personalized home
-  feed (Made For You, Daily Mixes, Discover Weekly, Recently played), with your playlist folders. Liking, saving,
-  following and playlist edits are written back to your account. The Library has a grid or list view, sorting
-  (recents, recently added, alphabetical, creator) and a quick filter.
+- 🎵 **An open catalog** — YouTube Music by default: search, albums, artists with their whole discography,
+  playlists, moods and a home feed, with every song pinned to its exact recording. Or the open MusicBrainz catalog.
+  No account needed; pick one on the welcome screen and switch any time in Settings › Catalog.
+- 🎧 **Your library, on your PC** — playlists, Liked Songs, saved albums and followed artists, kept on your
+  computer. The Library has a grid or list view, sorting (recents, recently added, alphabetical, creator) and a
+  quick filter.
+- 📥 **Import your Spotify library** — request your data on Spotify's privacy page (Account data, you get
+  `my_spotify_data.zip`) and pick that zip: liked songs, playlists (with their descriptions and local files), saved
+  albums and followed artists are matched in the catalog and added to your library. Songs the catalog doesn't have
+  are kept by name and found on YouTube when they play; importing again adds nothing twice. Nothing is sent to
+  Spotify.
 - 👥 **Listen together** — start a session and share the invite link: friends hear the same song at the same moment,
-  without Spotify accounts and without a server of ours (end-to-end encrypted). Guests add songs; the host decides who
+  without accounts and without a server of ours (end-to-end encrypted). Guests add songs; the host decides who
   controls playback. Podcast episodes and radio stations are shared too, and a session survives a restart.
 - 📱 **Phone remote** — scan a QR code and control ShadeTube from your phone's browser on the same Wi-Fi: playback,
   volume, queue, search, your library. Nothing to install, and **Play in this browser** makes the tab a player of its
@@ -50,18 +58,14 @@ the whole UI is drawn with Direct2D, so it starts instantly and stays light.
 - 📺 **Cast to a device** — play on a Chromecast, a Google / Nest speaker, an Android TV, a DLNA TV or receiver,
   or a Sonos speaker; ShadeTube stays the remote (queue, seeking, volume, lyrics), and "This computer" brings
   playback back at the same second.
-- 🎵 **YouTube Music catalog** — no Spotify account? Browse YouTube Music instead: search, albums, artists with their
-  whole discography, playlists, moods and a home feed, with every song pinned to its exact recording.
-- 🔎 **Search everything** — songs, albums, artists, playlists, podcasts and profiles, with a top result card and
-  results that update as you type.
-- 👤 **Several Spotify accounts** — add more accounts and switch from the title bar without logging in again; each
-  keeps its own library, stats and smart lists.
-- 🤝 **Blend** — a shared playlist from your and a friend's taste, with a taste-match score; no server and no Spotify
+- 🔎 **Search everything** — songs, albums, artists and playlists, with a top result card and results that update
+  as you type.
+- 🤝 **Blend** — a shared playlist from your and a friend's taste, with a taste-match score; no server and no
   account needed, and you see exactly what is shared before it is sent.
 - 📝 **Credits** — performers, writers, producers and the label of any song, in Now Playing and the song menu.
-- 🎟️ **Concerts & coming soon** — artist pages list upcoming concerts with tickets and announced albums with a
-  countdown; Home gets "Concerts near you" and "Coming soon" for the artists you play. "About the song" shows what
-  Genius says about a song, plus the songs it samples, covers or remixes.
+- 🗓️ **Coming soon** — announced albums of the artists you play and follow, from MusicBrainz, with a countdown on
+  their artist page and on Home. "About the song" shows what Genius says about a song, plus the songs it samples,
+  covers or remixes.
 - 🖱️ **Drag and drop** — drag songs onto a playlist, Liked Songs or into the queue; drop music files and folders
   from Explorer to play them.
 - 🔄 **Import & export playlists** — save any playlist, Liked Songs, an album or the queue as M3U8, CSV (Excel),
@@ -70,8 +74,7 @@ the whole UI is drawn with Direct2D, so it starts instantly and stays light.
 - 🎧 **Audio from YouTube** — matched automatically; pick another video with
   "Wrong match?" if one is off (its suggestions, any search or a pasted YouTube link).
 - ✨ **Smart shuffle & Enhance** — recommendations that fit what you play: smart shuffle mixes songs that fit into
-  the queue (on Spotify playlists and Liked Songs, Spotify's own smart shuffle picks), Enhance mixes them into a
-  playlist; add one for real with a click.
+  the queue, Enhance mixes them into a playlist; add one for real with a click.
 - 🧠 **Learning recommendations** — a small model learns on your PC from how you listen (the songs you finish, skip,
   like and block, what you play together, at what time of day) and orders the songs of smart shuffle, endless
   playback, radio and stations by it; the song menu says why a song was picked. Nothing leaves your PC.
@@ -97,14 +100,14 @@ the whole UI is drawn with Direct2D, so it starts instantly and stays light.
   skip explicit songs, snooze a song for 30 days, and filter any list by genre (`tür:rock`).
 - 🙈 **Private session & headphones** — a private session records nothing (history, stats, scrobbles, Discord);
   unplugging headphones or a Bluetooth headset pauses the music, and calls can lower the volume or pause it.
-- ⬇️ **Real MP3 downloads** — 320 kbps MP3 (or the original m4a) with tags and cover art, sorted into
-  Artist/Album folders; non-music parts of the video are cut out with SponsorBlock. Downloads play offline, songs you played are kept in a size-limited cache so they start at once (also offline), and
+- ⬇️ **Offline downloads** — download songs to play them offline inside ShadeTube: the stream's original audio,
+  kept as it is (no re-encoding) in the app's own data folder; SponsorBlock segments are skipped while a download
+  plays, offline too. Songs you played are kept in a size-limited cache so they start at once (also offline), and
   Liked Songs, playlists and albums can be kept offline and in sync automatically, minus the songs you exclude.
 - 📁 **Local files** — add your own folders: MP3, FLAC, M4A/ALAC, AAC, WAV and WMA with tags and covers; browse them
   folder by folder and edit their tags and covers (MP3, FLAC, M4A), one song or many at once.
 - 🎙️ **Podcasts** — search Apple's podcast directory or add any RSS feed; subscribe, get new episodes, continue
-  where you left off, read the show notes and download episodes for offline listening. The shows you follow on
-  Spotify can be imported through their public feeds.
+  where you left off, read the show notes and download episodes for offline listening.
 - 📚 **Audiobooks** — free public-domain audiobooks read by LibriVox's volunteers: search, browse by language and
   genre, chapters with their readers, pick up where you left off and download them for offline listening.
 - 📑 **Chapters & transcripts** — podcast chapters on the seek bar and in their own tab, synced transcripts with
@@ -114,12 +117,12 @@ the whole UI is drawn with Direct2D, so it starts instantly and stays light.
   official music video, aligned to the audio.
 - 👆 **Song preview** — press and hold any song, album, playlist or artist to hear 20 seconds of it; what was playing
   continues exactly where it was when you let go.
-- 🎤 **Synced lyrics** from LRCLIB, Spotify (when connected) or your own `.lrc` files — click a line to jump there,
+- 🎤 **Synced lyrics** from LRCLIB or your own `.lrc` files — click a line to jump there,
   nudge the timing if it's off, or open the full-screen karaoke view that fills each line as it's sung. Downloads
-  get the lyrics in their tags and a `.lrc` next to them. Share a few lines as an image card with the cover. Wrong lyrics?
+  get a `.lrc` next to them. Share a few lines as an image card with the cover. Wrong lyrics?
   Pick another result, load a file or turn them off for that song.
 - 🔤 **Word-by-word lyrics** — lyrics fill in word by word (syllable by syllable where the source has them) from
-  Apple Music, KuGou, NetEase, LRCLIB and Spotify, with duets and background vocals; put the sources in your order.
+  Apple Music, KuGou, NetEase and LRCLIB, with duets and background vocals; put the sources in your order.
 - 📊 **Listening stats** — real listening time, top songs, artists and albums for 7 days, 30 days or all time,
   a Wrapped-style year in review story with shareable cards, a heatmap of your listening hours, and your history imported from Spotify's data
   download, Last.fm or ListenBrainz. An artist world map shows where the music you play comes from, with each
@@ -140,7 +143,7 @@ the whole UI is drawn with Direct2D, so it starts instantly and stays light.
   change and optional global hotkeys that work in the background.
 - 🔗 **Scrobbling & presence** — Last.fm, ListenBrainz, your YouTube Music history and Discord "Listening to";
   your likes and playlists can be synced to YouTube Music too (all optional).
-- 📋 **Paste a link** — a Spotify, YouTube or MusicBrainz link in Search (or Ctrl+V anywhere) opens the album,
+- 📋 **Paste a link** — a YouTube, YouTube Music or MusicBrainz link in Search (or Ctrl+V anywhere) opens the album,
   playlist or artist, or plays the song or video.
 - 🛟 **Backup audio source** — Piped / Invidious servers, then SoundCloud, when YouTube itself fails (off by default).
 - 🌐 **Proxy** — send all of ShadeTube's traffic through an HTTP or SOCKS5 proxy (with a user name and password),
@@ -159,7 +162,7 @@ the whole UI is drawn with Direct2D, so it starts instantly and stays light.
 - 🌈 **Visualizer** — a full-screen view in the cover's colours: spectrum, ring, wave or aurora (press V).
 - ⚡ **Light and self-updating** — a ~20 MB exe; take the portable zip that runs without installing, or the setup
   that installs it for your user (no admin). New versions update in place.
-- 🔒 **Private** — no telemetry, no accounts of ours. Your Spotify session is stored encrypted with Windows DPAPI.
+- 🔒 **Private** — no telemetry, no accounts of ours. Your library and listening history stay on your PC.
 
 ## 📸 Screenshots
 
@@ -185,8 +188,8 @@ More screens, at full size: the [gallery on the website](https://shadesofdeath.g
    Windows' installed apps; no admin rights) or **`ShadeTube-<version>-win64.zip`** (portable: unzip it anywhere).
 2. Run the setup, or **`ShadeTube.exe`** from the zip. The exe is not code-signed yet, so Windows SmartScreen may warn about an unknown
    publisher: click **More info → Run anyway**.
-3. Click **Connect Spotify** and sign in with your account (email, Google or Apple), or choose
-   **Explore without Spotify** to browse YouTube Music or the open MusicBrainz catalog.
+3. Choose **Explore with YouTube Music** or **Explore with MusicBrainz**; no account needed. Coming from Spotify?
+   **Import your Spotify library…** brings it over from Spotify's data export (see the [FAQ](#-faq)).
 
 **Or with a package manager:**
 
@@ -199,8 +202,9 @@ winget install shadesofdeath.ShadeTube   # once the package is accepted into win
 Updates are checked once a day and installed with one click, for both editions. The setup also runs silently
 (`ShadeTube-<version>-setup.exe /S`).
 
-**Requirements:** Windows 10 (1809 or later) or Windows 11, 64-bit. Signing in to Spotify needs the Microsoft Edge
-WebView2 Runtime, which comes with Windows 11 ([download for Windows 10](https://developer.microsoft.com/microsoft-edge/webview2/)).
+**Requirements:** Windows 10 (1809 or later) or Windows 11, 64-bit. The optional YouTube Music sign-in (for your
+listening history) needs the Microsoft Edge WebView2 Runtime, which comes with Windows 11
+([download for Windows 10](https://developer.microsoft.com/microsoft-edge/webview2/)).
 
 To check a download: each release lists the `sha256:` of its zip and its setup; the in-app updater verifies it automatically.
 
@@ -217,7 +221,7 @@ ShadeTube also runs on Linux (x86_64): the same app, drawn the same way, on GTK 
 | `ShadeTube-<version>-x86_64.AppImage` | distributions with GTK 4.14 or newer and WebKitGTK 6.0 | `chmod +x ShadeTube-*.AppImage`, then run it |
 
 apt installs what the `.deb` needs. The Flatpak installs the GNOME runtime from Flathub the first time (about
-450 MB). The AppImage carries its own FFmpeg and uses the system's GTK 4, WebKitGTK 6.0 (the Spotify login), libcurl
+450 MB). The AppImage carries its own FFmpeg and uses the system's GTK 4, WebKitGTK 6.0 (the YouTube Music sign-in), libcurl
 and libsecret, which must be installed: on Ubuntu `sudo apt install libgtk-4-1 libwebkitgtk-6.0-4 libsecret-1-0`, on
 Arch `sudo pacman -S gtk4 webkitgtk-6.0 libsecret`, on Fedora `sudo dnf install gtk4 webkitgtk6.0 libsecret`. To update,
 install the newer package the same way: the in-app updater is Windows-only.
@@ -269,22 +273,24 @@ works).
 
 ## ❓ FAQ
 
-**Do I need Spotify Premium?** No. Spotify provides your library and metadata; the audio is streamed from YouTube.
+**Do I need a Spotify account?** No. The catalog is YouTube Music or MusicBrainz and the audio is streamed from
+YouTube. To bring your Spotify library along, request your data on
+[Spotify's privacy page](https://www.spotify.com/account/privacy/) (**Account data**; Spotify emails you
+`my_spotify_data.zip`, which can take a few days), then choose **Import your Spotify library…** on the welcome
+screen or in **Settings → Catalog** and pick the zip (or its unpacked folder, or the `.json` files). Liked songs,
+playlists, saved albums and followed artists are added to your library; nothing is sent to Spotify. Your Spotify
+listening history (Extended streaming history) is imported in **Statistics**.
 
-**Is my password safe?** You sign in on Spotify's own page inside a WebView2 window; ShadeTube never sees your
-password. It keeps only the session cookie Spotify sets, encrypted with Windows DPAPI in
-`%LOCALAPPDATA%\ShadeTube`. **Settings → Spotify → Log out** removes it.
-
-**Spotify's sign-in page doesn't open in my country.** Sign in to open.spotify.com in a browser that reaches it,
-copy the `sp_dc` cookie (developer tools, F12 → Application or Storage → Cookies) and paste it in
-**Settings → Spotify account → Or sign in with a cookie**. If ShadeTube can't reach Spotify either, set a proxy in
-**Settings → Connections**.
+**Is my password safe?** ShadeTube never sees it. The only sign-in, the optional YouTube Music one (for your
+listening history, likes and playlists), happens on Google's own page; ShadeTube keeps only the session cookies,
+encrypted with Windows DPAPI in `%LOCALAPPDATA%\ShadeTube`.
 
 **A song plays the wrong version.** Right-click it → **Change YouTube source**, or use **Wrong match?** on the
 Now Playing screen. Your choice is remembered.
 
-**Where are my files?** Settings, library and cache: `%LOCALAPPDATA%\ShadeTube`. Downloads:
-`Music\ShadeTube\Artist\Album\`. Crash reports (never uploaded): `%LOCALAPPDATA%\ShadeTube\crashes`.
+**Where are my files?** Settings, library and cache: `%LOCALAPPDATA%\ShadeTube`. Downloads, for playing offline
+inside ShadeTube: `%LOCALAPPDATA%\ShadeTube\downloads` (downloads made before 0.18 stay where they were saved).
+Crash reports (never uploaded): `%LOCALAPPDATA%\ShadeTube\crashes`.
 
 **How do I uninstall?** If you installed it: Windows Settings → Apps → Installed apps → ShadeTube → Uninstall.
 The portable copy: delete `ShadeTube.exe` and `%LOCALAPPDATA%\ShadeTube`.
@@ -292,7 +298,7 @@ The portable copy: delete `ShadeTube.exe` and `%LOCALAPPDATA%\ShadeTube`.
 **Is there a Linux version?** Yes (x86_64): a `.deb` for Ubuntu 24.04 / 26.04 and the distributions based on them,
 a Flatpak and an AppImage, on the releases page; see [Linux](#linux) for what is not there yet. On Linux your library and session are in
 `~/.local/share/ShadeTube`, settings in `~/.config/ShadeTube`, the cache in `~/.cache/ShadeTube` (the Flatpak keeps
-them under `~/.var/app/io.github.shadesofdeath.ShadeTube/`), downloads in `~/Music/ShadeTube`. Uninstall with
+them under `~/.var/app/io.github.shadesofdeath.ShadeTube/`), downloads in `~/.local/share/ShadeTube/downloads`. Uninstall with
 `sudo apt remove shadetube` or `flatpak uninstall io.github.shadesofdeath.ShadeTube`. For macOS (Apple Silicon), see
 [macOS](#macos).
 
@@ -303,14 +309,15 @@ you find code that falls short, open an issue or a pull request.
 
 ## 🔒 Privacy
 
-ShadeTube has no servers and collects nothing. It talks directly to Spotify (your library, and lyrics LRCLIB
-lacks), YouTube (audio), LRCLIB (lyrics), SponsorBlock (segments, queried by hash prefix so the video is not
-revealed), MusicBrainz / Cover Art Archive / ListenBrainz (open catalog) and GitHub (update checks). Podcasts use
+ShadeTube has no servers and collects nothing. It talks directly to YouTube (audio), LRCLIB (lyrics),
+SponsorBlock (segments, queried by hash prefix so the video is not revealed), MusicBrainz / Cover Art Archive /
+ListenBrainz (open catalog, credits and upcoming releases) and GitHub (update checks). Podcasts use
 Apple's podcast directory (search and charts) and each show's own feed and audio host, only when you open them;
 internet radio uses radio-browser.info and the stations themselves; audiobooks use LibriVox and the Internet
 Archive. YouTube Music (as a catalog, for the world map's country charts, and your listening history, likes and
-playlists if you sign in and turn them on) and Wikipedia (artist biographies without Spotify) are contacted only in
-those modes; listen together and Blend use public MQTT
+playlists if you sign in and turn them on) and Wikipedia (artist biographies in the MusicBrainz catalog) are
+contacted only in those modes. Importing your Spotify library reads a file on your disk; only the catalog is asked,
+to match its songs. Listen together and Blend use public MQTT
 servers with end-to-end encryption. Last.fm, ListenBrainz scrobbling, Discord and
 Piped / Invidious / SoundCloud are used only if you turn them on.
 
@@ -335,9 +342,9 @@ Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md) for bug reports and pull re
 ## ⚖️ Disclaimer
 
 ShadeTube is an independent project. It is not affiliated with, endorsed by or sponsored by Spotify, YouTube,
-Google or any other service it connects to; all trademarks belong to their owners. It uses Spotify's web-player
-endpoints unofficially — use it at your own risk and respect the terms of the services you use and the rights of
-the artists.
+Google or any other service it connects to; all trademarks belong to their owners. It uses YouTube's and YouTube
+Music's web endpoints unofficially — use it at your own risk and respect the terms of the services you use and the
+rights of the artists.
 
 ## ☕ Support ShadeTube
 

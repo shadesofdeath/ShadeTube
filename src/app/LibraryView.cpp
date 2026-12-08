@@ -383,7 +383,7 @@ std::optional<PreviewHit> LibraryView::previewAt(gfx::Point windowPos, bool keyb
         if (mode_ == Mode::Grid && !artRect(d).contains(p)) return std::nullopt;   // a card: its cover
     }
     const LibraryCell& c = cell(d);
-    // The cell's player context names it ("liked", "playlist:<id>", "album:<id>", "artist:<id>"; folders: none).
+    // The cell's player context names it ("liked", "playlist:<id>", "album:<id>", "artist:<id>").
     auto target = preview::contextTarget(c.context, c.title, c.images);
     if (!target) return std::nullopt;
     return PreviewHit{std::move(*target), toWindow(mode_ == Mode::Grid ? artRect(d) : cellRect(d))};
@@ -652,7 +652,7 @@ std::mutex& saveMutex() {   // the exit save and a background one never write th
     static std::mutex m;
     return m;
 }
-std::filesystem::path recentsFile() { return accounts::file(L"library-recents.json"); }   // per account (app/Accounts)
+std::filesystem::path recentsFile() { return accounts::file(L"library-recents.json"); }   // the app's data folder
 
 // Housekeeping: at most every 30 s, written on a worker; on exit (`now`) at once.
 void saveRecents(bool now) {
@@ -700,12 +700,6 @@ void initLibraryViews() {
     });
     ctx().housekeepingHooks.push_back([] { saveRecents(false); });
     ctx().persistHooks.push_back([] { saveRecents(true); });
-    // Another Spotify account: what this one played goes to its folder, the other one's comes back.
-    ctx().accountLeaveHooks.push_back([] { saveRecents(true); });
-    ctx().accountEnterHooks.push_back([] {
-        recentsState().recents = libview::Recents::load(recentsFile());
-        recentsState().dirty = false;
-    });
 }
 
 } // namespace st::app

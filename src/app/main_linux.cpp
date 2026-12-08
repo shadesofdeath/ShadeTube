@@ -61,7 +61,6 @@ st::app::LaunchOptions parseArgs(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--preview") o.preview = true;
-        else if (a == "--login") o.login = true;
         else if (a == "--play" && i + 1 < argc) o.previewPlay = argv[++i];
         else if (a == "--download" && i + 1 < argc) o.download = argv[++i];
         else if (a == "--open-link" && i + 1 < argc) o.openLink = st::toWide(argv[++i]);

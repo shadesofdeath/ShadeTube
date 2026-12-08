@@ -24,7 +24,6 @@
 #include "app/MaxCheck.h"
 #include "app/StreamQuality.h"
 #include "app/YtmHistory.h"
-#include "app/Social.h"
 #include "app/Source.h"
 #include "app/Together.h"
 #include "app/VideoMode.h"
@@ -73,12 +72,7 @@ TitleBar::TitleBar() {
     collapse_ = add<Button>(ButtonKind::Ghost, tr(L"Küçült"), "chevron-up");
     collapse_->setVisible(false);
     collapse_->onClick = [] { ctx().toggleNowPlaying(false); };
-    friends_ = add<Button>(ButtonKind::Icon, L"", "users");
-    friends_->setIconSize(16);
-    friends_->setTooltip(commands::keyTip(tr(L"Arkadaş etkinliği"), "friend-activity"));
-    friends_->onClick = [] { commands::run("friend-activity"); };
-    friends_->setVisible(false);
-    // "SPOTIFY · <NAME>": a click opens the account menu (switch / add / sign out).
+    // "AÇIK KATALOG · YOUTUBE MUSIC": a click opens the catalog menu (app/Accounts).
     account_ = add<accounts::AccountChip>();
     private_ = add<PrivateSessionChip>();
     private_->setVisible(false);
@@ -115,8 +109,8 @@ void TitleBar::layout() {
 #else
     constexpr bool kPhone = false;
 #endif
-    // Compact (a phone, or a desktop window under 600 DIPs): back / forward and the friend activity are left to the
-    // bottom navigation and the pages. The caption buttons and macOS' traffic lights stay on a desktop at any width.
+    // Compact (a phone, or a desktop window under 600 DIPs): back / forward are left to the bottom navigation and the
+    // pages. The caption buttons and macOS' traffic lights stay on a desktop at any width.
     const bool compact = metrics::compact();
     const float caption = kPhone ? 0.f : captionWidth();
     const float lead = ctx().window ? ctx().window->leadingCaptionWidth() : 0.f;   // macOS: the traffic lights
@@ -129,22 +123,21 @@ void TitleBar::layout() {
     min_->setRect({r.w - 8 - 120, 6, 40, 28});
     back_->setVisible(!compact && !nowPlaying_);
     forward_->setVisible(!compact && !nowPlaying_);
-    friends_->setRect({r.w - caption - 12 - 28, 6, 28, 28});
     back_->setRect({lead + 130, 8, 24, 24});
     forward_->setRect({lead + 156, 8, 24, 24});
     collapse_->setRect({lead + 8, 4, collapse_->naturalWidth(), 32});
     auto* chip = static_cast<accounts::AccountChip*>(account_);
     if (compact) {
-        // The mark (Now Playing: "Küçült") and the account chip, up to the caption buttons.
+        // The mark (Now Playing: "Küçült") and the catalog chip, up to the caption buttons.
         const float x = lead + 132, maxW = std::max(0.f, r.w - x - caption - 12);
         account_->setRect({x, 6, std::min(chip->naturalWidth(), maxW), 28});
         private_->setRect({});
         return;
     }
-    // Where the source tag was painted (x 196), up to the friend activity button.
-    const float maxW = std::max(0.f, r.w - caption - 12 - 28 - 16 - 188 - lead);
+    // Where the source tag was painted (x 196), up to the caption buttons.
+    const float maxW = std::max(0.f, r.w - caption - 16 - 188 - lead);
     account_->setRect({lead + 188, 6, std::min(chip->naturalWidth(), maxW), 28});
-    // Gizli oturum: right after the account chip while there is room for it.
+    // Gizli oturum: right after the catalog chip while there is room for it.
     auto* priv = static_cast<PrivateSessionChip*>(private_);
     const float px = account_->rect().right() + 8, pw = priv->naturalWidth();
     private_->setRect({px, 8, px + pw <= lead + 188 + maxW ? pw : 0.f, 24});
@@ -156,11 +149,6 @@ void TitleBar::paint(Canvas& c) {
     max_->setIcon(ctx().window && ctx().window->isMaximized() ? "restore" : "maximize");
     back_->setEnabled(ctx().router && ctx().router->canBack());
     forward_->setEnabled(ctx().router && ctx().router->canForward());
-    // Friend activity: with a Spotify session, outside Now Playing; lit while its panel is open.
-    if (auto* shell = dynamic_cast<Shell*>(parent())) {
-        friends_->setVisible(!nowPlaying_ && socialAvailable() && !metrics::compact());
-        friends_->setActive(shell->friendsOpen());
-    }
     private_->setVisible(!nowPlaying_ && PrivateSessionChip::visibleNow() && private_->rect().w > 0);
     const float lead = ctx().window ? ctx().window->leadingCaptionWidth() : 0.f;   // macOS: the traffic lights
     if (!nowPlaying_) {
@@ -168,7 +156,7 @@ void TitleBar::paint(Canvas& c) {
         c.iconRecolored("logo/logo-mark", {r.x + lead + 16, r.y + 11, 18, 18}, Color::rgb(winshell::kLogoAccent), accent().base);
         c.text(L"ShadeTube", type::body.withSize(13).withWeight(700), {r.x + lead + 42, r.y, 90, r.h}, col.fgPrimary,
                gfx::TextAlign::Leading, gfx::VAlign::Center);
-        // The source tag ("SPOTIFY · <NAME>") is the account chip, a child (app/Accounts).
+        // The catalog tag ("AÇIK KATALOG · <NAME>") is the catalog chip, a child (app/Accounts).
     } else {
         std::wstring label = tr(L"ŞİMDİ ÇALIYOR");
         if (auto* p = ctx().player; p && !p->context().name.empty()) label += L" · " + toUpperTr(p->context().name);
@@ -192,26 +180,19 @@ void TitleBar::paint(Canvas& c) {
 // Sidebar
 
 // A row of the sidebar's playlist list, painted like ButtonKind::SidebarItem: a playlist (name, mono track count, the
-// playing indicator) or a Spotify folder (chevron + folder glyph + name; a click opens / closes it). Rows inside
-// folders are indented by their depth. While songs are dragged over a row that takes them it shows the drop highlight.
-// In the icon rail (compact) the row is a cover tile (Liked Songs: the accent tile with the heart; a folder: the folder
-// placeholder with a chevron) named by its tooltip.
+// playing indicator). While songs are dragged over a row that takes them it shows the drop highlight. In the icon rail
+// (compact) the row is a cover tile (Liked Songs: the accent tile with the heart) named by its tooltip.
 class SidebarRow : public ui::Widget {
 public:
     static constexpr float kTileH = 48, kTile = 40;   // compact row height / cover size
 
-    SidebarRow(std::wstring label, int depth, bool folder)
-        : label_(std::move(label), type::secondary), trailing_({}, type::monoLabel), depth_(depth), folder_(folder) {
+    explicit SidebarRow(std::wstring label) : label_(std::move(label), type::secondary), trailing_({}, type::monoLabel) {
         focusable = true;
     }
 
     std::function<void()> onClick;
     std::function<void(const ui::MouseEvent&)> onContext;
-    std::function<void(bool open)> onOpen;   // folders: Right opens, Left closes
 
-    bool folder() const { return folder_; }
-    bool expanded() const { return expanded_; }
-    void setExpanded(bool on) { expanded_ = on; }
     // Cover of the tile (compact): the collection's images, or the Liked Songs tile.
     void setArt(std::vector<catalog::Image> images, bool liked) {
         images_ = std::move(images);
@@ -271,12 +252,7 @@ public:
             right -= tw + 10;
         }
         float x = r.x + 12;
-        if (folder_) {
-            c.icon(expanded_ ? "chevron-down" : "chevron-right", {x - 2, r.cy() - 7, 14, 14}, col.fgTertiary);
-            x += 16;
-            c.icon("folder", {x, r.cy() - 7, 14, 14}, fg);
-            x += 20;
-        } else if (!icon_.empty()) {   // the playing indicator (live bars, ui/Micro)
+        if (!icon_.empty()) {   // the playing indicator (live bars, ui/Micro)
             if (icon_ == "equalizer") drawPlayingBars(c, this, {x, r.cy() - 7, 14, 14}, acc.base);
             else c.icon(icon_, {x, r.cy() - 7, 14, 14}, col.fgTertiary);   // a mark (a rule list's filter)
             x += 20;
@@ -306,15 +282,11 @@ public:
             c.fillRounded(tile, metrics::radiusSurface, acc.base);
             c.icon("heart-filled", tile.center(16, 16), acc.onAccent);
         } else {
-            drawArtwork(c, images_, tile, metrics::radiusSurface, folder_ ? Placeholder::Folder : Placeholder::Playlist,
-                        false, Priority::Normal);
+            drawArtwork(c, images_, tile, metrics::radiusSurface, Placeholder::Playlist, false, Priority::Normal);
         }
-        // A corner badge: the folder's open / closed chevron, or the equalizer of the playing collection.
+        // A corner badge: the equalizer of the playing collection (or a rule list's mark).
         const gfx::Point corner{tile.right() - 3, tile.bottom() - 3};
-        if (folder_) {
-            c.fillCircle(corner, 7, col.bgElevated);
-            c.icon(expanded_ ? "chevron-down" : "chevron-right", {corner.x - 5, corner.y - 5, 10, 10}, col.fgSecondary);
-        } else if (!icon_.empty()) {
+        if (!icon_.empty()) {
             c.fillCircle(corner, 8, acc.base);
             if (icon_ == "equalizer") drawPlayingBars(c, this, {corner.x - 5, corner.y - 5, 10, 10}, acc.onAccent);
             else c.icon(icon_, {corner.x - 5, corner.y - 5, 10, 10}, acc.onAccent);
@@ -360,7 +332,7 @@ public:
     }
     // A tile of the rail flies its cover into the page it opens (app/PageTransition).
     void armCover() const {
-        if (!compact_ || folder_) return;
+        if (!compact_) return;
         const Rect r = rect();
         const Rect tile = Rect{r.cx() - kTileH * 0.5f, r.y, kTileH, kTileH}.center(kTile, kTile);
         pagetx::arm(liked_ && images_.empty() ? pagetx::likedCover(*this, tile, metrics::radiusSurface)
@@ -377,34 +349,19 @@ public:
             context(me);
             return true;
         }
-        if (folder_ && onOpen && !e.ctrl && !e.alt && (e.vk == VK_RIGHT || e.vk == VK_LEFT)) {
-            const bool open = e.vk == VK_RIGHT;
-            if (open == expanded_) return false;
-            const auto toggle = onOpen;
-            toggle(open);
-            return true;
-        }
         return false;
     }
     Rect focusRect() const override { return compact_ ? Rect{rect().cx() - kTileH * 0.5f, rect().y, kTileH, kTileH} : pill(); }
     ui::FocusShape focusShape() const override { return compact_ ? ui::FocusShape::Rect : ui::FocusShape::Pill; }
 
 private:
-    // The row minus its indent (16 DIPs per folder level).
-    Rect pill() const {
-        const Rect r = rect();
-        const float indent = std::min(16.f * static_cast<float>(depth_), r.w * 0.5f);
-        return {r.x + indent, r.y, r.w - indent, r.h};
-    }
+    Rect pill() const { return rect(); }
 
     gfx::Text label_, trailing_;
     std::string icon_;
     std::vector<catalog::Image> images_;
-    int depth_;
-    bool folder_;
     bool liked_ = false;
     bool compact_ = false;
-    bool expanded_ = false;
     bool active_ = false;
     bool dropHot_ = false;
     float labelW_ = 0;   // width the name had at the last paint (tooltip when it was cut)
@@ -449,12 +406,11 @@ public:
     }
 
 private:
-    // A count pill on a nav entry: new episodes of the podcast subscriptions, unseen new releases. In the rail: a dot on
+    // A count pill on a nav entry: new episodes of the podcast subscriptions. In the rail: a dot on
     // the icon's corner (the tooltip names the page).
     void paintBadge(Canvas& c, const Button* b) {
         int n = 0;
         if (b == sb_.podcasts_) n = podcastNewEpisodeCount();
-        else if (b == sb_.releases_) n = newReleasesUnseenCount();
         if (n <= 0) return;
         const auto& col = colors();
         const Rect br = b->rect();
@@ -547,8 +503,7 @@ public:
 private:
     bool hiddenNews() const {
         const Button* pinned = sb_.pinnedButton();
-        if (sb_.podcasts_ != pinned && podcastNewEpisodeCount() > 0) return true;
-        return sb_.releases_ != pinned && newReleasesUnseenCount() > 0;   // 0 without a Spotify session
+        return sb_.podcasts_ != pinned && podcastNewEpisodeCount() > 0;
     }
 
     Sidebar& sb_;
@@ -576,8 +531,6 @@ Sidebar::Sidebar() {
     radio_ = nav(tr(L"Radyo"), "radio");
     podcasts_ = nav(tr(L"Podcastler"), "podcast");
     audiobooks_ = nav(tr(L"Sesli kitaplar"), "book");
-    releases_ = nav(tr(L"Yeni çıkanlar"), "sparkle");
-    releases_->setVisible(false);
     stats_ = nav(tr(L"İstatistikler"), "stats");
     settings_ = add<Button>(ButtonKind::Nav, tr(L"Ayarlar"), "settings");   // pinned to the bottom, outside the scroller
     navNames_.emplace_back(settings_, tr(L"Ayarlar"));
@@ -600,7 +553,6 @@ Sidebar::Sidebar() {
     radio_->onClick = [] { ctx().router->navigate({RouteKind::Radio}); };
     podcasts_->onClick = [] { ctx().router->navigate({RouteKind::Podcasts}); };
     audiobooks_->onClick = [] { ctx().router->navigate({RouteKind::Audiobooks}); };
-    releases_->onClick = [] { ctx().router->navigate({RouteKind::NewReleases}); };
     stats_->onClick = [] { ctx().router->navigate({RouteKind::Stats}); };
     settings_->onClick = [] { ctx().router->navigate({RouteKind::Settings}); };
     newPlaylist_ = add<Button>(ButtonKind::Icon, L"", "plus");
@@ -608,7 +560,6 @@ Sidebar::Sidebar() {
     newPlaylist_->setTooltip(tr(L"Yeni çalma listesi"));
     newPlaylist_->onClick = [this] {
         const Rect br = newPlaylist_->toWindow(newPlaylist_->rect());
-        // Logged in this creates the playlist on Spotify (then opens it); logged out, a local playlist.
         std::vector<ui::MenuItem> items = {
             {tr(L"Yeni çalma listesi"), "plus", L"",
              [] { promptNewPlaylist([](const std::string& id) { ctx().router->navigate({RouteKind::Playlist, id}); }); }},
@@ -623,118 +574,54 @@ Sidebar::Sidebar() {
 }
 
 void Sidebar::refresh() {
-    // (Yeni çıkanlar is Spotify only: logging in / out shows / hides it at the next layout, see groupButtons().)
     listCol_->clearChildren();
     items_.clear();
-    dropRow_ = restingFolder_ = nullptr;
+    dropRow_ = nullptr;
     // Plain track count with the UI language's digit grouping ("18", "1.234").
     auto countStr = [](int n) { return i18n::number(std::max(0, n)); };
-    // count < 0: unknown (Spotify gave none) -> no trailing count rather than a misleading "0".
-    auto addItem = [&](std::wstring name, int count, Route route, int depth = 0) {
-        auto* b = listCol_->add<SidebarRow>(std::move(name), depth, false);
+    // count < 0: unknown (a rule list not evaluated yet) -> no trailing count rather than a misleading "0".
+    auto addItem = [&](std::wstring name, int count, Route route) {
+        auto* b = listCol_->add<SidebarRow>(std::move(name));
         b->setTrailing(count < 0 ? std::wstring() : countStr(count));
         b->setRect({0, 0, 0, metrics::playlistItemH});
         b->onClick = [route] { ctx().router->navigate(route); };
         items_.emplace_back(b, route);
         return b;
     };
-    if (source::loggedIn()) {
-        // Logged in: the user's Spotify playlists (Liked Songs is the pseudo-playlist first), in their folders.
-        const auto& lib = ctx().session->library();
-        const auto& open = Settings::get().expandedFolders;
-        const auto expanded = [&open](const std::string& id) { return std::find(open.begin(), open.end(), id) != open.end(); };
-        for (const auto& row : spotify::treeRows(lib.playlists, lib.tree, expanded)) {
-            if (row.folder) {
-                const auto& f = lib.tree.folders[row.index];
-                const std::wstring name = f.name.empty() ? std::wstring(tr(L"Adsız klasör")) : toWide(f.name);
-                auto* b = listCol_->add<SidebarRow>(name, row.depth, true);
-                b->setRect({0, 0, 0, metrics::playlistItemH});
-                const bool isOpen = expanded(f.id);
-                b->setExpanded(isOpen);
-                const std::string id = f.id;
-                b->onClick = [this, id, isOpen] { setFolderOpen(id, !isOpen); };
-                b->onOpen = [this, id](bool on) { setFolderOpen(id, on); };
-                const Route inLibrary{RouteKind::Library, "folder:" + id};
-                b->onContext = [this, id, isOpen, inLibrary](const ui::MouseEvent& e) {
-                    ui::Menu::open(ctx().window, e.windowPos,
-                                   {{isOpen ? tr(L"Klasörü kapat") : tr(L"Klasörü aç"), isOpen ? "chevron-up" : "chevron-down",
-                                     L"", [this, id, isOpen] { setFolderOpen(id, !isOpen); }},
-                                    {tr(L"Kitaplıkta göster"), "library", L"", [inLibrary] { ctx().router->navigate(inLibrary); }}});
-                };
-                items_.emplace_back(b, inLibrary);
-                continue;
-            }
-            const auto& p = lib.playlists[row.index];
-            const bool liked = p.id == spotify::Api::kLikedSongsUri;
-            const Route route = liked ? Route{RouteKind::Liked} : Route{RouteKind::Playlist, p.id};
-            auto* b = addItem(toWide(p.name), p.countKnown ? p.totalTracks : -1, route, row.depth);
-            b->setArt(p.images, liked);
-            const std::string id = p.id;
-            const std::wstring name = toWide(p.name);
-            const bool editable = !liked && p.editable, owned = p.owned;
-            const sync::Target offline{liked ? sync::Kind::Liked : sync::Kind::Playlist, id, p.name, p.images};
-            b->onContext = [id, name, liked, editable, owned, offline](const ui::MouseEvent& e) {
-                const Route r = liked ? Route{RouteKind::Liked} : Route{RouteKind::Playlist, id};
-                Route rp = r;
-                rp.id += "#play";
-                std::vector<ui::MenuItem> items{
-                    {tr(L"Aç"), "arrow-up-right", L"", [r] { ctx().router->navigate(r); }},
-                    {tr(L"Çal"), "play", L"", [rp] { ctx().router->navigate(rp); }},
-                    sync::menuItem(offline),
-                    transfer::exportMenuItem(liked ? transfer::What::Liked : transfer::What::Playlist, id, toUtf8(name))};
-                // Editable Spotify playlists (owned or collaborative): details (owner only) / delete (unfollow).
-                if (editable) {
-                    items.push_back(ui::MenuItem::sep());
-                    if (owned)
-                        items.push_back({tr(L"Ayrıntıları düzenle"), "edit", L"", [id] {
-                                             const auto* s = ctx().session;
-                                             if (const auto* pl = s ? s->findPlaylist(id) : nullptr)
-                                                 editPlaylistDetails(id, toWide(pl->name), toWide(pl->description), pl->images);
-                                         }});
-                    ui::MenuItem del{owned ? tr(L"Sil") : tr(L"Kitaplıktan kaldır"), "trash", L"",
-                                     [id, name] { confirmDeletePlaylist(id, name); }};
-                    del.destructive = true;
-                    items.push_back(std::move(del));
-                }
-                ui::Menu::open(ctx().window, e.windowPos, std::move(items));
-            };
-        }
-    } else {
-        auto& lib = ctx().library;
-        auto* liked = addItem(tr(L"Beğenilen Şarkılar"), static_cast<int>(lib.liked().size()), {RouteKind::Liked});
-        liked->setArt({}, true);
-        liked->onContext = [](const ui::MouseEvent& e) {
+    auto& lib = ctx().library;
+    auto* liked = addItem(tr(L"Beğenilen Şarkılar"), static_cast<int>(lib.liked().size()), {RouteKind::Liked});
+    liked->setArt({}, true);
+    liked->onContext = [](const ui::MouseEvent& e) {
+        ui::Menu::open(ctx().window, e.windowPos,
+                       {{tr(L"Aç"), "arrow-up-right", L"", [] { ctx().router->navigate({RouteKind::Liked}); }},
+                        {tr(L"Çal"), "play", L"", [] { ctx().router->navigate({RouteKind::Liked, "#play"}); }},
+                        sync::menuItem(sync::likedTarget()),
+                        transfer::exportMenuItem(transfer::What::Liked, sync::kLocalLikedId,
+                                                 toUtf8(tr(L"Beğenilen Şarkılar")))});
+    };
+    for (const auto& p : lib.playlists()) {
+        auto* b = addItem(toWide(p.name), p.totalTracks, {RouteKind::Playlist, p.id});
+        b->setArt(p.images, false);
+        const std::string id = p.id;
+        const std::wstring name = toWide(p.name);
+        const sync::Target offline{sync::Kind::Playlist, id, p.name, p.images};
+        b->onContext = [id, name, offline](const ui::MouseEvent& e) {
+            // A destructive "Sil" through the shared confirmation (it also leaves the playlist's page when that
+            // is open).
+            ui::MenuItem del{tr(L"Sil"), "trash", L"", [id, name] { confirmDeletePlaylist(id, name); }};
+            del.destructive = true;
             ui::Menu::open(ctx().window, e.windowPos,
-                           {{tr(L"Aç"), "arrow-up-right", L"", [] { ctx().router->navigate({RouteKind::Liked}); }},
-                            {tr(L"Çal"), "play", L"", [] { ctx().router->navigate({RouteKind::Liked, "#play"}); }},
-                            sync::menuItem(sync::likedTarget()),
-                            transfer::exportMenuItem(transfer::What::Liked, sync::kLocalLikedId,
-                                                     toUtf8(tr(L"Beğenilen Şarkılar")))});
+                           {{tr(L"Aç"), "arrow-up-right", L"", [id] { ctx().router->navigate({RouteKind::Playlist, id}); }},
+                            {tr(L"Çal"), "play", L"", [id] { ctx().router->navigate({RouteKind::Playlist, id + "#play"}); }},
+                            sync::menuItem(offline),
+                            transfer::exportMenuItem(transfer::What::Playlist, id, offline.name),
+                            ui::MenuItem::sep(),
+                            {tr(L"Ayrıntıları düzenle"), "edit", L"", [id] {
+                                 if (const auto* pl = ctx().library.playlist(id))
+                                     editPlaylistDetails(id, toWide(pl->name), toWide(pl->description), pl->images);
+                             }},
+                            std::move(del)});
         };
-        for (const auto& p : lib.playlists()) {
-            auto* b = addItem(toWide(p.name), p.totalTracks, {RouteKind::Playlist, p.id});
-            b->setArt(p.images, false);
-            const std::string id = p.id;
-            const std::wstring name = toWide(p.name);
-            const sync::Target offline{sync::Kind::Playlist, id, p.name, p.images};
-            b->onContext = [id, name, offline](const ui::MouseEvent& e) {
-                // The Spotify playlists' menu: a destructive "Sil" through the shared confirmation (it also leaves the
-                // playlist's page when that is open).
-                ui::MenuItem del{tr(L"Sil"), "trash", L"", [id, name] { confirmDeletePlaylist(id, name); }};
-                del.destructive = true;
-                ui::Menu::open(ctx().window, e.windowPos,
-                               {{tr(L"Aç"), "arrow-up-right", L"", [id] { ctx().router->navigate({RouteKind::Playlist, id}); }},
-                                {tr(L"Çal"), "play", L"", [id] { ctx().router->navigate({RouteKind::Playlist, id + "#play"}); }},
-                                sync::menuItem(offline),
-                                transfer::exportMenuItem(transfer::What::Playlist, id, offline.name),
-                                ui::MenuItem::sep(),
-                                {tr(L"Ayrıntıları düzenle"), "edit", L"", [id] {
-                                     if (const auto* pl = ctx().library.playlist(id))
-                                         editPlaylistDetails(id, toWide(pl->name), toWide(pl->description), pl->images);
-                                 }},
-                                std::move(del)});
-            };
-        }
     }
     for (const auto& l : rulelists::lists()) {   // Kurallı listeler (app/RuleListsPage)
         auto* b = addItem(toWide(l.def.name), l.evaluated ? static_cast<int>(l.count) : -1, {RouteKind::SmartList, "rule:" + l.id});
@@ -767,14 +654,11 @@ void Sidebar::setRailProgress(float progress) {
 }
 
 std::vector<Button*> Sidebar::navButtons() const {
-    return {home_, search_, library_, downloads_, local_, radio_, podcasts_, audiobooks_, releases_, stats_, settings_};
+    return {home_, search_, library_, downloads_, local_, radio_, podcasts_, audiobooks_, stats_, settings_};
 }
 
 std::vector<Button*> Sidebar::groupButtons() const {
-    std::vector<Button*> out{downloads_, local_, radio_, podcasts_, audiobooks_};
-    if (socialAvailable()) out.push_back(releases_);   // Spotify only
-    out.push_back(stats_);
-    return out;
+    return {downloads_, local_, radio_, podcasts_, audiobooks_, stats_};
 }
 
 Button* Sidebar::pinnedButton() const {
@@ -828,7 +712,6 @@ void Sidebar::layoutNav(float rowH, float gap, float groupH) {
     group_->setRect({x, y, w, groupH});
     y += groupH;
     const auto group = groupButtons();
-    if (std::find(group.begin(), group.end(), releases_) == group.end()) releases_->setVisible(false);
     const bool settledFolded = !moreOpen_ && !moreAnim_.running();
     const Button* pinned = pinnedButton();
     for (Button* b : group) {
@@ -847,20 +730,6 @@ float Sidebar::labelOpacity() const {
     return std::clamp((labelW - 16) / 64.f, 0.f, 1.f);
 }
 
-void Sidebar::setFolderOpen(const std::string& folderId, bool open) {
-    auto& s = Settings::get();
-    auto& list = s.expandedFolders;
-    const auto it = std::find(list.begin(), list.end(), folderId);
-    if ((it != list.end()) == open) return;
-    if (open) list.push_back(folderId);
-    else list.erase(it);
-    s.markDirty();
-    // Rebuilt after the event: the row that asked is one of the rows refresh() replaces.
-    Dispatcher::post([this, ref = life_.ref()] {
-        if (!ref.expired()) refresh();
-    });
-}
-
 void Sidebar::syncActive() {
     if (!ctx().router) return;
     Route cur = ctx().router->current();
@@ -873,7 +742,6 @@ void Sidebar::syncActive() {
     radio_->setActive(cur.kind == RouteKind::Radio);
     podcasts_->setActive(cur.kind == RouteKind::Podcasts);
     audiobooks_->setActive(cur.kind == RouteKind::Audiobooks);
-    releases_->setActive(cur.kind == RouteKind::NewReleases);
     stats_->setActive(cur.kind == RouteKind::Stats);
     settings_->setActive(cur.kind == RouteKind::Settings);
     requestLayout();   // a folded group keeps the current page's entry
@@ -916,21 +784,8 @@ bool Sidebar::dragOver(const DragPayload& payload, gfx::Point windowPos) {
     lastScrollTick_ = now;
 
     SidebarRow* row = payload.fromExplorer() ? nullptr : rowAt(windowPos);
-    // A closed folder opens when the songs rest on it for a moment (their playlist may be inside).
-    if (row && row->folder() && !row->expanded()) {
-        if (row != restingFolder_) {
-            restingFolder_ = row;
-            restingSince_ = now;
-        } else if (now - restingSince_ > 700) {
-            restingFolder_ = nullptr;
-            for (const auto& [b, route] : items_)
-                if (b == row) setFolderOpen(route.id.substr(std::string("folder:").size()), true);
-        }
-    } else {
-        restingFolder_ = nullptr;
-    }
     SidebarRow* hot = nullptr;
-    if (row && !row->folder())
+    if (row)
         for (const auto& [b, route] : items_)
             if (b == row && !dragdrop::tracksForRow(route, payload.tracks).empty()) hot = row;
     if (hot != dropRow_) {
@@ -943,7 +798,7 @@ bool Sidebar::dragOver(const DragPayload& payload, gfx::Point windowPos) {
 
 void Sidebar::dragLeave() {
     if (dropRow_) dropRow_->setDropHot(false);
-    dropRow_ = restingFolder_ = nullptr;
+    dropRow_ = nullptr;
     lastScrollTick_ = 0;
 }
 
@@ -1527,7 +1382,7 @@ void PlayerBar::layout() {
     heartSliding_ = swap_.running() && heartFrom_ >= 0;
     if (heartSliding_) heartX = ui::lerp(heartFrom_, heartX, swap_.progress());
     heart_->setRect({heartX, cy - 16 - 8, 32, 32});
-    // No heart for a track that can't be liked (logged in: only Spotify tracks).
+    // No heart for a track that can't be liked (a radio station, a podcast episode).
     const auto* cur = ctx().player ? ctx().player->current() : nullptr;
     heart_->setVisible(!nowPlaying_ && cur && (radio::isStationId(cur->id) || ctx().library.canLike(cur->id)));
     // Cast to device: while a device plays, its name as a pill after the title (a long name trimmed with "…"; without
@@ -1658,7 +1513,7 @@ void PlayerBar::paint(Canvas& c) {
         play_->setPlaying(p->isPlaying() && !previewHeld_);
         seek_->setFlowing(p->status() == player::Status::Playing && !previewHeld_);
     }
-    // The queue button is lit while its panel is open, as the title bar's friend activity button is for its panel.
+    // The queue button is lit while its panel is open.
     if (auto* shell = dynamic_cast<Shell*>(parent())) queue_->setActive(shell->queueOpen() && !nowPlaying_);
     c.fillSurface(r);   // bg.base (Mica: its translucent tint)
     c.hline(r.x, r.right(), r.y, col.hairSubtle);   // the bar's top edge
@@ -1760,8 +1615,8 @@ QueuePanel::QueuePanel()
     smart_->setTooltip(tr(L"Akıllı sırala"));
     smart_->onClick = [] { smartreorder::openQueue(); };
     smart_->setVisible(false);
-    // The side panels share one header: title, their actions, then "Kapat" at the right end (the friend activity and
-    // "Birlikte dinle" panels have it too). Not in Now Playing's tab.
+    // The side panels share one header: title, their actions, then "Kapat" at the right end (the "Birlikte dinle"
+    // panel has it too). Not in Now Playing's tab.
     close_ = add<Button>(ButtonKind::Icon, L"", "close");
     close_->setTooltip(tr(L"Kapat"));
     close_->onClick = [] { commands::run("queue"); };
@@ -1794,7 +1649,7 @@ void QueuePanel::saveAsPlaylist() {
             tracks.back().queued = tracks.back().recommended = false;
         }
     if (tracks.empty()) return;
-    // Name dialog -> a Spotify playlist with the Spotify tracks (logged in) or a local playlist; it reports with a toast.
+    // Name dialog -> a local playlist with the queue's songs; it reports with a toast.
     promptNewPlaylist({}, std::move(tracks));
 }
 
@@ -1853,7 +1708,7 @@ void QueuePanel::layout() {
             b->setRect({x, y, 32, 32});
             if (b->visible()) x -= 36;
         }
-    } else {           // the side panels' header geometry (FriendPanel, JamPanel): 32 DIP buttons 4 apart, y 22
+    } else {           // the side panels' header geometry (JamPanel): 32 DIP buttons 4 apart, y 22
         float x = w - kPadX - 32;
         close_->setRect({x, 22, 32, 32});
         for (Button* b : {clear_, save_, smart_}) {
@@ -2475,8 +2330,6 @@ Shell::Shell() {
     edge_ = add<SidebarEdge>(*this);
     queue_ = add<QueuePanel>();
     queue_->setVisible(false);
-    friends_ = add<FriendPanel>();
-    friends_->setVisible(false);
     jam_ = add<JamPanel>();
     jam_->setVisible(false);
     playerBar_ = add<PlayerBar>();
@@ -2527,21 +2380,14 @@ void Shell::setNowPlaying(bool on) {
 
 void Shell::setQueueOpen(bool on) {
     queueOpen_ = on;
-    if (on) friendsOpen_ = jamOpen_ = false;
-    requestLayout();
-    invalidate();
-}
-
-void Shell::setFriendsOpen(bool on) {
-    friendsOpen_ = on;
-    if (on) queueOpen_ = jamOpen_ = false;
+    if (on) jamOpen_ = false;
     requestLayout();
     invalidate();
 }
 
 void Shell::setJamOpen(bool on) {
     jamOpen_ = on;
-    if (on) queueOpen_ = friendsOpen_ = false;
+    if (on) queueOpen_ = false;
     requestLayout();
     invalidate();
 }
@@ -2580,7 +2426,7 @@ void Shell::layout() {
     if (connectMode_) {
         connect_->setRect({0, top, r.w, r.h - top});
         connect_->setVisible(true);
-        for (Widget* w : std::initializer_list<Widget*>{sidebar_, pageHost_, edge_, playerBar_, queue_, friends_, jam_, nowPlayingView_})
+        for (Widget* w : std::initializer_list<Widget*>{sidebar_, pageHost_, edge_, playerBar_, queue_, jam_, nowPlayingView_})
             w->setVisible(false);
         return;
     }
@@ -2588,11 +2434,10 @@ void Shell::layout() {
     // Connect mode hid it (logout -> login again); Now Playing covers it once it is fully open.
     playerBar_->setVisible(!nowPlaying_ || npAnim_.running());
     playerBar_->setRect({0, bottom, r.w, metrics::playerBarH});
-    // Right side: the queue, the friend activity (Spotify only) or "Birlikte dinle", one at a time.
+    // Right side: the queue or "Birlikte dinle", one at a time.
     const bool jam = jamOpen_ && !nowPlaying_;
-    const bool friends = friendsOpen_ && !nowPlaying_ && socialAvailable() && !jam;
-    const bool queue = queueOpen_ && !nowPlaying_ && !friends && !jam;
-    const float q = queue || friends || jam ? metrics::queueW : 0;
+    const bool queue = queueOpen_ && !nowPlaying_ && !jam;
+    const float q = queue || jam ? metrics::queueW : 0;
     // Sidebar: the chosen width (no wider than the page allows), or the rail; in between while it collapses / expands.
     sideMaxW_ = std::max(kSideMin, std::min(kSideMax, r.w - q - kPageMin));
     const float rail = railAnim_;
@@ -2603,18 +2448,11 @@ void Shell::layout() {
     edge_->setRect({sw - 3, top, 6, bottom - top});
     queue_->setRect({r.w - metrics::queueW, top, metrics::queueW, bottom - top});
     queue_->setVisible(queue);
-    friends_->setRect({r.w - metrics::queueW, top, metrics::queueW, bottom - top});
-    if (friends && !friends_->visible()) {   // just opened / back from Now Playing: catch up once it is laid out
-        Dispatcher::post([this, ref = life_.ref()] {
-            if (!ref.expired() && friends_->visible()) friends_->refreshIfStale();
-        });
-    }
-    friends_->setVisible(friends);
     jam_->setRect({r.w - metrics::queueW, top, metrics::queueW, bottom - top});
     jam_->setVisible(jam);
     // Open / close motion of the side panels (see Shell.h). Not when Now Playing takes the window (its cross-fade covers
     // them) or comes back from it.
-    if (ui::Widget* shown = jam ? static_cast<ui::Widget*>(jam_) : friends ? static_cast<ui::Widget*>(friends_) : queue ? static_cast<ui::Widget*>(queue_) : nullptr;
+    if (ui::Widget* shown = jam ? static_cast<ui::Widget*>(jam_) : queue ? static_cast<ui::Widget*>(queue_) : nullptr;
         shown != sideShown_) {
         const bool np = nowPlaying_ || npAnim_.running();
         if (shown) {
@@ -2745,13 +2583,12 @@ void Shell::layoutCompact() {
     pageHost_->setRect({0, top, r.w, barY - top});
     // The side panels take the whole page area, one at a time, over the page.
     const bool jam = jamOpen_ && !nowPlaying_;
-    const bool friends = friendsOpen_ && !nowPlaying_ && socialAvailable() && !jam;
-    const bool queue = queueOpen_ && !nowPlaying_ && !friends && !jam;
-    for (auto [panel, on] : {std::pair<ui::Widget*, bool>{queue_, queue}, {friends_, friends}, {jam_, jam}}) {
+    const bool queue = queueOpen_ && !nowPlaying_ && !jam;
+    for (auto [panel, on] : {std::pair<ui::Widget*, bool>{queue_, queue}, {jam_, jam}}) {
         panel->setRect({0, top, r.w, barY - top});
         panel->setVisible(on);
     }
-    pageHost_->setVisible(!nowPlaying_ && !queue && !friends && !jam);
+    pageHost_->setVisible(!nowPlaying_ && !queue && !jam);
     sideShown_ = nullptr;
     sideLeaving_ = nullptr;
     nowPlayingView_->setTopInset(top);
@@ -2803,7 +2640,7 @@ void Shell::paint(Canvas& c) {
             continue;
         }
         if ((child.get() == sidebar_ || child.get() == pageHost_ || child.get() == edge_ || child.get() == queue_ ||
-             child.get() == friends_ || child.get() == jam_ || child.get() == bottomNav_) &&
+             child.get() == jam_ || child.get() == bottomNav_) &&
             t > 0.999f)
             continue;
         if (!child->rect().intersects(c.clip())) continue;   // a partial frame: as Widget::paintChildren

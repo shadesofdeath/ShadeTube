@@ -8,7 +8,6 @@
 #include "app/PageWidgets.h"
 #include "app/Router.h"
 #include "app/SongInfo.h"
-#include "app/Source.h"
 #include "app/SystemOpen.h"
 #include "catalog/TrackKind.h"
 #include "core/I18n.h"
@@ -69,9 +68,7 @@ public:
         }
         setState(State::Looking);
         async(Priority::High, life_.ref(),
-              [api = source::activeApi(), title = song_.title, artist = song_.mainArtist] {
-                  return lyricsearch::findInCatalog(api, title, artist);
-              },
+              [title = song_.title, artist = song_.mainArtist] { return lyricsearch::findInCatalog(title, artist); },
               [this](Result<std::optional<catalog::Track>> r) {
                   if (!r || !*r) {
                       setState(State::Missing);

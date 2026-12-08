@@ -3,7 +3,7 @@
 // endless queue. app/StationMix is the model and the mix; this is the store, the engine and the UI entry points
 // (the builder dialog and the Radyo page's section are app/StationsUi.cpp).
 //
-// Store: stations.json of the active account (accounts::file), written on every change; at most kMaxStations.
+// Store: stations.json in the app data folder (accounts::file), written on every change; at most kMaxStations.
 // Playing: a station is a queue with the context "station:<id>". Starting one (or its queue running low, whatever
 // Ayarlar' endless playback says) fetches its songs on a worker:
 //   1. the seed artists' MusicBrainz ids (an MBID seed needs none; found ids are saved into the station),
@@ -13,9 +13,9 @@
 //      recording metadata (title, artists, year, cover, ISRCs) — in the mode the knob asks for,
 // then on the UI thread the familiar pool (liked songs, history, local files by the artists involved), the mix
 // (StationMix: share, era, blocklist, queue, artist rules) and, on a worker again, the discovery songs found in the
-// active catalog (Spotify / YouTube Music through app/CatalogMatch; MusicBrainz keeps the recordings). The fetched
-// discovery pool is kept for the session (per definition) and fetched fresh when it runs low.
-// Works signed in and out (LB Radio needs no account; the active catalog decides what the songs become).
+// open catalog (YouTube Music through app/CatalogMatch; MusicBrainz keeps the recordings). The fetched discovery pool
+// is kept for the session (per definition) and fetched fresh when it runs low.
+// Needs no account (neither does LB Radio; the open catalog decides what the songs become).
 #include "app/StationMix.h"
 #include "core/Async.h"
 

@@ -18,7 +18,6 @@
 #include "core/Settings.h"
 #include "core/Utf.h"
 #include "gfx/Theme.h"
-#include "spotify/SpotifyApi.h"
 #include "ui/Acrylic.h"
 #include "ui/Window.h"
 #include "ytmusic/YtMusic.h"
@@ -65,10 +64,10 @@ std::optional<Track> pickSong(const std::vector<Track>& tracks, bool ranked = fa
 }
 
 // Worker thread: a collection's song from its catalog (one request; an artist's page carries its top songs).
-std::optional<Track> fetchSong(spotify::Api* api, const preview::Collection& c) {
+std::optional<Track> fetchSong(const preview::Collection& c) {
     switch (c.kind) {
     case preview::Collection::Kind::Album: {
-        catalog::Album a = source::album(api, c.id);
+        catalog::Album a = source::album(c.id);
         for (auto& t : a.tracks) {   // album tracklists leave the album out of each track
             if (t.album.id.empty()) t.album.id = a.id;
             if (t.album.name.empty()) t.album.name = a.name;
@@ -76,14 +75,11 @@ std::optional<Track> fetchSong(spotify::Api* api, const preview::Collection& c) 
         }
         return pickSong(a.tracks);
     }
-    case preview::Collection::Kind::Artist: return pickSong(source::artistPage(api, c.id).topTracks, true);
-    case preview::Collection::Kind::Playlist:
+    case preview::Collection::Kind::Artist: return pickSong(source::artistPage(c.id).topTracks, true);
+    case preview::Collection::Kind::Playlist:   // YouTube Music's (local ones: AppPort::lookup reads them)
         if (ytm::isYtmId(c.id)) return pickSong(ytm::playlist(c.id).tracks);
-        if (!api) return std::nullopt;
-        return pickSong(api->playlistTracks(c.id, 0, 20).items);
-    case preview::Collection::Kind::Liked:
-        if (!api) return std::nullopt;
-        return pickSong(api->playlistTracks(spotify::Api::kLikedSongsUri, 0, 20).items);
+        break;
+    case preview::Collection::Kind::Liked:   // on this PC (AppPort::lookup)
     case preview::Collection::Kind::None: break;
     }
     return std::nullopt;
@@ -352,19 +348,17 @@ bool AppPort::lookup(uint64_t id, const preview::Collection& c) {
         else ctl.session.notFound(id, nowMs());
         ctl.sync();
     };
-    spotify::Api* api = source::activeApi();
+    if (source::isSpotifyId(c.id)) return false;   // an old Spotify id: no catalog answers for it
     auto& lib = ctx().library;
-    // On this PC: Liked Songs logged out, local playlists. Posted: the session expects the answer later.
-    const bool ytmList = c.kind == K::Playlist && source::isYtmId(c.id);   // YouTube Music: no account needed
-    if ((c.kind == K::Liked && !api) || (c.kind == K::Playlist && !source::isSpotifyId(c.id) && !ytmList)) {
+    // On this PC: Liked Songs and the local playlists. Posted: the session expects the answer later.
+    if (c.kind == K::Liked || (c.kind == K::Playlist && !source::isYtmId(c.id))) {
         std::optional<Track> song;
         if (c.kind == K::Liked) song = pickSong(lib.liked());
         else if (const auto* tracks = lib.playlistTracks(c.id)) song = pickSong(*tracks);
         Dispatcher::post([deliver, song] { deliver(song); });
         return true;
     }
-    if ((c.kind == K::Playlist || c.kind == K::Liked) && !api && !ytmList) return false;
-    async(Priority::High, life.ref(), [api, c] { return fetchSong(api, c); },
+    async(Priority::High, life.ref(), [c] { return fetchSong(c); },
           [deliver](Result<std::optional<Track>> r) { deliver(r ? *r : std::nullopt); });
     return true;
 }

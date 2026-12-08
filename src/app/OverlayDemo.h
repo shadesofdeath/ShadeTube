@@ -22,6 +22,7 @@
 //   stats         logs the acrylic captures made so far and the bytes held
 //   download      downloads the playing song (Downloads)
 //   usematch=<video id>  picks that YouTube video for the playing song as "Yanlış eşleşme?" does (applyMatchPick)
+//   spotifyimport=<path>  reads that Spotify data export (zip / folder / json) and shows the import's summary
 namespace st::app::overlaydemo {
 
 void schedule();   // App, once the main window exists

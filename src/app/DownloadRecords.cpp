@@ -130,6 +130,11 @@ json toJson(const std::vector<DownloadItem>& items, const std::vector<Collection
             e["cs"] = d.cutSegments;
             e["cm"] = d.cutMs;
         }
+        if (!queued && !d.videoId.empty()) e["v"] = d.videoId;
+        if (!queued && !d.sponsorJson.empty()) {
+            e["sk"] = d.sponsorKey;
+            e["sj"] = d.sponsorJson;
+        }
         if (d.synced) e["sy"] = true;
         list.push_back(std::move(e));
     }
@@ -174,6 +179,9 @@ Records fromJson(const json& j) {
             d.error = str(e, "e");
             d.cutSegments = static_cast<int>(std::clamp<int64_t>(num(e, "cs"), 0, 1 << 20));   // absent in older files
             d.cutMs = std::max<int64_t>(0, num(e, "cm"));
+            d.videoId = str(e, "v");
+            d.sponsorKey = str(e, "sk");
+            d.sponsorJson = str(e, "sj");
             if (const auto sy = e.find("sy"); sy != e.end() && sy->is_boolean()) d.synced = sy->get<bool>();
             if (d.state == DlState::Queued) {
                 if (d.synced) continue;   // not written; an older or edited file: the sync queues it again

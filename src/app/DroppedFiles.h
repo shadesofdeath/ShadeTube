@@ -42,9 +42,9 @@ void sortEntries(std::vector<local::Entry>& entries);
 void mergeRemembered(std::vector<local::Entry>& list, const std::vector<local::Entry>& added, size_t cap = kRemember);
 
 // ---- Drop rules (pure; tests/localfiles checks them) -------------------------------------------------------------
-enum class DropRow { Liked, SpotifyPlaylist, LocalPlaylist };
+enum class DropRow { Liked, LocalPlaylist };
 // The songs of `tracks` a sidebar row takes when they are dropped on it: Liked Songs the ones `likeable` accepts, a
-// Spotify playlist its Spotify songs, a local playlist every song with an id. Never radio stations.
+// local playlist every song with an id. Never radio stations.
 std::vector<catalog::Track> droppableOn(DropRow row, const std::vector<catalog::Track>& tracks,
                                         const std::function<bool(const std::string& id)>& likeable);
 // Drop slot in the queue: the order index the songs go in front of, from the pointer's `y` below the top of the

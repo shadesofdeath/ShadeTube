@@ -1,12 +1,13 @@
 // login_test (Linux) - app/LoginWindow_linux.cpp, the WebKitGTK login window, against a fake local page.
 //
-// Never talks to Spotify: SHADETUBE_LOGIN_URL / SHADETUBE_LOGIN_COOKIE_URL point the window at a server on 127.0.0.1
-// that serves a test page and, on /set, a fake sp_dc cookie. Checks:
+// Never signs in anywhere: the window is pointed at a server on 127.0.0.1 that serves a test page and, on /set, a fake
+// `session` cookie. Checks 1-4 use a value-only spec of that cookie whose start page and cookie URL come from the
+// environment variables it names (the dev override); check 5 passes the local URLs in the spec. Checks:
 //   1. the window opens the start page (and, with --shot <file.png>, saves a picture of it);
-//   2. the cookie set by a later page is captured, onDone gets it, the window goes away, the profile is in the
-//      login's own folder;
+//   2. the cookie set by a later page is captured, onDone gets its value only, the window goes away, the profile is in
+//      the sign-in's own folder;
 //   3. a cookie of another name is not taken;
-//   4. closing the window first calls onDone("");
+//   4. closing the window first (a second window, a fresh profile) calls onDone("");
 //   5. a whole-jar spec (the YouTube Music history's): cookies set over two pages; onDone gets every cookie of the site
 //      once SAPISID and SID are both there, not before.
 // Needs a display (Wayland / X11; WSLg works). Exit codes: 0 ok, 1 no display / setup failed, 3 a check failed.
@@ -37,7 +38,7 @@ using namespace std::chrono_literals;
 
 namespace {
 
-constexpr const char* kFakeCookie = "FAKE-sp_dc-for-tests-0123456789";
+constexpr const char* kFakeCookie = "FAKE-session-for-tests-0123456789";
 int g_failures = 0;
 
 void check(bool ok, const std::string& what) {
@@ -45,8 +46,8 @@ void check(bool ok, const std::string& what) {
     if (!ok) ++g_failures;
 }
 
-// One request per connection; /login: the test page, /other: an unrelated cookie, /set: the fake sp_dc, /yt: PREF and
-// SID then on to /yt2: SAPISID.
+// One request per connection; /login: the test page, /other: an unrelated cookie, /set: the fake session cookie,
+// /yt: PREF and SID then on to /yt2: SAPISID.
 struct FakeServer {
     int ls = -1;
     uint16_t port = 0;
@@ -83,10 +84,10 @@ struct FakeServer {
                 body = R"(<!doctype html><html><head><meta charset="utf-8"><title>Fake login</title>
 <style>body{font:16px sans-serif;background:#121212;color:#fff;display:flex;flex-direction:column;align-items:center;
 justify-content:center;height:90vh;margin:0}.b{background:#1ed760;color:#000;border-radius:24px;padding:12px 32px;
-font-weight:bold}</style></head><body><h2>ShadeTube login test</h2><p>A local fake page &mdash; not Spotify.</p>
+font-weight:bold}</style></head><body><h2>ShadeTube login test</h2><p>A local fake page &mdash; it signs in nowhere.</p>
 <p>Türkçe: ğüşiöç ĞÜŞİÖÇ</p><div class="b">Sign in (fake)</div></body></html>)";
             } else if (path == "/other") {
-                extra = "Set-Cookie: not_sp_dc=other; Path=/\r\n";
+                extra = "Set-Cookie: not_session=other; Path=/\r\n";
                 body = "<html><body>other</body></html>";
             } else if (path == "/yt") {
                 extra = "Set-Cookie: PREF=f6=40000000; Path=/\r\nSet-Cookie: SID=fake-sid; Path=/; HttpOnly\r\n";
@@ -97,7 +98,7 @@ font-weight:bold}</style></head><body><h2>ShadeTube login test</h2><p>A local fa
                 body = "<html><body>step 2</body></html>";
             } else if (path == "/set") {
                 ++sets;
-                extra = std::string("Set-Cookie: sp_dc=") + kFakeCookie + "; Path=/; HttpOnly; Max-Age=3600\r\n";
+                extra = std::string("Set-Cookie: session=") + kFakeCookie + "; Path=/; HttpOnly; Max-Age=3600\r\n";
                 body = "<html><body>signed in (fake)</body></html>";
             } else {
                 body = "<html><body>404</body></html>";
@@ -114,6 +115,20 @@ font-weight:bold}</style></head><body><h2>ShadeTube login test</h2><p>A local fa
         if (th.joinable()) th.join();
     }
 };
+
+// A value-only sign-in of the `session` cookie; its start page and cookie URL come from the variables it names (set to
+// the fake server's in main()), so the URLs below are only shown if the override fails.
+st::app::LoginSpec sessionSpec(const FakeServer& server) {
+    st::app::LoginSpec s;
+    s.title = L"login_test";
+    s.startUrl = server.url("/unused");
+    s.cookieUrl = server.url("/");
+    s.required = {"session"};
+    s.logTag = "login_test";
+    s.startUrlEnv = "SHADETUBE_LOGIN_TEST_URL";
+    s.cookieUrlEnv = "SHADETUBE_LOGIN_TEST_COOKIE_URL";
+    return s;
+}
 
 // The login's toplevel (the only GtkWindow the test has).
 GtkWindow* loginWindow() {
@@ -200,14 +215,15 @@ int main(int argc, char** argv) {
         std::printf("server failed\n");
         return 1;
     }
-    setenv("SHADETUBE_LOGIN_URL", server.url("/login").c_str(), 1);
-    setenv("SHADETUBE_LOGIN_COOKIE_URL", server.url("/").c_str(), 1);
+    setenv("SHADETUBE_LOGIN_TEST_URL", server.url("/login").c_str(), 1);
+    setenv("SHADETUBE_LOGIN_TEST_COOKIE_URL", server.url("/").c_str(), 1);
 
     std::printf("sign-in:\n");
     {
         std::optional<std::string> result;
         const std::filesystem::path profile = dir / "login-1";
-        st::app::LoginWindow::open(nullptr, profile.wstring(), [&](std::string c) { result = std::move(c); });
+        st::app::LoginWindow::open(nullptr, profile.wstring(), sessionSpec(server),
+                                   [&](std::string c) { result = std::move(c); });
         GtkWindow* w = nullptr;
         check(pumpUntil([&] { return (w = loginWindow()) != nullptr; }, 5s), "window opened");
         WebKitWebView* view = viewOf(w);
@@ -227,7 +243,7 @@ int main(int argc, char** argv) {
 
         webkit_web_view_load_uri(view, server.url("/set").c_str());
         check(pumpUntil([&] { return result.has_value(); }, 10s), "onDone called after the cookie was set");
-        check(result && *result == kFakeCookie, "the fake sp_dc handed back");
+        check(result && *result == kFakeCookie, "the fake cookie's value handed back");
         check(pumpUntil([] { return loginWindow() == nullptr; }, 3s), "window closed");
         check(std::filesystem::exists(profile / "data"), "browser profile in the login's folder");
     }
@@ -235,7 +251,8 @@ int main(int argc, char** argv) {
     std::printf("closed by the user:\n");
     {
         std::optional<std::string> result;
-        st::app::LoginWindow::open(nullptr, (dir / "login-2").wstring(), [&](std::string c) { result = std::move(c); });
+        st::app::LoginWindow::open(nullptr, (dir / "login-2").wstring(), sessionSpec(server),
+                                   [&](std::string c) { result = std::move(c); });
         GtkWindow* w = nullptr;
         check(pumpUntil([&] { return (w = loginWindow()) != nullptr; }, 5s), "window opened");
         check(pumpUntil([&] { return startPageShown(viewOf(w)); }, 20s), "start page loaded");

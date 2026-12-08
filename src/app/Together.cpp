@@ -291,10 +291,6 @@ std::string windowsFirstName() {
 }   // namespace
 
 std::string defaultName() {
-    if (ctx().session && ctx().session->loggedIn()) {
-        const auto& p = ctx().session->profile();
-        if (!p.name.empty()) return clip(p.name);
-    }
     const std::string w = clip(windowsFirstName());
     return w.empty() ? std::string("ShadeTube") : w;
 }

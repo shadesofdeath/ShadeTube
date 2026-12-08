@@ -6,7 +6,6 @@
 
 #include "core/Android.h"
 #include "core/Dispatcher.h"
-#include "core/I18n.h"
 #include "core/Log.h"
 #include "core/Utf.h"
 
@@ -22,16 +21,6 @@ struct Pending {
     std::function<void(std::string)> onDone;
 };
 std::unique_ptr<Pending> g_pending;   // UI thread
-
-LoginSpec spotifySpec() {
-    LoginSpec s;
-    s.title = tr(L"Spotify ile bağlan");
-    s.startUrl = "https://accounts.spotify.com/en/login?continue=https%3A%2F%2Fopen.spotify.com%2F";
-    s.cookieUrl = "https://open.spotify.com";
-    s.required = {"sp_dc"};
-    s.logTag = "spotify";
-    return s;
-}
 
 std::vector<std::pair<std::string, std::string>> parseJar(const std::string& header) {
     std::vector<std::pair<std::string, std::string>> jar;
@@ -60,10 +49,6 @@ void finish(std::optional<std::string> header) {
 }
 
 } // namespace
-
-void LoginWindow::open(void* parent, std::wstring userDataDir, std::function<void(std::string)> onDone) {
-    open(parent, std::move(userDataDir), spotifySpec(), std::move(onDone));
-}
 
 void LoginWindow::open(void*, std::wstring, LoginSpec spec, std::function<void(std::string)> onDone) {
     if (g_pending) finish(std::nullopt);   // one login at a time: the previous one is cancelled

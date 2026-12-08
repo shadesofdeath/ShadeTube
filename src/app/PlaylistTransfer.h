@@ -3,7 +3,7 @@
 // run on workers.
 //
 // Export ("Dışa aktar…" in the collection header, the sidebar / Library / queue menus): the whole list is fetched
-// (Spotify pages throttled; albums, local lists and the queue as they are), each song gets its local file (a download
+// (YouTube Music lists and catalog albums on a worker; local lists and the queue as they are), each song gets its local file (a download
 // or a local file) and its matched YouTube video when known, then a save dialog picks the file and the format (M3U8,
 // CSV, XSPF, ShadeTube JSON) and the file is written; a toast offers to show it.
 //
@@ -11,8 +11,7 @@
 // playlist link, a playlist file dropped on the window): a playlist file (M3U / M3U8 / CSV / XSPF / JSON) or a YouTube / YouTube Music playlist becomes a
 // LOCAL playlist, after a preview (name, songs found, rows that name no song). Local files are read through the local
 // library's tag reader and remembered like dropped files (so they keep playing); songs named only by an id get their
-// title from Spotify / YouTube / MusicBrainz (at most kMaxLookups); YouTube videos keep exactly that video as their
-// source. Logged in, "Spotify'da da oluştur" also creates a Spotify playlist with the songs that have Spotify ids.
+// title from YouTube / MusicBrainz (at most kMaxLookups); YouTube videos keep exactly that video as their source.
 //
 // Deezer / Apple Music / TIDAL (app/ServiceImport reads, app/CatalogMatch matches): a playlist is read and its songs
 // matched in the active catalog behind a progress dialog ("Vazgeç" stops it), then the same preview reports what was
@@ -33,11 +32,11 @@ enum class What { Liked, Playlist, Album, Queue };
 
 inline constexpr int kMaxLookups = 300;     // id-only songs named through the network, per import
 
-// `id`: Liked -> sync::kSpotifyLikedId / kLocalLikedId ("" = the active source); Playlist -> a local id or a
-// spotify:playlist: URI; Album -> a Spotify URI or an MBID; Queue -> unused. `name` is the default file name.
+// `id`: Liked -> unused (the local Liked Songs); Playlist -> a local id or a ytm:playlist: id; Album -> a catalog
+// album id (ytm: or an MBID); Queue -> unused. `name` is the default file name.
 void exportList(What what, const std::string& id, const std::string& name);
 ui::MenuItem exportMenuItem(What what, const std::string& id, const std::string& name);
-// The whole list's songs (as export takes them: a Spotify / YouTube Music list fetched in full on a worker, the local ones
+// The whole list's songs (as export takes them: a YouTube Music list or an album fetched in full on a worker, the local ones
 // at once), handed to `use` on the UI thread under the list's `name`. A failure is toasted and `use` is not called.
 void listTracks(What what, const std::string& id, const std::string& name,
                 std::function<void(const std::string& name, std::vector<catalog::Track> tracks)> use);

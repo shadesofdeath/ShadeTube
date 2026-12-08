@@ -12,8 +12,7 @@
 
 namespace st::app {
 
-enum class RouteKind { Home, Search, Library, Liked, Playlist, Album, Artist, Downloads, Settings, Stats, LocalFiles, Radio, Podcasts, SmartList, NewReleases,
-                       Profile /* a Spotify user's public playlists; id = spotify:user:<name> */,
+enum class RouteKind { Home, Search, Library, Liked, Playlist, Album, Artist, Downloads, Settings, Stats, LocalFiles, Radio, Podcasts, SmartList,
                        Audiobooks /* Sesli kitaplar (app/AudiobooksPage.cpp) */ };
 
 struct Route {

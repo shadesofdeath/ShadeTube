@@ -12,7 +12,6 @@
 #include "core/Utf.h"
 #include "musicbrainz/MusicBrainz.h"
 #include "player/Player.h"
-#include "spotify/SpotifyApi.h"
 #include "ui/Window.h"
 #include "youtube/MatchService.h"
 #include "ytmusic/Parse.h"
@@ -66,37 +65,6 @@ void playInAlbum(const catalog::Track& track, const catalog::Album& album) {
     else p->playContext({track}, 0, {"link", tr(L"Bağlantı")});
     const std::string albumId = !album.id.empty() ? album.id : track.album.id;
     if (!albumId.empty() && ctx().router) ctx().router->navigate({RouteKind::Album, albumId});
-}
-
-void openSpotifyTrack(const std::string& uri) {
-    spotify::Api* api = source::activeApi();
-    if (!api) return;   // openLink() checked the session
-    toast(tr(L"Bağlantı açılıyor…"));
-    struct Out {
-        catalog::Track track;
-        catalog::Album album;
-    };
-    async(Priority::High, g_linkLife.ref(),
-          [api, uri] {
-              Out o;
-              o.track = api->track(uri);
-              if (!o.track.album.id.empty()) {
-                  try {
-                      o.album = api->album(o.track.album.id);
-                  } catch (const std::exception& e) {
-                      ST_LOG_WARN("links", "album of {} not loaded: {}", uri, e.what());
-                  }
-              }
-              return o;
-          },
-          [uri](Result<Out> r) {
-              if (!r) {
-                  ST_LOG_WARN("links", "Spotify track {} not opened: {}", uri, r.errorMessage());
-                  toast(tr(L"Bu şarkı Spotify'da bulunamadı"), true);
-                  return;
-              }
-              playInAlbum(r->track, r->album);
-          });
 }
 
 void openMbRecording(const std::string& id) {
@@ -231,7 +199,6 @@ std::wstring linkLabel(const Link& link) {
 
 std::wstring linkAction(const Link& link) {
     switch (link.kind) {
-    case Kind::SpotifyTrack:
     case Kind::ServiceTrack:
     case Kind::MbRecording: return tr(L"Şarkıyı çal");
     case Kind::ServicePlaylist: return tr(L"Yerel listeye aktar");
@@ -239,18 +206,19 @@ std::wstring linkAction(const Link& link) {
     case Kind::ServiceShortLink: return tr(L"Bağlantıyı aç");
     case Kind::YouTubeVideo: return tr(L"Videoyu şarkı olarak çal");
     case Kind::YouTubePlaylist: return source::ytmMode() ? tr(L"Çalma listesini aç") : tr(L"Yerel listeye aktar");
-    case Kind::SpotifyAlbum:
     case Kind::MbReleaseGroup:
     case Kind::YtmAlbum:
     case Kind::MbRelease: return tr(L"Albümü aç");
-    case Kind::SpotifyPlaylist: return tr(L"Çalma listesini aç");
-    case Kind::SpotifyArtist:
     case Kind::YtmArtist:
     case Kind::MbArtist: return tr(L"Sanatçıyı aç");
     case Kind::JamInvite: return tr(L"Oturuma katıl");
     case Kind::BlendInvite: return tr(L"Blend'e katıl");
-    case Kind::SpotifyShow: return tr(L"Podcasti aç");
-    case Kind::SpotifyUser: return tr(L"Profili aç");
+    case Kind::SpotifyTrack:   // Spotify links: nothing opens them (openLink() says so)
+    case Kind::SpotifyAlbum:
+    case Kind::SpotifyPlaylist:
+    case Kind::SpotifyArtist:
+    case Kind::SpotifyShow:
+    case Kind::SpotifyUser:
     case Kind::None:
     case Kind::Unsupported: break;
     }
@@ -266,8 +234,8 @@ const char* linkIcon(const Link& link) {
     }
 }
 
-bool linkNeedsSpotify(const Link& link) {
-    return link.service == Service::Spotify && link.kind != Kind::Unsupported && !source::loggedIn();
+bool linkOpens(const Link& link) {
+    return link.kind != Kind::None && link.kind != Kind::Unsupported && link.service != Service::Spotify;
 }
 
 bool openLink(const Link& link) {
@@ -294,32 +262,16 @@ bool openLink(const Link& link) {
               true);
         return true;
     }
-    if (link.kind == Kind::Unsupported) {
-        toast(tr(L"Bu bağlantı açılamıyor. Şarkı, albüm, çalma listesi, sanatçı, podcast ve profil bağlantıları desteklenir."), true);
+    if (link.service == Service::Spotify) {   // Spotify's catalog is not asked: none of its links can be opened
+        toast(tr(L"Spotify bağlantıları açılamıyor"), true);
         return true;
     }
-    if (linkNeedsSpotify(link)) {
-        toast(tr(L"Spotify bağlantılarını açmak için Spotify'a bağlan"), true);
+    if (link.kind == Kind::Unsupported) {
+        toast(tr(L"Bu bağlantı açılamıyor"), true);
         return true;
     }
     auto* router = ctx().router;
     switch (link.kind) {
-    case Kind::SpotifyAlbum:
-        if (router) router->navigate({RouteKind::Album, link.spotifyUri()});
-        break;
-    case Kind::SpotifyPlaylist:
-        if (router) router->navigate({RouteKind::Playlist, link.spotifyUri()});
-        break;
-    case Kind::SpotifyArtist:
-        if (router) router->navigate({RouteKind::Artist, link.spotifyUri()});
-        break;
-    case Kind::SpotifyShow:   // Podcastler resolves it to its public feed (app/PodcastsSpotify)
-        if (router) router->navigate({RouteKind::Podcasts, link.spotifyUri()});
-        break;
-    case Kind::SpotifyUser:
-        if (router) router->navigate({RouteKind::Profile, link.spotifyUri()});
-        break;
-    case Kind::SpotifyTrack: openSpotifyTrack(link.spotifyUri()); break;
     case Kind::YouTubeVideo: openYouTubeVideo(link.id); break;
     case Kind::YouTubePlaylist:
         // With YouTube Music as the catalog the list opens as its page (which can still copy it into a local list).
@@ -344,6 +296,12 @@ bool openLink(const Link& link) {
     case Kind::ServiceAlbum:
     case Kind::ServiceTrack:
     case Kind::ServiceShortLink: transfer::openServiceLink(link); break;
+    case Kind::SpotifyTrack:   // (refused above)
+    case Kind::SpotifyAlbum:
+    case Kind::SpotifyPlaylist:
+    case Kind::SpotifyArtist:
+    case Kind::SpotifyShow:
+    case Kind::SpotifyUser:
     case Kind::JamInvite:
     case Kind::BlendInvite:
     case Kind::None:

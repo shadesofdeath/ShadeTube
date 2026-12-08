@@ -3,13 +3,13 @@
 // The rules and the pure planning live in app/SyncRules (sync.json); this is the engine and its UI.
 //
 // Engine (UI thread; listings on workers). A pass runs 45 s after startup, whenever a rule is due (SyncRules'
-// ruleDue: periodic relisting, a change seen here — a like, a playlist edit, a local playlist change — or tracks still
-// missing) and on "Şimdi senkronize et". It lists the rules one at a time (Spotify pages throttled, one collection at
-// a time; a 429 stops the pass and backs off every Spotify rule), stores each listing's track ids, queues what is
-// missing through the normal download queue (DownloadManager::enqueueSynced: after the user's own downloads, marked
-// "sy") within the storage cap, and drops sync downloads no rule wants any more (their files only when
-// "Listeden çıkan şarkıları sil" is on). Sync downloads wait while sync is paused or the connection is metered (unless
-// allowed). Rules of an unavailable source (Spotify while logged out) keep their track ids, so nothing is dropped.
+// ruleDue: periodic relisting, a change seen here — a like, a local playlist change — or tracks still missing) and on
+// "Şimdi senkronize et". It lists the rules one at a time (local collections from the library, albums and YouTube Music
+// playlists on a worker), stores each listing's track ids, queues what is missing through the normal download queue
+// (DownloadManager::enqueueSynced: after the user's own downloads, marked "sy") within the storage cap, and drops sync
+// downloads no rule wants any more (their files only when "Listeden çıkan şarkıları sil" is on). Sync downloads wait
+// while sync is paused or the connection is metered (unless allowed). The Spotify rules of a version before 0.18 are
+// dropped at startup; their downloaded songs stay as the user's own downloads.
 #include "app/SyncRules.h"
 #include "core/Async.h"
 #include "ui/Controls.h"
@@ -31,7 +31,7 @@ struct Target {
     std::string name;
     std::vector<catalog::Image> images;
 };
-// Liked Songs as the active source sees them: Spotify's while logged in, else the local ones.
+// The Liked Songs (the local library's).
 Target likedTarget();
 
 bool isSynced(const std::string& ruleId);
@@ -46,7 +46,6 @@ void retryFailed(const std::string& ruleId);    // clears the failure count of i
 struct Status {
     bool synced = false;                   // a rule exists
     bool listing = false;                  // being listed right now
-    bool sourceReady = true;               // false: a Spotify rule while logged out
     Progress progress;
     ListError error = ListError::None;
     int64_t lastSync = 0;

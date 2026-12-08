@@ -4,9 +4,8 @@ How ShadeTube is built, how it is put together and how to test and release it. F
 [README](../README.md); for what changed between versions, see the [changelog](../CHANGELOG.md).
 
 ShadeTube is a native Windows x64 app in C++20: Direct2D + DirectWrite UI with its own widget tree and window chrome,
-Media Foundation and built-in Opus / Vorbis decoders → WASAPI audio (shared or exclusive), catalog data from Spotify
-(the user's own account), YouTube Music or MusicBrainz, and audio streamed from YouTube through a C++ YoutubeExplode
-port.
+Media Foundation and built-in Opus / Vorbis decoders → WASAPI audio (shared or exclusive), catalog data from an open
+catalog (YouTube Music or MusicBrainz; no account), and audio streamed from YouTube through a C++ YoutubeExplode port.
 
 ## Contents
 
@@ -43,11 +42,13 @@ configure time) re-run `cmake -S . -B build\Debug` or delete the build folder. T
 
 The result is a **single self-contained exe**: static CRT, static WebView2 loader, and every file under `assets/`
 embedded as an `RCDATA` resource named by its relative path (generated `resources.rc`; names starting with `_` are
-skipped). At run time the Spotify login needs the Evergreen **WebView2 Runtime** (included in Windows 11). Next to it
-the build makes `bin\ShadeTubeSetup.exe`, the setup that carries that exe (3.57).
+skipped). At run time the YouTube Music history's Google sign-in (3.89) needs the Evergreen **WebView2 Runtime**
+(included in Windows 11); nothing else does. Next to it the build makes `bin\ShadeTubeSetup.exe`, the setup that
+carries that exe (3.57).
 
-**First run** shows the connect screen: *Connect Spotify* opens a WebView2 login window; under *Explore without
-Spotify*, *YouTube Music* or *MusicBrainz* browses that open catalog (3.56). User data lives in `%LOCALAPPDATA%\ShadeTube` ([3.14](#314-user-data)); during
+**First run** shows the welcome screen (`app/ConnectScreen`): *YouTube Music ile keşfet* or *MusicBrainz ile keşfet*
+picks the open catalog (3.56), *Spotify kitaplığını içe aktar…* picks YouTube Music and opens the import of Spotify's
+data export (3.5). User data lives in `%LOCALAPPDATA%\ShadeTube` ([3.14](#314-user-data)); during
 development use a sandbox profile instead ([5.1](#51-sandbox-profiles)).
 
 ### Linux
@@ -58,13 +59,13 @@ build there, the list in `tests/CMakeLists.txt` which test programs ([3.83](#383
 (Ubuntu / Debian names):
 
 ```sh
-# core, catalog, musicbrainz, spotify, youtube, ytmusic, lyrics, player
+# core, catalog, musicbrainz, youtube, ytmusic, lyrics, player
 sudo apt-get install build-essential cmake ninja-build pkg-config \
     libglib2.0-dev libsecret-1-dev libcurl4-openssl-dev libssl-dev
 # audio and video (FFmpeg decoding, libswscale for video frames; PulseAudio for song recognition and the
 # headphones / calls watcher)
 sudo apt-get install libavformat-dev libavcodec-dev libswresample-dev libswscale-dev libavutil-dev libpulse-dev
-# the desktop integration and the Spotify login window
+# the desktop integration and the sign-in window (the YouTube Music history)
 sudo apt-get install libgtk-4-dev librsvg2-dev libwebkitgtk-6.0-dev
 # the app: ICU (sorting), ALSA (miniaudio's fallback output), cover pictures
 sudo apt-get install libicu-dev libasound2-dev libwebp-dev libjpeg-turbo8-dev libpng-dev
@@ -77,9 +78,9 @@ SHADETUBE_DATA_DIR=/tmp/st-dev build/linux-debug/tests/coreport/coreport_test
 ```
 
 Assets are compiled into each executable (`st_embed_assets`, `cmake/Assets.cmake`), so a binary works from anywhere
-with no data folder to find. User data follows the XDG base directories: `~/.local/share/ShadeTube` (accounts,
-library, history), `~/.config/ShadeTube/settings.json`, `~/.cache/ShadeTube`, logs in `~/.local/state/ShadeTube/logs`,
-downloads in the Music folder's `ShadeTube`, sockets and locks in `$XDG_RUNTIME_DIR/ShadeTube` (0700).
+with no data folder to find. User data follows the XDG base directories: `~/.local/share/ShadeTube` (library,
+history, downloads in its `downloads` folder), `~/.config/ShadeTube/settings.json`, `~/.cache/ShadeTube`, logs in
+`~/.local/state/ShadeTube/logs`, sockets and locks in `$XDG_RUNTIME_DIR/ShadeTube` (0700).
 `SHADETUBE_DATA_DIR` puts everything in that one folder, laid out as on Windows ([5.1](#51-sandbox-profiles)).
 **WSL**: build from a copy on the Linux disk (`rsync -a --exclude .git --exclude build <repo>/ ~/st/src/`), not from
 `/mnt/c` (much slower); WSLg plays sound on the Windows speakers, so test programs that play audio run with the null
@@ -181,20 +182,20 @@ ShadeTube/
 │   catalog/     st_catalog      source-independent models (Track, Album, Artist, Playlist, Page<T>, ...), Credits
 │   musicbrainz/ st_musicbrainz  MusicBrainz, Cover Art Archive, ListenBrainz, Wikidata client (rate limit, disk cache),
 │                                LB Radio (3.78)
-│   spotify/     st_spotify      Totp, Auth, SpotifyApi (Pathfinder + spclient), HashRegistry, Session, Accounts
 │   youtube/     st_youtube      MatchService (track -> video -> stream, caches), AltSource (Piped / Invidious),
 │                                VideoStreams + OfficialVideo (video mode's streams and official video search, 3.41 / 3.42)
 │   ytmusic/     st_ytmusic      YouTube Music catalog: Parse (tolerant InnerTube parsers), YtMusic (endpoints, cache)
 │   audio/       st_audio        AudioEngine, WasapiOutput, Decoder, ProgressiveBuffer, MfByteStream, Spectrum, Fft,
 │                                VisualAnalysis (the visualizer's bands / beats / waveform, 3.61),
-│                                Track, Downloader (MP3 transcode + trimming), TagWriter (tag editor core),
+│                                Track, Downloader (offline downloads: the stream's bytes as served), TagWriter (tag
+│                                editor core),
 │                                XiphDecoder + XiphCodecs + Matroska + Resampler + XiphTags (built-in Opus / Vorbis, 3.52),
 │                                Tempo (BPM estimate of audio, 3.65), MediaFeed (what a cast device fetches: the
 │                                stream's bytes or decoded PCM as WAV / L16, 3.74), AutoMix (beat-matched transitions, 3.80),
 │                                Key + KeyNotation (musical key, energy, 3.82),
 │                                ParametricEq (headphone correction, 3.66), SpeechDsp (podcast silence trimming / voice boost, 3.67),
 │                                Crossfeed (headphone crossfeed, 3.91)
-│   lyrics/      st_lyrics       LRCLIB client, LRC / Spotify / ID3 lyrics parsers, local lyrics, offsets, translation,
+│   lyrics/      st_lyrics       LRCLIB client, LRC / ID3 lyrics parsers, local lyrics, offsets, translation,
 │                                romanization (Romanize, 3.63); the synchronizer's draft, LRCLIB publishing, Genius'
 │                                lyrics search (3.58), SongFacts (Genius' song page: description + related songs, 3.76)
 │   recognize/   st_recognize    song recognition (3.59): Signature (Shazam-format peaks), Shazam (request / answer),
@@ -213,10 +214,11 @@ ShadeTube/
 │                                HoldGesture (press and hold, 3.30)
 │   app/         ShadeTube.exe   main.cpp, App (composition root), AppContext, Router, Shell, Components, PageWidgets,
 │                                PageTransition (page transitions + the shared cover, 3.31)
-│                                pages: Home, Search, Artist, Profile, BrowsePages (library), Collection, Blend, NowPlaying,
+│                                pages: Home, Search, Artist, BrowsePages (library), Collection, Blend, NowPlaying,
 │                                Downloads, LocalFiles, Podcasts, Radio, Stats, SmartLists, Settings (+ About/AltSource/
 │                                Playback), ConnectScreen, MiniPlayer (+ MiniLayout, its geometry)
-│                                features: LoginWindow, Source, Downloads, LocalLibrary, TagEditor, ListenStats + HistoryImport +
+│                                features: LoginWindow (the YouTube Music history's sign-in), Source, Downloads,
+│                                LocalLibrary, TagEditor, ListenStats + HistoryImport +
 │                                ScrobbleImport (Spotify / Last.fm / ListenBrainz history, 3.8, 3.55), LibrarySort +
 │                                LibraryView (Library views, 3.22), Display (interface scale + list density, 3.25),
 │                                TrackColumns (the track table's columns, the queue's sections; lists, 3.47),
@@ -228,13 +230,15 @@ ShadeTube/
 │                                LyricsRender (the lyrics views' drawing and motion, 3.62), LyricsRomanization (3.63),
 │                                SponsorBlock, Scrobbler, YtmHistory + YtmHistoryUi (the YouTube Music history,
 │                                3.89), Daylist ("Günün listesi", 3.90), DiscordRpc, Smtc, Tray, Installer,
-│                                Updater, Podcasts + PodcastsSpotify (Spotify shows -> public feeds, 3.54), Links +
+│                                Updater, Podcasts, Links +
 │                                LinkOpener (pasted links), ServiceImport + CatalogMatch (Deezer / Apple Music / TIDAL
 │                                lists matched to the catalog, 3.60), WinShell (taskbar buttons / progress, jump list),
 │                                Preview + PreviewSession (song preview, 3.30),
 │                                VideoMode + VideoView + VideoWindow (3.41), OfficialVideo + OfficialVideoCache (3.42),
 │                                RemoteControl (phone remote; RemoteServer, RemoteApi, RemoteAuth, RemoteHttp, RemoteState),
-│                                Accounts (several Spotify accounts, 3.48), SongNotification + SongNotifier (3.49),
+│                                Accounts (the data folder, the title bar's catalog chip), SpotifyExport +
+│                                SpotifyExportUi (Spotify's data export as the library) + LegacySpotify (the clean-up
+│                                after Spotify sign-in; both 3.5), SongNotification + SongNotifier (3.49),
 │                                Visualizer (the full-screen visualizer, 3.61),
 │                                Together + TogetherPanel (listen together) on the standalone Jam* core (JamMqtt,
 │                                JamCrypto, JamInvite, JamProtocol, JamSync), Blend + Blends + BlendPage (Blend, 3.50),
@@ -247,7 +251,7 @@ ShadeTube/
 │                                PrivateSession + PrivateSessionUi (Gizli oturum, 3.72),
 │                                Casting (cast to device, 3.74) on the standalone Cast* core (CastProtocol, CastNet,
 │                                CastDiscovery, CastMedia, CastRenderer),
-│                                ArtistEvents + ArtistEventsUi (concerts and announced releases, 3.75),
+│                                ArtistEvents + ArtistEventsUi (announced releases, 3.75),
 │                                SongInfo + SongInfoUi (Şarkı hakkında, 3.76),
 │                                ContentFilter + ContentFilterUi (İçerik filtreleri), Genres + GenreLookup (genres; 3.79),
 │                                SmartOrder + SmartReorder (Akıllı sırala, 3.82),
@@ -258,7 +262,7 @@ ShadeTube/
 │                                app and the setup link it
 │   setup/       ShadeTubeSetup.exe  the setup (3.57): st_setup_core (Payload, SetupArgs, SetupEngine), setup_pack (the
 │                                build-host packer), SetupUi + main
-└─ tests/                        console test programs (not shipped, see 5.2): accounts, altsource, artistinfo, audio,
+└─ tests/                        console test programs (not shipped, see 5.2): altsource, artistinfo, audio,
                                  audiobooks, audiocache, audiodsp, autoeq, automix, blend, browse, cast, codecs,
                                  collections, contentfilter, coreport, credits, crossfeed, daylist, desktop, downloads,
                                  edgelight, gpuloss, headers, history, homecontrols, icons, jam, jsengine, key, library,
@@ -266,8 +270,8 @@ ShadeTube/
                                  memory, micro, miniplayer, musicbrainz, network, newreleases, nowplaying, pagetx,
                                  playback, podcasts, popups, premiumprobe, preview, proxy, queues, queueundo, radio,
                                  recognize, remote, review, rules, scrobble, scroll, services, setup, shortcuts,
-                                 smartlists, smartshuffle, smtc, songnotify, sponsorblock, spotify, stations, stats,
-                                 streamquality, sync, tags, tempo, textedit, theme, uiport, updater, userdata, video,
+                                 smartlists, smartshuffle, smtc, songnotify, sponsorblock, spotifyexport, stations, stats,
+                                 streamquality, sync, tags, taste, tempo, textedit, theme, uiport, updater, userdata, video,
                                  visualizer, winshell, worldmap, ytmhistory, ytmsync, ytmusic, ytstreams
 ```
 
@@ -277,7 +281,7 @@ metadata that `ID2D1SvgDocument` rejects), tokens, textures and `app.ico`. Witho
 The icons are the exception: `tools/icons.py` draws them and writes both `assets/icons` and, with
 `--design ShadeTube-Design`, the package's `icons/` (3.43), so an import brings back the same files.
 
-**Module dependencies** (never reverse them): `core ← catalog ← musicbrainz, spotify, youtube, ytmusic`;
+**Module dependencies** (never reverse them): `core ← catalog ← musicbrainz, youtube, ytmusic`;
 `core ← audio, lyrics, gfx`; `gfx ← ui`; `audio + gfx ← video` (it reuses the audio module's ProgressiveBuffer and
 MfByteStream); `audio ← recognize` (its Resampler); `audio + youtube + catalog ← player`; everything `← app`;
 `ui + st_install ← setup` (the setup links nothing else of the app). A new module
@@ -301,7 +305,7 @@ gets `src/<module>/CMakeLists.txt`, links only what it uses and is added to this
 - Every async continuation is guarded by a `st::Lifetime` owned by the receiver. Pages call `life_.renew()` when
   their content changes, so stale requests are dropped before they reach the network.
 - **Exit** (`App::~App`, then `main`). A `Lifetime` only drops work that has not started: a running worker task keeps
-  the raw service pointers it captured (`MatchService`, `AudioCache`, the Spotify `Session` / `Api`). So the persist
+  the raw service pointers it captured (`MatchService`, `AudioCache`). So the persist
   hooks save and **cancel the long jobs** (the active download, a sync listing, a rule-list source fetch, playlist
   imports / exports and link lookups, the BPM analysis, official-video lookups; their pauses between pages end at
   once), then App **waits for the pool** (`ThreadPool::waitIdle`, at most 4 s) before it destroys those services. Just
@@ -471,7 +475,7 @@ gets `src/<module>/CMakeLists.txt`, links only what it uses and is added to this
   maximized, DWM shows no hover). `SHADETUBE_FRAME_TEST=extend` simulates such a hook. Painting (`Canvas::translucent()`): the
   frame is cleared to `Canvas::surface()`, `bg.base` at 55 % (dark) / 50 % (light) (`Palette::bgBackdrop`), instead
   of `bg.base`. Surfaces that cover content use `Canvas::fillSurface()`, which replaces the pixels instead of blending
-  over them (sticky headers, player bar, connect screen). Content that dissolves into the background uses
+  over them (sticky headers, player bar, welcome screen). Content that dissolves into the background uses
   `Canvas::pushFade()` (artist banner). Content faded as a whole over the surface (a page during a page transition,
   3.31) goes into `Canvas::pushSurfaceGroup()`: inside it `fillSurface()` clears to transparent, since the surface is
   already below the group. Cards, menus, dialogs, tooltips, Now Playing and the lyrics view paint
@@ -499,7 +503,7 @@ gets `src/<module>/CMakeLists.txt`, links only what it uses and is added to this
 1. A list calls `Player::playContext(tracks, index, context)`.
 2. Downloaded tracks and local files play straight from disk (`localFileFor` / local-file resolvers).
 3. Otherwise the song cache (3.45) when it holds the track's video in the current quality's format, else
-   `youtube::MatchService::resolve(track)`: the persistent `spotifyId → videoId` cache
+   `youtube::MatchService::resolve(track)`: the persistent `trackId → videoId` cache
    (`cache\matches.json`, manual picks pinned), else `YoutubeExplode::Music::TrackMatcher::find({title, artists,
    duration, album})`. Titles and names are compared folded on both sides (`TrackMatcher::normalize`, Windows:
    NFKD, combining marks dropped, ß / æ / ø / ł / đ / þ / dotless and dotted I spelled out, invariant lowercase,
@@ -567,8 +571,9 @@ gets `src/<module>/CMakeLists.txt`, links only what it uses and is added to this
   `playerConfig.audioConfig` as the fallback), so a stream gets `target + 14 - loudnessDb` dB. Local files and
   downloads use their ReplayGain track gain (`audio/ReplayGain`: ID3v2 TXXX, FLAC Vorbis comments, MP4 freeform atoms,
   read by the decode thread before the decoder opens; Ogg files: `REPLAYGAIN_TRACK_GAIN`, or Opus' `R128_TRACK_GAIN` + 5 dB,
-  from the comments the built-in decoder reads) plus `target + 18`; no tag = no gain. MP3 downloads carry the
-  stream's loudness as a `REPLAYGAIN_TRACK_GAIN` TXXX frame (`-4 - loudnessDb`), so they play at the same level.
+  from the comments the built-in decoder reads) plus `target + 18`; no tag = no gain. MP3 downloads of versions before
+  0.18 carry the stream's loudness as a `REPLAYGAIN_TRACK_GAIN` TXXX frame (`-4 - loudnessDb`), so they play at the
+  same level.
   Without the peak levels, boosts are capped at +4 dB (+8 dB at the loud / very loud targets); cuts go down to -20 dB.
 - **Limiter** (`audio/Limiter`): the whole device block goes through a look-ahead peak limiter (-0.3 dBFS ceiling,
   5 ms look-ahead: the needed gain is min-filtered and averaged over the window, ~150 ms release) instead of hard
@@ -614,84 +619,57 @@ gets `src/<module>/CMakeLists.txt`, links only what it uses and is added to this
 - **Crossfeed** (`Settings.crossfeed`, *Kapalı / Hafif / Orta / Güçlü*): headphone crossfeed on the whole output block
   before the limiter, applied live with a 20 ms ramp (3.91).
 
-### 3.5 Spotify integration
+### 3.5 Spotify library import and the old sign-in
 
-The user signs in to **their own** account and ShadeTube reads **their own** data through the endpoints the Spotify
-web player uses. Audio never comes from Spotify. Flow (`src/spotify/`, `app/LoginWindow`, `app/Source`):
+ShadeTube has no Spotify sign-in (0.18): no cookie, no web-player token, nothing is asked of Spotify. A Spotify
+library comes over as a file instead, and what earlier versions kept of a sign-in is cleaned up once.
 
-1. **Login**: a WebView2 window opens `accounts.spotify.com`; when Spotify sets the long-lived `sp_dc` cookie it is
-   captured and stored DPAPI-encrypted in the account's `accounts\<id>\spotify.dat` (never in `settings.json`).
-   Where that window can't reach Spotify (a country or network it doesn't open in, #31), the `sp_dc` copied from the
-   user's own browser can be pasted in Ayarlar › Spotify hesabı › "Ya da çerezle giriş yap" (masked field;
-   `accounts::signInWithCookie`): `spotify::parseSpDc` takes the bare value, `sp_dc=<value>`, a whole Cookie header or
-   a cookies.txt line and refuses anything that can't be one; then the same `beginLogin` / `finishLogin` as the
-   window's cookie. A cookie Spotify refuses says so (`Session::lastLoginRefused`) rather than "try again later". The
-   connect screen's "Çerezle giriş yap" (beside the button, or under it in a narrow column) and the toast of a login
-   window closed without a cookie lead there.
-   Several accounts can be signed in and switched without a new login (3.48).
-2. **Token** (`Auth`, `Totp`): a RFC 6238 TOTP (CNG HMAC-SHA1) over Spotify's server time, with the secret from a
-   public gist (baked-in fallback), signs `GET open.spotify.com/api/token`. The web-player token is refreshed
-   before it expires (`Session::maybeRefresh`, from the app's housekeeping tick). Failures are told apart
-   (`AuthError`): no answer / 408 / 429 / 5xx is **transient**; HTTP 401 or an anonymous token after a retry with
-   the gist's newest secret means the cookie is **refused** (a made-up `sp_dc` gets 401, a wrong TOTP secret 400:
-   `spotify_test token-probe`). **Renewal** (`spotify/TokenRefresh`): one renewal at a time for every caller
-   (single-flight; callers that asked with the same stale token wait for its result), with an exponential backoff
-   after failures (`core/Backoff`: 5 s doubling to 5 min, ±20 % jitter) that a success, a new account or the network
-   coming back resets. An `Api` call answered with **HTTP 401** renews through it and retries once (`query`,
-   `spclient`, the cover upload), so many requests failing together send one token request; a token issued for
-   another account is never renewed. A refused renewal marks the account **expired** (below).
-   **Connection trouble** (`Session`): a failed connect at startup keeps the saved cookie and the session in
-   `Connecting` with `offline()` set (title bar chip "SPOTIFY · ÇEVRİMDIŞI", Ayarlar "Tekrar dene"), not the connect
-   screen; it is tried again on the same backoff and at once when Windows reports internet access again
-   (`app/NetworkWatch`: `NotifyNetworkConnectivityHintChange`, else `NotifyIpInterfaceChange`). A connect or renewal
-   under way when the network comes back (or "Tekrar dene" is pressed) was possibly sent before it: if it fails, the
-   next try goes at once (the connect) or at the next tick (a renewal) instead of after a new wait. A refused cookie (at
-   a connect or a renewal) marks the account expired: `onExpired` once → a warning toast "Spotify oturumu sona erdi"
-   with "Tekrar bağlan" (opens the login; the same Spotify user gets the account back), the chip, the account menu and
-   Ayarlar say so until then, and nothing more is sent with that cookie. No library is cached on disk, so an offline
-   start shows the open catalog's pages until the connect succeeds.
-3. **Data** (`SpotifyApi`): persisted GraphQL queries and mutations on `api-partner.spotify.com/pathfinder/v2/query`
-   (profile, library, playlists, albums, artists, followed shows, show details, search with its per-kind pages
-   (3.54), personalized home, library and playlist-item writes:
-   add / remove / `moveItemsInPlaylist` with a `newPosition` relative to a row uid); the spclient playlist service for
-   create / rename / delete, "Edit details" (`UPDATE_LIST_ATTRIBUTES` with `noValue` to clear the description or the
-   picture) and track counts; a new cover goes to `image-upload.spotify.com/v4/playlist` (raw JPEG -> `uploadToken`)
-   and `/playlist/<id>/register-image` (-> `picture`) first; `inspiredby-mix` for radios; `user-profile-view/v3` for
-   public profiles (3.54). The
-   web-player token is rate-limited on `api.spotify.com/v1`, so that API is not used. Home shelves are requested
-   with the UI language's `Accept-Language`.
-4. **Session** caches the library snapshot (playlists incl. Liked Songs, saved albums, followed artists) for the
-   sidebar, Home and Library. **Folders** (`spotify/PlaylistTree`): the rootlist brackets them with
-   `spotify:start-group:<id>:<form-encoded name>` / `spotify:end-group:<id>` items (nested to any depth);
-   `parsePlaylistTree()` turns that into folders + playlist → folder, kept next to the flat list in the snapshot.
-   libraryV3 keeps giving the order: `treeRows()` lists a level with each folder where its first (most recent)
-   playlist would be and empty folders last. The sidebar shows them as collapsible rows (open ones in
-   `Settings.expandedFolders`); the Library page as folder cards opening `{Library, "folder:<id>"}`. Each libraryV3
-   item's `addedAt` / `playedAt` / `pinned` (folders as `folder:<id>`) is kept in `LibrarySnapshot::entries` for the
-   Library's sort orders (3.22); albums and artists are paged like the playlists (50 a page, at most 20 pages).
-5. **Source seam** (`app/Source`): pages read Spotify when logged in and the open catalog otherwise (MusicBrainz or
-   YouTube Music, 3.56); detail lookups route by id (`spotify:*` URI → Spotify, `ytm:*` → YouTube Music, MBID →
-   MusicBrainz), so mixed histories keep working.
+**Import** (`app/SpotifyExport` = the reader, standalone; `app/SpotifyExportUi.cpp` = the picker, the summary and the
+matching; "Spotify kitaplığını içe aktar…" on the welcome screen, in the title bar's catalog menu and in Ayarlar ›
+Katalog). The user requests their data on Spotify's privacy page (Account data) and picks the `my_spotify_data.zip`
+it sends, its unpacked folder or the `.json` files themselves (a zip is read with `app/HistoryImport`'s ZIP reader).
+`spotify_export::read()` takes `YourLibrary.json` (`tracks` = Liked Songs, `albums`, `artists`; shows, episodes and
+bans are not read) and every `PlaylistN.json` (name, description, items: `track` with its `trackUri`, or `localTrack`
+whose URL-encoded `spotify:local:<artist>:<album>:<title>:<seconds>` URI gives the song, `localSong()`; episodes and
+audiobooks are counted as skipped); the export's other files are skipped (the listening history has its own import in
+İstatistikler, 3.8). After the summary, every distinct song (`distinctSongs()`: one per Spotify URI, a local file per
+title + artist) is matched in the active catalog behind a progress dialog (`app/CatalogMatch`, as in 3.60); albums and
+artists are looked up too (at most 1000 per import on YouTube Music, 150 on MusicBrainz, which allows one request a
+second). Then the local library gets them: liked songs in Beğenilen Şarkılar, each playlist as a local playlist with
+its description (a playlist of the same name gets only the songs it lacks, so importing the same export twice adds
+nothing twice), and the albums and artists the catalog has. A song no result fits is kept by its name: MatchService
+finds its video when it plays (3.4). One import runs at a time. `tests/spotifyexport` covers the reader (documents,
+local-file URIs, the zip / folder / file picks, the distinct songs). Android has no file picker yet
+(`ui/Platform_android.cpp`), so there the import's buttons are not shown (`spotify_export::kCanImport`) and the
+welcome screen's second step speaks of the library instead.
 
-**Hash self-healing** (`spotify/HashRegistry`). Each Pathfinder operation is sent with the SHA-256 of its query
-document. When Spotify retires a hash the call fails with HTTP 412 "Invalid query hash"; `HashRegistry::heal()`
-(worker threads only) then scans `open.spotify.com` → the `web-player.<hash>.js` bundle (and, only when needed,
-lazily loaded chunks) for `"<op>","query"|"mutation","<sha256>"`, falling back to the community
-`spotify-gql-registry`. A learned hash is adopted only for an op whose current hash was rejected, persisted in
-`spotify-hashes.json`, and scans are throttled to one per op per 10 minutes. An HTTP 400 that names a variable is a
-request-shape change and needs a code fix in `SpotifyApi.cpp`. Keep the built-in table (`kBuiltins` in
-`HashRegistry.cpp`) current with `spotify_test hashes`.
+**The old sign-in** (`app/LegacySpotify`, standalone, tested with a temp folder). Before 0.18 `accounts.json` listed
+the Spotify accounts and each had `accounts\<id>\` with its cookie (`spotify.dat`), its login's WebView2 profile
+(`webview2\`) and the account's own files (history, blocklist, ...; `accounts::perAccountFiles()`). At startup
+`legacy_spotify::migrate()` brings the last active account's files back to the profile root (a file the root already
+has is never overwritten), deletes every stored cookie and login profile and the cached Spotify query hashes, and sets
+`accounts.json` aside as `accounts.json.spotify`, so it runs once. When it found a sign-in, the welcome screen shows
+once more (`Settings::catalogChosen` reset) and a one-time toast offers the import above (on Android it only says the
+sign-in is gone). Ids of the Spotify catalog
+(`spotify:*`, from older versions or an export) have no catalog to ask: they still play (matched by title and artist)
+and link to open.spotify.com (`app/Source`). A pasted Spotify link opens nothing: a toast says Spotify's catalog is not
+asked (`app/LinkOpener`).
+
+**Catalog** (`app/Source`): the open catalog is YouTube Music (the default) or MusicBrainz (`Settings::openCatalog`,
+picked on the welcome screen, `Settings::catalogChosen`, or in Ayarlar › Katalog and the title bar chip's menu,
+`app/Accounts`); detail lookups route by id (`ytm:*` → YouTube Music, MBID → MusicBrainz), so mixed histories keep
+working whichever catalog is active (3.56).
 
 ### 3.6 Radio, autoplay and blocklist
 
-- **Radio** (`app/Radio`): `Api::radioPlaylist(seed)` (the web player's "Go to song radio") → the first 100 tracks →
-  blocklist-filtered → replaces the queue. Track, album and artist seeds are supported; a playlist is seeded with its
-  first playable tracks. Starting the radio of the playing song keeps it playing and replaces what follows. YouTube
-  Music seeds (`yt:` songs, `ytm:` albums / artists / playlists) get YouTube Music's automix queue instead (3.56), with
-  or without a Spotify session; autoplay seeds from them the same way.
+- **Radio** (`app/Radio`, while YouTube Music is the open catalog): `ytm::radio(seed)` (YouTube Music's automix
+  queue, 3.56) → up to 100 tracks → blocklist-filtered → replaces the queue. Song (`yt:`), album, artist and playlist
+  (`ytm:`) seeds have radios; MusicBrainz ids, old `spotify:` ids, local files and Liked Songs have none (`radioSeed`
+  returns ""). Starting the radio of the playing song keeps it playing and replaces what follows.
 - **Autoplay / endless playback** (`Settings.endlessPlayback`): when at most one playable item is left and repeat
-  is off (`Player::onQueueLow`), the radio of the current Spotify track is appended (only new, unblocked tracks),
-  one fetch at a time, each seed once per queue generation and a bounded number of seeds per queue. A queue built by
+  is off (`Player::onQueueLow`), the radio of the current YouTube Music song (else the queue's last one) is appended
+  (only new, unblocked tracks), one fetch at a time, each seed once per queue generation and a bounded number of seeds
+  per queue. A queue built by
   the radio builder (context `station:<id>`, 3.78) is extended by its station instead, whatever the setting says.
 - **Blocklist** (`app/Blacklist`, `blacklist.json`): blocked tracks and artists are never picked by the player on its
   own (auto-advance, next/previous, shuffle, repeat wrap, prefetch) and are dropped from radio and autoplay; a row
@@ -700,16 +678,18 @@ request-shape change and needs a code fix in `SpotifyApi.cpp`. Keep the built-in
 
 ### 3.7 Downloads
 
-`app/Downloads` is a background queue (one download at a time) writing to `Music\ShadeTube\<Artist>\<Album>\` and
-recording items and user collections in `downloads.json`. `audio/Downloader` reuses `ProgressiveBuffer` + `Decoder`
-and encodes **MP3** (320/256/192 kbps) with a Media Foundation Sink Writer (no FFmpeg), prepending an ID3v2.3 tag
-with the cover; bitrate 0 keeps the original stream as `.m4a` (passthrough). With SponsorBlock on, MP3 downloads are
-**trimmed**: segments are cut sample-accurately from the decoded PCM with 8 ms raised-cosine fades at every splice
-and a continuous timeline (cuts that would leave < 10 s are ignored); the count and removed time are stored per item.
-Passthrough downloads are never trimmed. Downloaded tracks play offline from disk. With `Settings.lyricsInDownloads`
-(and lyrics on) the lyrics are fetched before the transcode (3.15) and written into the MP3's tag (USLT text, SYLT
-lines in ms, UTF-16), and synced ones also as `<file>.lrc` next to it (passthrough `.m4a` too). Their times are not
-shifted by the cuts: lyrics are timed to the song, which is what the trimmed file holds.
+Downloads are for offline playback inside the app. `app/Downloads` is a background queue (one download at a time)
+writing to `<appData>\downloads\<Artist>\<Album>\` (`paths::downloadsDir()`: `%LOCALAPPDATA%\ShadeTube\downloads`,
+on Linux the XDG data folder's `ShadeTube/downloads`) and recording items and user collections in `downloads.json`.
+`audio/Downloader` keeps the stream's own audio: the AAC (MP4) bytes come through `ProgressiveBuffer` (or from the song
+cache's file when it holds the song as MP4, 3.45) and are written verbatim as `.m4a`, with no decoding or re-encoding,
+at the playback quality (`Settings.quality`: Normal = ≤ 128 kbps AAC); they go to `<file>.part`, which takes the
+file's place only once complete. There is no download quality or folder setting and no tag writing: the files are the
+app's own and play inside ShadeTube (`Player::localFileFor`). With SponsorBlock on, the record keeps the video id and
+its SponsorBlock segments (`"v"`, `"sk"`, `"sj"` in `downloads.json`); the file is not cut, and playing it skips the
+segments as the stream does, also offline (`App`'s `sponsor_.stored`). With `Settings.lyricsInDownloads` (and lyrics
+on) synced lyrics are saved as `<file>.lrc` next to it (3.15). Downloads made by earlier versions (MP3s or `.m4a`s in
+`Music\ShadeTube`) keep their records and files where they are and still play.
 
 **Files and records** (`app/DownloadRecords`: the `downloads.json` format and the file rules, standalone and tested).
 - **Names**: `st::sanitizeFileName` (`core/FileName`, shared with podcast episodes) makes each of Artist / Album /
@@ -722,7 +702,7 @@ shifted by the cuts: lyrics are timed to the song, which is what the trimmed fil
   (`dlrec::findLossyPath`) and the file (with its `.lrc`) is moved to the name the sanitizer gives now. Linux: the same
   for a name whose bytes aren't valid UTF-8 (another tool's, or a Windows name on a shared drive), which reads back
   with U+FFFD for each bad sequence.
-- **One file, two records**: the same song from two catalogs (a Spotify and a MusicBrainz id) names the same file.
+- **One file, two records**: the same song from two catalogs (a YouTube Music and a MusicBrainz id) names the same file.
   The second download takes the first one's file instead of downloading over it, and "İndirileni sil" deletes the file
   only when no other record uses it (`dlrec::fileShared`); the other record keeps playing.
 - **Another source** (#46): picking another video for a downloaded song ("Yanlış eşleşme?", `applyMatchPick`) queues it
@@ -736,19 +716,16 @@ shifted by the cuts: lyrics are timed to the song, which is what the trimmed fil
   queued.
 
 **Download sync** ("Çevrimdışı kullanılabilir"; `app/SyncRules` = rules + pure planning, standalone and tested;
-`app/DownloadSync` = engine + UI). Liked Songs (Spotify's while logged in, else the local ones), playlists (Spotify or
-local) and albums (Spotify or MusicBrainz) can be kept downloaded: the download button in a collection header, or the
-context menus of the sidebar and Library cards. Rules live in `sync.json` with each one's last listing (track ids),
-error and backoff, plus per-track download attempts.
+`app/DownloadSync` = engine + UI). Liked Songs (the local library's), playlists (local or YouTube Music) and albums
+(MusicBrainz or YouTube Music) can be kept downloaded: the download button in a collection header, or the context menus
+of the sidebar and Library cards. Rules live in `sync.json` with each one's last listing (track ids), error and
+backoff, plus per-track download attempts. Rules of Spotify collections (`spotify:*`) saved before 0.18 are read but
+not kept (`State::retired`): their downloads become the user's own, so dropping the rules never deletes a file.
 
 - **Passes** (UI thread; listings on workers): 45 s after startup, then whenever a rule is due (`ruleDue`): never
-  listed, a change seen here (a like / unlike through the library snapshot, a Spotify playlist edit, a local list
-  change; debounced 5 s, at least 1 min between Spotify listings and 5 min for Spotify Liked Songs, which pages every
-  like), tracks still missing 30 min after the last listing, or the periodic relist (playlists 45 min, Spotify Liked
-  Songs 6 h, albums 24 h). "Şimdi senkronize et" forces one. Rules are listed one at a time; Spotify pages go 300 ms
-  apart and collections 1.5 s apart; a failed listing backs off 1 / 5 / 15 / 60 min, and a 429 stops every Spotify
-  rule for at least 10 min. Rules whose source is unavailable (Spotify while logged out) are skipped and keep their
-  track ids.
+  listed, a change seen here (a like / unlike, a local list change; debounced 5 s), tracks still missing 30 min after
+  the last listing, or the periodic relist (Liked Songs and playlists 45 min, albums 24 h). "Şimdi senkronize et"
+  forces one. Rules are listed one at a time; a failed listing backs off 1 / 5 / 15 / 60 min.
 - **Queueing**: a listing's downloadable tracks (not radio / local files / podcast episodes, not blocked) become the
   rule's track ids; what is neither downloaded nor queued goes to `DownloadManager::enqueueSynced` — after the user's
   own downloads, marked `"sy"` in `downloads.json`. Failed sync downloads are retried after 1 h, then 6 h, then wait for
@@ -835,7 +812,7 @@ error and backoff, plus per-track download attempts.
     on a worker), and `Player::updateTrackInfo` / `Library::updateTrackInfo` update the queue, Now Playing, liked songs,
     local playlists and the history. The next incremental rescan sees the new size and mtime in the index and keeps
     the entry; a scan that was running during the write is followed by another one. A dropped file's remembered entry
-    is updated too; a download keeps its catalog (Spotify / MusicBrainz) metadata in the app - only its file changes.
+    is updated too; a download keeps its catalog (YouTube Music / MusicBrainz) metadata in the app - only its file changes.
 - **Listening stats** (`app/ListenStats`, `listening.json`): a play accumulates real playback time from position
   deltas, never more than the wall clock (pauses and seeks do not count). A play is a *stream* at ≥ 30 s, or ≥ 50 %
   for tracks shorter than 60 s. Aggregates for 7 days / 30 days / all time; the same song from two sources is merged.
@@ -859,7 +836,7 @@ error and backoff, plus per-track download attempts.
   carried over. In memory all histories share one index and one time-ordered play list (imported plays flagged, with
   their source). Last.fm and ListenBrainz scrobbles come the same way into their own files: 3.55.
 - **Artwork for names without covers** (imported songs, plain-text credits): the top entries on screen are looked up
-  once through the catalog search (Spotify while logged in, else MusicBrainz, one request at a time) and remembered in
+  once through the open catalog's search (YouTube Music or MusicBrainz, one request at a time) and remembered in
   `cache\stats-artwork.json` (misses for 30 days).
 
 ### 3.9 Backup audio source (Piped / Invidious, SoundCloud)
@@ -894,19 +871,17 @@ songs named in the title) qualify. A SoundCloud stand-in plays for this time onl
 - **Single instance**: a second launch posts `ShadeTube.Activate`; the running app restores itself (or its mini player).
   A second launch with `--open-link <link>` (a clicked `shadetube:` invite) hands the link over as `WM_COPYDATA` (3.24).
 - **Pasted links** (`app/Links` parser, standalone; `app/LinkOpener`): the search box and Ctrl+V outside a text field
-  recognize `open.spotify.com` URLs / `spotify:` URIs (track, album, playlist, artist; `intl-xx`, `embed`, legacy user
-  playlists), YouTube / YouTube Music videos (`watch?v=`, `youtu.be`, `shorts`, `embed`, `live`) and `musicbrainz.org`
-  release groups, releases, artists and recordings. While the text is a link the search page shows a hint row instead
-  of searching; Enter or a click opens it. Albums, playlists and artists navigate; a Spotify track (`Api::track`: the
-  spclient `metadata/4` JSON, base62 id -> hex gid) or a MusicBrainz recording (`mb::recording`) plays in its album
-  from that song and shows the album; a YouTube video becomes a `yt:<videoId>` track titled from the video
-  (`links::videoSong`: "Artist - Title (Official Video)" -> artist / title) whose video is pinned in `MatchService`,
-  so it never re-matches. Deezer, Apple Music and TIDAL playlists, albums and songs (and Deezer's short links) are
-  imported / opened / played through their match in the catalog (3.60). A `shadetube://jam/` invite joins a
-  listen-together session (3.24; never logged). Spotify
-  shows open in Podcastler and Spotify users their profile page (3.54 Search kinds). Spotify links need a session
-  (logged out: the connect screen); links of those services to anything else (episodes, YouTube channels,
-  `spotify.link` short links) only toast; other text is searched.
+  recognize YouTube / YouTube Music videos (`watch?v=`, `youtu.be`, `shorts`, `embed`, `live`), YouTube Music albums
+  and artists, YouTube playlists (their page in the YouTube Music catalog, else imported as a local list) and
+  `musicbrainz.org` release groups, releases, artists and recordings. While the text is a link the search page shows a
+  hint row instead of searching; Enter or a click opens it. Albums, playlists and artists navigate; a MusicBrainz
+  recording (`mb::recording`) plays in its album from that song and shows the album; a YouTube
+  video becomes a `yt:<videoId>` track titled from the video (`links::videoSong`: "Artist - Title (Official Video)" ->
+  artist / title) whose video is pinned in `MatchService`, so it never re-matches. Deezer, Apple Music and TIDAL
+  playlists, albums and songs (and Deezer's short links) are imported / opened / played through their match in the
+  catalog (3.60). A `shadetube://jam/` invite joins a listen-together session (3.24; never logged). `open.spotify.com`
+  URLs and `spotify:` URIs are still recognized, but only toast: Spotify's catalog is not asked (3.5). Links of those
+  services to anything else (episodes, YouTube channels) only toast; other text is searched.
 - **Windows shell** (`app/WinShell`): the process gets the AppUserModelID before any window exists (the Start menu
   shortcut carries the same id, so the media flyout names the app), `HKCU\Software\Classes\AppUserModelId\<AUMID>`
   names its notifications, the taskbar button has Previous / Play-Pause / Next thumbnail buttons (glyphs rendered from
@@ -1017,31 +992,31 @@ an allocation (Linux: `write(2)` from that buffer, async-signal-safe), so the le
 
 ### 3.14 User data
 
-Everything lives under `%LOCALAPPDATA%\ShadeTube` (or `SHADETUBE_DATA_DIR`): `settings.json`, `accounts.json` and
-`accounts\<id>\` (one folder per Spotify account, 3.48: `spotify.dat` (DPAPI), its login's `webview2\`, and its
-`listening.json`, `listening-imported.json`, `listening-lastfm.json`, `listening-listenbrainz.json` (3.55),
-`blacklist.json`, `new-releases.json`, `smart-lists.json`, `library-recents.json`, `rule-lists.json`,
-`rule-sources.json` + `rule-sources\` (3.64), `home-layout.json` (3.69) and `snoozed.json` (3.71), which sit in the
-root itself while there is no account), `bpm.json` (the songs' tempo, per PC, 3.65), `scrobble.dat` and `remote.dat` (DPAPI), `library.json`, `session.json`,
+Everything lives under `%LOCALAPPDATA%\ShadeTube` (or `SHADETUBE_DATA_DIR`): `settings.json`, `listening.json`,
+`listening-imported.json`, `listening-lastfm.json`, `listening-listenbrainz.json` (3.55), `blacklist.json`,
+`smart-lists.json`, `library-recents.json`, `rule-lists.json`, `rule-sources.json` + `rule-sources\` (3.64),
+`home-layout.json` (3.69), `snoozed.json` (3.71) (before 0.18 these could sit in a Spotify account's `accounts\<id>\`;
+`app/LegacySpotify` brings them back and leaves `accounts.json.spotify` behind, 3.5),
+`bpm.json` (the songs' tempo, per PC, 3.65), `scrobble.dat` and `remote.dat` (DPAPI), `library.json`, `session.json`,
 `downloads.json`, `sync.json`, `local-library.json`, `dropped-files.json`, `podcasts.json`, `audiobooks.json` (3.92), `radio.json`,
 `recent-searches.json`, `palette-recent.json`, `lyrics-offsets.json` (timing offsets and lyrics picks; `lyrics\`
 holds picked .lrc / .txt copies, 3.46), `jam.json` (listen together: the device id, a guest's saved playback
 settings), `jam-own-session.json` (a guest's own queue), `jam-host.dat` / `jam-guest.dat` (a session to resume,
 DPAPI, 3.51), `blends.dat` (DPAPI, 3.50), `recognized.json` (recognized songs and the listening source, 3.59),
 `ytmsync.json` (the YouTube Music sync's ledger and queue, 3.93),
-`spotify-hashes.json`, `update-leftovers.txt`, `playlist-covers\` (local
+`update-leftovers.txt`, `playlist-covers\` (local
 playlists' own pictures), `themes\` (custom color themes, 3.35 Theme studio), `shell\` (the notification icon, the
 song notification's cover `now-playing-{0,1}.png`, 3.49), `cache\` (images, `matches.json`, lyrics, credits, `mb`,
 `ytmusic`, `local-covers`, `dropped-covers`, `podcasts`, `audiobooks`, `stats-artwork.json`, `officialvideos.json`, `audio` = the
-song cache, 3.45), `logs\shadetube.log` and `crashes\`. Downloads go to `Music\ShadeTube` by default (podcast
-episodes to its `Podcasts` folder).
+song cache, 3.45), `downloads\` (offline downloads, 3.7; podcast episodes in its `Podcasts` folder), `logs\shadetube.log`
+and `crashes\`.
 
 **Saving, power cuts and damaged files** (`core/SafeFile`). Every file above that holds the user's data is written the
 same way: a `<name>.tmp` next to it, flushed to the disk (`FlushFileBuffers`, the close checked), the current file
 renamed to `<name>.old`, then the `.tmp` renamed in (`MoveFileEx` `REPLACE_EXISTING | WRITE_THROUGH`, retried briefly
 when a scanner holds the file); a failed step leaves the current file in place. Saves taken on the UI thread and
-written on a worker carry a ticket (`safefile::ticket()`), so an older save never lands after a newer one (the exit's,
-an account switch's). `library.json`, saved after every song start, is copied on the UI thread and serialized and written
+written on a worker carry a ticket (`safefile::ticket()`), so an older save never lands after a newer one (the
+exit's). `library.json`, saved after every song start, is copied on the UI thread and serialized and written
 on a worker (10 000 liked songs in a Debug build: the copy 33 ms; serializing 876 ms and the flushed write 8 ms, which
 0.12 did on the UI thread); `downloads.json` is serialized on the UI thread and written on a worker.
 Reading (`safefile::read` / `readJson`): a file that does not parse (cut short, zero-filled, not JSON, the wrong
@@ -1051,7 +1026,7 @@ missing file falls back to a complete `.tmp` (a power cut between the two rename
 opened at all (another program holds it) is left alone for the session: saves to it are refused. The user is told
 once, in one toast at the next housekeeping tick (`App::reportDamagedFiles`): "Bozuk bir kayıt dosyası bulundu (…);
 son sağlam kopyası yüklendi." or, with no earlier copy, "Bir kayıt dosyası okunamadı (…). Bozuk dosya silinmedi,
-yanında saklandı.". Credentials and room keys (`spotify.dat`, `scrobble.dat`, `remote.dat`, `jam-*.dat`), lyrics
+yanında saklandı.". Credentials and room keys (`scrobble.dat`, `remote.dat`, `jam-*.dat`), lyrics
 files and caches are written without an `.old` copy. `listening*.json` keep their own reader (a broken file is kept as
 `.bak`, 3.8) and write through the same writer; `blacklist.json` still keeps a readable file with damaged entries as
 `.bad` before saving what could be read.
@@ -1064,13 +1039,11 @@ files and caches are written without an `.old` copy. `listening*.json` keep thei
   selection when the row is part of it (a plain click on a selected row narrows the selection on release instead).
   A non-hit-testable overlay ghost (count + first title) follows the pointer; the widget under it is asked through
   `DropTarget` (`dragOver` / `dragLeave` / `drop`, window DIPs). Targets: the **sidebar** (Liked Songs →
-  `Library::likeAll`; an editable Spotify playlist or a local playlist → `addToPlaylistWithToast`; a closed folder
-  opens after 700 ms under the pointer; the list scrolls near its edges), the **queue panel** (an insertion line;
+  `Library::likeAll`; a local playlist → `addToPlaylistWithToast`; the list scrolls near its edges), the **queue panel** (an insertion line;
   `Player::insertAt`) and the **table itself** when it is a playlist the user may edit, in custom order, unfiltered
   and without "Geliştir" recommendations: its own rows move in front of the row under the insertion line (the page
-  scrolls near its edges). The page reorders at once (`app/PlaylistEditing::moveOrder`); a local list stores the new
-  order, a Spotify list writes `moveItemsInPlaylist` (uids + a position before / after a row that stays, one move at a
-  time) and puts the rows back with a toast when that fails. Escape, the source table going away or a release the
+  scrolls near its edges). The page reorders at once (`app/PlaylistEditing::moveOrder`) and the local list stores the
+  new order. Escape, the source table going away or a release the
   table never saw cancel it.
 - **From Explorer**: an OLE `IDropTarget` on the main window (`OleInitialize` + `RegisterDragDrop`, revoked on
   `WM_DESTROY`) takes `CF_HDROP` lists with at least one audio file or folder. Dropped on the queue panel they are
@@ -1087,15 +1060,13 @@ files and caches are written without an `.old` copy. `listening*.json` keep thei
 - **Sources** (`lyrics::fetch`, worker thread; the query comes from `app/LyricsService` `lyricsQueryFor`): for an item
   that plays from disk (a local file or a download) its own synced lyrics win — a sidecar `<stem>.lrc` (UTF-8 /
   UTF-16 / ANSI), else the file's tags (MP3: ID3v2.3 / 2.4 `SYLT`, then `USLT`, which may hold LRC, read by our own
-  parser; other formats: `System.Music.Lyrics`). Then LRCLIB, then — for a `spotify:track:` while logged in — Spotify's
-  lyrics service (`spclient /color-lyrics/v2/track/<id>`, `Api::trackLyrics`) when LRCLIB has nothing or only unsynced
-  lyrics. An unsynced local text beats an unsynced online one. Spotify answering 429 / 403 pauses that provider for
-  10 / 30 minutes. The user's own pick ("Yanlış sözler mi?", `Query::choice`) comes before all of this (3.46). The
+  parser; other formats: `System.Music.Lyrics`). Then the online sources. An unsynced local text beats an unsynced
+  online one. Spotify's lyrics are no longer a source (a cached answer of theirs reads as none). The user's own pick ("Yanlış sözler mi?", `Query::choice`) comes before all of this (3.46). The
   online part is a list of sources in the user's order, word-by-word ones among them (Better Lyrics, Apple Music,
   KuGou, NetEase; 3.81).
 - **Cache** (`cache\lyrics\<id>.json`): the online answer plus the providers already asked (`tried`); a definitive
-  "none" is kept 7 days, a transient failure is never cached, and a provider that wasn't asked yet (the user logged in
-  later) still is. Enhanced-LRC word times are kept (`words`).
+  "none" is kept 7 days, a transient failure is never cached, and a provider that wasn't asked yet (switched on or
+  moved up later) still is. Enhanced-LRC word times are kept (`words`).
 - **Timeline**: lyrics are timed to the song. A matched music video's SponsorBlock segments (intro skits, sponsor
   spots) are not in it, so the lyrics' clock is the player position minus the skipped segments before it
   (`lyrics::songTime`, provided by `App` through `setLyricsExtraProvider`); a click on a line seeks back through
@@ -1109,8 +1080,7 @@ files and caches are written without an `.old` copy. `listening*.json` keep thei
 ### 3.17 Podcasts
 
 `app/Podcasts` (standalone: directory client, RSS parsing, episode model, downloads, store; `podcasts_test`) and
-`app/PodcastsPage.cpp` (the Podcastler pages and the wiring). Open sources only: Spotify's own podcasts (the shows the
-user follows there, search results) are resolved to their public feeds (3.54), never played from Spotify:
+`app/PodcastsPage.cpp` (the Podcastler pages and the wiring). Open sources only:
 
 - **Directory**: Apple's `itunes.apple.com/search` (media=podcast) and `/lookup` (a show's feed URL); the top shows
   of the Windows home location from `rss.applemarketingtools.com` (the legacy `itunes.apple.com/<cc>/rss/toppodcasts`
@@ -1131,7 +1101,7 @@ user follows there, search results) are resolved to their public feeds (3.54), n
   0.13.0). `Player::startPositionFor` resumes an episode 3 s before where it was left.
   The position is recorded on every player change and housekeeping tick; an episode heard to 95 % or into its last
   30 s is *played* (and starts from the beginning next time).
-- **Downloads**: one at a time in the background to `<downloads folder>\Podcasts\<show>\<yyyy-mm-dd> <title>.<ext>`,
+- **Downloads**: one at a time in the background to `<appData>\downloads\Podcasts\<show>\<yyyy-mm-dd> <title>.<ext>`,
   as published (no transcoding), through `<file>.part` with HTTP range resume. Downloaded episodes play from disk
   (a `localFileResolvers` entry); deleting one removes the file (and the show folder once empty).
 - **Store** (`podcasts.json`): subscriptions (newest episode date seen, the new-episode count behind the sidebar
@@ -1148,8 +1118,7 @@ user follows there, search results) are resolved to their public feeds (3.54), n
   links are kept on the `Episode` (`chaptersUrl`, `transcripts`) and in `podcasts.json`; the store's `shows` object
   holds per-show speech settings and the time silence trimming saved (at most 2000 shows).
 - **Routes** `Route{RouteKind::Podcasts, id}`: `""` (home), `search:<text>`, `feed:<url>`, `apple:<directory id>`,
-  `new` (new episodes of the subscriptions), `downloads`, `spotify` (the Spotify import preview) and
-  `spotify:show:<id>` (a Spotify show: its matched feed or why it can't play; 3.54).
+  `new` (new episodes of the subscriptions) and `downloads`.
 
 ### 3.18 Internet radio
 
@@ -1193,42 +1162,20 @@ the flag (session.json `"rec"`), the badges (`smartshuffle::drawBadge`) and menu
   from both the order and `items_` (a reshuffle doesn't bring them back).
 - **"Geliştir"** (`Settings.enhancedCollections`: "liked" or a playlist id): the collection page interleaves up to 30
   recommendations into its own songs (`smartmix::interleave`); recommended rows are tinted, badged and get "+" (add to
-  the list: Liked Songs, a local playlist or an editable Spotify playlist) and "×" (hide for this session) in place of
+  the list: Liked Songs or a local playlist) and "×" (hide for this session) in place of
   the heart. Playing the list plays them in order. The track menus (table, queue, player bar) offer "Bu öneriyi listeye
   ekle" and "Önerileri gösterme"; anything else the menu does with a recommendation (queue, playlist, download, drag)
   makes it an ordinary song.
-- **Spotify's own smart shuffle** (`spotify/Enhance.cpp`, the `Lens` state in `app/SmartShuffle`): smart shuffle on a
-  Spotify playlist or Liked Songs, logged in, takes the picks Spotify's web player gets. `context-resolve/v1/<uri>?
-  spotify-apply-lenses=enhance` returns the list (one page, 649 items included) with its own songs and the picks
-  (`metadata.provider` "enhanced_recommendation") and `metadata["shuffle.distribution"]` "d(N)", each item's slot in
-  Spotify's order;
-  the lens works only as a query parameter, and the web player's token of a free account is enough (no
-  `client-token`). Liked Songs answer 404 with the lens, so they go through the web player's mirror playlist
-  `Api::kLikedSongsMirror` (one id for everyone, resolved to the token owner's Liked Songs). Turning smart shuffle on
-  (`setMode`) sends `"reset"` to `playlist/v2/playlist/<id>/signals?spotify-apply-lenses=enhance` for the playing list
-  (a new set, as the web player does) and then one resolve; any other list gets one resolve the first time it plays
-  in that turn-on. The picks keep Spotify's order (`Api::enhancedPicks`: by slot, those without one after them) and
-  pass `smartmix::inOrder` (the filter of `candidates()` without its reordering); `Api::track` fetches their metadata
-  8 at a time, as the next `kWindow` slots need them; `insertionPoints` places them like any recommendation. An
-  error, an empty answer, picks that ran out or a 429 (which also starts the 10-minute pause of `recommend()`) send
-  the collection to `recommend()` until smart shuffle is turned on again; nothing goes to Spotify while logged out
-  or with smart shuffle off. "Bu şarkıyı önerme" on a pick (queue and track menus) is `hide()`: in smart shuffle the
-  pick leaves the upcoming queue at once and the local hide keeps it out; a Spotify pick is also sent as `"minus"`
-  (`SignalData{1: "enhance", 3: the row uid's bytes}`, base64) and the list is resolved once more for Spotify's new
-  set (the metadata fetched so far stays). Both signals change the user's Spotify account, not only ShadeTube: after a
-  `"reset"` the Spotify apps on other devices get the new set of picks for that list too, and a `"minus"` stays in
-  effect on Spotify's side. "+" (`add()`) is unchanged: it adds the song to the collection and sends no `"plus"`
-  signal.
-- **Sources** (`recommend()`, a worker per collection, cached 30 minutes, at most 12 collections; for Spotify lists in
-  smart shuffle only when Spotify's own picks aren't to be had): Spotify's song radios of up to 3 of the collection's
-  Spotify songs (logged in; a 429 pauses them for 10 minutes); below 20 candidates the popular recordings of
-  ListenBrainz's similar artists for its 2 most frequent MusicBrainz artists; then local-library songs by its artists.
+- **Sources** (`recommend()`, a worker per collection, cached 30 minutes, at most 12 collections): YouTube Music's song
+  radios of up to 3 of the collection's YouTube Music songs (no account needed); below 20 candidates the popular
+  recordings of ListenBrainz's similar artists for its 2 most frequent MusicBrainz artists; then local-library songs by
+  its artists.
 
 ### 3.20 Smart lists
 
 `app/SmartLists` (standalone, pure: the rules; `smartlists_test`) and `app/SmartListsPage` (the app side: schedule,
 recommendations, cache, covers, the rows and the page). "Senin için listeler" are built on this PC from the listening
-history (`ListenStats`: this PC's plays and the imported Spotify history, streams only) and the liked songs:
+history (`ListenStats`: this PC's plays and the imported histories, streams only) and the local liked songs:
 
 - **Lists**: *Günün karışımı 1–3* (a lead artist the user plays now + the artists heard with it in the same listening
   sessions of the last two years — pairs within a 30-minute session and 5 distinct artists, normalised by plays —,
@@ -1241,17 +1188,17 @@ history (`ListenStats`: this PC's plays and the imported Spotify history, stream
   ids never appear; songs are the history's distinct tracks (merged by name + first artist).
 - **Freshness**: orders that are not rankings are seeded with the local day, so a list is stable for the day. A build
   runs on a worker from a copy of the history on the first use of the day (Home / Library / the page / the Stats year
-  view call `smart::ensure()`), after a login / logout, and when the history changed at most every 20 minutes; the
+  view call `smart::ensure()`) and when the history changed at most every 20 minutes; the
   blocklist is applied (and re-applied on change) on the UI thread. Build time: ~0.6 s for 300 000 plays in Debug.
-- **Fresh songs** in the mixes (one after every two familiar ones, up to 15): logged in, Spotify's radio of the mix's
-  lead song (`radioPlaylist` + its first 50 tracks); logged out, ListenBrainz's similar artists of an MBID lead and
-  their popular songs. Logged in, the liked songs are Spotify's newest 500 (5 pages). Both are fetched once a day
-  (per lead) and kept, with the lists, in `smart-lists.json`, so a restart the same day shows them at once.
+- **Fresh songs** in the mixes (one after every two familiar ones, up to 15): YouTube Music's radio of the mix's lead
+  song when it is a YouTube Music song, else ListenBrainz's similar artists of the lead artist and their popular songs.
+  They are fetched once a day (per lead) and kept, with the lists, in `smart-lists.json`, so a restart the same day
+  shows them at once. A cache an older version built for a Spotify account is built again.
 - **UI**: a generated cover (up to four distinct covers of the list's songs above a band in the list's tile color with
   an accent rule, the kind in mono and a short name), the "Senin için listeler" row on Home and on the Library page's
   playlists tab (a self-updating section, hidden while there is none), the list page `Route{RouteKind::SmartList, id}`
   (`#play` appended starts it; play / shuffle / add to playlist / queue / "Çalma listesi olarak kaydet" through
-  `promptNewPlaylist`, i.e. a Spotify playlist when logged in), command palette entries and a "Listenin tamamı" link on
+  `promptNewPlaylist`, a local playlist), command palette entries and a "Listenin tamamı" link on
   the Stats year view. Songs without covers (imported history) take them from the Stats page's artwork cache
   (`enrichTrackArtwork`, defined in `StatsPage.cpp`).
 
@@ -1261,12 +1208,12 @@ history (`ListenStats`: this PC's plays and the imported Spotify history, stream
 `app/PlaylistTransfer` (the flows, dialogs and lookups; UI thread with workers).
 
 - **Export** ("Dışa aktar…" in a collection header's menu, the sidebar and Library card menus, "Sırayı dışa aktar…" in
-  the queue): Liked Songs (Spotify's or the local ones), Spotify and local playlists, albums (Spotify or MusicBrainz)
-  and the queue. Spotify lists are paged on a worker 250 ms apart; stations and podcast episodes are left out. Each
+  the queue): Liked Songs, local and YouTube Music playlists, albums (YouTube Music or MusicBrainz) and the queue;
+  stations and podcast episodes are left out. Each
   song gets its file when there is one (a download, a local or dropped file) and its matched YouTube video when the
   match cache knows it. An `IFileSaveDialog` (Music folder, the list's name, the last format used) picks the file and
-  the format: **M3U8** (players such as VLC / foobar2000; a location per song: the file, else a Spotify / MusicBrainz /
-  YouTube URL, else a YouTube Music search URL), **CSV** (UTF-8 BOM, CRLF, one column per field; cells starting with
+  the format: **M3U8** (players such as VLC / foobar2000; a location per song: the file, else a MusicBrainz / YouTube
+  URL (an old Spotify id: its open.spotify.com URL), else a YouTube Music search URL), **CSV** (UTF-8 BOM, CRLF, one column per field; cells starting with
   `= + - @` get a `'` so spreadsheets don't run them), **XSPF**, or **ShadeTube JSON** (`"shadetube.playlist"` v1,
   every field, round-trips exactly). A toast offers "Dosyayı göster".
 - **Import** ("İçe aktar" in the Library header, the sidebar "+" menu, the palette's "Çalma listesi içe aktar", a
@@ -1276,16 +1223,16 @@ history (`ListenStats`: this PC's plays and the imported Spotify history, stream
   through YoutubeExplode, at most 5 000). Every row becomes a song with the best id it names (Spotify, MusicBrainz,
   `yt:<video>` with that video pinned as its source, a local file read through the local library's tag reader and
   remembered like a dropped file, else `import:<hash>` matched by name like the history import); songs named only by
-  an id get their title from Spotify / YouTube / MusicBrainz (at most 300 lookups); Deezer, Apple Music and TIDAL lists are
+  an id get their title from YouTube / MusicBrainz (at most 300 lookups); Deezer, Apple Music and TIDAL lists are
   read and their songs matched in the active catalog first (3.60). A preview names the playlist and
   counts the songs, local files, videos and the rows that name no song (the first 6 with their line numbers); "İçe
-  aktar" creates a **local** playlist and opens it. Logged in, "Spotify'da da oluştur" also creates a Spotify playlist
-  with the songs that have Spotify ids (100 per request). Reading and resolving run on a worker (`collections_test`
+  aktar" creates a **local** playlist and opens it. A Spotify library as a whole comes over through Spotify's data
+  export instead (3.5). Reading and resolving run on a worker (`collections_test`
   times 10 000 songs per format: about 0.25 - 1.2 s written and read back in a Debug build).
 
 ### 3.22 Library views, sort and filter
 
-`app/LibrarySort` (standalone, pure: sort keys, folders, filter, the "played" record; `library_test`) and
+`app/LibrarySort` (standalone, pure: sort keys, filter, the "played" record; `library_test`) and
 `app/LibraryView` (the grid / list widget, the player hook); the page is `LibraryPage` in `BrowsePages.cpp`.
 
 - **Views**: *Izgara* (the MediaCard look) or *Liste* (64 DIP rows, 48 DIP covers, "Çalma listesi · owner · n şarkı" /
@@ -1297,18 +1244,15 @@ history (`ListenStats`: this PC's plays and the imported Spotify history, stream
   Per tab in `Settings.libraryView` / `librarySort` (`playlists` / `albums` / `artists`).
 - **Sorts** (pinned items always first): *Son çalınanlar* — the latest of "played here" (`library-recents.json`: the
   player context `playlist:<id>` / `album:<id>` / `artist:<id>` / `liked` when one of its songs starts; for albums and
-  artists also their newest stream in `ListenStats`, imported Spotify history included), Spotify's `playedAt` and the
-  added time; local playlists also count the last song added. A Spotify snapshot without `playedAt` counts only the
-  plays here (an added date says nothing about plays on other devices). *Son eklenenler* — libraryV3 `addedAt`, a local
-  playlist's creation. *Alfabetik* — the UI locale's collation (Windows NLS, case-insensitive, digits as numbers).
+  artists also their newest stream in `ListenStats`, imported histories included) and the added time; local
+  playlists also count the last song added. *Son eklenenler* — the time it was saved, a local playlist's creation.
+  *Alfabetik* — the UI locale's collation (Windows NLS, case-insensitive, digits as numbers).
   *Oluşturan* (playlists: owner) / *Sanatçı* (albums: first artist, then release date). Missing values sort after the
-  known ones in source order (libraryV3's order logged in, the stored order of local lists: newest first), so local
+  known ones in source order (the stored order of local lists: newest first), so local
   albums / artists under *Son eklenenler* keep their saved order. Ties keep the source order. *Geçmiş* keeps its natural
   order (newest first) and only filters. The page freezes the "played" data when it is built, so what plays meanwhile
   doesn't move rows under the pointer.
-- **Folders**: under the time sorts a folder sits where its first playlist in that order would be (empty folders last);
-  under *Alfabetik* / *Oluşturan* folders come first, alphabetically.
-- **Filter** ("Kitaplıkta ara"): everything under the shown folder (folders too), ranked by `shortcuts::fuzzyScore`
+- **Filter** ("Kitaplıkta ara"): everything on the tab, ranked by `shortcuts::fuzzyScore`
   (accent / case / I-ı insensitive; one or two letters only at word starts; a creator match counts less), ties in the
   sort's order. Ctrl+F stays the global "Ara" shortcut. Timing (`library_test`, 10 000 items, Debug): model 3 ms,
   time sorts 3 ms, alphabetical 31 ms (collation keys made once), a filter 20–70 ms.
@@ -1353,7 +1297,7 @@ responses, SSE framing), `RemoteAuth` (pairing secret, device tokens, throttle),
   `/api/i18n` (`tr()` on the UI thread). Tabs: Now playing (cover, title, artist / album links, seek, lyrics line,
   shuffle / previous / play / next / repeat, like, volume), Queue (tap to play, remove), Search (`source::search` +
   the library's playlists matched with `shortcuts::fuzzyScore`; songs / albums / playlists / artists), Library;
-  albums, playlists (Spotify pages: up to 300 songs) and artists open over the tab (`#album=<id>`… in the address, so
+  albums, playlists and artists open over the tab (`#album=<id>`… in the address, so
   back and reload work). A song's menu: play, play next, add to queue, go to album / artist.
 - **Live state**: Server-Sent Events read with `fetch` (the token stays in a header): `state` (track, status,
   position, shuffle / repeat, like, volume, the app's accent as both themes show it), `queue` (the playing slot and
@@ -1398,7 +1342,7 @@ responses, SSE framing), `RemoteAuth` (pairing secret, device tokens, throttle),
 
 ### 3.24 Listen together (Jam)
 
-"Birlikte dinle": friends hear the same song at the same moment, without a Spotify account and without a server of
+"Birlikte dinle": friends hear the same song at the same moment, without an account and without a server of
 ours. Standalone core (`app/Jam*`, `jam_test`): `JamMqtt` (MQTT 3.1.1 codec + client), `JamCrypto` (CNG), `JamInvite`
 (invite links, topics, the URL protocol key), `JamProtocol` (envelopes, replay windows, the session state, requests,
 the invite hand-off), `JamSync` (clock estimator, guest reconciliation). App side: `app/Together` (the session on the
@@ -1463,8 +1407,8 @@ UI thread, player hooks, palette commands) and `app/TogetherPanel.cpp` (side pan
   `--open-link` and the `shadetube:` URL protocol: `HKCU\Software\Classes\shadetube` → `"<exe>" --open-link "%1"`,
   written at startup for the real profile only (sandbox profiles leave it alone unless `SHADETUBE_PROTOCOL_KEY` names
   a test key) and removed by the uninstaller; a second launch hands the link to the running instance as `WM_COPYDATA`.
-  Ayarlar › Birlikte dinle (`settings:jam`): the display name (`Settings::jamName`; default: the Spotify display name,
-  else the Windows user's first name) and the own broker (`Settings::jamBroker`).
+  Ayarlar › Birlikte dinle (`settings:jam`): the display name (`Settings::jamName`; default: the Windows user's first
+  name) and the own broker (`Settings::jamBroker`).
 - **Measured** (two sandbox instances on one PC, EMQX, Debug): ~0.7-1.3 s to connect, guest requests reach the host in
   ~100-250 ms, clock offset within a few ms, drift after the first correction +20 .. +50 ms (-110 ms after a resume).
 
@@ -1502,10 +1446,11 @@ UI thread, player hooks, palette commands) and `app/TogetherPanel.cpp` (side pan
 rows come from `SettingsWidgets.h` (`SettingRow`, `settingsToggle`, `Segmented`, `settingsSubheading`) and from the
 feature files' `build*Rows()` hooks.
 
-- **Cards** (`SettingsCard`), in page order with their ids: Spotify hesabı `spotify`, Bağlantılar `connections`,
-  Oynatma `playback`, Ses `audio`, Görünüm `appearance`, Pencere ve sistem `window`, Klavye kısayolları `keyboard`,
-  İndirme ve çevrimdışı `downloads`, Yerel müzik `local`, Kitaplık ve depolama `storage`, Telefondan kumanda `remote`,
-  Birlikte dinle `jam`, Kara liste `blocklist`, Hakkında `about`. A card is a `bg.raised` surface (radius
+- **Cards** (`SettingsCard`), in page order with their ids: Katalog `catalog` (the open catalog, YouTube Music or
+  MusicBrainz, and "Spotify kitaplığını içe aktar", 3.5), Bağlantılar `connections`, Oynatma `playback`, Şarkı sözleri
+  `lyrics`, Ses `audio`, Görünüm `appearance`, Pencere ve sistem `window`, Klavye kısayolları `keyboard`, İndirme ve
+  çevrimdışı `downloads`, Yerel müzik `local`, Kitaplık ve depolama `storage`, Telefondan kumanda `remote`, Birlikte
+  dinle `jam`, İçerik filtreleri `filters`, Kara liste `blocklist`, Hakkında `about`. A card is a `bg.raised` surface (radius
   `radiusSurface`, `hairline.default` border); its header (icon tile, title, one-line summary, chevron) is one Tab
   stop that opens / closes it on click, Enter or Space. The height eases over `motion::medium` (instant with
   *Hareketi azalt*): it starts with `ScrollView::contentChanged()`, then the card re-measures itself every frame
@@ -1547,10 +1492,10 @@ feature files' `build*Rows()` hooks.
 - **Width** (`app/Shell`): `SidebarEdge` is a 6 DIP strip centered on the sidebar's hairline (above the sidebar and the
   page, `IDC_SIZEWE`); hover lights the hairline in the accent, a drag resizes live (`Shell::dragSidebar`), a double
   click goes back to 240 DIPs. The expanded width is 200-420 DIPs and never leaves the page less than 400 DIPs (a narrow
-  window, or the queue / friend / jam panel open, shows it narrower without changing the saved value).
+  window, or the queue / jam panel open, shows it narrower without changing the saved value).
   `Settings.sidebarWidth` (DIPs) and `sidebarCollapsed` are written when a drag ends or the mode changes. The edge is
   not a drop target and the playlist rows end 8 DIPs before it, so song drags onto playlists are unaffected. Now
-  Playing and the connect screen hide it with the sidebar.
+  Playing and the welcome screen hide it with the sidebar.
 - **Icon rail**: a drag below 150 DIPs snaps the sidebar into a 72 DIP rail (from the rail, past 160 DIPs expands it
   again: the gap keeps it from flickering); Ctrl+B (`toggle-sidebar`, *Ayarlar › Klavye*) toggles it. A drag that ends
   in the rail keeps the width it started with for the next expand. The collapse animates the width (`Shell::railAnim_`,
@@ -1577,18 +1522,18 @@ feature files' `build*Rows()` hooks.
   at most every 400 ms and only when the color changed; replaced icons are destroyed (`winshell_test` checks for
   leaked handles). The exe's icon (Explorer, pinned shortcuts) stays the static `assets/app.ico`; a pinned taskbar
   button may show the shortcut's icon instead of the window's. The mini player is a tool window without an icon.
-- **Side panels** (the queue, the friend activity, *Birlikte dinle*; 0.11.0 polish): one header: the title
+- **Side panels** (the queue, *Birlikte dinle*; 0.11.0 polish): one header: the title
   (`type::title`) at 20 DIP, 36 high, 20 DIP padding; 32 DIP icon buttons 4 apart at y 22 ending 20 DIP from the
   right edge: the panel's actions, then *Kapat* last (the queue had no close button and its two actions sat 6 DIP
-  further right). The toggle that opens a panel is lit while it is open (the player bar's queue button now too, like
-  the title bar's friend button). Opening: the page takes its new width at once and the panel fades in sliding 16 DIP
+  further right). The toggle that opens a panel is lit while it is open (the player bar's queue button too). Opening: the page takes its new width at once and the panel fades in sliding 16 DIP
   from the right (240 ms, decelerate); closing: it fades out drifting 8 DIP right over the widened page (140 ms,
   accelerate; `Shell::paintSidePanel`, the closed panel painted hidden over a `fillSurface`); none with Hareketi
   azalt or Windows' animation effects off. Switching panels or opening Now Playing doesn't animate them.
 - **Title bar**: in Now Playing the "ŞİMDİ ÇALIYOR · <kaynak>" label starts 16 DIP after *Küçült*, whatever its
-  language ("Einklappen" and "Свернуть" ran into it). Without Spotify the account chip's menu also picks the open
-  catalog (YouTube Music / MusicBrainz, checked), as Ayarlar › Spotify hesabı does.
-- **Connect screen**: two columns that never overlap at any window size or zoom (margins and gap follow the width,
+  language ("Einklappen" and "Свернуть" ran into it). The catalog chip's menu (`app/Accounts`) picks the open
+  catalog (YouTube Music / MusicBrainz, checked), as Ayarlar › Katalog does, and offers "Spotify kitaplığını içe
+  aktar…" (3.5).
+- **Welcome screen** (`app/ConnectScreen`): two columns that never overlap at any window size or zoom (margins and gap follow the width,
   the hero 55 %); the hero takes the largest display size (64 → 36) at which both lines fit; steps wrap to three
   lines; the content is centered vertically, and on short windows (150 % zoom) the brand lockup gives way, since the
   title bar names the app. At 960 DIP and 150 % the hero used to run into the steps.
@@ -1625,7 +1570,7 @@ time of the event.
   `scrollTo(y, false)`). The history keeps where a glide in flight was heading (`ScrollPage::scrollOffset()` = target).
 - **Reduce motion** ("Hareketi azalt"): every move lands at once.
 - **Surfaces**: `ScrollView` (every page, the sidebar list, Jam panel, podcasts / radio dialogs), the queue panel, the
-  friend activity panel, the command palette list, Now Playing's and the full-screen lyrics. The equalizer's wheel adds
+  the command palette list, Now Playing's and the full-screen lyrics. The equalizer's wheel adds
   touchpad deltas up to a notch before it steps 0.5 dB.
 - **Consumers**: `revealRect` / `scrollIntoView` use the target, sticky headers read the offset in `paint()`, lazy
   loading (`TrackTable::onNearEnd`) is driven by what is painted, `onScroll` fires with the offset on every frame it
@@ -1728,8 +1673,8 @@ Press and hold a song (or a card's cover) to hear about 20 s of it without touch
   (Alt+Tab) stops the preview; Esc's release is still swallowed. A menu / key preview runs until the limit, Esc, the key
   or its menu item again, or a playback command.
 - **Collections**: an album (`source::album`: its most listened song when ListenBrainz counts came with it, else the
-  first), an artist (the first of its top songs), a Spotify playlist / Liked Songs (`Api::playlistTracks`, first 20
-  rows), a local playlist / Liked Songs logged out (the library). Songs found are cached for the run.
+  first), an artist (the first of its top songs), a YouTube Music playlist (`ytm::playlist`), a local playlist /
+  Liked Songs (the library). Songs found are cached for the run.
 - **Session** (`preview::Session`, times passed in): Idle → Looking (a collection) → Resolving → Playing, or a Hint:
   the song already plays ("Şu an bu şarkı çalıyor", nothing starts), nothing to preview, it failed. The limit
   (`kLimitMs` 20 s) counts from the first sound; no sound within 12 s gives up; a hint stays until the release (hold)
@@ -1816,7 +1761,7 @@ to, Push / Back / Forward / Replace).
   "liked" or "smart:<id>", and where it was). Back from that page to that route flies the header's cover to the
   `CoverSource` on the rebuilt page that shows the same key, nearest to where it was and at least half on screen;
   Forward through the history does it again from that card. The card has to be there at the first frame (pages built
-  synchronously: the Library, the logged-in Home, local lists...).
+  synchronously: the Library, local lists...).
 - **Degrades to the plain transition** when the page opened has no header cover (an artist page, Settings...), the
   card's image is not loaded, or nothing on the page matches; this is decided at the first frame, before anything has
   been hidden.
@@ -1885,14 +1830,14 @@ The page entries used to take most of a short sidebar: at 1280 × 688 DIPs (1920
 under three rows. `app/Shell` (`Sidebar::layout`) now budgets the height, top to bottom:
 
 - **Main pages** Ana Sayfa, Ara, Kitaplık; the **"DAHA FAZLA" group** (`NavGroup` header, then İndirilenler, Yerel
-  dosyalar, Radyo, Podcastler, Yeni çıkanlar (Spotify only), İstatistikler); the "Çalma listeleri" label with "+"; the
+  dosyalar, Radyo, Podcastler, Sesli kitaplar, İstatistikler); the "Çalma listeleri" label with "+"; the
   playlist list; Ayarlar pinned at the bottom. The entries live in their own `ScrollView` (`nav_`, content `NavBox`).
 - **Group header**: a mono section label like "ÇALMA LİSTELERİ" with a chevron that turns as it opens. Click, Enter or
   Space toggle it, Right opens, Left folds; the `sidebar-more` action (palette, bindable, no default key) too. The
   animation unrolls / rolls up the entries (`motion::medium`; each folding slot clipped to its share and faded; instant
   with reduce motion); once settled the folded entries are hidden, so they leave the Tab order (keyboard focus on one
   moves to the header). Folded, the **current page stays visible** under the header when it is one of them, and an
-  accent dot after the label says a folded page has news (podcast episodes, unseen new releases; the count pills of
+  accent dot after the label says a folded page has news (podcast episodes; the count pills of
   visible entries are unchanged, `NavBox::paintBadge`). In the icon rail the header is a centered chevron (tooltip
   "Daha fazla göster" / "Daha az göster").
 - **State**: `Settings::sidebarMore` (`"sidebarMore"`: 1 open, 0 folded, -1 automatic, the default). Automatic opens the
@@ -1906,25 +1851,22 @@ under three rows. `app/Shell` (`Sidebar::layout`) now budgets the height, top to
 - Measured with 18 playlists: 1280 × 688 DIPs, automatic: folded, 9 rows (before: 2.8); open: tight metrics, 5 rows.
   1440 × 860: folded, 12 rows; 1440 × 900 (the default window): open. Zoom 150 % on a 1440 × 780 window (960 × 520
   DIPs): tight, the current page kept under the folded header, 5 rows.
-- Unchanged: the resizable width and the rail (3.27), folders, pinned items, drag and drop onto the rows (the list and
+- Unchanged: the resizable width and the rail (3.27), pinned items, drag and drop onto the rows (the list and
   `rowAt` are the same), the edge's hit strip.
 
 ### 3.34 Home page
 
 `app/HomePage.cpp` (what is shown, resolving player contexts) on `app/HomeWidgets` (namespace `home`: the widgets).
 
-- **Order**: greeting, hero, quick-access grid, then shelves. Logged in: Yeni çıkanlar (followed artists), Spotify's
-  personalized shelves (two skeleton shelves while `ShelfCache`'s first fetch runs, dropped when it fails), Senin için
-  listeler, Son çalınanlar, Çalma listelerin, Kaydettiğin albümler, Takip ettiğin sanatçılar (the last three link to
-  their Kitaplık tab). Logged out: Son çalınanlar (→ Kitaplık › Geçmiş), Senin için listeler, Çalma listelerin, then the
-  open catalog in a sub-column that loads behind two skeleton shelves (the rest of the page shows at once; a failure
-  puts the retry panel only there): Bu hafta popüler tiles + Yeni çıkanlar list (stacked under 760 DIPs), Sana özel,
-  Popüler sanatçılar, Öne çıkan albümler. The library's first load (logged in) shows the greeting over `TopSkeleton` +
-  two `ShelfSkeleton`s.
+- **Order**: greeting, hero, quick-access grid, then shelves: Yakında (announced releases of the artists played most
+  and followed, 3.75), Son çalınanlar (→ Kitaplık › Geçmiş), Senin için listeler, Çalma listelerin, then the open
+  catalog in a sub-column that loads behind two skeleton shelves (the rest of the page shows at once; a failure puts
+  the retry panel only there): on MusicBrainz Bu hafta popüler tiles + Yeni çıkanlar list (stacked under 760 DIPs),
+  Sana özel, Popüler sanatçılar, Öne çıkan albümler; on YouTube Music its home shelves and Sana özel (3.56).
 - **Greeting** (`home::Greeting`): `greeting()`'s two parts on one line (800 + 300) when they fit beside the date / count
   column, else on two; 56 / 44 / 36 DIPs by page width; the mono lines at the right (≥ 900 DIPs) or under it.
 - **Hero** (`home::Hero`, source `heroItem()`): what the player has (playing or paused, so the restored session too):
-  its context resolved from what the app holds (Spotify snapshot or local library; albums / artists also from the
+  its context resolved from what the app holds (the local library; albums / artists also from the
   history; smart lists with their generated cover), a station (its logo), a podcast episode (progress live from the
   player, "N DK KALDI"), else the track itself (opens Now Playing); "ŞİMDİ ÇALIYOR" / "KALDIĞIN YERDEN DEVAM ET"
   follows play / pause and the button pauses / resumes. Nothing loaded: the newest resolvable context of
@@ -1935,9 +1877,10 @@ under three rows. `app/Shell` (`Sidebar::layout`) now budgets the height, top to
   (`ImageCache::accentOf`, 34 % dark / 22 % light fading out at 78 % of the width, faded in over `motion::slow` once the
   cover is decoded), a hairline (strong on hover), the cover, the label, the title (`displayS` 40 / 30 / 24, two lines),
   the subtitle and the accent `PlayButton`; 216 / 176 / 148 DIPs tall at ≥ 720 / ≥ 480 / narrower. An empty profile
-  gets `home::Welcome` in its place: a short invitation and Ara, Spotify ile bağlan (logged out), Yerel dosyalar, Radyo.
-- **Quick access** (`home::QuickGrid`, `quickItems()`): Liked Songs (logged in, or when it has songs), Spotify's pinned
-  playlists, the newest library recents, then the library's playlists; the hero's own context is left out; fewer than
+  gets `home::Welcome` in its place: a short invitation and Ara, Spotify kitaplığını içe aktar… (3.5), Yerel dosyalar,
+  Radyo.
+- **Quick access** (`home::QuickGrid`, `quickItems()`): Liked Songs (when it has songs), the newest library recents,
+  then the library's playlists; the hero's own context is left out; fewer than
   four leaves room for pages (Radyo, Podcastler, Yerel dosyalar, İndirilenler). 4 / 3 / 2 columns at ≥ 880 / ≥ 600 DIPs,
   two rows (three with two columns); tiles 56 DIPs (Sıkı density 48) with a hairline outline and the artwork flush left;
   hover: `overlay.hover` + a 28 DIP accent play button; the playing collection shows the equalizer; Enter opens,
@@ -1950,9 +1893,8 @@ under three rows. `app/Shell` (`Sidebar::layout`) now budgets the height, top to
   wheel through `SmoothScroll` (3.28; a plain wheel scrolls the page), the round 36 DIP arrows on the page edges that
   appear while the pointer is over the shelf and there is more that way (a page of whole cards per click, landing on a
   column), and keyboard focus (`revealRect`). After a glide the hover is refreshed. `smart::addSection(c, makeRow)` and
-  `addNewReleasesShelf(c, makeRow)` take the row factory so those sections become shelves.
-- **Dev**: `SHADETUBE_SPOTIFY_DEMO` with a `home.json` (Spotify's raw home answer, `tests/spotify/fixtures`) also gives
-  the logged-out Home the personalized shelves; `SHADETUBE_HOME_DEMO` (5.4) scrolls the page / a shelf for screenshots.
+  `addUpcomingShelf(c, makeRow)` take the row factory so those sections become shelves.
+- **Dev**: `SHADETUBE_HOME_DEMO` (5.4) scrolls the page / a shelf for screenshots.
 ### 3.35 Theme studio (presets, custom themes, accent, corners, UI font)
 
 `gfx/ThemeSpec` (themes as data, standalone), `app/ThemeStore` (built-in + the user's themes, standalone),
@@ -2179,8 +2121,8 @@ zoom badge use the same surface without the backdrop.
     hint style; `commands::keyTip(label, action)` makes `"Label\t@action"`, which the Window resolves when the tooltip
     shows (`ui::Window::setTooltipHintResolver`, installed by App: the current binding, so a rebound key is right at
     once; none = the label alone). Every chrome icon button whose action has a key names it: the player bar, Now
-    Playing, the mini player (its mode button names the next mode's key), the title bar's Geri / İleri / friend
-    activity, the full-screen lyrics' timing buttons; *Kapat* of the full-screen lyrics and the year in review says
+    Playing, the mini player (its mode button names the next mode's key), the title bar's Geri / İleri, the
+    full-screen lyrics' timing buttons; *Kapat* of the full-screen lyrics and the year in review says
     Esc. A painted link whose text is on screen ("Yanlış eşleşme?", "Yanlış sözler mi?") gets no tooltip.
   - *Focus*: the Window's 2 px accent ring only (3.3); its shape follows the control (pill buttons, circles, the
     queue's cursor row, a painted link's proxy rect). Tab order follows reading order: Now Playing goes title bar →
@@ -2342,7 +2284,7 @@ the tray's jump list task, `Ctrl+Shift+M` or a mode key; it hides the main windo
   and two lyrics lines. All of them use the player bar's thin outline icons and outline play button (3.29), its
   track-change slide (`TrackSwap`, `FadingArt`; the square cross-fades its cover in place) and the faint accent wash.
 - **Lyrics** (Wide only, fetched only while it is on and kept for the track): `lyricsQueryFor` + `lyrics::fetch` on a
-  worker (the track's own `.lrc` / tags, LRCLIB, Spotify; 3.16), on the song's clock (`lyricsClockMs`: SponsorBlock
+  worker (the track's own `.lrc` / tags, then the online sources; 3.16), on the song's clock (`lyricsClockMs`: SponsorBlock
   segments and the per-track offset) with Now Playing's 150 ms lookahead. The line being sung (B 15/600,
   `fg.primary`) over the next one (13, `fg.tertiary`); at a line change the sung line moves up and fades while the next
   rises into its place, grows into the sung line's style and brightens, and the one after it fades in (`motion::slow`,
@@ -2452,7 +2394,7 @@ lyrics), the queue panel of `app/Shell.cpp` embedded in a tab. Tested by `nowpla
   after 350 ms of loading (a cached / local file answers before it would flash); arriving lyrics fade in (420 ms),
   already scrolled to the active line; lines fade out towards the area's edges by their own alpha (no layer). A new
   sung line grows from the small style into the big one while the previous one shrinks back (3.62).
-- **Hakkında**: a song shows the track's own album and artist at once; with catalog ids (Spotify URIs, MBIDs)
+- **Hakkında**: a song shows the track's own album and artist at once; with catalog ids (YouTube Music ids, MBIDs)
   `source::album` and `source::artistPage` run on a worker (Normal priority, once per track, only while the tab is
   open) and add the album's kind · year, track count · label and the artist's kind · country · start year · genre,
   ListenBrainz listens (or the disambiguation), up to 8 similar artists as outlined pills; links "Albüme git" /
@@ -2768,20 +2710,10 @@ page, never shown as an empty box.
 `latest`, `pick` (`ArtistPick`: a `CardItem` + comment), `banner`, `gallery`, `bio` / `bioSource` / `bioUrl`,
 `monthlyListeners`, `followers`, `worldRank`, `topCities`, `links` (`ArtistLink {kind, url}`), `verified`.
 
-- Spotify: `Api::parseArtistOverview` (static, `spotify_test` with `fixtures/artist_page.json`) reads the whole
-  `queryArtistOverview` answer: the header image (`headerImage.data.sources`, sizes as `maxWidth` / `maxHeight`), the
-  gallery, verified (`onPlatformReputationTrait`), the stats and top cities, the biography (HTML tags and entities out,
-  one paragraph per line), external links (http(s) only, kinds lower-cased), the pinned item (album / playlist / artist /
-  track; concerts skipped), top tracks, `popularReleasesAlbums`, the grouped `albums` / `singles` / `compilations`
-  (`items[].releases.items[]`, newest first) with full dates and the catalog's kinds (`Album` / `Single` / `EP` /
-  `Compilation`; they were Spotify's upper-case types before), `latest`, related artists, `appearsOn` and the featuring /
-  discovered-on playlists (error entries and duplicates dropped). `artist.listenCount` keeps the monthly listeners for
-  older readers. The overview gives only the first 10 releases of a group (20 appears-on): their `totalCount` goes to
-  `albumsTotal` / `singlesTotal` / `otherTotal` / `appearsOnTotal`, and `source::artistReleases(api, id, ReleaseGroup)`
-  -> `Api::artistReleases` pages the whole group (`queryArtistDiscographyAlbums` / `Singles` / `Compilations`, one
-  document, `{uri, offset, limit: 50, order: "DATE_DESC"}`; `queryArtistAppearsOn`, `{uri, offset, limit}`; at most
-  300; the first edition of each release; hashes from the web player's `xpui-routes-artist` chunk in the built-in
-  table). The page asks for it when "Tümünü gör" opens such a group (placeholders where the rest will be).
+- YouTube Music: `ytm::artistPage` (3.56): top songs (the first 20 by popularity), the albums and singles & EPs the
+  page shows (`ytm::artistReleases` reads the whole group from the artist's discography page when "Tümünü gör" opens
+  it), appears on, fans also like, featured playlists, the banner, monthly audience, subscribers and the description
+  (Wikipedia's summary, credited, or the artist's own).
 - MusicBrainz: `links` from the lookup's url-rels (`detail::parseArtistLinks`: the homepage and Instagram, X / Twitter,
   Facebook, YouTube, TikTok, SoundCloud, Bandcamp; current relations only, one per kind, at most 8), the biography from
   Wikipedia: the Wikidata entity (fetched once for its photo anyway) also caches its article titles (`wikidata-sitelinks
@@ -2793,10 +2725,10 @@ page, never shown as an empty box.
 
 - **Hero** (`ArtistHero`, a `HeroHeader`, 3.38): a wide header image runs across the page under the name (bg.base left
   under the text: 88 % dark / 93 % light, faded further on pages under 900 DIP), else the photo at the right as before,
-  else the accent rings; parallax and the collapse are unchanged. The mono line is "✓ DOĞRULANMIŞ SANATÇI" (Spotify) or
-  type · country · year · genre; under the name monthly listeners · followers (Spotify) or ListenBrainz listens. Actions:
+  else the accent rings; parallax and the collapse are unchanged. The mono line is type · country · year · genre;
+  under the name monthly listeners · followers (YouTube Music) or ListenBrainz listens. Actions:
   play (accent 56), shuffle (`shuffle-thin` outline; the bar mirrors it, so artist bars now have one too), Takip et
-  (pill, a check while following), radio (outline icon, Spotify artists with a session), more (queue the popular songs,
+  (pill, a check while following), radio (outline icon, YouTube Music artists, 3.6), more (queue the popular songs,
   copy the link, block) and, while the artist is on the kara liste, an "Engelli" pill that lifts it. `artist:<id>#play`
   starts the popular songs once loaded (the top result's and cards' play buttons).
 - **Popular** (`PopularBlock`): five rows of the shared `TrackTable`; "Daha fazla göster" unrolls up to ten (the clip
@@ -2810,7 +2742,7 @@ page, never shown as an empty box.
   order for the popular releases; `browse::sortReleases`: partial dates sort before precise ones of the same period,
   undated last, names in the user's locale with digits as numbers). A new group or order fades the cards in
   (`FadeColumn`, `motion::normal`).
-- Then "Hayranları bunları da dinliyor" (circle cards), "Öne çıktığı çalma listeleri" (Spotify), and **Hakkında**
+- Then "Hayranları bunları da dinliyor" (circle cards), "Öne çıktığı çalma listeleri" (YouTube Music), and **Hakkında**
   (`AboutCard`): a gallery photo when there is one (the hero already shows the avatar), the numbers (monthly listeners,
   followers, world rank; or ListenBrainz listens, founded / born, country), the biography clamped to five lines that fade
   into the card ("Devamını göster" unrolls the rest over `motion::medium`), the five cities that listen most, genres as
@@ -2832,8 +2764,7 @@ page, never shown as an empty box.
   card (`TopResultCard`) is a raised card with a gradient of the artwork's color, the artwork (round for artists), the
   name in display type, a hairline kind pill and line, and the accent play button rising in on hover / focus.
   MusicBrainz search hits carry no photos: the top artist's comes from its lookup (`mb::artist`, MBIDs only).
-- **Type-ahead**: 220 ms after the last key with a Spotify session, 380 ms on MusicBrainz (one request a second, a search
-  is three). The request in flight is cancelled (`CancellationTokenSource` into `source::search`) and its continuation
+- **Type-ahead**: 380 ms after the last key (MusicBrainz allows one request a second, a search is three). The request in flight is cancelled (`CancellationTokenSource` into `source::search`) and its continuation
   dropped (`searchLife_`). While the next results load the shown ones stay, dimmed to 55 % (`FadeColumn`, 240 ms), and
   an indeterminate accent line runs along the header's edge (fading in after 150 ms; a still line with reduce motion);
   the new results come up from that opacity. The first results show placeholders in their shape (`TopRowSkeleton` + a
@@ -2846,8 +2777,8 @@ page, never shown as an empty box.
   box (text selected). Enter plays a song / opens anything else, Shift+Enter plays the top result. Ctrl+Tab /
   Ctrl+Shift+Tab cycle the tabs from anywhere on the page.
 - **Empty box**: "Son aramalar" as cards (`RecentCard`: artwork or the search glyph, name, kind · artists, "×" or Delete
-  removes, "Temizle" clears) in 4 / 3 / 2 / 1 columns, then the genre tiles (Spotify: a search for the genre's name;
-  logged out: the MusicBrainz tag search as before). Recent searches (`browse::RecentSearches`,
+  removes, "Temizle" clears) in 4 / 3 / 2 / 1 columns, then the genre tiles (MusicBrainz: a tag search; YouTube
+  Music: its own moods & genres). Recent searches (`browse::RecentSearches`,
   `recent-searches.json` v2: `{k, id, t, s, img, track}`; v1's plain queries are read): a query sent with Enter, and
   what is opened / played from the results (the item, not the query), newest first, 12 at most; kinds this build cannot
   open are kept but not shown.
@@ -2856,12 +2787,9 @@ page, never shown as an empty box.
 **Cost**: both pages hold no bitmaps of their own (artwork through `ImageCache` at the painted size; 3.2) and are
 destroyed on navigation. Idle (Debug, 1440 × 900 DIP at 175 %, 10 s after loading): artist page 0 ms CPU; search
 results 47 ms and the empty view ~80 ms in 10 s (the focused box's caret). `SHADETUBE_SCROLL_DEMO=notch,touch,keys`
-(Debug): MusicBrainz artist page 313 frames, frame CPU median 2.7 / max 6.9 ms; a full Spotify artist page median 2.9,
-p90 10 ms, the heavy frames on first view of a shelf of new covers (bitmap uploads). The About card fades its
+(Debug): MusicBrainz artist page 313 frames, frame CPU median 2.7 / max 6.9 ms; a full artist page with a header
+image, a gallery and every shelf median 2.9, p90 10 ms, the heavy frames on first view of a shelf of new covers (bitmap uploads). The About card fades its
 biography with a gradient over its opaque fill instead of a layer (14 -> 7 ms frames there).
-
-**Dev**: `SHADETUBE_SPOTIFY_DEMO=<folder>` with an `artist.json` (a raw `queryArtistOverview` answer) shows it for any
-`artist:spotify:artist:<id>` route without a session (5.4).
 ### 3.45 Song cache
 
 `player/AudioCache` keeps the streams of played songs on disk (`cache\audio`), so a song heard before starts from the
@@ -2925,23 +2853,14 @@ with the track.
 Two features around Now Playing: who made the song, and a way out when the automatic lyrics are wrong. Tested by
 `credits_test` and `lyrics_test` (5.2).
 
-**Song credits** (`catalog/Credits`, `spotify/SpotifyApi`, `musicbrainz/{MusicBrainz,Parse}`, `app/Credits`,
+**Song credits** (`catalog/Credits`, `musicbrainz/{MusicBrainz,Parse}`, `app/Credits`,
 `app/CreditsUi`):
 
 - **Model** (`catalog::Credits`): five groups (performers, writers, producers, engineers, others), each a list of
-  people with their roles and an artist id when they have a page (a `spotify:artist:` URI or an MBID), plus the
+  people with their roles and an artist id when they have a page (an MBID), plus the
   sources (labels / distributors) and the provider. `Credits::add` folds a role (`canonicalRole`: "Songwriter" →
   "writer", "Mix" → "mixing engineer", ...), puts it in its group (`roleGroup`; unknown roles go by the source's own
   group title, else Other) and merges one person's roles per group (same name, ASCII case ignored).
-- **Spotify** (`Api::trackCredits`): what the web player's "Credits" dialog asks, the persisted Pathfinder query
-  `queryTrackCreditsGroupedModal` `{trackUri, contributorsLimit: 100, contributorsOffset: 0}` →
-  `trackUnion.creditsTrait.contributors.items[{name, role, roleGroup{name}, uri | reference.uri}]` and
-  `creditsTrait.sources.items[{name}]` (`parseTrackCredits`). The op lives in a lazily loaded chunk
-  (`xpui-root-dialogs`): its built-in hash is in `HashRegistry`, and healing ranks dialog chunks first for "...Modal"
-  ops. When the query fails for another reason than 401 / 429, the older spclient
-  `track-credits-view/v0/experimental/<id>/credits` is asked (`parseLegacyCredits`: `roleCredits[{roleTitle,
-  artists[{uri, name, subroles}]}]`, `sourceNames`). Only `spotify:artist:` URIs become links (`spotify:creator:` and
-  external URLs do not).
 - **MusicBrainz** (`mb::recordingCredits`): one lookup with `inc=artist-credits+artist-rels+work-rels+work-level-rels+
   label-rels`. The artist credit gives the main artists; recording relationships give instrument / vocal / performer
   (the instrument names as roles, modifiers such as "guest" dropped), producer (co / executive / additional),
@@ -2952,9 +2871,10 @@ Two features around Now Playing: who made the song, and a way out when the autom
   and artist within 10 s of the song's length (2 s / 5 s / 10 s tiers, then the recording on most releases, the
   closest, the score), and the first of up to three candidates whose relationships add anybody beyond the artist
   credit wins (MusicBrainz has many duplicate recordings without relationships).
-- **Chain and cache** (`app/Credits`, standalone): Spotify for a `spotify:track:` while logged in, then MusicBrainz (an
-  MBID directly, else by title and artist; a song without an artist is not searched: a title alone finds someone
-  else's song). The first answer naming somebody wins. Answers are cached per track in memory (48 entries) and in
+- **Chain and cache** (`app/Credits`, standalone): MusicBrainz (an MBID directly, else by title and artist; a song
+  without an artist is not searched: a title alone finds someone else's song). The first answer naming somebody wins
+  (the chain takes more providers; MusicBrainz is the only one). An answer of Spotify's that an older version cached
+  reads as not cached, so MusicBrainz is asked. Answers are cached per track in memory (48 entries) and in
   `cache\credits\<id>.json` (30 days; "nobody known" 3 days, and only when every provider answered: a failed one is
   asked again). MusicBrainz' answer takes the label of the track's own album (a release group MBID, the cached album
   lookup) as its source when the recording names none.
@@ -2963,29 +2883,28 @@ Two features around Now Playing: who made the song, and a way out when the autom
   every group), each artist a link, "Tüm krediler" and "KAYNAK · <labels>". Nothing is fetched while Now Playing is
   closed. The "Krediler" item of a song's menu (`creditsMenuItem`, not for stations / episodes) and "Tüm krediler" open
   the dialog (`showCredits`, the overlay family's `ui::Dialog`): the groups with their people (an artist row is a Tab
-  stop: Enter or a click closes the dialog and opens the artist page), the sources and "BİLGİLER: SPOTIFY |
-  MUSICBRAINZ"; it fetches while open. Known roles are translated (`creditRoleLabel`), instruments are shown as the
+  stop: Enter or a click closes the dialog and opens the artist page), the sources and "BİLGİLER: MUSICBRAINZ"; it
+  fetches while open. Known roles are translated (`creditRoleLabel`), instruments are shown as the
   source names them.
 
 **Lyrics picker** (`lyrics/Lyrics`, `app/LyricsService`, `app/LyricsPicker`):
 
-- **Choice** (`lyrics::Choice`: Auto, an LRCLIB record id, Spotify, a file, None) is stored per track next to the
+- **Choice** (`lyrics::Choice`: Auto, an LRCLIB record id, a word-level source, a file, None) is stored per track next to the
   timing offset in `lyrics-offsets.json` (`Offsets::choice` / `setChoice`, a `"choices"` object beside `"offsets"`;
   older builds ignore it). A picked file is copied as UTF-8 into `lyrics\<track id>.lrc` next to it (`importFile`;
   at most 1 MB, it must hold plausible lyrics), deleted when the choice changes; a stored name with a path separator,
   ":" or ".." is ignored. `setLyricsChoice` stores it, resets the track's offset (it was tuned for the old lyrics) and
   tells the views (`onLyricsChoiceChanged`), which load the lyrics again.
 - **fetch()** honours `Query::choice` (set by `lyricsQueryFor`) before the chain: None = no lyrics; an LRCLIB record
-  from `cache\lyrics\lrclib-<id>.json` (written when it was picked, `rememberRecord`) or `GET /api/get/<id>`; Spotify's
-  lyrics through the query's fallback provider, cached as `<id>~spotify` ("none" is none); the file. A pick that can't
-  be had now (offline, the record or file gone, logged out) leaves it to the chain. Downloads' lyrics follow the pick
+  from `cache\lyrics\lrclib-<id>.json` (written when it was picked, `rememberRecord`) or `GET /api/get/<id>`; a
+  word-level source's pick from its cache (`rememberSourcePick`); the file. A pick that can't be had now (offline, the
+  record or file gone) leaves it to the chain; an older "Spotify" pick reads as Auto. Downloads' lyrics follow the pick
   too. The chain's cache entries now keep the LRCLIB record id (`"lid"`), so the picker can mark the record on screen.
 - **Dialog** (`showLyricsPicker`): a query field ("artist title", Enter searches again), LRCLIB's free-text search
   (`GET /api/search?q=`, junk records dropped) ranked by `rankHits` (within 5 s of the song first, synced before
   plain, then the closest), each row: "title — artist", album · length · the difference to the song ("Süre aynı",
   "+12 sn fark", in the warning color beyond 5 s), a SENKRONİZE / DÜZ METİN / ENSTRÜMANTAL tag (ŞU AN for the record
-  in use) and a two-line preview; rows are Tab stops (Enter picks). Below: "Spotify'ın sözleri" (a Spotify track
-  while logged in), "Dosyadan yükle…" (closes the dialog, then a posted `IFileOpenDialog` for .lrc / .txt and the copy
+  in use) and a two-line preview; rows are Tab stops (Enter picks). Below: "Dosyadan yükle…" (closes the dialog, then a posted `IFileOpenDialog` for .lrc / .txt and the copy
   on a worker) and "Söz yok"; in the footer "Otomatik seçime dön" while a pick is stored. The word-level sources
   switched on are searched beside LRCLIB and listed above it (3.81).
 - **Entry points**: Now Playing's lyrics header ("Yanlış sözler mi?" after the label, which gives way on a short row;
@@ -3028,7 +2947,7 @@ Dev: `SHADETUBE_OVERLAY_DEMO` steps `credits` and `lyricspicker` open the two di
   so a page's sort menu and label follow (`CollectionPage::sortChoices()` is the one list both use). A playlist's or
   Beğenilen Şarkılar' sort is kept per list (`Settings::listSort`, keyed like Geliştir: `"liked"` or the playlist id;
   `TrackTable::sortValue` "added:desc"; albums keep none) and comes back when the page is opened or reloaded; a column
-  sort covers the whole list, so a paged one (Spotify, YouTube Music) loads its remaining pages one after another while
+  sort covers the whole list, so a paged one (YouTube Music) loads its remaining pages one after another while
   the sort is on, each sorted in as it lands (#43; before, only the loaded rows were sorted). The header sticks to
   the top of the scroll view (below its `topInset`) once the table scrolls under it, over a `fillSurface` band, and
   takes clicks there; a collapsing page header docks it instead (`CollapseBar::attach` → `setHeaderDocked`) and forwards
@@ -3094,8 +3013,7 @@ Dev: `SHADETUBE_OVERLAY_DEMO` steps `credits` and `lyricspicker` open the two di
   Virtualization is unchanged: rows are painted from the model, only the visible ones.
 - **After the 0.11.0 merge** (the polish pass over the features built on the old design):
   - Shared states everywhere: Artist / Search skeletons, the YouTube Music moods (tile placeholders: `SkeletonCards` with a
-    tile height), Home's catalog / YouTube Music errors (`errorState`), the Spotify podcasts section (card row
-    placeholder, compact error with retry) and import list (`SkeletonLines`), Podcasts' empty subscriptions, the credits
+    tile height), Home's catalog / YouTube Music errors (`errorState`), Podcasts' empty subscriptions, the credits
     dialog and the lyrics picker (`SkeletonLines` rows, then the compact offline / no-result states, a retry that
     searches again). Every `Canvas::skeleton` caller is now `ui::paintSkeleton` (Now Playing's lyrics / credits / About,
     the full-screen lyrics, the playlist details and tag editor covers), so reduced motion stills them all.
@@ -3135,11 +3053,10 @@ Dev: `SHADETUBE_OVERLAY_DEMO` steps `credits` and `lyricspicker` open the two di
     TÜR", a folder's "12 ÇALMA LİSTESİ"), the title, an optional meta line (≤ 2 lines); actions right-aligned, centered on
     the title's line, 8 apart, the main one last as a Secondary pill with its icon, the others Ghost; a sub-page's way
     back is a Ghost "← <parent>"; a page's search is the search pill after them (48, 220-380 wide). What doesn't fit
-    beside the title moves under it. Used by Kitaplık (+ folders), İndirilenler (+ folders), Yerel dosyalar, Podcastler
-    (+ Yeni / İndirilen bölümler, the Spotify import), Radyo (+ its lists), İstatistikler and Yeni çıkanlar; the profile
-    header draws the same texts beside its avatar. Ayarlar keeps its own header (the chrome's).
+    beside the title moves under it. Used by Kitaplık, İndirilenler (+ folders), Yerel dosyalar, Podcastler
+    (+ Yeni / İndirilen bölümler), Radyo (+ its lists) and İstatistikler. Ayarlar keeps its own header (the chrome's).
   - Controls: `PageTabs` (underline) for a page's views (Kitaplık, Yerel dosyalar); `ChipTabs` for filtering what a page
-    shows (search kinds, discography groups, Yeni çıkanlar); `Segmented` for a mode switch of a few short options
+    shows (search kinds, discography groups); `Segmented` for a mode switch of a few short options
     (İstatistikler' period, `ViewToggle`); plain `Chip` buttons only as shortcuts that navigate (Radyo's genres). Each is
     one Tab stop with arrows (the genre row too). A page's own search is the search pill (`TextBox::Look::Search`, 44 in
     a toolbar); a detail header's search is the icon that opens a 40 DIP field in place of "SIRALA <order>" (album,
@@ -3176,96 +3093,12 @@ Dev: `SHADETUBE_OVERLAY_DEMO` steps `credits` and `lyricspicker` open the two di
   on every page but Search (0.3-0.6 %, the box's caret). `memory_test` passes.
 - Dev: `SHADETUBE_LIST_DEMO` (5.4) selects rows, sorts through the header path, sets the columns, queues rows, opens
   the queue, scrolls, shows a reorder drag in place and fakes play counts for `--screenshot`.
-### 3.48 Several Spotify accounts
-
-Several Spotify accounts on one PC, switched without logging in again (`spotify/Accounts` = the store,
-`spotify/Session` = the switch, `app/Accounts` = what is per account + the UI; `accounts_test`).
-
-- **Layout.** Per-account subfolders rather than keyed files: everything of an account sits in
-  `<data>\accounts\<id>\` (id: 8 random hex digits, made up locally, never derived from the Spotify user): its
-  `spotify.dat` (DPAPI sp_dc), `webview2\` (the WebView2 profile of the login that produced it) and its per-account
-  files. `<data>\accounts.json` lists the accounts (id, the Spotify user `spotify:user:<name>` once known, user name,
-  display name, avatar URL, added / last used) and the active one, written with a flushed rename. Removing or moving a
-  folder is the whole account; a damaged list is kept as `accounts.json.bad` and rebuilt from the folders (nothing is
-  deleted then); folders not in a trusted list (a login that never finished) and the WebView2 profile of signed-out
-  accounts are removed at startup.
-- **Per account / per PC.** Per account (`accounts::perAccountFiles()`; a name also covers its `.old` / `.bak` / `.tmp`
-  siblings): `listening.json` + `listening-imported.json` + `listening-lastfm.json` + `listening-listenbrainz.json`
-  (stats, the year in review, the Library's play recency; the imported histories with their import cursors, 3.55 Last.fm
-  and ListenBrainz history import), `blacklist.json`, `new-releases.json`, `smart-lists.json`, `library-recents.json`,
-  `rule-lists.json` and `rule-sources.json` (3.64; the cached track lists sit in the account folder's `rule-sources\`).
-  In memory, the Session keeps the
-  library snapshot (playlists, folders, saved albums, followed artists, liked ids) per account and parks the one it
-  leaves for an instant switch back (a reload follows); Home and the friend activity reload. Per PC (the root):
-  settings, themes, downloads (`downloads.json`, the files), `sync.json`, local files, `library.json` (local likes and
-  playlists, the local play history), podcasts, radio, lyrics offsets, caches, `palette-recent.json`,
-  `recent-searches.json`, Last.fm / ListenBrainz (`scrobble.dat`), the YouTube Music history's session
-  (`ytmusic.dat`, 3.89) and its sync's ledger (`ytmsync.json`, 3.93), the phone remote. **Decision for stats, smart lists
-  and the blocklist: per account** - they describe a person's listening (two people on one PC each get their own Wrapped,
-  mixes and blocks); the cost is that one person with two accounts sees two histories. Sync rules stay in one
-  `sync.json` (the downloaded files are shared) but a Spotify Liked Songs / playlist rule carries the Spotify user it
-  belongs to (`"acct"`; a rule from before is stamped by its first listing) and is listed only while that account is
-  active; on another account it waits like a Spotify rule while logged out, keeping its track ids, so nothing of it is
-  dropped. Albums are the same for everyone. One Liked Songs rule per PC (its id is Spotify's collection URI).
-- **Data folder of the moment** (`Session::dataDir()`): the active account's folder; the root while there are no
-  accounts (MusicBrainz only). Signing out keeps the account's record and folder (only `spotify.dat` and `webview2\`
-  go) and, when no other account is signed in, it stays the active one: MusicBrainz mode keeps showing its history,
-  and a later sign in to the same Spotify user (matched by user id) finds everything again. The very first account in
-  a profile adopts the root's per-account files (they were that person's); later accounts start empty.
-- **Migration** (`AccountStore::load`): a 0.10 profile (`spotify.dat` in the root, no `accounts.json`) becomes account 1
-  in place, by renames: the cookie, `webview2\` and the per-account files move into its folder, the list is written,
-  the profile (name, avatar) fills in at the first connect. A crash half way is recovered from the folders at the next
-  start. MusicBrainz-only profiles keep their root files until their first login.
-- **Login** (`Session::beginLogin` / `finishLogin`, `app/LoginWindow`): every login gets a new account folder and
-  its WebView2 user data folder there, so the login window starts with an empty cookie jar: it neither signs the other
-  accounts out nor picks up one of their `sp_dc` again. The captured cookie connects first (token + profile); if the
-  Spotify user is already known, that account signs in again (its cookie replaced) and the new folder is deleted
-  (retried while WebView2's browser process still holds it, else at the next start); otherwise the folder becomes a
-  new account. A failed connect discards the folder and leaves the current account alone.
-- **Switch** (`Session::switchTo`): the target's token and profile are fetched on a worker with a throwaway `Api`
-  while the current account stays on; then, in one UI turn: `onAccountLeaving` (App: `ctx().accountLeaveHooks` - every
-  feature saves to the old folder and drops work in flight), the snapshot parked, the Session's lifetime renewed (no
-  continuation of the old account lands), credentials / profile / snapshot swapped, `accounts.json` saved,
-  `onAccountEntered` (`accountEnterHooks` - every feature loads from the new folder), the notification, a library
-  reload. The App then rebuilds the page on screen when it shows account data (not Settings, Downloads, local files,
-  podcasts, radio or Stats, which follow their own notifications). The player is not touched: the song and the queue
-  play on. The listening history writes what it stored to the old file and carries the play in progress over
-  (`ListenStats::detach` / `attach`: it is stored in the history that is active when it ends); a running history import
-  is dropped from memory (its file is already written in the old account's folder). New releases cancel a refresh in
-  flight; a Spotify sync listing in flight is cancelled (its next pages would come from the other account) and a
-  listing that finished under another account is not applied.
-- **Sign out** (`Session::signOut`, "Çıkış yap"): only that account - its cookie and login profile go. For the active
-  one, the most recently used other signed-in account takes over (a normal switch: the music plays on); with none left
-  the App pauses, leaves Now Playing and shows the connect screen as before. A start whose active account has no
-  cookie but another one is signed in switches to that one.
-- **UI.** The title bar's source tag (`SPOTIFY · <NAME>`) is a button (`accounts::AccountChip`, mono label, hover pill,
-  chevron) opening the account menu: the signed-in accounts (the active one checked, "Bağlanıyor…" while a switch
-  connects), "Hesap ekle…", "Hesapları yönet" (Settings › Spotify hesabı), "Çıkış yap". Settings › Spotify hesabı lists
-  the other signed-in accounts (avatar, name, user name, "Geç", "Çıkış yap") and "Başka bir hesap ekle". The command
-  palette has "Hesaba geç: <name>" per other account and "Spotify hesabı ekle". A switch toasts "<name> hesabına
-  geçildi", a failure (an expired cookie) says to sign in again.
-- **Connection trouble** (3.5): Spotify unreachable at startup keeps the account (`Connecting` + `offline()`, the
-  chip "SPOTIFY · ÇEVRİMDIŞI", in the menu "Çevrimdışı", Ayarlar a "Tekrar dene" row) and tries again with a backoff
-  and when the network comes back; a running account whose renewals fail shows the same until one works. A cookie
-  Spotify refuses marks that account expired (`Session::expired(id)`, in memory for the run; the cookie stays until a
-  new login or a sign out): a warning toast "Spotify oturumu sona erdi" with "Tekrar bağlan", the chip "SPOTIFY ·
-  OTURUM SONA ERDİ", "Oturum sona erdi" in the menu and the account rows, whose action becomes the login ("Tekrar
-  bağlan", the same Spotify user signs that account in again), and an Ayarlar row with "Tekrar bağlan". A failed
-  quick switch to an account (no network) keeps the current one, as before. The account in the row above (on,
-  connecting or refused) is not listed again under "Bu PC'deki diğer hesaplar".
-- **Dev**: `SHADETUBE_ACCOUNT_DEMO` (5.4) scripts menu / switch / sign out / add. The live checks were done with one
-  real account (migration of a 0.10 profile copy, connect, a switch to a second record holding the same cookie while a
-  song played); `accounts_test` drives the Session with a fake connect (two users, add, switch, re-login, failed
-  switch, sign out hand-over, restart) and the connection trouble (fake connect, fake token fetch and a fake Spotify
-  answering 401). The offline start was checked in a sandbox profile with `SHADETUBE_OFFLINE=1` (tries 6 / 10 / 18 s
-  apart), the expired prompt with a made-up `sp_dc` (one token request, HTTP 401, nothing more).
-
 ### 3.49 Song-change notification
 
 Ayarlar › Pencere ve sistem › "Şarkı değişince bildirim göster" (`Settings.songNotifications`, off by default;
 `app/SongNotification` = the rules + the toast XML, standalone, `songnotify_test`; `app/SongNotifier.cpp` = the app part).
 
-- **Mechanism.** The app's other notifications (new releases, background errors) are tray balloons, which have no
+- **Mechanism.** The app's other notifications (background errors) are tray balloons, which have no
   buttons and only an icon. This one is a WinRT `ToastNotification` (C++/WinRT like SMTC) for the app's AUMID
   (`installer::appUserModelId()`): the cover as `appLogoOverride`, title, artist, album as attribution, "Sonraki" and
   "Beğen" buttons (Beğen only when the song can be liked and isn't), silent, tag `song` / group `now-playing` so each
@@ -3412,8 +3245,7 @@ statically (`external/libopus` 1.6.1 decoder, `opusfile` 0.12, `libvorbis` 1.3.7
   MP3 / FLAC..., another codec in Matroska or Ogg: `S_FALSE`) goes to the Media Foundation Source Reader as before,
   so a container Windows can play with an installed handler still plays. Both paths read the same `ProgressiveBuffer`
   (range requests, the temporary-file / mapping rule, interrupted reads during a seek, decoder reopening): opusfile /
-  vorbisfile through read / seek callbacks, the demuxer through `ByteReader`. Downloads' MP3 transcode
-  (`audio/Downloader`) uses the same `Decoder`, so Opus streams can be downloaded as MP3 everywhere too.
+  vorbisfile through read / seek callbacks, the demuxer through `ByteReader`.
 - **Matroska demuxer** (`audio/Matroska`): EBML header, Segment, SeekHead, Info (scale, duration), Tracks (the first
   audio track: CodecPrivate, CodecDelay, SeekPreRoll, rate, channels), Cues — read at open when they come first
   (YouTube), else at the first seek through the SeekHead — and clusters with SimpleBlocks / BlockGroups
@@ -3498,85 +3330,24 @@ statically (`external/libopus` 1.6.1 decoder, `opusfile` 0.12, `libvorbis` 1.3.7
 - **Tests**: `codecs_test --exclusive` (exclusive at the file's rate, a second engine refused → Busy, released while
   paused, a 44.1 → 48 kHz handoff reopening, a crossfade keeping the rate, the preview, back to shared while playing),
   `audio_test --exclusive [--webm]`, and `playback_test` / `preview_test` with `SHADETUBE_EXCLUSIVE=1`.
-### 3.54 Search kinds, profiles and Spotify podcasts
+### 3.54 Search kinds
 
-**Search** (`app/SearchPage.cpp`, "Artist and Search pages" above; `spotify/SpotifyApi`). `catalog::SearchResults`
-holds tracks, albums, artists and, from Spotify only, `playlists`, `shows` (`catalog::PodcastShow`: `spotify:show:` id,
-name, publisher, notes, cover, media type), `profiles` (`catalog::Profile`: `spotify:user:` id, name, avatar,
-followers, public playlist count) and `topResult`. `Api::search` (searchDesktop, 12 of each) fills every kind; episodes,
-audiobooks and genres are left out, and wrappers of another type (`NotFound`, restricted content) are skipped.
+**Search** (`app/SearchPage.cpp`, "Artist and Search pages" above). `catalog::SearchResults` holds tracks, albums,
+artists and, from YouTube Music only, `playlists` and `topResult` (the catalog's own top hit).
 
-- **Kinds**: three more entries of `resultKinds()`, after the albums: *Çalma listeleri* (`playlistEntry`: the owner as
-  the line, open / play / the playlist menu / preview, `RouteKind::Playlist`), *Podcastler* (`showEntry`: the
-  publisher; opens `Route{Podcasts, "spotify:show:<id>"}` after `spotifyshows::remember()`, below; a recent search
-  reopens it the same way from its saved name and publisher) and *Profiller* (`profileEntry`: round, no play button,
-  `RouteKind::Profile`; round recent-search cards too). Chips, Tümü shelves, grids, top-result candidates and recent
-  searches follow from the table. MusicBrainz has none of them, so their chips and shelves never appear there.
-- **Top result**: searchDesktop's `topResultsV2.itemsV2[0]` is Spotify's own top hit; when it is a kind the lists hold
-  (`topResult`, its URI) the card shows that item, wherever it is in its list. Otherwise (MusicBrainz, an episode or
-  genre on top) `browse::pickTopResult` picks one as before.
-- **More of one kind** (Spotify): a kind's own tab ends with *Daha fazla yükle* (`addLoadMore` / `setLoadMore` in
-  `BrowseWidgets`) when its overview row came back full (12). `Api::searchMore(kind, query, offset, 30)` sends the web
-  player's per-kind query (`searchTracks`, `searchAlbums`, `searchArtists`, `searchPlaylists`, `searchPodcasts`,
-  `searchUsers`; variables as its search route sends them; `pagingInfo.nextOffset` null = the end) from the rows already
-  there; new rows join `results_` (and the session's search cache, so typing back shows them) and the open grid / song
-  list. A page that adds nothing ends the kind. Another tab or query drops a page still on its way.
-- **Pasted links** (`app/Links`, `app/LinkOpener`): `open.spotify.com/show/<id>` / `spotify:show:<id>` open the
-  Podcastler page of the show, `open.spotify.com/user/<name>[/...]` / `spotify:user:<name>` the profile (the username
-  as the link has it: 1-128 of `[A-Za-z0-9._+-]` and `%XX`). Both need a session like the other Spotify links.
+- **Kinds**: *Çalma listeleri* (`playlistEntry`: the owner as the line, open / play / the playlist menu / preview,
+  `RouteKind::Playlist`) follows the albums in `resultKinds()`. Chips, Tümü shelves, grids, top-result candidates and
+  recent searches follow from the table. MusicBrainz has no playlists, so their chip and shelf never appear there.
+- **Top result**: when the catalog names its own top hit and the lists hold it (`topResult`, its id) the card shows
+  that item, wherever it is in its list; otherwise `browse::pickTopResult` picks one.
+- **More of one kind** (YouTube Music): a kind's own tab ends with *Daha fazla yükle* (`addLoadMore` / `setLoadMore`
+  in `BrowseWidgets`) when its overview row came back full. `ytm::searchMore(query, kind, offset, count)` continues
+  from the rows already there (3.56); new rows join `results_` (and the session's search cache, so typing back shows
+  them) and the open grid / song list. A page that adds nothing ends the kind. Another tab or query drops a page still
+  on its way.
 
 The command palette and the phone remote keep using tracks, albums and artists.
 
-**Profiles** (`app/ProfilePage.cpp`, `--route profile:<uri>`): spclient `user-profile-view/v3/profile/<name>`
-(`playlist_limit=0`: name, avatar, followers) and `/profile/<name>/playlists?offset&limit` (50 a page), asked as JSON
-(the web player asks for the protobuf form of the same messages). Image fields may be `spotify:image:` /
-`spotify:mosaic:` URIs (turned into `i.scdn.co` / `mosaic.scdn.co` URLs). Spotify drops rows it won't show *after*
-paging (offset 20, limit 20 gave 16 rows; offset 36 repeats three of them), so the next page starts at offset + limit
-while that is below `total_public_playlists_count`, which is itself an estimate (1519, then 1515 on the next page).
-Logged out the page says it needs Spotify; an unknown user is a 404.
-
-**The user's Spotify podcasts** (`app/PodcastsSpotify`, UI thread; the Podcastler routes in `app/PodcastsPage.cpp`).
-ShadeTube never plays Spotify-hosted audio: a show plays through its **public RSS feed**, so each Spotify show is
-looked up in Apple's directory and played through the existing feed pipeline (3.17).
-
-- **Followed shows**: `Api::libraryShows` = libraryV3 with the web player's filter id `"Podcasts & Shows"`
-  (audiobooks and other items skipped). Should Spotify refuse the id (`LibraryInvalidFilterIdError`), the whole
-  library is walked unfiltered and its `Podcast` items kept. The list is reloaded when it is 10 minutes old or the
-  account changed. `Api::show` (queryShowMetadataV2) names a show opened by its id alone.
-- **Matching** (`podcast::matchScore` / `bestMatch`, standalone, `podcasts_test`): names and publishers become folded
-  words (`foldForSearch`: case, accents, I/ı; `&` = "and"; apostrophes dropped; "the", "a", "an", "podcast(s)"
-  ignored). Same words = 100; one name a whole-word run of the other with at least half its letters = 72..95; else 90 ×
-  the Dice coefficient. The same or a contained publisher adds up to +10, an unknown one leaves an exact name at 80, a
-  different one takes 25-30 off, and a short generic name (one or two words under 14 letters: "The Daily") with a
-  different publisher never matches. 70 and up (`kMatchMin`) is the same show; ties keep the directory's order.
-- **Lookup** (`Client::findFeed`): the directory's search for the show's name in the home store, then the US store;
-  `findFeed` keeps 3.2 s between its own uncached requests (Apple allows about 20 a minute) and throws when the
-  directory can't be asked, which is never recorded as a verdict. The page side (`spotifyshows::resolve`) runs one
-  lookup at a time on a Low worker (a page waiting for one puts it first); a failure is retried after two minutes or on
-  demand.
-- **Verdicts** (`podcasts.json` `"spotify"`, `podcast::SpotifyLink`, at most 2000, oldest lookups dropped): the
-  show's own name / publisher / cover (pages render it without a session), the matched feed with its directory title,
-  author and score, or none. A match stays; "no feed" is looked up again after a week. *Yanlış podcast mi?* in the
-  matched show's menu turns the link into "no feed" and remembers the rejected feed, which later lookups never pick.
-  These changes don't call the store's listeners (that would rebuild every Podcastler section per lookup);
-  `spotifyshows::subscribe` tells the pages instead.
-- **Pages**: the Podcastler home shows *Spotify'daki podcastlerin* (cards whose second line says *Abonesin*, *Yalnızca
-  Spotify'da* or the publisher) and starts the lookups of the shows without a fresh verdict in the background, plus a
-  *Spotify podcastlerini içe aktar* chip. `Route{Podcasts, "spotify"}` is the import preview: every followed show with
-  what it resolved to (the directory entry and a toggle, *Abonesin*, *Herkese açık besleme yok* with a lock, *Aranıyor…*,
-  *Kontrol edilemedi*), select all / none and *Seçilenlere abone ol (n)*, which fetches each chosen feed and subscribes
-  it like the show page's button (so the episodes already out are not "new"). Nothing is subscribed without that
-  button. `Route{Podcasts, "spotify:show:<id>"}` waits on a skeleton for the verdict, then shows the matched feed's show
-  page (its menu adds *Spotify'da aç* and *Yanlış podcast mi?*) or a page that says the show can't play here, with
-  *Spotify'da aç*, *Apple Podcasts'ta ara*, *Tekrar ara* and *RSS adresiyle ekle*.
-
-**Testing**: `spotify_test` (5.2) parses captured answers (`tests/spotify/fixtures/search_*.json`, `show_metadata`,
-`profile*`; captured with an anonymous web-player token on 2026-11-26, private people's names replaced) and a
-`library_shows.json` written in the shape the web player's mapper reads; `spotify_test search` runs every kind, two
-pages each, a show, Spotify's public profile and its playlists, a missing profile and four shows resolved through the
-directory, with the saved session or, without one, an **anonymous** web-player token (no account: Pathfinder search,
-show details and public profiles answer it; it finds only well-known profiles). `podcasts_test` covers the matching, the
-link store and (`live`) `findFeed` with its request spacing.
 ### 3.55 Last.fm and ListenBrainz history import
 
 Stats › *İçe aktar* (a menu: Spotify, Last.fm, ListenBrainz) and, until something is imported, three cards in a row
@@ -3585,7 +3356,7 @@ Stats › *İçe aktar* (a menu: Spotify, Last.fm, ListenBrainz) and, until some
 dedupes, times and stores them; `app/StatsPage.cpp` has the dialog, the cards, the progress banner and the job thread.
 
 - **Last.fm API**: `user.getRecentTracks`, 200 a page, by user name (pre-filled: the account this history imported
-  from last, else the connected scrobbling account; see "Several Spotify accounts" below). Last.fm hands out listening history only with an API key and the app has none of its own: it uses
+  from last, else the connected scrobbling account). Last.fm hands out listening history only with an API key and the app has none of its own: it uses
   the key of Settings › Bağlantılar (the scrobbler's, 3.10); without one, or after Last.fm refused it, the dialog asks
   for it and stores it there (key only: scrobbling still needs the secret and the login; a new key drops the old
   key's secret and session). Under a fixed `to` (the run's start) the newest
@@ -3649,21 +3420,9 @@ dedupes, times and stores them; `app/StatsPage.cpp` has the dialog, the cards, t
   kaldır*); plays carry their source (`ListenStats::Play::source`), counts per source (`importedCount(source)`). The
   imported files are read with a SAX reader (no document tree, no copy of the index), which made the 75 725-listen
   import 3× faster and smaller.
-- **Several Spotify accounts** (Several Spotify accounts section): the imported files are siblings of the store's
-  `listening.json` (`ListenStats::importedFileFor`), so they follow the active account like the main history: in
-  `accounts\<id>\`, in the profile root without an account (MusicBrainz / YouTube Music), all four in
-  `accounts::perAccountFiles()` (a 0.10 profile's `listening-imported.json` moves into the first account as before; so
-  would Last.fm / ListenBrainz files a root profile already has). `detach()` writes a removal not saved yet for each
-  source, empties the imported plays, counts and cursors with the rest; `attach()` + `readFile()` bring the next
-  account's back. A running import is stopped by the leave hook before `detach()`: the Last.fm / ListenBrainz job is
-  cancelled and joined (its last batch and cursor land in the account being left, ~1 s), a Spotify pool job stops
-  reading; its result arrives superseded and changes nothing in the new account (`ImportResult::file` is compared, so
-  the new account's file is not marked for a rewrite); a toast says it stopped because of the switch. Back on that
-  account, an API import resumes from its cursor. **Pre-filled user name: per account** - the account this history
-  imported from last (its cursors, moved last on every import, live in the account's own file); only a history that
-  never imported from the service gets the PC's scrobbling login (Settings › Bağlantılar, `scrobble.dat`, stays one
-  per PC as the accounts feature left it), so on a shared PC one person's Last.fm is not offered to another person's
-  history that has its own. The Last.fm API key is the PC's too.
+- **Pre-filled user name**: the account this history imported from last (its cursors, moved last on every import,
+  live in the source's file), else the PC's scrobbling login (Settings › Bağlantılar, `scrobble.dat`). The Last.fm API
+  key is the PC's too.
 - **Measured** (Release, this PC, `history_test live lb <user>`, public accounts): 75 725 listens (32 847 songs) in 77
   requests and 4 batches, 41 s, peak +61 MB private (process peak commit 87 MB), the next run 1 request / 0.5 s;
   220 287 listens (219 827 plays after duplicates, 33 760 songs) in 222 requests and 12 batches, 308 s (the network:
@@ -3677,12 +3436,11 @@ dedupes, times and stores them; `app/StatsPage.cpp` has the dialog, the cards, t
   `tests/history/fixtures` (`make_fixtures.py` regenerates them) and runs live imports.
 ### 3.56 YouTube Music catalog
 
-YouTube Music (music.youtube.com) is the third catalog, next to Spotify and MusicBrainz: an open catalog like
-MusicBrainz (no account; the anonymous web client), picked on the connect screen ("YouTube Music ile keşfet" /
-"MusicBrainz ile keşfet" under "Spotify olmadan keşfet") or in *Ayarlar › Spotify hesabı › Spotify olmadan katalog*
-(`Settings.openCatalog`: `"musicbrainz"` default | `"ytmusic"`). Logged in to Spotify, Spotify stays the catalog; logged
-out, the open catalog is the chosen one. `source::applyOpenCatalog()` mirrors the setting for worker threads (an
-atomic: `Settings` is UI-thread only) and reopens the current page on a switch from the connect screen.
+YouTube Music (music.youtube.com) is one of the two open catalogs, next to MusicBrainz, and the default (0.18): no
+account (the anonymous web client), picked on the welcome screen ("YouTube Music ile keşfet" / "MusicBrainz ile
+keşfet"), in the title bar's catalog menu or in *Ayarlar › Katalog* (`Settings.openCatalog`: `"ytmusic"` default |
+`"musicbrainz"`). `source::applyOpenCatalog()` mirrors the setting for worker threads (an atomic: `Settings` is
+UI-thread only) and reopens the current page on a switch.
 
 - **Transport** (`YoutubeExplode::Music::MusicClient`, `external/YoutubeExplode`): `YoutubeClient::music().send()`
   POSTs to `music.youtube.com/youtubei/v1/<endpoint>` with a `WEB_REMIX` context (version `1.<date of 3 days
@@ -3696,8 +3454,8 @@ atomic: `Settings` is UI-thread only) and reopens the current page on a switch f
   playlists already use (3.10, 3.21), so liked songs, local playlists, history, stats, downloads and the blocklist
   treat it like any song, and `MatchService::resolve` plays exactly that video, never a search (it also derives the
   video from a `yt:` id whose copy lost `videoId`). Collections: `ytm:album:<MPREb_…>`, `ytm:artist:<UC…>`,
-  `ytm:playlist:<id without VL>`. `source::album / artistPage` route `ytm:` ids to YouTube Music in every mode, like
-  `spotify:` URIs to Spotify, so a mixed history keeps opening.
+  `ytm:playlist:<id without VL>`. `source::album / artistPage` route `ytm:` ids to YouTube Music in every mode, and
+  MBIDs to MusicBrainz, so a mixed history keeps opening.
 - **Parsers** (`ytmusic/Parse`, pure): InnerTube answers are renderer trees 10-20 levels deep that move between
   experiments (the same unfiltered search came back as `musicShelfRenderer`s per type and as one
   `itemSectionRenderer` per row). Nothing walks a fixed path: the parsers find the renderers that carry data wherever
@@ -3744,15 +3502,15 @@ atomic: `Settings` is UI-thread only) and reopens the current page on a switch f
   anew (not from the disk) for this session's token; the collection page also ends a list on a page of nothing but rows
   it already has. *Ayarlar › Kitaplık ve depolama › Önbellek*
   counts it with the catalog cache and "Temizle" clears it with the covers.
-- **App**: the Search page (3.56 Artist and Search pages) takes YouTube Music's answer through its kinds: songs,
+- **App**: the Search page (3.44 Artist and Search pages, 3.54) takes YouTube Music's answer through its kinds: songs,
   artists, albums and playlists, the top result card, and "Daha fazla yükle" per kind tab through `ytm::searchMore`
-  (`SearchPage::loadMore`, like Spotify's `Api::searchMore`); its empty view shows YouTube Music's moods & genres as
+  (`SearchPage::loadMore`); its empty view shows YouTube Music's moods & genres as
   tiles per group, a tile opening that mood's shelves of playlists. The Artist page shows everything above (the
   discography grid complete through `artistReleases`; sections YouTube Music has no data for are left out), with the
   radio button and "YouTube Music bağlantısını kopyala". Playlists open read-only in the collection page with
   progressive paging, "Yerel listeye aktar" (`transfer::importYtmPlaylist`: a local copy, rows pinned to their videos),
-  export and download sync (`DownloadSync` lists them through `ytm::playlistTracks`). Home (logged out, YouTube
-  Music): the local sections, then "Sana özel" (artists YouTube Music relates to the one played most here) and YouTube
+  export and download sync (`DownloadSync` lists them through `ytm::playlistTracks`). Home (YouTube Music): the local
+  sections, then "Sana özel" (artists YouTube Music relates to the one played most here) and YouTube
   Music's shelves through `ShelfCache` (key `"ytm"`, fresh for 20 min, retried after 20 s); its song cards play the
   shelf from that song. Radio (3.6): `radioSeed` accepts `yt:` songs and `ytm:` collections and `fetchRadio` asks
   `ytm::radio` for them (context `ytmradio:<seed>`); endless playback seeds from `yt:` songs too, so a YouTube Music
@@ -3761,14 +3519,12 @@ atomic: `Settings` is UI-thread only) and reopens the current page on a switch f
   and `/channel/UC…` links open the album / artist; a YouTube playlist link opens as a YouTube Music playlist page
   while it is the catalog (imported as before otherwise).
 - **With the other 0.11 parts**: song credits of a `yt:` song come from MusicBrainz by title and artist (the fallback
-  for every song without a Spotify / MusicBrainz id); the song cache (3.56 Song cache) is keyed by video id + itag, and
+  for every song without a MusicBrainz id); the song cache (3.45 Song cache) is keyed by video id + itag, and
   `Player::resolveSong` takes the video of a `yt:` song straight from its id, so a cached YouTube Music song plays
   offline; Blend keys songs by folded title + artist and plays a `yt:` song from another member pinned to its video
-  (`MatchService` and the player derive it from the id); listen together pins the host's video. With several Spotify
-  accounts the open catalog applies only while no account is signed in (`source::loggedIn()` is the active account's
-  session).
+  (`MatchService` and the player derive it from the id); listen together pins the host's video.
 - **Local library**: liked songs, saved albums, followed artists and local playlists are this PC's (the active
-  profile's), exactly as in MusicBrainz mode; stats, smart lists, downloads, sync and the blocklist work on the `yt:` /
+  profile's), exactly as in MusicBrainz mode (a Spotify library comes in through its data export, 3.5); stats, smart lists, downloads, sync and the blocklist work on the `yt:` /
   `ytm:` ids unchanged.
 - **Tests**: `ytmusic_test` (5.2) parses responses captured from music.youtube.com (`tests/ytmusic/fixtures`: real
   answers cut down to a few rows per list, shelves kept whole, noise keys removed; `ytmusic_test dump <file>` prints
@@ -3925,8 +3681,8 @@ search) are standalone (core only, `lyrictools_test`); `app/LyricsSync` and `app
   covers); one entry per song (`foldTitle`: case, accents, Turkish i, brackets and " - …" versions out). The snippet is
   the context line with most highlighted characters, or two neighbouring lines when the fragment ran over a line end
   ("Akşama doğru azalırsa yağmur / Kız Kulesi ve Adalar").
-- **In the active catalog** (`lyricsearch::resolve`): each hit is looked up by "<title> <main artist>" (Spotify
-  `searchMore(Tracks)`, YouTube Music's songs search, MusicBrainz `recording:"…" AND artist:"…"`), in parallel, and the
+- **In the active catalog** (`lyricsearch::resolve`): each hit is looked up by "<title> <main artist>" (YouTube
+  Music's songs search, MusicBrainz `recording:"…" AND artist:"…"`), in parallel, and the
   first playable track that is the same song (`lyrics::sameSong`: folded titles equal or one running on by whole words,
   an artist matching, a leading "The" ignored) stands for it. On MusicBrainz (a request a second) only the first four
   are looked up. Two hits that are one catalog song are shown once. A hit the catalog doesn't have (or wasn't asked
@@ -4003,9 +3759,8 @@ and `app/RecognizeUi` (`Recognize.h`).
   stands, after the last checkpoint). No song at the last checkpoint = NotFound; the loudest block of the first 3 s
   under -54 dBFS = Silent (no request at all). Failures: NoDevice, DeviceBusy, AccessDenied, Capture, Network,
   RateLimited (429), Service. Events go to the UI thread through `Dispatcher::post` guarded by the dialog's Lifetime.
-- **Catalog** (`app/Recognition`, standalone): the song becomes a track of the active catalog: Spotify
-  (`Api::search`), YouTube Music (`source::quickSearch`, one request) or MusicBrainz (`isrc:` field search first, then
-  the text search); the first hit whose folded title (`mb::detail::searchableTitle`, accents / case / punctuation
+- **Catalog** (`app/Recognition`, standalone): the song becomes a track of the active catalog: YouTube Music
+  (`source::quickSearch`, one request) or MusicBrainz (`isrc:` field search first, then the text search); the first hit whose folded title (`mb::detail::searchableTitle`, accents / case / punctuation
   dropped) is the song's and whose artists include one of the credited ones ("A & B", "A feat. B", "A, B" split; the
   whole credit also counts) wins, a "Song (Live)" style prefix match only when nothing fits exactly. None: the song
   by name (`import:<hash>`, as imports name such songs) with the recognized cover, which the player matches on
@@ -4015,7 +3770,7 @@ and `app/RecognizeUi` (`Recognize.h`).
   (listening: a 56-bar wave of the capture's block peaks in the accent, newest on the right, ~25 fps through
   `invalidateAfter`, a still level shape with Hareketi azalt; the status, a 12 s progress line; the result card: cover,
   title, artist, album · year · genre, *Çal* (closes the dialog), the heart (`Library::canLike`), *Listeye ekle* (the
-  playlist menu), *Radyo* (`radioAvailable()` and a seed: Spotify or YouTube Music songs; disabled with a reason
+  playlist menu), *Radyo* (`radioAvailable()` and a seed: YouTube Music songs; disabled with a reason
   otherwise), "Yanlış mı? Tekrar dene", a note when it is the song ShadeTube plays; the not-found / silent / failure
   states as compact `MessagePanel`s), the privacy line ("Ses bu bilgisayardan çıkmaz; ... yalnızca sesin parmak izi
   gönderilir."), and *Son tanınanlar*: `recognized.json` (newest first, 20 at most, a song recognized again moves up,
@@ -4034,8 +3789,9 @@ and `app/RecognizeUi` (`Recognize.h`).
 ### 3.60 Import from Deezer, Apple Music and TIDAL
 
 `app/ServiceImport` reads a list of another service without an account (standalone: core + catalog + JSON);
-`app/CatalogMatch` finds its songs in the active catalog (standalone: core, catalog, spotify, ytmusic, musicbrainz,
+`app/CatalogMatch` finds its songs in the active catalog (standalone: core, catalog, ytmusic, musicbrainz,
 `PlaylistIO`); `app/PlaylistTransfer` runs the flow (3.21). Both standalone files are compiled by `services_test`.
+The Spotify data-export import (3.5) matches through the same `CatalogMatch`.
 
 - **Links** (`app/Links`, `Kind::Service*`, `Link::service` names the service): `deezer.com/[<lang>/]{playlist,album,
   track}/<digits>`; Deezer's short links `link.deezer.com/s/<code>`, `deezer.page.link/<code>`, `dzr.page.link/<code>`
@@ -4070,16 +3826,14 @@ and `app/RecognizeUi` (`Recognize.h`).
     `/albums/<id>` + its items; `/tracks?filter[id]=`. A row whose track is not included (no longer on TIDAL) or a
     video is skipped and counted. Country `US`. The older `api.tidal.com/v1` with the well-known `x-tidal-token`s now
     answers 404 / "a user is required" for everything; the embed player's page lists only the first 50 songs.
-- **Matching** (`catmatch::matchAll`, a worker): Spotify (logged in): `isrc:<code>` search (exact), else title +
-  artist, two at a time ~100 ms apart. YouTube Music: a songs search per song (`ytm::searchKind`), four at a time; a
+- **Matching** (`catmatch::matchAll`, a worker): YouTube Music: a songs search per song (`ytm::searchKind`), four at a time; a
   429 waits 4 s once. MusicBrainz: `mb::recordingsByIsrc` (20 ISRCs per Lucene `isrc:A OR isrc:B …` search, rate
   limited like every MusicBrainz request), then a search by name for the rest (at most 150 per import). `score()`
   compares title words without edition noise (remastered, feat., radio edit, years; Spotify's " - Remastered 2011"),
   artists (the best pair: Apple gives one "A & B" string) and length; a live / remix / acoustic … version on one side
   costs 35. Search hits count from 70, ISRC hits from 40 (the code is exact, the spelling may differ). A song nothing
   fits stays known by name (`import:<hash>`, like a CSV row: MatchService finds its video when it plays). Twelve
-  failed lookups in a row give the rest up (reported). Albums (`findAlbum`): Spotify `upc:` then title + artist,
-  MusicBrainz by barcode (`mb::releaseGroupByBarcode`, UPC / EAN with and without leading zeros) then by name, YouTube
+  failed lookups in a row give the rest up (reported). Albums (`findAlbum`): MusicBrainz by barcode (`mb::releaseGroupByBarcode`, UPC / EAN with and without leading zeros) then by name, YouTube
   Music by name.
 - **Flow**: a playlist link opens a progress dialog ("Çalma listesi içe aktarılıyor": reading N / M, then matching
   N / M with the matched and ISRC counts, a 2 px line; "Vazgeç" / Escape / closing the app cancels), then the 3.21
@@ -4297,15 +4051,14 @@ player. Tested by `lyricsview_test`.
 Playlists the user builds from rules ("released after 2020, played fewer than 50 times, artist is not X, liked, longer
 than 3 minutes, sorted by last played, at most 100 songs"). `app/RuleLists` is the pure part (definitions and their
 JSON, the song pool, the evaluation; standalone, `rules_test`), `app/RuleListsPage` the app side (the store, the engine,
-the list page, the editor, menus, import / export), `app/RuleSources` the cached Spotify / saved-album collections.
+the list page, the editor, menus, import / export), `app/RuleSources` the cached saved-album collections.
 
-- **Universe** (`rules::Source`, a definition picks any of them; all by default): the liked songs (Spotify's while
-  signed in, from the collection cache; else the local ones), the user's playlists (local ones signed out, Spotify's
-  signed in, as the sidebar shows them), saved albums whose track lists are known (collection cache; their tracks get
+- **Universe** (`rules::Source`, a definition picks any of them; all by default): the liked songs, the user's local
+  playlists (as the sidebar shows them), saved albums whose track lists are known (collection cache; their tracks get
   the album's release year), Yerel dosyalar (year from the tags), the downloads and every song of the listening history
   (`ListenStats`: this PC's and the imported plays). **De-duplication**: copies with the same catalog id are one track
   (interned once, its metadata completed from the others: cover, length, video); tracks with different ids merge by the
-  history's song identity (folded title + first artist, `ListenStats::keysFor`), so a song liked on Spotify, downloaded,
+  history's song identity (folded title + first artist, `ListenStats::keysFor`), so a song liked, downloaded,
   kept as a file and heard 40 times is one row. The row plays the first copy in this order: local file, download,
   liked, playlist, album, history (a local file / download plays from disk). Facts of a merged song: year = any known,
   added = the earliest `addedAt` of its library copies, liked date from the liked copy, liked = a liked copy or the
@@ -4316,17 +4069,17 @@ the list page, the editor, menus, import / export), `app/RuleSources` the cached
   plays and skips (a play = a stream by `ListenStats`' rule; a skip = a stored play that wasn't one: this PC's under
   30 s, the imported histories' short rows; scrobbles never are), last / first played (in / not in the last N days,
   after / before a date, never), date added / liked (the same without "never"), liked / downloaded / local file /
-  explicit (yes, no), in / not in playlist X, source catalog (Spotify, YouTube Music, MusicBrainz, local file, other =
-  imported). "All / any" over the rows plus one level of groups with their own "all / any". **Unknown values** never
+  explicit (yes, no), in / not in playlist X, source catalog (YouTube Music, MusicBrainz, local file, Spotify = an old
+  `spotify:` id, other = imported). "All / any" over the rows plus one level of groups with their own "all / any". **Unknown values** never
   match a comparison (only "unknown"); a date that means "never" (never played) matches "not in the last N days" and
   "never"; sorting puts unknown values last in either direction. Left out: genre (the local scanner doesn't keep it and
   catalogs give none per song), ratings and "added by" (no data), audio features other than BPM (no source), a release
-  year for Spotify / YouTube Music playlist and liked songs (`catalog::Track` carries none: only local files and saved
+  year for YouTube Music playlist and liked songs (`catalog::Track` carries none: only local files and saved
   albums have one).
 - **Order and limit**: any field ascending / descending, or random seeded by the list and the local day and keyed by
   song (stable all day, a new song doesn't reshuffle the others); at most N songs or N minutes (songs taken in order
   until the next would pass the minutes; unknown lengths count 3:30).
-- **Store** (`rule-lists.json`, per account): `{"v":1,"lists":[{"id","created","updated","def":<definition>,
+- **Store** (`rule-lists.json`): `{"v":1,"lists":[{"id","created","updated","def":<definition>,
   "last":{"count","ms","covers","done"}}]}`; "last" is the latest evaluation, so the sidebar and the Library show counts
   and covers at once after a start. A definition (also the exported file, *Kuralları dışa aktar…*): `{"shadetube.rulelist":1,
   "name","match":"all|any","groups":[{"match","rules":[{"field","op","text"?,"a"?,"b"?}]}],"sort":{"by","desc"},
@@ -4343,16 +4096,16 @@ the list page, the editor, menus, import / export), `app/RuleSources` the cached
   plays) and evaluates again only the lists whose dependencies moved (`rules::depsOf` × the pool's revisions per
   `Dep`; relative dates and random orders also at a new day). It returns each changed list's summary and the full songs
   of lists a page shows (`watch`) or the editor's draft (first 50). The history is aggregated on the UI thread at most
-  every 15 s (one pass over the plays). Nothing is evaluated before the history, the local library, the BPM store and
-  (signed in) the library snapshot are loaded, and summaries are not saved while the collection cache is still
+  every 15 s (one pass over the plays). Nothing is evaluated before the history, the local library and the BPM store
+  are loaded, and summaries are not saved while the collection cache is still
   fetching (they are evaluated again when it settles), so counts don't jump after a start. With no list and no editor
   open the pool is released and nothing is fetched.
-- **Collection cache** (`app/RuleSources`): fetched only while a list (or the editor's draft) draws from that source, one collection at a time
-  on a Low worker (Spotify pages 300 ms apart, collections 1.5 s apart, a 429 pauses Spotify fetches 10 min, a failure
-  waits 15 min); again when the library says it changed (another track count, a playlist edit made here; Liked Songs at
-  most every 5 min), or when old (playlists / Liked Songs 6 h, albums 7 days); collections gone from the library are
-  dropped with their files. Track lists live in `<account>\rule-sources\<fnv>.json` (one cover per track, no row uids),
-  the index in `rule-sources.json`; in memory only the index (a job reads a list when it changed).
+- **Collection cache** (`app/RuleSources`): the track lists of the saved open-catalog albums (MusicBrainz / YouTube
+  Music; local likes and playlists are in `library.json` already), fetched only while a list (or the editor's draft)
+  draws from the saved albums, one album at a time on a Low worker, 1.5 s apart (a failure waits 15 min), again after
+  7 days; albums gone from the library are dropped with their files. Track lists live in `rule-sources\<fnv>.json`
+  (one cover per track, no row uids), the index in `rule-sources.json`; in memory only the index (a job reads a list
+  when it changed). Entries an older version cached from Spotify are dropped when the index is read.
 - **UI**: the sidebar lists rule lists after the playlists with a filter mark (the playing bars while one plays) and
   their song count, the "+" menu has *Yeni kurallı liste…* / *Kurallı liste içe aktar…*, the Library's playlists tab
   shows them as cells ("Kurallı liste · 42 şarkı", the card menu). The list page (`smart:rule:<id>`; `#play` starts it)
@@ -4381,8 +4134,7 @@ The tempo of songs, for the track tables (a column, sorting, a range filter), No
 - **Sources**, in order: a BPM tag in the file (ID3 `TBPM`, MP4 `tmpo`, Vorbis `BPM` / `TEMPO`; read by `audio/TagWriter`
   for local files and downloads), else ShadeTube's own analysis of audio it already has: local files, downloads and the
   song cache (`player/AudioCache::songs()`). No catalog offers a tempo without credentials ShadeTube doesn't have:
-  Spotify's audio features are a Web API call (an app token, closed to new apps since 2024; the web player token is
-  rate-limited there, 3.5), MusicBrainz has no tempo, AcousticBrainz is shut down, the BPM databases want an API key.
+  Spotify's audio features are a Web API call (an app token, closed to new apps since 2024), MusicBrainz has no tempo, AcousticBrainz is shut down, the BPM databases want an API key.
   Nothing is asked on the network.
 - **Estimator** (`audio/Tempo.h` has the details): mono at 11.025 kHz, 512-point frames every 128 samples; onset
   strength = log-compressed spectral flux over 20 log-spaced bands, minus its 1 s moving average, rectified, smoothed
@@ -4523,7 +4275,7 @@ startup apply and the failure toasts.
 
 - **Stored**: `settings.json` `proxyMode` (`system` / `off` / `http` / `socks5`), `proxyHost`, `proxyPort`,
   `proxyUser`, `proxyBypassLocal`; the password DPAPI-encrypted (this Windows user) in `proxy.dat` in the profile, like
-  the Spotify cookie. It is never logged; the log names the mode, the server and "with a user name". The mode and the
+  the scrobbling credentials. It is never logged; the log names the mode, the server and "with a user name". The mode and the
   toggle apply as they change; the text fields on Enter or with the test (the button reads *Uygula ve test et* while
   they are edited), so typing a host doesn't reconnect the app on every key. They also apply, silently and only once
   the server is valid, when a field loses focus (`TextBox::onBlur`) and when the page goes away edited: another page,
@@ -4573,7 +4325,7 @@ startup apply and the failure toasts.
   request opens through the new kind's session. Long-lived readers check the generation and reconnect: HttpStream (so
   progressive audio, live radio and video), ProgressiveBuffer, podcast downloads and JamMqtt (a clean DISCONNECT, then
   a new connection the new way).
-- **WebView2** (the Spotify login): `proxy::browserArguments()` goes into `CoreWebView2EnvironmentOptions`'
+- **WebView2** (the YouTube Music history's sign-in, 3.89): `proxy::browserArguments()` goes into `CoreWebView2EnvironmentOptions`'
   `AdditionalBrowserArguments`: nothing for Sistem, `--no-proxy-server` for Kapalı, and for HTTP / SOCKS5
   `--proxy-server=http://127.0.0.1:<bridge>` with `"--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1"` (no
   name resolution of its own), `--disable-features=DnsOverHttps` (Chromium sends its DNS-over-HTTPS probes past any
@@ -4591,28 +4343,28 @@ startup apply and the failure toasts.
   profiles through local Python proxies (HTTP and SOCKS5, with and without auth, logging every connection) while a
   watcher listed every TCP connection of the app and its child processes: search (MusicBrainz and YouTube Music),
   covers, playback, lyrics, SponsorBlock, video mode, a podcast episode, internet radio (also switched from Kapalı to
-  HTTP mid-stream: it reconnected through the proxy), Jam's MQTT, the updater and the Spotify login page all went
+  HTTP mid-stream: it reconnected through the proxy), Jam's MQTT, the updater and the sign-in window (then Spotify's) all went
   through the proxy, nothing direct; names reached the SOCKS5 proxy unresolved. A dead proxy port: requests failed with
   the toast, nothing direct. The connection test: a working proxy and a refused password.
 
 ### 3.69 Customize Home (Ana sayfayı düzenle)
 
 The Home's shelves in the user's order, hidden ones left out, and a "Sabitlenenler" shelf of pinned collections at the
-top; one layout per Spotify account. `app/HomeLayout` (the model and its store; `homecontrols_test`),
+top. `app/HomeLayout` (the model and its store; `homecontrols_test`),
 `app/HomeCustomize` (the page's sections, the editor, pins, the support card 3.73), `app/HomePage` (the ids, which
 fetches to skip).
 
-- **Ids**. Every movable part of Home is a *section* with a stable id: `pinned`, `support`, `new-releases`, `smart`,
-  `recent`, `playlists`, `albums`, `artists`, the logged-in feed's `spotify:<section uri>` (`Shelf::id`, filled by
-  `parseHome`; a shelf without one is `spotify:<upper-cased title>`), the open catalog's `mb:trending`, `mb:for-you`,
-  `mb:artists`, `mb:albums`, YouTube Music's `ytm:for-you` and `ytm:<upper-cased title>` (`#2`, `#3` for a repeated
-  title). Placeholders and errors (`spotify:loading`, `library:loading`, `net:loading`, `net:error`) are *fixed*:
+- **Ids**. Every movable part of Home is a *section* with a stable id: `pinned`, `support`, `upcoming`, `recent`,
+  `smart`, `playlists`, the open catalog's `mb:trending`, `mb:for-you`, `mb:artists`, `mb:albums`, YouTube Music's
+  `ytm:for-you` and `ytm:<upper-cased title>` (`#2`, `#3` for a repeated title). Ids of sections an older version had
+  (`new-releases`, `spotify:*`) stay in a saved order and are simply never on the page. Placeholders and errors
+  (`net:loading`, `net:error`) are *fixed*:
   never listed, never hidden, always at their natural place. A section with nothing in it takes no room and is not
   listed (unless hidden: then it is listed so it can be shown again).
 - **Arranging** (`homelayout::arrange`): the page adds its sections in its own (natural) order; ids the user placed
-  keep the user's order, an id the layout has never seen (a new feature's shelf, a personalized Spotify shelf with a
-  new id) goes right after its natural predecessor, and ids not on the page now keep their slot in the saved order, so
-  a shelf that comes and goes (Yeni çıkanlar) returns where it was put. `move()` saves the on-screen order with that
+  keep the user's order, an id the layout has never seen (a new feature's shelf, a YouTube Music shelf with a new
+  title) goes right after its natural predecessor, and ids not on the page now keep their slot in the saved order, so
+  a shelf that comes and goes (Yakında) returns where it was put. `move()` saves the on-screen order with that
   one move and keeps the absent ids next to the same neighbours. Caps: 200 order entries, 100 hidden, 48 pins.
 - **Editing**: *Ana sayfayı düzenle* (the button under the last section, or the command palette, which opens Home
   first) swaps the sections for a list of rows: a grip to drag (the others make room, the row glides to its slot,
@@ -4621,8 +4373,8 @@ fetches to skip).
   (`home-layout.json`, write-then-rename) and the page re-arranges behind the list. Leaving Home ends editing.
 - **Fetches**: on the open catalog (MusicBrainz) a hidden `mb:trending`, `mb:albums`, `mb:artists` or `mb:for-you`
   is not fetched at all, nor YouTube Music's `ytm:for-you` (the related-artists request); when one is shown again only
-  that catalog part is fetched again (the page doesn't jump). The logged-in Spotify feed and YouTube Music's own
-  feed are one request each, so hiding their shelves saves no request.
+  that catalog part is fetched again (the page doesn't jump). YouTube Music's own feed is one request, so hiding its
+  shelves saves no request.
 - **Pins**: *Ana sayfaya sabitle* / *Ana sayfadan kaldır* in the menus of album, playlist, Liked Songs and artist
   cards (Home, Search, the browse pages), the album / playlist / Liked Songs page header and the artist page's ⋯. A
   pin keeps what its card shows (name, subtitle, picture), refreshed from the library when it has the item; newest
@@ -4661,12 +4413,12 @@ A song the user is tired of for a while. `app/Snooze` (the store and matching; `
   shuffled list, the repeat wrap and the prefetch pass over it (`Player::shouldSkip` = blocked or snoozed); song radio,
   endless playback's seeds and smart shuffle's candidates leave it out. A row the user clicks still plays.
 - **Matching**: the id, or the same recording elsewhere: title + first artist folded, durations within 3 s when both are
-  known, another catalog when one is unknown (the blocklist's rule), so a snoozed Spotify song stays snoozed as its
-  YouTube Music copy.
+  known, another catalog when one is unknown (the blocklist's rule), so a snoozed MusicBrainz song stays snoozed as
+  its YouTube Music copy.
 - **UI**: *30 gün ertele* / *Ertelemeyi kaldır* in the song menu (its tooltip says how many days are left); lists and
   the queue panel dim the row and show *ERTELENDİ · 12 GÜN* (rounded up; 1 in the last hours); Ayarlar › Kara liste ›
   *Ertelenenler* lists them with *Kaldır*.
-- **Store**: `snoozed.json` per account (`{version, songs: [{id, n, a, a0, d, t, u}]}`, newest first, at most 2 000,
+- **Store**: `snoozed.json` (`{version, songs: [{id, n, a, a0, d, t, u}]}`, newest first, at most 2 000,
   rewritten on each change, a damaged file kept as `.bad`). Expiry needs nothing: an entry past its time stops matching
   and the housekeeping tick prunes it (lists repaint through `snooze::revision()`).
 
@@ -4680,9 +4432,9 @@ While it is on, plays leave no trace. `app/PrivateSession` (the rules and the st
   the Library's recently played collections, the Radyo page's recent stations, Last.fm / ListenBrainz scrobbling and
   the YouTube Music history (3.89; a play in progress is dropped when it starts), the YouTube Music sync's writes (3.93;
   they wait and go out when it ends) and the Discord presence (cleared).
-  ShadeTube never reports plays to Spotify, so Spotify's recently played is untouched either way. Listen together, the queue, the song cache and
+  Listen together, the queue, the song cache and
   podcast progress go on as usual.
-- **On / off**: the account menu (title bar), the tray menu and the command palette (*Gizli oturumu başlat / kapat*);
+- **On / off**: the catalog menu (title bar), the tray menu and the command palette (*Gizli oturumu başlat / kapat*);
   a toast says what it does. While on, a *GİZLİ OTURUM* chip (lock, accent outline) sits next to the account tag; its
   menu shows when it ends and *Gizli oturumu kapat*. The tray tooltip gets a "Gizli oturum" line.
 - **Ending**: after 6 hours (`Settings.privateSessionEnds = "6h"`, the end time kept in `privateSessionUntil`, so it
@@ -4809,69 +4561,29 @@ output while a device plays.
   load goes out; Cast's next item plays ~120 ms after FINISHED, UPnP moves on gaplessly (SetNext); a renderer that
   disappears is noticed in ~9 s (4 failed polls; refused connections on 127.0.0.1 take ~2 s each).
 
-### 3.75 Concerts and upcoming releases
+### 3.75 Upcoming releases ("Yakında")
 
-Concert dates and announced (not yet released) albums of the artists the user plays and follows: a "Konserler" section
-and a "Yakında" card on artist pages, the "Yakınındaki konserler" and "Yakında" shelves on Home. `spotify/Concerts.cpp`
-(the requests and parsers), `app/ArtistEvents` (the model: cache, filters, dates; standalone), `app/ArtistEventsUi` (the
-scan, the shelves, the artist page's parts, the settings rows); `artistinfo_test`.
+Announced (not yet released) albums of the artists the user plays and follows: the "Yakında" shelf on Home and a
+"Yakında" card on artist pages. `app/ArtistEvents` (the model: cache, dates, countdowns; standalone),
+`app/ArtistEventsUi` (the scan, the shelf, the artist page's card, the setting), `app/NewReleases` (release dates as day
+numbers); `artistinfo_test`.
 
-- **Source: Spotify's public artist pages**, no account. The other concert sources need a key: Bandsintown refuses app
-  ids it didn't issue (tried 2026-12-02), Songkick and Ticketmaster's Discovery API want an API key, setlist.fm a key
-  (and lists past shows); MusicBrainz' event data is sparse. Spotify's web player answers its logged-out token
-  (`fetchAnonymousToken`: `get_access_token?reason=init` without a cookie; `Api::query` then sends no `Cookie`) for
-  artist overviews and concerts, each concert with its ticket sellers. Logged in, the session's Api is used instead. Requests (Pathfinder, 3.5): `queryArtistOverview` now asks `preReleaseV2: true` and
-  carries `goods.concerts` (the first ten, soonest first, with venue and city, and `totalCount`) and `preReleaseV2.data`
-  (the countdown album: name, type, cover, `preReleaseEndDateTime`; the older `preRelease` shape is read too) →
-  `ArtistPage::concerts / concertsTotal (0 = all shown) / upcoming / upcomingAt`; `ArtistConcerts` (`{artistUri, geoHash:
-  null, includeNearby}`: every concert, city only, and the place Spotify locates the connection in); `concert` (`{uri,
-  authenticated: false}`: the ticket offers, provider + URL + sold out). Both hashes are in the registry and heal like
-  the others.
-- **Scan** (`ArtistEventsUi.cpp`, housekeeping tick, Low priority): one minute after start, then at most every 12 h; up
-  to 30 artists — the most played (`topArtists(20)`), then the followed ones (Spotify's when logged in, else the local
-  library's) — one overview each with 1.5 s between them; an artist answered in the last 12 h (an artist page opened
-  meanwhile) is skipped. A non-Spotify artist (MusicBrainz / YouTube Music) becomes a Spotify artist by MusicBrainz'
-  `open.spotify.com/artist` url-rel, else an artist search whose result has exactly the same folded name (kept 30 days,
-  a miss too). After the artists: `ArtistConcerts` of the first one for the location's name. A 429 stops the scan until
-  Retry-After (at least 30 min), a scan that got nothing waits 45 min; any error is silent (the shelves keep the last
-  answers). The cache (`cache\artist-events.json`, write-then-rename, up to 80 artists) is read at start; Exit cancels a
-  running scan.
-- **Yakınındaki konserler** (Home, after "Yeni çıkanlar"; shelf id `concerts`): the cached artists' concerts that haven't
-  begun (3 h grace) in the cities of *Ayarlar › Bağlantılar › Konserler › Konser şehirleri* (commas or semicolons;
-  compared folded: case, accents, Turkish ı / İ, punctuation), else in the city Spotify places the connection in (the
-  logged-out token: by IP; shown in the setting's description and as the shelf's meta). Spotify's `nearby` list is not
-  used for the filter: for the logged-out token it returned every concert of the artist (any country), so the app
-  filters by city itself. A country can't be set: Spotify's concert data names the city only. Cards: the artist's
-  picture, the date as the badge ("20 ARA"), "Pazar 21:00 · Volkswagen Arena" (weekday and time in the venue's own
-  time zone, as Spotify lists them); open = the tickets (below), the context menu "Sanatçıya git". Up to 20, soonest
-  first, one card per concert.
-- **Yakında** (Home, after it; shelf id `upcoming`): Spotify's announced albums of the cached artists whose release time
-  is ahead, then MusicBrainz' future-dated release groups of the played / followed MusicBrainz artists (one search per 15
-  artist ids, `firstreleasedate:[<tomorrow> TO 2100-12-31]`; MusicBrainz also matches bare years there, so only dates
-  after today count: a full date after today, a month after this month, a year after this year). Same album and artist
-  from both: Spotify's. Badge: the countdown ("8 GÜN KALDI", "3 SA 12 DK KALDI") when Spotify gives the exact time and
-  it is under 14 days away, else the date. Open: a Spotify pre-release album has no playable page yet, so it opens
-  `open.spotify.com/album/<id>` in the browser (its pre-save page); a MusicBrainz one opens the album page.
-- **Artist pages**: the features column gets a "YAKINDA · 10 ARA 2026" card first (Spotify's countdown album, else the
-  nearest future-dated album / single of the discography; "Albüm · 8 gün kaldı"), and "Son çıkan" no longer picks a
-  release dated after today (`browse::newestRelease(page, today)`). "Konserler" (before the discography; header meta
-  "13 KONSER", "Tümünü gör" opens `open.spotify.com/artist/<id>/concerts` when Spotify has more than shown): up to five
-  rows — a hairline date box (the month in the accent), the venue (else the title), "Cumartesi 19:00 · İzmir ·
-  <festival name>", a "YAKININDA" badge when the city is one of the active cities, "FESTİVAL" outlined for festivals —
-  focusable, Enter / click = tickets; "Bilgiler: Spotify" under them. A Spotify artist's page fills it from its own
-  overview (and refreshes the cache); a MusicBrainz / YouTube Music artist's page asks Spotify's overview of the same
-  artist (its url-rel, the cached name lookup or an exact-name search) in the background and shows the section only when
-  there are concerts. Nothing is shown when there are none or the request fails.
-- **Tickets**: `concert` is asked when a concert is opened. One offer opens its URL in the browser; several open a menu
-  (provider, "TÜKENDİ" for sold-out ones, last) with "Spotify'da gör" under a separator; none (or a failure) opens the
-  concert's Spotify page (`open.spotify.com/concert/<id>`), which lists the sellers too.
-- **Settings**: *Ayarlar › Bağlantılar › Konserler*: "Konserler ve yakında çıkacaklar" (`Settings.artistEvents`, on;
-  off = no scan, no shelves, no artist page parts) and "Konser şehirleri" (`Settings.concertCities`; saved on Enter with
-  a toast, applied to the shelf at once). The description says what Spotify sees: which artists are looked up.
-- **Notification**: none of its own. The new-release notification of followed Spotify artists (3.34, `NewReleases`)
-  already fires on release day.
-- **Dev**: an `artist-events.json` in the `SHADETUBE_SPOTIFY_DEMO` folder stands in for the cache (shown, never scanned
-  or saved); with that folder's `artist.json` the artist page shows the overview's concerts / countdown (5.4).
+- **Source: MusicBrainz**, no account. `mb::upcomingReleaseGroups`: the future-dated release groups of the played /
+  followed MusicBrainz artists (one search per 15 artist ids, `firstreleasedate:[<tomorrow> TO 2100-12-31]`; MusicBrainz
+  also matches bare years there, so only dates after today count: a full date after today, a month after this month, a
+  year after this year).
+- **Scan** (`ArtistEventsUi.cpp`, housekeeping tick, Low priority): one minute after start, then at most every 12 h;
+  up to 30 artists with an MBID — the most played (`topArtists(20)`), then the library's followed ones. A failed scan
+  waits 45 min, silently (the shelf keeps the last answers). The cache (`cache\artist-events.json`, write-then-rename)
+  is read at start; what versions before 0.18 kept there from Spotify (concerts, Spotify's announced releases, name
+  lookups, the connection's city) is dropped then. Exit cancels a running scan.
+- **Yakında** (Home; shelf id `upcoming`, 3.34): up to 20 cards, soonest first, the date as the badge; open = the
+  album page (a MusicBrainz release group).
+- **Artist pages**: the features column gets a "YAKINDA · 10 ARA 2026" card first (the nearest future-dated album /
+  single of the discography, `events::upcomingOf`; "Albüm · 8 gün kaldı" when the full date is known), and "Son çıkan"
+  no longer picks a release dated after today (`browse::newestRelease(page, today)`).
+- **Settings**: *Ayarlar › Bağlantılar › Yakında*: "Duyurulan çıkışlar" (`Settings.artistEvents`, on; off = no scan,
+  no shelf, no artist page card).
 
 ### 3.76 About the song ("Şarkı hakkında")
 
@@ -4902,8 +4614,8 @@ playable from the active catalog. `lyrics/SongFacts` (Genius' search + song page
   "artist · year"); a scroll bar always shown for long answers; "Genius'ta aç" (leading) when Genius knows the song.
   States: "Bu şarkı hakkında bilgi yok." (Genius and MusicBrainz know nothing), a note when there is a description but
   no related song, "Şarkı bilgisi yüklenemedi. Bağlantını kontrol et." when offline (opening it again retries).
-- **Playing a related song**: a row looks the song up in the active catalog (`lyricsearch::findInCatalog`: Spotify's
-  track search logged in, else YouTube Music's or MusicBrainz' song search; the first playable hit that is the same
+- **Playing a related song**: a row looks the song up in the active catalog (`lyricsearch::findInCatalog`: YouTube
+  Music's or MusicBrainz' song search; the first playable hit that is the same
   song) and plays it (context "Şarkı hakkında"), closing the dialog. Not found: the row says "Bu katalogda yok · aramak
   için seç" and a second activation opens Search for "<artist> <title>". Rows are focusable (Tab, Enter).
 - **Dev**: `SHADETUBE_OVERLAY_DEMO=songinfo@3000[=Artist - Title]` opens the dialog for the playing song, a sample one,
@@ -4956,7 +4668,7 @@ page's section, the palette entries); `stations_test`.
   Attack, Teardrop, Trip hop +1"), the "Tanıdık ↔ Keşif" knob (0..1) and an optional era (years, either end open).
   Moods are MusicBrainz / ListenBrainz tags with a translated name (chill = Sakin, happy, energetic, melancholic,
   romantic, dark, uplifting, dreamy, party); the genre chips are LB tags too (the Radyo page's translated genre names).
-  Stored per account in `stations.json` (`accounts::file`, written on every change; at most 50), newest played /
+  Stored in `stations.json` (`accounts::file`, written on every change; at most 50), newest played /
   created first.
 - **Where**: the Radyo page's "Senin istasyonların" section (the stations' tiles: a mosaic of the picks' pictures, the
   name, the picks, the knob and era; a click plays, the pencil / the menu edits or deletes; an invitation to build one
@@ -4991,9 +4703,9 @@ page's section, the palette entries); `stations_test`.
   song in both pools stays familiar). One artist at most 3 times per batch and never twice in a row when it can be
   helped. Each pool is lightly shuffled with a seed (every song moves a few places from its rank), so a station sounds
   different every time. A station with a picked song starts with that song.
-- **The active catalog**: the batch's new songs are found in it through `app/CatalogMatch` (Spotify while signed in,
-  else YouTube Music; ISRC first, then title / artist / length); on the MusicBrainz catalog they stay recordings. A song
-  not found stays the MusicBrainz recording (the player finds it by name). Works signed in and out.
+- **The active catalog**: on YouTube Music the batch's new songs are found in it through `app/CatalogMatch` (title /
+  artist / length); on the MusicBrainz catalog they stay recordings. A song not found stays the MusicBrainz recording
+  (the player finds it by name).
 - **Endless**: the queue's context is "station:<id>" ("<ad> radyosu"); `Radio.cpp`'s queue-low check hands such a
   queue to `stations::queueLow` whatever `Settings.endlessPlayback` says (repeat off; at most 2 playable songs left;
   one request at a time). The fetched discovery pool is kept for the session per station definition and fetched
@@ -5007,7 +4719,7 @@ page's section, the palette entries); `stations_test`.
   `stations_test live`: an artist radio, a tag radio (an unknown tag gives none), metadata for 30 recordings and the
   explore endpoint's 401 without a token. `SHADETUBE_OVERLAY_DEMO` steps `stationbuilder[=id|first]` and
   `stationstart=<id>` (5.4).
-- **Checked live** (December 2026, a sandbox profile, signed out, YouTube Music catalog): a station of Massive Attack,
+- **Checked live** (December 2026, a sandbox profile, YouTube Music catalog): a station of Massive Attack,
   Portishead and "trip hop" at 60 % discovery and 1990–2009: 191 new songs from the LB blocks in 4 s, a batch of 30
   (no familiar songs in an empty profile), 25 of 30 found in YouTube Music in 6 s, playing as "Gece yolculuğu radyosu".
 
@@ -5038,9 +4750,8 @@ background MusicBrainz lookups, the snapshot every reader uses, the settings row
 - **Policy** (`Settings.aiFilter` = `off` / `mark` / `hide`, `Settings.skipExplicit`): `keepOutOfPicks(track)` = kara
   liste, or a skipped explicit song, or (filter on) a likely-AI credit: radio seeds and answers, autoplay / endless
   (`app/Radio`), smart shuffle and *Geliştir* (`app/SmartShuffle`), Senin için lists (`app/SmartListsPage`), blends,
-  Home's shelves (Spotify shelves, the open catalog's trending / fresh / for-you rows, YouTube Music's related
-  artists), new releases (page and shelf) leave them out; cards are judged by their artists (`CardItem::artists`, now
-  filled by the Spotify and YouTube Music card parsers). `skipsInPlayback` (the player's `shouldSkip`) = kara liste or
+  Home's shelves (the open catalog's trending / fresh / for-you rows, YouTube Music's shelves and related artists)
+  leave them out; cards are judged by their artists (`CardItem::artists`, filled by the YouTube Music card parsers). `skipsInPlayback` (the player's `shouldSkip`) = kara liste or
   skipped explicit: AI songs in the user's own lists still play. *İşaretle*: an "AI" badge in track rows (after the E),
   the queue panel, search cards, the top result, similar-artist cards and the artist page's label. *Gizle*: search
   results (songs, albums, artists, the top result) and an artist page's top songs / similar artists drop them (an AI
@@ -5050,8 +4761,7 @@ background MusicBrainz lookups, the snapshot every reader uses, the settings row
   for several) and the artist page's ⋯ menu while the filter is on; `content-filters.json` (`{id, n, ai, t}`, a damaged
   file kept as `.bad`), listed in the settings card with *Kaldır*. Marking a listed artist "not AI" stores `ai: false`;
   marking it AI again just removes that.
-- **Explicit songs**: Spotify's `contentRating.label == "EXPLICIT"` (GraphQL) / `explicit` (Web API shapes) and
-  YouTube Music's `MUSIC_EXPLICIT_BADGE` (already parsed, now covered by fixtures) set `Track::explicitContent`;
+- **Explicit songs**: YouTube Music's `MUSIC_EXPLICIT_BADGE` (covered by fixtures) sets `Track::explicitContent`;
   MusicBrainz and local files carry none, so they always play. With *Atla* the rows are dimmed like blocked ones (track
   tables, the queue panel; the E badge stays), skipped by the player and kept out of picks; a row the user clicks plays.
   The E badge was already drawn in track rows; the queue panel now has it too.
@@ -5059,8 +4769,7 @@ background MusicBrainz lookups, the snapshot every reader uses, the settings row
   list (The Velvet Sundown and others: YouTube Music's search, `next` for 10 videos and `player`, and youtube.com's own
   `next`): none carries it or anything like it (YouTube shows it as "How this content was made" in the watch page's
   description), so it is not used. Album / artist / playlist `browse` answers were not probed.
-- **Genres**: Spotify sends no genres to the web player's GraphQL (artist overview, album, track; only the deprecated
-  Web API had them), YouTube Music has none per song or artist, and moods exist only as YouTube Music's browse
+- **Genres**: YouTube Music has none per song or artist, and moods exist only as YouTube Music's browse
   categories (playlists, not songs), so there is **no mood data** and none is invented. Sources: a local file's genre
   tag (`Music.Genre` through the property system for MP3 / M4A / FLAC / WMA, Vorbis `GENRE` for Ogg / Opus; split on
   `; , / | \`, ID3v1 codes like `(17)` named) stored in the local index (a 15th column; an older row loads with
@@ -5085,7 +4794,7 @@ background MusicBrainz lookups, the snapshot every reader uses, the settings row
 - **Verification**: `contentfilter_test` (parsing every shape, ids, matching, corrections, policy, picking as Radio /
   smart shuffle do, search results and cards, the cache and fetch with canned answers, genres; `live` fetched the
   real list: 11 160 entries, 10 797 weak names, ~776 KB, Velvet Sundown listed, Radiohead not), `rules_test genre`,
-  `mb_test` (genre / namesake fixtures captured 2026-12-02), `ytmusic_test` / `spotify_test` (explicit flags),
+  `mb_test` (genre / namesake fixtures captured 2026-12-02), `ytmusic_test` (explicit flags),
   `localfiles_test` (genre tags of every format, the index column, old rows read again). In a sandbox: the list
   fetched by the app (11 160 artists), the settings card, AI / E badges and dimming in a track table and in search (a
   name correction marking The Velvet Sundown), the Library's genre chips, `tür:rock` in the history, and two live
@@ -5192,7 +4901,7 @@ sets. `lyrics/WordSources` (the formats, the matching, the sources' order and th
     the US one, then the app language's (`Query::storefront`: tr de es fr br ru ua id jp kr), each only when the one
     before had no match. An Apple id is the same song in every catalog. 0.4-3 s; reaches songs Better Lyrics hasn't
     cached; Paxsenix answers 503 when busy (a failure: asked again next time).
-  - `lrclib`, `spotify` - as before (3.16); LRCLIB records with enhanced-LRC stamps fill word by word too.
+  - `lrclib` - as before (3.16); LRCLIB records with enhanced-LRC stamps fill word by word too.
   - `kugou` - `lyrics.kugou.com/search?ver=1&man=yes&client=pc&keyword=<artist - title>&duration=<ms>&hash=` →
     candidates {id, accesskey, song, singer, duration} (song and singer sometimes swapped: both readings are matched;
     "title - artist" as the keyword finds nothing for many songs); the best two by score →
@@ -5208,15 +4917,14 @@ sets. `lyrics/WordSources` (the formats, the matching, the sources' order and th
     QRC (its client's DES keys), the "lyricsplus" worker (gone).
   - Every request: `User-Agent: ShadeTube/0.13`, nothing about the user; at least 1 s between Better Lyrics requests,
     2 s Paxsenix, 0.5 s iTunes, 0.5 s KuGou, 1 s NetEase (per source, process-wide).
-- **Order** (`Settings::lyricsSources`, "" = the default `betterlyrics,apple,lrclib,spotify,kugou,-netease`; "-" = off):
-  `parseSourceOrder` drops unknown and repeated ids and puts a source the setting doesn't name (a new one, an older
+- **Order** (`Settings::lyricsSources`, "" = the default `betterlyrics,apple,lrclib,kugou,-netease`; "-" = off):
+  `parseSourceOrder` drops unknown (also `spotify`, a source before 0.18) and repeated ids and puts a source the setting doesn't name (a new one, an older
   settings file) at its default place with its default state. `lyricsQueryFor` passes the ones switched on as
   `Query::order`. **The chain** (`fetch`): the user's pick (3.46), the file's own lyrics (3.16), then the sources in
   that order, each answer ranked (word by word or instrumental 3, synced lines 2, plain text 1): the first rank-3 answer
   ends the walk; after synced lines only the word-level sources further down are asked (LRCLIB's lines, then KuGou's
   words for Şımarık); a better rank replaces the answer, a tie keeps the earlier source. The cached answer joins as the
-  first one, so a cache entry with lines and every source already tried answers without a request. Spotify is asked
-  where it stands in the order (its provider is the app's, 3.16).
+  first one, so a cache entry with lines and every source already tried answers without a request.
 - **Matching** (`matchScore`, -1 = reject): titles folded like Search's lyrics finder (`foldTitle`: case, accents,
   Turkish ı / İ, punctuation, a bracketed or dashed "(2023 Remaster)", "feat. …" removed): the same title 50, one running
   on by whole words 35, most words shared 25, else reject; a version word on one side only (live, remix, acoustic,
@@ -5232,7 +4940,7 @@ sets. `lyrics/WordSources` (the formats, the matching, the sources' order and th
   vocals** (`Line::bgText` / `Line::bg`, parentheses dropped, their own word times; a `p` of only them becomes the line);
   `x-translation` / `x-roman` spans skipped; agents (`ttm:agent`): people alternate `Voice::One` / `Two` in order of
   appearance, a group is `Both` (**duets**); the head's translations (`iTunesMetadata/translations`) become
-  `Lyrics::translations[<lang>]` by `itunes:key` (the Çeviri chip shows them like Spotify's, 3.16). Enhanced LRC: a
+  `Lyrics::translations[<lang>]` by `itunes:key` (the Çeviri chip shows them, 3.16). Enhanced LRC: a
   stamp after the last word (`…word<00:13.80>`) is its end, and one before a pause ends the word before it.
 - **Cache** (`cache\lyrics\<id>.json`, still v2; older builds read the lines and words and ignore the rest): per line
   `words` ([time, text, end]), `wend`, `voice` (1 = second voice, 2 = both), `bg` ({t, w}) and `ends`; `tried` names
@@ -5263,7 +4971,7 @@ sets. `lyrics/WordSources` (the formats, the matching, the sources' order and th
   arrive; a row names its source and tags KELİME KELİME lyrics. Picking one caches it as `<id>~<source>`
   (`rememberSourcePick`) and stores `Choice::Kind::Source` (`{"k": "source", "s": "<id>"}` in `lyrics-offsets.json`;
   an unknown source id is ignored); `fetch` then serves that cache entry, else asks that source again.
-- **Downloads**: the `.lrc` next to a download and the MP3's lyrics frame (3.16) are written as enhanced LRC when the
+- **Downloads**: the `.lrc` next to a download (3.7) is written as enhanced LRC when the
   lyrics have word times (`[00:12.00]<00:12.10>Hello <00:12.60>world<00:13.80>`, the last stamp the last word's end).
 - **Live check** (`wordlyrics_test live`, 2026-12-02, as for an app in Turkish; lengths from Apple's catalog, LRCLIB's
   where Apple has none): 20 songs - Blinding Lights, Bohemian Rhapsody, Shape of You, bad guy, Someone Like You;
@@ -5287,9 +4995,8 @@ sets. `lyrics/WordSources` (the formats, the matching, the sources' order and th
 
 ### 3.82 Musical key ("Ton") and Akıllı sırala
 
-The musical key of songs (a column, the rule lists, the tag editor, downloads' tags) and an order of a list that flows
-from song to song by key, tempo and energy, for own playlists, editable Spotify playlists, the queue and the rule
-lists. `audio/Key` (the key and energy estimator; `key_test`), `audio/KeyNotation` (keys as numbers, names, Camelot and
+The musical key of songs (a column, the rule lists, the tag editor) and an order of a list that flows from song to
+song by key, tempo and energy, for own playlists, the queue and the rule lists. `audio/Key` (the key and energy estimator; `key_test`), `audio/KeyNotation` (keys as numbers, names, Camelot and
 Open Key codes, compatibility; standalone), `app/SmartOrder` (the order, pure; `key_test order`), `app/SmartReorder`
 (the dialog, the queue's entry). Everything else rides on 3.65's pipeline (`app/Bpm`, `app/BpmStore`): no new worker,
 store or file.
@@ -5327,7 +5034,7 @@ store or file.
   (the dialog says so). In the queue the playing song is the anchor for the first transition.
 - **Moves** (`flow::movesFor`): the old order → the new as few block moves as possible: the longest increasing
   subsequence stays, every other run of rows becomes one move after the row before it (−1 = the top). A shuffled
-  500-row list takes 39 moves. Used for Spotify, whose API moves rows, not orders.
+  500-row list takes 39 moves (for a list whose service moves rows, not orders; no caller now).
 - **The dialog** (`smartreorder::open(Target)`; 760 DIP, ui::Dialog): a summary line, the energy curve before (a
   tertiary line) and after (accent) when energies are known, then *Şimdiki sıra* / *Yeni sıra* side by side (virtualized
   rows: title, artist, the key as a badge, accent when it fits the previous song, BPM in mono; unknown rows faded under
@@ -5343,9 +5050,7 @@ store or file.
   fetching ("YouTube isteklere yanıt vermiyor"). Below-normal thread priority, a 2 DIP progress line, *Durdur* cancels;
   closing the dialog cancels a run it started. The preview updates as results land (`bpm::subscribe`).
 - **Entry points**: the "…" menu of own playlists (applied with `Library::reorderPlaylist`, the column sort reset to
-  the list's own order) and of editable Spotify playlists (the whole list is loaded first; the rows move at once on
-  the page, then `Session::moveInPlaylist` per block of `movesFor`, one request after another; a failed request
-  reloads the list and the toast says so); the queue panel's header button and its row menu (`openQueue`: the last run
+  the list's own order); the queue panel's header button and its row menu (`openQueue`: the last run
   of list songs after the playing one, reordered by `Player::reorderUpcoming`, which refuses unless the same items
   are still upcoming); the rule lists' sort. Dev: `SHADETUBE_OVERLAY_DEMO` step `smartreorder` opens it for the queue,
   else for 24 sample songs; `SHADETUBE_KEY_DEBUG=1` prints the key scores and chromas.
@@ -5362,7 +5067,7 @@ store or file.
 
 ### 3.83 Linux port — core
 
-The platform layer and the modules above it (catalog, musicbrainz, spotify, youtube, ytmusic, lyrics, player) build and
+The platform layer and the modules above it (catalog, musicbrainz, youtube, ytmusic, lyrics, player) build and
 pass their offline tests on Linux; Windows builds exactly as before.
 
 - **Split**: a module's shared code stays in `Foo.cpp`; what differs lives in `Foo_win.cpp` / `Foo_linux.cpp` (listed per
@@ -5378,7 +5083,7 @@ pass their offline tests on Linux; Windows builds exactly as before.
   `SetTimer`, as before).
 - **HTTP**: `core/Http` and YoutubeExplode's CURL backend on libcurl. All handles share one `CURLSH` (DNS, TLS
   sessions); `http::networkChanged()` starts a new one (the old one is freed when its last transfer ends), which
-  the os layer's network monitor calls before `Session::networkChanged`. Connections are not in the share (libcurl
+  the os layer's network monitor calls. Connections are not in the share (libcurl
   doesn't support sharing its connection cache between concurrent threads: parallel cover fetches crashed in it):
   each thread keeps its last easy handle (`curl_easy_reset` keeps its live connections) and reuses those; a new
   network drops them. A module with its own CURL handle (alternative
@@ -5410,7 +5115,7 @@ pass their offline tests on Linux; Windows builds exactly as before.
   reports success or the kind of problem (name not found, unreachable, timeout, refused, credentials wanted or
   refused, not a proxy) to the status the proxy settings show. A setting change applies to the next request;
   long-lived connections watch `proxy::generation()`.
-- **Secrets at rest** (`core/Secret`; the sp_dc cookies, and for the app the proxy password, scrobbler and remote
+- **Secrets at rest** (`core/Secret`; the proxy password, the YouTube Music history's session, scrobbler and remote
   keys): Windows keeps DPAPI, byte for byte. Linux seals with AES-256-GCM under a per-profile master key kept in the
   Secret Service (GNOME Keyring, KWallet, the Flatpak portal): unlocked with the user's login like DPAPI's key, so a
   copy of the profile or disk is useless alone. With no Secret Service (a bare window manager, headless), the key is
@@ -5461,7 +5166,7 @@ pass their offline tests on Linux; Windows builds exactly as before.
   `GNetworkMonitor`; SponsorBlock's hash is GLib's SHA-256.
 - **Tests**: `tests/TestEnv.h` (console, temp folder, environment, executable path, command line, running the UI
   queue, a millisecond clock) and `tests/TestSocket.h` (the Winsock names over BSD sockets) let a test program build
-  on both; `Dispatcher::pump` replaces hand-written message loops. On Linux: `accounts altsource coreport credits links
+  on both; `Dispatcher::pump` replaces hand-written message loops. On Linux: `altsource coreport credits links
   lyrics matching musicbrainz proxy scrobble ytmusic`, the app logic's `browse collections contentfilter library
   newreleases review rules smartlists`, then `history homecontrols network podcasts radio services sponsorblock stats
   userdata` and `collections`' `playlist_edit_test` (covers through GdkPixbuf), plus the Linux-only `localscan`
@@ -5569,7 +5274,7 @@ Direct2D / DirectWrite / D3D11 unchanged.
   problems (the Super key, the media keys through MPRIS), the real XDG Music folder of the downloads (`/home/…/Müzik/
   ShadeTube`), crash reports as `.log`. Rows that do nothing there are left out: the taskbar progress, the tray rows
   where the desktop shows no tray icons (the page is built again when the StatusNotifierWatcher's answer comes),
-  "genel kısayollar" (`commands::globalHotkeysAvailable()`; no GlobalShortcuts portal client yet). The connect screen
+  "genel kısayollar" (`commands::globalHotkeysAvailable()`; no GlobalShortcuts portal client yet). The welcome screen
   says "GTK 4 · CAIRO".
 - **Gated on Linux** (no dead buttons): the Mica row of Ayarlar › Görünüm (and "Mica" in that card's subtitle), the
   mini player's and the video window's "always on top", the pointer steps of `SHADETUBE_PREVIEW_DEMO`, Windows' touch
@@ -5616,8 +5321,7 @@ split per platform (`Foo.cpp` shared, `Foo_win.cpp` / `Foo_linux.cpp`). Windows 
   "ICY 200 OK" answers are accepted (`CURLOPT_HTTP200ALIASES`).
 - **Live radio** (3.18): `LiveDecoder_linux` decodes MP3 / MP2 / AAC with FFmpeg (Opus / Vorbis built in), HLS AES-128
   segments with libavutil's AES, and legacy ICY titles are decoded from Windows-1252 / Windows-1254 like on Windows.
-- **Downloads** (3.7): the MP3 encoder is FFmpeg's `mp3` muxer with libmp3lame; its Xing / LAME header carries the
-  encoder delay and padding, so a downloaded MP3 decodes to the exact length.
+- **Downloads** (3.7): the stream's bytes are written as served, so nothing differs from Windows.
 - **Tag editor core** (`TagWriter`): POSIX reads and writes, the temporary is a dot file that takes the original's
   permissions (and owner where allowed), is `fsync`ed and swapped in with `rename(2)` (whoever has the original open
   keeps its data); no write permission counts as read-only; a symbolic link has its target rewritten. SHA-256 through
@@ -5691,7 +5395,7 @@ per platform in `src/app/CMakeLists.txt`, the binary is `shadetube`); shared fil
   read local files reliably; a local song's own cover file as it is; none for a song without one), the playback state, position (`Seeked` on jumps), next / previous, volume, shuffle and
   repeat. Every method and writable property goes back to the player: Play / Pause / PlayPause / Stop / Next /
   Previous / Seek / SetPosition (ignored for another track id), Volume, Shuffle, LoopStatus, Raise, Quit and OpenUri
-  (a `shadetube:` / Spotify / YouTube link). Changes go out as one `PropertiesChanged` per main-loop turn. The extra
+  (a `shadetube:` or YouTube link, as a pasted one, 3.10). Changes go out as one `PropertiesChanged` per main-loop turn. The extra
   setters and callbacks exist on Windows too and do nothing there (SMTC has no such fields).
 - **Notifications** (`SongNotifier_linux.cpp`, `Tray::balloon`): `GNotification` through the GtkApplication (GNOME's
   `org.gtk.Notifications`, the portal in a Flatpak, `org.freedesktop.Notifications` elsewhere). The song notification
@@ -5708,13 +5412,14 @@ per platform in `src/app/CMakeLists.txt`, the binary is `shadetube`); shared fil
   (the OpenURI portal in a Flatpak, the desktop's default apps otherwise), "show in folder" through
   `org.freedesktop.FileManager1.ShowItems`. `ms-settings:` links (Windows' Settings pages) are dropped; a URL given to
   `sysopen::path` opens as a URL, as `ShellExecuteW` does.
-- **Spotify sign-in** (`LoginWindow_linux.cpp`): a GTK window with a WebKitGTK 6.0 web view and the WebView2 flow:
-  accounts.spotify.com in a network session of its own, kept in the login's folder; after each load and cookie change
-  the cookie manager is asked for open.spotify.com's cookies, and `sp_dc` closes the window. The app's proxy is given
-  to the session (Sistem: the desktop's own setting). `SHADETUBE_LOGIN_URL` / `SHADETUBE_LOGIN_COOKIE_URL` point it at
-  a local page: `login_test` serves one that sets a fake `sp_dc`. The window takes a `LoginSpec` (start page, the URL
-  whose cookies are read, the required names, the whole jar or one value), so the YouTube Music history (3.89)
-  signs in through it too.
+- **Sign-in window** (`LoginWindow_linux.cpp`; the YouTube Music history's Google sign-in, 3.89): a GTK window with a
+  WebKitGTK 6.0 web view and the WebView2 flow. It takes a `LoginSpec` (start page, the URL whose cookies are read, the
+  required names, the whole jar or one value): the start page opens in a network session of its own, kept in the
+  sign-in's folder; after each load and cookie change the cookie manager is asked for the cookie URL's cookies, and
+  the required names close the window. The app's proxy is given to the session (Sistem: the desktop's own setting).
+  The environment variables a spec names (`startUrlEnv` / `cookieUrlEnv`; the Google sign-in's are
+  `SHADETUBE_YTM_LOGIN_URL` / `SHADETUBE_YTM_LOGIN_COOKIE_URL`) point it at a local page: `login_test` names
+  `SHADETUBE_LOGIN_TEST_URL` / `SHADETUBE_LOGIN_TEST_COOKIE_URL` and serves one that sets a fake `session` cookie.
 - **Start at sign-in** (`Autostart_linux.cpp`): an XDG autostart entry,
   `~/.config/autostart/io.github.shadesofdeath.ShadeTube.desktop` with `Exec="<exe>" --autostart` (`$APPIMAGE` or
   `/proc/self/exe`). The desktop's own switch for it (`Hidden` / `X-GNOME-Autostart-enabled=false`) shows in Ayarlar as
@@ -5867,9 +5572,9 @@ FFmpeg, libcurl, OpenSSL, libsecret, ICU) build it. Windows and Linux build exac
   pressure relief) and `<mntent.h>` (no `/etc/fstab` to read: no mount points). Linux and Windows never include it.
 - **Where the code differs** (`#ifdef __APPLE__`, Linux unchanged): `audio/Platform_linux` (no eventfd: an event is a
   non-blocking pipe, readable while set; a lower thread priority is the thread's QoS class, since `setpriority` with
-  Darwin's `SYS_gettid` would lower the whole process), `app/Bpm` (the same QoS), and three places that use the time
-  zone database Apple's libc++ doesn't have (`current_zone`, `clock_cast`): Home's greeting (`localtime_r`), the
-  Spotify zone (`/etc/localtime`'s link target) and MusicBrainz's disk cache (`file_clock::to_sys`).
+  Darwin's `SYS_gettid` would lower the whole process), `app/Bpm` (the same QoS), and two places that use the time
+  zone database Apple's libc++ doesn't have (`current_zone`, `clock_cast`): Home's greeting (`localtime_r`) and
+  MusicBrainz's disk cache (`file_clock::to_sys`).
 - **Build**: Mach-O linker flags (`-dead_strip` instead of `--gc-sections` / `--as-needed`), and `cmake/Assets.cmake`
   writes the Mach-O form of the embedded assets (leading underscore, `.private_extern`, `__TEXT,__const`); the ELF
   output for Linux is the same as before. `build-mac.sh` configures with Homebrew's keg-only `pkg-config` paths
@@ -5880,9 +5585,9 @@ FFmpeg, libcurl, OpenSSL, libsecret, ICU) build it. Windows and Linux build exac
   (checked with `-DCMAKE_OSX_DEPLOYMENT_TARGET=26.0` and `-Werror=unguarded-availability-new`).
 - **macOS files** (ObjC++ with ARC, `-framework` links in the module's CMakeLists.txt), in place of the Linux ones that
   need D-Bus, PulseAudio or WebKitGTK:
-  - `app/LoginWindow_mac.mm`: the Spotify login in an NSWindow with a WKWebView (a non-persistent website data store per
-    login, as WebKitGTK's network session); the sp_dc cookie closes it. GTK 4's macOS backend runs the NSApplication
-    loop, so AppKit windows live beside the GTK ones. The app-wide proxy isn't applied to it yet.
+  - `app/LoginWindow_mac.mm`: no sign-in window (WebKitGTK does not exist on macOS): `open()` hands back `""` on the
+    next turn and the caller offers its other way in (the YouTube Music history: a session pasted from the browser,
+    3.89).
   - `app/Smtc_mac.mm`: Now Playing (`MPNowPlayingInfoCenter`: title, artists, album, cover, position) and the media keys,
     headphone buttons and Control Center's controls (`MPRemoteCommandCenter`: play / pause / toggle / stop, next,
     previous, seek, shuffle, repeat). A command handler block must hold its own copy of what it captures: a block
@@ -5989,11 +5694,11 @@ FFmpeg, libcurl, OpenSSL, libsecret, ICU) build it. Windows and Linux build exac
   `Commands`' `autostartExe()` read before). System Settings › General › Login Items can turn the agent off and leaves
   the file: `disabledByWindows()` asks Service Management (`SMAppService statusForLegacyURL:`, RequiresApproval), and
   Ayarlar then says to allow it there, since only the user can turn it back on.
-- **Checked**: on macOS 27 (Apple Silicon, Apple clang 21, Homebrew GTK 4.24), Debug and Release: Spotify login and
-  library, YouTube and internet radio playback through Core Audio, Now Playing read back from the system, F8 pause /
+- **Checked**: on macOS 27 (Apple Silicon, Apple clang 21, Homebrew GTK 4.24), Debug and Release: the library,
+  YouTube and internet radio playback through Core Audio, Now Playing read back from the system, F8 pause /
   play, the traffic lights and the title bar / visualizer layout next to them, ⌘Q and the menu items, the menu bar
   icon and its menu; from ShadeTube.app with a sandbox profile, the song notifications (permission prompt, cover,
-  Next skips, Like saves to Spotify, after a song's end and after F9), song recognition from the microphone (a 1 kHz
+  Next skips, Like saves the song, after a song's end and after F9), song recognition from the microphone (a 1 kHz
   tone recorded at 1 kHz / 16 kHz through `Capture`; a song from a phone at a webcam's microphone matched in 4.4 s; a
   song played in another app recognized from the system sound in 4.7 s, ShadeTube's own sound left out), the output
   moving from a Bluetooth speaker to the Mac's own speakers pausing playback. The self-contained app (Release):
@@ -6064,7 +5769,7 @@ in `app/YtmHistoryUi.cpp`.
 ### 3.90 Günün listesi
 
 ShadeTube's own daylist: a list for the part of the day the user is in, built on this PC from what they play at that
-time on that kind of day. It is the first card of "Senin için listeler" (Home, logged in and out, and the Library
+time on that kind of day. It is the first card of "Senin için listeler" (Home and the Library
 page's playlists tab), opens like every smart list (`Route{RouteKind::SmartList, "daylist"}`: play, shuffle, queue,
 "Çalma listesi olarak kaydet") and is hidden while the history is too thin. `app/Daylist` (standalone, pure: the parts,
 the list, its fresh songs, the texts; `daylist_test`) and its place in `app/SmartListsPage` (schedule, fresh songs,
@@ -6112,8 +5817,7 @@ cache, cover) as `smart::Kind::Daylist`, id `daylist`.
   OTOMATİK LİSTE".
 - **Network requests**: none of its own. Fresh songs use the mixes' path, once per lead song per day (cached in
   `smart-lists.json`): YouTube Music's radio of a YouTube Music lead (music.youtube.com, the watch queue of
-  `RDAMVM<video>`), logged in Spotify's radio of a Spotify lead (`radioPlaylist` + its first 50 tracks), logged out
-  ListenBrainz's similar artists of an MBID artist and the popular songs of two of them (labs.api.listenbrainz.org /
+  `RDAMVM<video>`), else ListenBrainz's similar artists of an MBID artist and the popular songs of two of them (labs.api.listenbrainz.org /
   api.listenbrainz.org). Its artists whose genres are unknown (at most 12 per build) are queued for the genre lookup
   (3.79: MusicBrainz, 1 request/s with the app's User-Agent), only while that lookup is on.
 - **Storage**: in `smart-lists.json` with the other lists: the list's `"p"` (part key), `"m"` (mood), `"g"` (genres)
@@ -6164,7 +5868,7 @@ the other. `audio/Crossfeed` (the filter; `crossfeed_test`), the row in `app/Hea
   (spectrum, waveform, beats) taps before it, as before the volume, and reads the mono mix (L + R) / 2, which the
   crossfeed keeps: it sees the music the same either way. **Casting** (3.74) and **downloads** (3.7) never pass
   through the engine's output (the cast device gets the stream or the decoded PCM from `MediaFeed`, a download is
-  transcoded from the stream), so they are untouched; song recognition's loopback hears it, and its mono mix is the
+  the stream's own bytes), so they are untouched; song recognition's loopback hears it, and its mono mix is the
   same.
 - **Ayarlar › Ses**, below *Kulaklık düzeltmesi (AutoEq)*: *Crossfeed* with *Kapalı / Hafif / Orta / Güçlü* and a
   short description (for headphones; centred sounds stay; not needed on speakers). It applies to whatever output plays.
@@ -6264,17 +5968,16 @@ default, additive: ShadeTube never undoes what the user did on YouTube Music. `a
 requests and the engine; standalone like `app/YtmHistory`, whose session it borrows), `app/YtmSyncUi.cpp` (the wiring,
 the rows, the preview, the toasts), `MatchService::findMatch` (a song's video without a stream).
 
-- **What syncs**: *Beğenilen Şarkılar'ı senkronize et* likes each liked song on YouTube Music (Spotify's Liked Songs
-  while logged in, read page by page through the Spotify API; else the local likes), oldest first so YouTube Music's
-  order matches. *Listeleri seç* (a checkable, filterable menu of the local playlists and, logged in, the Spotify ones)
-  picks playlists; each becomes a private YouTube Music playlist named like it (`playlist/create`, description "synced
+- **What syncs**: *Beğenilen Şarkılar'ı senkronize et* likes each liked song on YouTube Music (the local likes), oldest
+  first so YouTube Music's order matches. *Listeleri seç* (a checkable, filterable menu of the local playlists) picks
+  playlists; each becomes a private YouTube Music playlist named like it (`playlist/create`, description "synced
   with the playlist in ShadeTube") and is kept in step. Every song goes as its current YouTube match: the kept match
   (`matches.json`, a "Yanlış eşleşme?" pin included; never a listen-together guest's session pin), a YouTube Music
   song's own video, else a YouTube Music search (one at a time, 250 ms apart, kept as the song's match like a played
   one). Local files, podcast episodes, radio stations and songs without a match are skipped and counted; a song the
   search found nothing for is not searched again for a day (this run). An empty list is not created until it has a song.
 - **The ledger** (`ytmsync.json`, per PC in the data root, `core/SafeFile`): what ShadeTube itself did on the account —
-  every like it made (`videoId`, the liked sources that want it: `local` or `spotify:user:<name>`, when) and every
+  every like it made (`videoId`, the liked sources that want it: `local`, when) and every
   playlist it created (`playlistId`, name) with each row it added (`videoId` + YouTube Music's `setVideoId`, read from
   the add answer or, after a create, from the new list read back). Only ledger entries are ever unliked or removed: a
   like the user made on YouTube Music (the account's Liked music list, `browse VLLM`, read before liking, again after a
@@ -6283,18 +5986,21 @@ the rows, the preview, the toasts), `MatchService::findMatch` (a song's video wi
   holds the picked collections, the YouTube Music account the ledger belongs to (`YtmHistory::accountKey`, the
   handle), whether the user confirmed a first write, the account's liked ids, the queue and the last stop. Another
   YouTube Music account starts a new ledger (the old one's entries could never be checked there) and asks again.
+  What versions before 0.18 synced from Spotify loads without a source: a picked Spotify playlist is no longer picked
+  (its queued list writes are dropped; the YouTube Music playlist stays, as when a list is turned off), and a like
+  made for a Spotify account's Liked Songs (`spotify:user:<id>`) is never undone.
 - **A pass** (`YtmSync::runPass`): the collections are listed and matched on a worker (progress "Şarkılar
   eşleştiriliyor: 37 / 142"), compared with the ledger (`ytms::plan`), and turned into requests: new lists (a create
   with the first 50 songs, then `ACTION_ADD_VIDEO` batches of 50 with `DEDUPE_OPTION_SKIP`), likes, then the
   removals (`ACTION_REMOVE_VIDEO` with `setVideoId`, unlikes). A song unliked or taken out in ShadeTube is unliked /
-  removed only if it is in the ledger, and only from a listing that is complete and not empty (a Spotify listing cut
-  short, a song not looked up because the search failed, or an empty answer removes nothing). A like two liked sources
-  share (local and a Spotify account) is undone only when the last one lets go. A corrected match ("Yanlış eşleşme?",
+  removed only if it is in the ledger, and only from a listing that is complete and not empty (a song not looked up
+  because the search failed, or an empty answer removes nothing). A like two liked sources share is undone only when
+  the last one lets go. A corrected match ("Yanlış eşleşme?",
   `ytmSyncMatchChanged`) is the same diff: the new video is liked / added, the old one unliked / removed if it is
   ShadeTube's. Turning a collection off drops its queued requests and removes nothing; an unpicked list stays on
   YouTube Music with its ledger entry. Order is not kept (a swapped song goes to the end).
 - **When**: a library change starts a pass 30 s later (a fingerprint of the synced collections; the library notifies on
-  every song start too), a Spotify playlist edit, an account switch and a corrected match (3 s) too; a pass at least
+  every song start too), a corrected match (3 s) too; a pass at least
   every 3 hours for changes made elsewhere; the first one a minute after the start. *Şimdi senkronize et* runs one now.
 - **Confirmation**: the first write to an account and any plan of more than 20 song changes wait for the user. A pass
   the user started opens the preview at once; a background one shows a toast with *Gözden geçir* (once per plan). The
@@ -6367,7 +6073,7 @@ there in that period, and per country a panel to discover its music. `app/WorldM
   One artist at a time through the MusicBrainz client (its User-Agent and 1 request/s for all of ShadeTube's
   MusicBrainz traffic): back to back while a map is on screen, one every 20 s otherwise, 5 minutes after a failure.
   Answers recolor the map in place (no page rebuild), coalesced per housekeeping tick.
-- **Storage**: `artist-countries.json` in the profile (per PC, not per account): `{"version":1,"artists":{key:{"c":
+- **Storage**: `artist-countries.json` in the profile (per PC): `{"version":1,"artists":{key:{"c":
   "TR","m":"<mbid>","t":<unix s>}}}`, keyed by the artist's id and by `n:<folded name>` (a name's answer serves every
   catalog's credit of it; an id's answer fills a name only while the name has none: namesakes). A country is asked
   again after a year, "unknown" (`"c":""`) after two months; at most 20 000 entries (the newest). Written through
@@ -6458,8 +6164,8 @@ Yüksek plays.
   quality is Maksimum, every played song's player request goes with this Google session; Yüksek and Veri tasarrufu
   stay without it.
 - **Badge** (3.29): while a Premium stream plays, its tag reads "MAX" in the accent (the track lists' MAX badge) before
-  "OPUS · 309 kbps", or alone where the label doesn't fit; with Maksimum and no Premium stream the warning icon and why: not signed in, session refused, a backup
-  source, no Premium on this account (above), or "Bu şarkının Maksimum sürümü yok". The quality menu and Ayarlar › Oynatma list Maksimum / Yüksek / Veri
+  "OPUS · 309 kbps", or alone where the label doesn't fit; with Maksimum and without a Premium stream the warning icon and why: not signed in, session refused, a
+  backup source, this account lacks Premium (above), or "Bu şarkının Maksimum sürümü yok". The quality menu and Ayarlar › Oynatma list Maksimum / Yüksek / Veri
   tasarrufu with what each gives; while a check runs (below) also its progress and its stop.
 - **MAX in track lists** (`app/MaxTracks`, standalone): the songs known to have a Maksimum version get an accent "MAX"
   badge after the explicit mark (`TrackTable`). Each entry keeps the video that has it, and the badge shows only while the song is matched
@@ -6491,7 +6197,7 @@ faint glow a few DIPs inward.
 (drawing it), Ayarlar › Görünüm › "Kenar ışığı" (`Settings::edgeLight`, on by default). No new dependency, no network.
 
 - **Where**: `Shell::paint` paints it last, over the page, the sidebar, the bars and the title bar (also over the
-  Connect screen) and under the overlays (menus, dialogs, toasts). Only the main window: the mini player and the video
+  welcome screen) and under the overlays (menus, dialogs, toasts). Only the main window: the mini player and the video
   window have their own roots and never paint it. Same code on Windows (Direct2D) and Linux (cairo).
 - **The edge** (`edgelight::Perimeter`): the client rectangle as a rounded rectangle walked clockwise from the top
   edge's left end, eight segments (four edges, four quarter-circle corners), a position being DIPs along it. Its
@@ -6576,11 +6282,11 @@ and `app/Taste` (the app side: feedback, builds, the store, `rerank()`, the sett
 "Öğrenen öneriler" (`Settings::tasteModel`, on by default) with "Öğrendikleri" (what it learned, "Sıfırla"). No new
 dependency, no network: nothing leaves the PC.
 
-- **Candidates** come from where they always came (Spotify / YouTube Music radios and Spotify's smart shuffle picks,
-  ListenBrainz similar artists and LB Radio, the user's own songs). The model only orders them (and, for endless
+- **Candidates** come from where they always came (YouTube Music radios, ListenBrainz similar artists and LB Radio,
+  the user's own songs). The model only orders them (and, for endless
   playback, keeps the best `kEndlessKeep` = 50 of a radio once it is built).
 - **Keys**: a song is its folded "title|first artist" (`smartmix::trackKey`), an artist its folded name, so one song
-  from Spotify, YouTube Music, a download or a local file is one song.
+  from YouTube Music, MusicBrainz, a download or a local file is one song.
 - **Embeddings** (`taste::train`): item2vec, skip-gram with negative sampling (word2vec's unigram^0.75 table), 32
   dimensions, one shared space for songs and artists. Sequences are the listening sessions of the newest 60 000 plays
   (a gap over 30 min starts a new one); the streams are the tokens (ListenStats' stream rule), a song is paired with
@@ -6619,13 +6325,13 @@ dependency, no network: nothing leaves the PC.
   liked songs: when the history loads, after 40 more plays (or fewer: an import / a clear), every 12 h, on an account
   switch. The first build of a run with at least 2 000 plays logs an offline replay (hit@10 of the real next song among
   50, the model against a play-count baseline).
-- **Store**: `taste-model.json` of the active account (`accounts::file`): `{"v":1,"w":{"simNow":..},"b","updates",
+- **Store**: `taste-model.json` in the data folder (`accounts::file`): `{"v":1,"w":{"simNow":..},"b","updates",
   "loss","pickedHeard","pickedSkipped"}`, written through core/SafeFile at most every minute and at exit; read
   tolerantly (unknown / missing / non-finite weights keep the prior). The embeddings are not stored (rebuilt).
 - **Where**: `SmartShuffle::deliver` reorders the candidates (their order there is a seeded shuffle, so the source
   order is not a feature); `Radio` reorders a started radio and endless playback's batch; `Stations` reorders the
-  familiar and discovery pools before `stations::mix` (the shares, the era and the artist rules stay). Spotify's own
-  smart shuffle picks keep Spotify's order; the daily mixes' fresh songs (built on a worker) are not reordered.
+  familiar and discovery pools before `stations::mix` (the shares, the era and the artist rules stay). The daily
+  mixes' fresh songs (built on a worker) are not reordered.
 - **Tests**: `taste_test` (5.2; offline, Windows and Linux): classify / labels, embeddings (artists of one group
   closer than across, determinism, nothing below the minimum), the profile (skips, part of the day, decay), ranking
   (the session's group leads, the part of the day decides without a session, skipped artists sink, MMR spreads
@@ -6675,8 +6381,8 @@ $env:SHADETUBE_DATA_DIR = "$env:TEMP\shadetube-dev"
 
 `altsource_test`, `playback_test`, `stats_test`, `localfiles_test` and `updater_test` switch to their own profile
 automatically; for the others set the variable yourself (`mb_test` clears the profile's `cache\mb` by default). To get
-a Spotify session in a sandbox, run the app once with the variable set and sign in: the live `spotify_test` modes
-read the active account's `accounts\<id>\spotify.dat` (a 0.10 root `spotify.dat` too; or `SHADETUBE_SPDC`). Note that the single-instance check is shared: without
+a YouTube Music session in a sandbox (the history and its sync, `premiumprobe_test`), run the app once with the
+variable set and sign in under Ayarlar › Bağlantılar › YouTube Music, or paste the Cookie header there (3.89). Note that the single-instance check is shared: without
 `--preview` or `--screenshot`, a sandboxed launch just brings an already running ShadeTube to the front.
 
 ### 5.2 Test programs
@@ -6685,7 +6391,6 @@ Console programs under `build\<Config>\tests\<module>\`; they print each check a
 
 | Program | Covers | Modes |
 |---|---|---|
-| `spotify_test` | TOTP / base32 vectors, home parser, artist page parser (`parseArtistOverview`), search kinds / followed shows / show details / profiles fixtures and rootlist folder fixtures; live token, library, playlists, search | `offline`; default = offline + live when a `sp_dc` is available; `token-probe` (a made-up `sp_dc` only, never the saved one: the token endpoint must answer refused = HTTP 401 with the current secret, a wrong secret must not look refused; the 3.5 classification); `home [dump.json]`; `radio`; `hashes`, `hashes scan`; `search` (every search kind and its paging, a show, a public profile, shows resolved to public feeds; an anonymous token when there is no `sp_dc`, 3.54 Search kinds); `playlist-edit` (**writes**: create → add → rename → insert before / move behind → description + cover → clear → remove → delete a temporary playlist) |
 | `mb_test` | MusicBrainz / ListenBrainz / Wikidata parsing (artist links from url-rels, Wikipedia titles and summaries), cold vs warm cache | `--offline`, `--keep-cache` |
 | `ytmusic_test` | YouTube Music parsers on captured answers (search filtered / unfiltered + top result, a filtered list's continuation, album, artist (banner, audience, subscribers, Wikipedia bio, featured playlists, the "More" pages), an artist's discography page, playlist + continuation, watch-next radio + continuation, home + continuation, explore, charts, moods, a mood), ids, durations / counts, picture URLs, shapes that must not throw | default offline; `live [query]` (every endpoint, timings, the one-request quick search, paging, the full discography, the disk cache, pinned playback through `MatchService`); `dump <file>` |
 | `altsource_test` | Piped / Invidious parsing, stream choice, instance health, `MatchService` fallback | default offline (fixtures); `mock`; `live [kind:url…]`; `serve [port]` (mock instance for the app) |
@@ -6693,7 +6398,7 @@ Console programs under `build\<Config>\tests\<module>\`; they print each check a
 | `audio_test` | `AudioEngine` against real YouTube streams (states, positions, seeks beyond the download, pause, gapless, crossfade, the other container, memory) | network; `[--webm] [--exclusive] [videoA] [videoB]` (`--webm`: everything on Opus / WebM, the built-in decoder; `--exclusive`: WASAPI exclusive mode) |
 | `codecs_test` | built-in Opus / Vorbis (3.52) on ffmpeg-made chirp fixtures: the Media Foundation path on a fragmented AAC MP4 with a YouTube-style edit list inserted (Media Foundation alone reads nothing; the Decoder reads from the edit on, chirp at lag 0, seeks on the presentation timeline); `RatePolicy`, the resampler (lengths, 1 kHz sine SNR, aliasing, impulse position, chunked = one-shot), the Matroska demuxer (track info, cues at the front / end, timestamps, DiscardPadding, seeks, Xiph / EBML / fixed lacing, unknown-size cluster, truncated / garbage / damaged input), the decoder path on Ogg Opus / Ogg Vorbis / WebM Opus / Matroska Vorbis (exact lengths, alignment, seeks against the full decode, resampled both ways, 5.1 downmix, mono, tag gains), `XiphTags`, live Ogg Opus / Vorbis (chained) through `OggDemuxer` + `LiveDecoder`, a short engine run | offline; `[fixtures dir]`; `--exclusive` (3.53 on the default device, ~15 s); `--live <url>` (a station's state for 15 s); `--bench <file> [rate]` (decode speed) |
 | `mp3_probe` | can Media Foundation encode MP3 on this machine | offline |
-| `downloads_test` | MP3 transcode + SponsorBlock trimming on a generated WAV | offline; `--keep` |
+| `downloads_test` | `audio/Downloader` on local sources: the stream copied byte for byte (several chunks and a tiny file), progress ending at exactly 1, no `.part` left, a file already there replaced; cancel before the start and mid-copy (no `.part`, an existing file untouched); a missing source, an empty request and a missing folder leave nothing behind | offline; `--keep` |
 | `localfiles_test` | scanner, tags, covers, index, incremental rescan, `refreshEntry` = what a scan stores, folder tree (natural order, covers, nested / drive roots, 50 000 files timed), files dropped from Explorer + drop rules, MF decode + short playback | offline; `[parent-folder] [--keep]`; extra formats when `ffmpeg` is on PATH |
 | `localscan_test` | Linux only (3.83): the local library's exact-case paths (`Song.wav` and `song.wav`: two ids, two files scanned, both reused by a rescan, one removed alone; folders `Music` and `music`; dropped files and `mergeRemembered`), `local::FstabMounts` over fstab / mounts files of its own (nested mount points, `\040`, swap and `/` entries, no fstab) | offline; `--offline <dir>`: a scan of a folder on an fstab mount point that isn't mounted keeps its entry (run in a mount namespace whose `/etc/fstab` names it: see `tests/localscan/CMakeLists.txt`) |
 | `tags_test` | tag editor core (`audio/TagWriter`) on generated files (every field, the BPM and the key too: ID3 TBPM / TKEY, MP4 tmpo / initialkey, Vorbis BPM / INITIALKEY, changed and removed): MP3 (MF download with APIC / USLT / SYLT / TXXX, hand-built v2.4 + ID3v1, v2.2, no tag, ID3v1 only, padding, unsynchronisation, junk), FLAC (MF encoder, else ffmpeg, plus a hand-built one; padding used / rewritten, no comment block), M4A (MF AAC / ALAC, moov before / after mdat, free box absorbing a change, fragmented MF / ffmpeg files, injected freeform items); Turkish / Japanese text, covers up to ~2 MB, PNG, every other frame / block / item kept, payload SHA-256, the result decodes to the same PCM, the property system's view; corrupt, read-only, in-use, playing (mapped), tampered and changed-meanwhile files, no leftovers | offline; `--keep`; ffmpeg variants when on PATH |
@@ -6705,10 +6410,10 @@ Console programs under `build\<Config>\tests\<module>\`; they print each check a
 | `premiumprobe_test` | live developer probe, not in the offline suite: with the sandbox profile's YouTube Music session, which InnerTube clients list itag 141 / 774 and whether their URLs play past the first MB; `--quickjs` the library's own path with the app's engine (`--node` / `--node-debug`: Node.js, developer only). Prints no cookie, token or stream URL | live; needs a signed-in sandbox profile |
 | `ytmhistory_test` | the YouTube Music history (3.89): pasted sessions (Cookie header, header block, cURL in bash / cmd quoting), the signed-in check, Set-Cookie refreshes, SHA-1 / SAPISIDHASH known answers, the cpn, player / account answers, the sign-in spec; the service against a local fake music.youtube.com (refused and accepted sessions, the encrypted store, the requests' headers and ping parameters, repeats, an unplayable video, an outage retried with the next play, a play dropped after 5 failures, a refused session holding plays until the next sign-in, disconnecting) | offline |
 | `ytmsync_test` | the YouTube Music sync (3.93): the plan (likes, the user's own likes left alone, new lists in batches of 50, removals only of ledger entries and only from complete listings, liked sources sharing a like, a wrong-match swap), the ledger and queue JSON, the create / edit / playlist-page answers (both continuation styles, the suggestions shelf skipped); the engine against a local fake music.youtube.com (nothing sent while off, signed out or in a private session; the account's likes read before the first write; the preview's counts and the confirmation; request shapes and session headers; ~1 s pacing; the ledger saved and read back; small changes sent without asking; a wrong-match swap; the user's own likes and rows untouched; a 429 stopping and a restart resuming; a 401 waiting for a new sign-in; an unexpected answer stopping once; 5xx retried, then stopped; turning a collection off; another account starting a new ledger; no session value in the file or the log) | offline |
-| `login_test` | the sign-in window against a local fake page (Windows: WebView2; Linux: WebKitGTK, 3.86): Spotify's `sp_dc` (the value only), a whole-jar spec over two pages (every cookie once `SAPISID` and `SID` are set, HttpOnly ones too), closing the window first | offline; needs a desktop session (Linux: a display; `--shot <png>`) |
+| `login_test` | the sign-in window against a local fake page (Windows: WebView2; Linux: WebKitGTK, 3.86): a fake `session` cookie (the value only), a whole-jar spec over two pages (every cookie once `SAPISID` and `SID` are set, HttpOnly ones too), closing the window first | offline; needs a desktop session (Linux: a display; `--shot <png>`) |
 | `smtc_test` | SMTC against the real Windows media session service | default; `--no-verify`; `--hotkey-probe` |
 | `sponsorblock_test` | hash prefix, parsing, skip state machine, live lookups | default (network); `--offline` |
-| `podcasts_test` | XML reader, RSS / directory parsing, dates, durations, episode model, download names, `podcasts.json` store, Spotify show → directory matching and the kept links, chapters (JSON, ID3 CHAP / CTOC v2.3 / 2.4 incl. a real Buzzcast tag, MP4 `chpl`), transcripts (SRT, VTT, JSON, HTML, text; as lyrics, long cues split), feed extras and per-show speech settings | offline; `live` (Apple search / charts / lookup, a real feed, redirects, partial + resumed and full downloads, `findFeed` and its request spacing, Buzzcast's JSON chapters = its audio's ID3 chapters through range requests, a transcript) |
+| `podcasts_test` | XML reader, RSS / directory parsing, dates, durations, episode model, download names, `podcasts.json` store, chapters (JSON, ID3 CHAP / CTOC v2.3 / 2.4 incl. a real Buzzcast tag, MP4 `chpl`), transcripts (SRT, VTT, JSON, HTML, text; as lyrics, long cues split), feed extras and per-show speech settings | offline; `live` (Apple search / charts / lookup, a real feed, redirects, partial + resumed and full downloads, `findFeed` and its request spacing, Buzzcast's JSON chapters = its audio's ID3 chapters through range requests, a transcript) |
 | `audiobooks_test` | Sesli kitaplar (3.92) on saved LibriVox / archive.org answers: search and list parsing, the language table and filters, a book's sections and lengths and the episodes they become, where the listener is across a restart, a download's file used for playback, sections kept out of the music history / scrobbles / stats (podcast ids), `audiobooks.json`; the client against a local fake librivox.org / archive.org (caches, fallback search, offline book, the User-Agent) | offline |
 | `network_test` | the local-network guard of untrusted URLs (3.17 Network, `core/Http`): `resolveUrl`, `publicUrl`, `getLimited` following redirects itself (every hop checked, the first too; https → http refused; at most 10 hops), Podcasts' feeds / enclosures / downloads (the 416 reopen too) refusing a redirect into the local network before any request reaches it; last, `http::cancelAll` (3.1 Exit: a read under way ends within a second, new reads and name lookups fail at once, a POST still goes); a local server plays both sides ("127.0.0.1" public, "localhost" local) | offline; `live` (a public name resolving to 127.0.0.1, a public redirect into the local network) |
 | `matching_test` | YoutubeExplode's TrackMatcher tests (`external/YoutubeExplode/tests/MusicTests.cpp`: ranking fixtures, the language version and the remix the catalog names, `normalize` and Unicode titles in Turkish, German, French, Spanish, Vietnamese, Russian, Japanese, Korean), `fitsVersion` (#46), `MatchService::playOrder` / `keepsMatch` (3.4: which candidates a refused best video falls back to, which become the saved match), SoundCloud's pick on titles without their diacritics; Linux / macOS: the address-family switches (the bot check, a stream URL refused in a new session too) against a fake YouTube | offline; `[name filter]` |
@@ -6716,37 +6421,37 @@ Console programs under `build\<Config>\tests\<module>\`; they print each check a
 | `contentfilter_test` | İçerik filtreleri (`app/ContentFilter`, 3.79) and genres (`app/Genres`): the AI list's shapes (CSV with a header, quotes, commas in names, BOM, junk rows; links / URIs / ids per line; Spicetify's / loved.music's JSON), Spotify ids, matching (id only for Spotify credits, weak names for other catalogs, ambiguous / short names, name-only entries), corrections and their file (`.bad`), the policy for off / mark / hide and explicit with the blocklist, picking as Radio / smart shuffle do, search results and cards under "Gizle", the cache files and `fetchAiList` with canned answers (fallback source, 304, a truncated answer), genre keys / labels / tag values / aggregation / the artist-genre store | offline; `live` (fetches the real list once and matches known artists) |
 | `tempo_test` | the tempo estimator (`audio/Tempo`, 3.65) on synthetic audio at known tempos: click tracks 60-200 BPM and odd tempos, drum loops (rock, four-on-the-floor, ballads, 70-180 BPM), triplet swing, half-time / drum'n'bass / loud sixteenths traps (the tempo or its octave), noise / silence / a held tone (no tempo), a noise floor, 44.1 kHz, a 1 % drift, sub-integer precision, a generated WAV through `analyzeFile` (decoder, seek, downmix), timing; prints every signal's estimate and the accuracy | offline; `file <path…>` (real files: estimate, decode and analysis time) |
 | `key_test` | the key and energy estimator (`audio/Key`, 3.82) on synthetic audio: chord progressions in all 24 keys, relative major / minor pairs, drums / noise / detuned / other timbres, noise / drums / silence (no key), energy order of quiet / ballad / dance signals, a generated WAV through `tempo::analyzeFile`; key notation (`audio/KeyNotation`: names, Camelot, Open Key, parsing, compatibility); the flow order (`app/SmartOrder`: transition costs, the curve, determinism, unknowns last, the anchor, `movesFor` replayed over random permutations); timing; prints every signal's estimate and the accuracy | offline; one section by name (`notation keys relative robust nokey energy file order timing`); `file <path…>` (real files) |
-| `artistinfo_test` | concerts, upcoming releases and "Şarkı hakkında" (3.75, 3.76) on captured answers: Spotify's overview concerts + pre-release (and the older `preRelease` shape), `ArtistConcerts`, a concert's offers, Genius' search pick + song page (description cleaning, relation groups, translations out, caps), MusicBrainz recording / work relations (samples / remixes by direction, covers and originals), the Spotify url-rel, future release groups; `app/ArtistEvents` (ISO times with offsets, countdowns, city folding and parsing, the cache round trip, the nearby filter, "Yakında" merging and `dateAhead`, `upcomingOf`) and `app/SongInfo` (the Genius → MusicBrainz chain, merging, caching rules, JSON round trip, keys) | offline (fixtures); `live` (read-only: the logged-out Spotify token, ten artists' overviews with their concerts and announced releases, `ArtistConcerts`, one concert's offers, six songs on Genius and MusicBrainz, MusicBrainz' future release groups and a Spotify url-rel; prints the coverage) |
+| `artistinfo_test` | upcoming releases and "Şarkı hakkında" (3.75, 3.76) on captured answers: Genius' search pick + song page (description cleaning, relation groups, translations out, caps), MusicBrainz recording / work relations (samples / remixes by direction, covers and originals), announced release groups; `app/ArtistEvents` (ISO times with offsets, countdowns, the cache round trip, the "Yakında" list and `dateAhead`, `upcomingOf`) and `app/SongInfo` (the Genius → MusicBrainz chain, merging, caching rules, JSON round trip, keys) | offline (fixtures); `live` (read-only: songs and artists on Genius and MusicBrainz; prints the coverage) |
 | `automix_test` | AutoMix (3.80) on synthetic music: beat grids at 90-174 BPM after silent / spoken / pad intros and before beatless outros / fade-outs (tempo, beat phase in ms against the truth, downbeats, the steady span, phrase starts; no beat for a pad, speech, silence), plans (mix points on true downbeats, bars, tempo factor, half / double tempo, every refusal), the crossover and the mixer's gains (flat sum, continuity per sample, equal power, the bass swap, release, the tempo ramp), offline renders as the engine does them (heard beat alignment of the two songs' markers, with and without anchors, the bass swap, levels, no step at the start); `engine`: the real `AudioEngine` on generated WAVs at volume 0 read back through the waveform tap (an AutoMix: switch, positions, clock rate, heard alignment; mixes cut short by a speed change, a seek, an open; a crossfade into a song shorter than the fade and into one with no audio: the regressions of 3.4) | default = offline sections (`grids plans mixer render`); `engine` (needs an audio device); `--out <dir>` writes the renders as WAVs; `songs <dir>` writes the app's listen-test songs |
 | `smartlists_test` | smart lists on synthetic histories: each list's rules and minimums, streams only, podcast / radio ids out, session-based mixes, day seeds, year lists, fresh-song blending, trim, timing with 300 000 plays | offline |
 | `taste_test` | taste model on synthetic histories: feedback rules, embeddings, profile, ranking (session, part of the day, skips, MMR, a new user), online learning, JSON, an offline replay against a play-count baseline, timing | offline |
 | `daylist_test` | Günün listesi (3.90) on ten weeks of synthetic listening: parts of the day and day types for clock times (boundaries, nights after midnight, Friday night a weekend night, Sunday evening a weekday one), part keys; picks favour the part's listening (mornings, lunchtimes, evenings, weekend nights), leading genres, moods, per-artist cap, no podcasts / radio / skipped songs; the same list within a part (also after a few new plays), another in the next part and the next day; thin histories hidden; kara liste / content filter / snooze exclusions with the reserve; fresh songs; titles and why lines in tr / en / de / ja / ru; timing with 300 000 plays | offline (per-process temp folder) |
 | `worldmap_test` | the statistics' world map (3.94): an area's country (ISO 3166-1, a subdivision's 3166-2, a city up its "part of" chain on real answers, loops, failed lookups), the artist search hit picked for a name, MusicBrainz' codes on today's map; the embedded map and names (every country a non-empty shape or a point, unique codes, names in all 11 languages, damaged files refused, < 150 KB); Equal Earth's known values and equal area; hit testing at known places (Ankara, Paris, Lesotho inside South Africa, Malta as a point) and the sea; listening per country for 7 / 30 days / all time / a year (first artists, totals, unknown and pending artists, the current play); the artist → country store (keys, namesakes, freshness, JSON and file round trip); YouTube Music charts (a country, Global, read in any UI language) and MusicBrainz' artists of a country | offline |
-| `stats_test` | stream rule, recording, aggregation, persistence, local time (Windows' dynamic zones, DST), heatmap, year summary, Spotify history import (both formats, the ZIP, dedupe, the imported file), an account switch (`detach` / `attach`: stored plays to the old file, the play in progress carried over), timings with 300 000 imported plays | offline |
+| `stats_test` | stream rule, recording, aggregation, persistence, local time (Windows' dynamic zones, DST), heatmap, year summary, Spotify history import (both formats, the ZIP, dedupe, the imported file), moving the history to another file (`detach` / `attach`: stored plays to the old file, the play in progress carried over), timings with 300 000 imported plays | offline |
 | `userdata_test` | user files (`core/SafeFile`, 3.14): saves keep `.old`, power cuts simulated (a file cut short, zero-filled, only the `.tmp` of a save, a `.tmp` cut short), a damaged file set aside as `.corrupt` and never saved over, reported once, a locked file left alone, tickets (an older save never lands last; 16 threads racing), `keepOld = false`; `Settings` through it; download file names (`core/FileName`: an emoji across the limit, a space / dot at 80, device names, refused and control characters); `downloads.json` records (the user's queued songs kept, the sync's not, older files, shared files, a 0.12 name cut inside an emoji found again); the exit's wait (`ThreadPool::waitIdle`) with a slow fake download holding a service pointer: cancelled, waited for, then freed (no use after free, < 0.5 s), and a task that ignores the cancel timing the wait out | offline (per-process temp folder) |
-| `sync_test` | download sync: `sync.json` store, downloadable filter, plan (retries, blocked, storage cap), drops, progress, scheduling / backoff, excluded songs (store, filter, include again, old files), Spotify rules bound to their account (listable only with it, the `"acct"` round trip, old files) | offline |
-| `accounts_test` | several Spotify accounts (3.48): a 0.10 single-account profile migrated in place (cookie, `webview2\`, per-account files moved, shared files left, idempotent), a MusicBrainz-only profile's first login adopting its files (later ones not), leftover login folders, sign out keeping the data, a damaged `accounts.json` rebuilt from the folders, ids that would leave `accounts\`; the `Session` with a fake connect: add a second account (the first stays signed in), leave / enter hooks around the data folder change, quick switch, re-login of a known user, a closed login window, a refused login cookie (`lastLoginRefused`), `parseSpDc` on the ways a pasted `sp_dc` comes (bare, `sp_dc=`, a Cookie header, a cookies.txt line) and what isn't one, a failed switch, sign out handing over, the next start; connection trouble (3.5): no network at startup (stays `Connecting` + offline, the cookie kept, tries backing off 60 / 120 / 240 ms in the test, at once on `networkChanged()`, also when it arrives while a held try is under way that then fails: connect and renewal), a refused cookie (expired, `onExpired` once, nothing more sent, a new login brings the account back), failing renewals backing off, eight requests answered 401 together sharing one renewal, a refused renewal | offline (per-process temp profile) |
+| `sync_test` | download sync: `sync.json` store, downloadable filter, plan (retries, blocked, storage cap), drops, progress, scheduling / backoff, excluded songs (store, filter, include again, old files), rules of Spotify collections an older version saved (kept apart, never saved again) | offline |
+| `spotifyexport_test` | Spotify's data export as the library (3.5): `YourLibrary.json` (liked songs, albums, artists; nameless rows out), `PlaylistN.json` (name, description, songs, a local file's URI, episodes counted as skipped, `addedDate`), other names and broken JSON refused; `spotify:local:` URIs; `my_spotify_data.zip` (fixtures), the unpacked folder, a single `.json`, nothing usable = an error; a song liked and in a playlist matched once; `app/LegacySpotify` (the active account's files back to the root, never over the root's own, every `spotify.dat` and WebView2 profile deleted, `accounts.json` set aside so it runs once, a profile without Spotify untouched) | offline (temp folder) |
 | `songnotify_test` | song-change notification (3.49): every rule and their order (in view, Windows' media overlay window, a guest's sync burst, busy, paused, repeat), XML escaping, the cover's file URI, the toast with / without cover and "Beğen", hostile tags, every variant parsed by WinRT's `XmlDocument` | offline |
 | `history_test` | Last.fm / ListenBrainz import (`app/ScrobbleImport`, 3.55): dates, Retry-After, Last.fm track objects and pages (now playing, images, MBIDs, a single-object page, errors), ListenBrainz listens (mapped artists, artist_names, durations, covers), every export format (lastfm-to-csv, Ghan CSV / JSON, lastfmstats CSV / JSON, the ListenBrainz ZIP / JSONL / old JSON; other files and the other service's left out), fake Last.fm / ListenBrainz servers (oldest-first paging, 429 + Retry-After, error 8, 503, X-RateLimit, the resume overlap, cancel, unknown user / private / bad key / no key / no network), one history from this PC + Spotify + Last.fm + ListenBrainz counted once (pauses, repeats, credit splitting, MBID matching, estimated minutes, removal per source, incremental runs, persistence), resume after a cancel, an account switch (each account's imported files and cursors, a running import stopped into the account left and resumed when back, the superseded result not touching the new account, a pending removal written by `detach`, the pre-filled account), 100 000-scrobble files and `runJob` (time, peak memory) | offline; sections by name (`timing dates records files lastfm lb merge resume accounts`); `live lb <user> [<max>]`, `live lastfm <user> [<max>]` (key in `SHADETUBE_LASTFM_KEY`): a real import into a temp store, then again (only the new) |
 | `playlist_edit_test` | playlist editing (`app/PlaylistEditing`): multi-selection moves (order, new positions, the anchor row Spotify gets; randomized), undo runs of a removal, cover pictures (centered square JPEG ≤ 256 KB: noise, small, tight budget, files, garbage), local playlists' `library.json` entry and cover files | offline |
 | `collections_test` | playlist files: M3U8 / CSV / XSPF / JSON round trips, CSV dialects (Exportify, TuneMyMusic, Soundiiz, headerless), formula guard, M3U paths / URIs / links, encodings, durations, 10 000-song timings per format | offline |
-| `services_test` | Deezer / Apple Music / TIDAL (3.60): every link form (playlists, albums, songs, short links, storefronts, browse / listen / embed hosts) and the Unsupported ones; parsers on recorded answers (`tests/services/fixtures`, cut down by `record_fixtures.py`; the token-carrying bundles are stand-ins with fake values): Deezer header / pages / track / errors, Apple's page data, bundle token, amp-api resources and pages, TIDAL's JSON:API header / item pages / track list / bundle client; `svc::read` on a replaying transport (Deezer paging, Apple through amp-api with its headers, a refused token falling back to the page, TIDAL's token and cursor pages, a refused client replaced by the bundle's, 404s, short links, transport retries); `catmatch` scoring (versions, featuring, live / remix, wrong artist, lengths, Turkish letters, other scripts, albums) | offline; `live <link…> [ytm\|mb\|spotify\|none] [--quiet]` (reads and matches real lists, timings and match rate; `spotify` uses an anonymous web-player token, search only); `live-set [ytm\|mb]` (two public lists per service) |
-| `lyrics_test` | LRC / Spotify / ID3 lyrics parsers, sidecar + tag lookup, download lyrics frames, the provider chain and its cache, song timeline, offsets, the lyrics picker (LRCLIB search JSON, ranking, previews, picked files, stored choices, fetch() with each pick) | offline; `live [spotify track id…]` (read-only Spotify lyrics requests with the saved `sp_dc`); `search ["text" [seconds]]` (LRCLIB's search as the picker sends it, the first record fetched back by id) |
+| `services_test` | Deezer / Apple Music / TIDAL (3.60): every link form (playlists, albums, songs, short links, storefronts, browse / listen / embed hosts) and the Unsupported ones; parsers on recorded answers (`tests/services/fixtures`, cut down by `record_fixtures.py`; the token-carrying bundles are stand-ins with fake values): Deezer header / pages / track / errors, Apple's page data, bundle token, amp-api resources and pages, TIDAL's JSON:API header / item pages / track list / bundle client; `svc::read` on a replaying transport (Deezer paging, Apple through amp-api with its headers, a refused token falling back to the page, TIDAL's token and cursor pages, a refused client replaced by the bundle's, 404s, short links, transport retries); `catmatch` scoring (versions, featuring, live / remix, wrong artist, lengths, Turkish letters, other scripts, albums) | offline; `live <link…> [ytm\|mb\|none] [--quiet]` (reads and matches real lists, timings and match rate); `live-set [ytm\|mb]` (two public lists per service) |
+| `lyrics_test` | LRC / ID3 lyrics parsers (enhanced-LRC word times, USLT / SYLT), sidecar + tag lookup, a music video's timeline, what the online chain's cache remembers, offsets, the lyrics picker (LRCLIB search JSON, ranking, previews, picked files, stored choices, fetch() with each pick) | offline; `search ["text" [seconds]]` (LRCLIB's search as the picker sends it, the first record fetched back by id) |
 | `lyrictools_test` | lyrics tools (3.58): the synchronizer's draft (text in, blank lines / gaps / pasted LRC, stamping and the cursor, later stamps dropped, back / skip / nudge / clear / undo, text edits keeping stamps, filled-in times, readiness), LRC written and read back, `Offsets::storeText` + fetch() with the file choice, SHA-256 vectors, LRCLIB's challenge (parsing, the target comparison, the smallest nonce of a captured challenge as LRCGET finds it, threads, cancel, try limit), the publish request against a fake transport (body, headers, a token solving the challenge, every answer), Genius' lyrics search on recorded answers (`fixtures/genius_lyric_*.json`: order, translations / weak matches / duplicates out, one- and two-line snippets with highlights, hostile JSON, the request), title folding, `sameSong`, `looksLikeLyrics` | offline; `live` (four Genius searches, read-only, and a real LRCLIB challenge solved; nothing is published) |
 | `romanize_test` | lyrics romanization (3.63): Korean Revised Romanization through every pronunciation rule implemented, kana → Hepburn (yōon, sokuon, n', long vowels, extended katakana, punctuation), Japanese through a fixture reader (spaced phrases, particles) and without one (kanji kept), Windows' analyzer on this PC (reported, not asserted), Russian / Ukrainian tables and case, script detection, lines left empty, the cache (read back, stale lyrics, Japanese without readings not kept) | offline (own temp profile) |
 | `lyricsview_test` | the lyrics views' drawing (3.62): `dimAlpha`, `smoothstep`, `LineMotion` (first line at once, changes ease from where they are, settling, reduce motion), `gfx::TextShape` on the real device (a row per visual line, an ellipsis line, emoji refused, `builtFor`, the idle release drops them, built again), its pixels against DirectWrite's outlines and bitmap glyphs at 100 / 125 / 175 % (ink, centroid, partial levels), the karaoke fill's soft edge; the word-by-word fill on a fixture song (3.81: word ranges and times, the front pixel-linear through a word, whole words with reduce motion, wrapped rows, the line sweep, singing / next step, duet sides and anchors, a background-vocal line's pixels) | offline; needs a D3D11 device |
 | `wordlyrics_test` | word-by-word lyrics (3.81): TTML (fixtures: words, syllables, background vocals, duet voices, inline / head translations, entities, clock forms, Line timing, damaged input), KRC (a download decrypted, word times, credits, `[offset:]`, instrumental, damaged), YRC, enhanced LRC end marks and `toLrc`, `core/Inflate`, `matchScore`, the sources' order setting, the chain through a fake transport (order, cache fields, failures not cached, a switched-off source, Apple's catalogs, KuGou's swapped names, NetEase, one walk for concurrent views, `Choice::Source` and its storage, the picker's search) | offline; `live [n [country]]` (every source asked for 20 popular songs, read-only, hit rates); `krc <download.json>` (decrypts a saved KuGou answer) |
-| `credits_test` | song credits: role folding and groups, merging, the Spotify credits query and legacy JSON, MusicBrainz recording / work / label relationships, title cleaning and the recording ranking, `app/Credits` (JSON round trip and expiry, the provider chain, memory + disk cache, the summary) | offline (fixtures); `live ["Artist" "Title" [seconds]]` (MusicBrainz search + credits, read-only; Spotify too with `SHADETUBE_SPDC`, track `SHADETUBE_CREDITS_TRACK`) |
+| `credits_test` | song credits: role folding and groups, merging, MusicBrainz recording / work / label relationships, title cleaning and the recording ranking, `app/Credits` (JSON round trip and expiry, the provider chain, memory + disk cache, an older version's Spotify entry ignored, the summary) | offline (fixtures); `live ["Artist" "Title" [seconds]]` (MusicBrainz search + credits, read-only) |
 | `proxy_test` | the app-wide proxy (3.68): SOCKS5 / CONNECT / request and response heads byte for byte, authorities, local names, the bridge against fake HTTP and SOCKS5 proxies (with and without auth: CONNECT, absolute http, https through WinHTTP, raw tunnels, remote names), wrong passwords, dead and wrong-kind proxies (a clear 502, never direct), *Yerel adresleri atla*, live changes ending old tunnels, the WebView2 arguments | offline; `wire` / `bridge` (one part) |
 | `updater_test` | versions, release JSON, asset choice (the zip, never the setup, in any order), ZIP reader, exe swap, installer + uninstall | default offline; `--e2e <base>` |
 | `setup_test` | the setup (3.57): payload pack / read / unpack with every algorithm (blocks, a file across blocks, an empty file, progress), damage (a flipped byte, the seal, truncation, garbage), forged but sealed headers (format, names, block count, a file's SHA-256: nothing left behind), cancel, the payload of this build's `ShadeTubeSetup.exe` (its exe byte for byte the build's, passing `verifyExe`); the command line; `actionFor` / `folderFor` / `writable`; in a `SHADETUBE_SETUP_SANDBOX`: a fresh install (files, uninstall key, both shortcuts, Run value + settings.json, a newer version's settings kept), a repair changing the options, an update while this build's app runs from the install folder (it quits gracefully first), a moved install, uninstall keeping / removing the data, `ShadeTube.exe --uninstall --quiet` on a setup install, `ShadeTubeSetup.exe /S` (`/D=` with spaces, `/DESKTOP`, `/UNINSTALL`, 87, 1618) | offline; `payload` / `args` / `engine` / `silent` runs one part; starts the build's app (`--preview`) in the sandbox |
-| `links_test` | pasted Spotify / YouTube / MusicBrainz links (YouTube playlists, Spotify shows and profiles too), `shadetube://jam/` invites, video title -> song, Spotify base62 <-> gid, track metadata parser | offline; `live [spotify:track:…]` (read-only `Api::track` with the profile's saved `sp_dc`) |
+| `links_test` | pasted Spotify / YouTube / MusicBrainz links (YouTube playlists, Spotify shows and profiles too: recognized, so the app can say they don't open), `shadetube://jam/` and `shadetube://blend/` invites, what is not a link, video title -> song | offline |
 | `jam_test` | listen together core: MQTT remaining length + every packet used (byte for byte) + stream decoder + malformed input, broker URLs, SHA-256 / base64url / AES-256-GCM (known answer, tampering, other topic / key), ECDH, envelopes + replay windows + will sequence numbers, invite links, state / request JSON (hostile input), the new-invite hand-off, clock estimator, reconciliation decisions (load / jump / replace / seek / play / pause / holds / fine corrections / lead learning), level 2 (episodes / stations on the wire, what a 0.10.0 parser keeps of them, hostile data, feature level / speed / away, the envelope still at version 1, episodes at the host's speed, stations followed live), the host's saved room (round trip, resume window) + DPAPI, blend invite links, the URL protocol in a test key | offline (own temp profile + test registry key); `live [wss://broker…]` (two clients per broker: retained sealed state to a late subscriber, a request back, clock pings, the last will, a goodbye flushed at stop, clearing the state) |
 | `blend_test` | Blend (`app/Blend`): song / artist keys, taste profiles (streams only, podcast / radio out, recency, the six-month window and its fallback, caps, weights, features), profile JSON (hostile input), the mix (shared first, then one per member in turn, whose taste, cap, three members, newest profile per member, the same mix in any order), the taste match, the store record, timing with 300 000 plays | offline; `live [wss://broker…]` (two members never online together exchange retained sealed profiles through a real broker and build the same mix; leaving); `retain put <file> [broker]` / `retain get <file>` (how long a broker keeps a retained record) |
 | `radio_test` | radio-browser.info parsing (fixtures), codec filter, station -> track mapping, genre labels, `radio.json` store | offline; `live` (discovery, lists, failover; never counts a click) |
 | `liveaudio_test` | live-stream parsers (MPEG / ADTS / ICY / Ogg / TS / playlists / HLS), the engine against `mock_icecast.py` (reconnects, stalls, format changes, HLS, Ogg Opus and Ogg Vorbis when ffmpeg is on PATH), the Player with live items | offline (Python on PATH); `--long`; `live [count]` (real stations, a few of every codec family incl. OGG / OPUS) |
 | `winshell_test` | jump-list commands, glyph icons, thumbnail buttons, taskbar progress states, the accent-tinted app icon (sizes, colors, the logo's color against `app.ico`, `WindowIcon` on a test window: sizes, no re-render, no leaked handles, class icon back), AUMID / Start menu identity under a test id | default; `--start-menu`; `--icons <dir> [RRGGBB…]` (writes the tinted icon as `.ico` files to look at) |
-| `smartshuffle_test` | track keys and exclusions, candidate filter, `inOrder` (Spotify's picks keep their order), queue insertion points (spacing, window, idempotence), `interleave`, Spotify's smart shuffle (`parseEnhancedContext`: `metadata.provider`, `shuffle.distribution` slots, missing / unreadable slots, items without a uri; `enhancedPicks` order and duplicates; the requests on a recording transport: URLs, headers, the reset / minus bodies, a 429 with Retry-After, a refused URI), a real `Player` (insert / drop / clear recommendations, session flag) | offline; needs an audio device (Linux: the null backend) |
+| `smartshuffle_test` | track keys and exclusions, candidate filter, queue insertion points (spacing, window, idempotence), `interleave`, a real `Player` (insert / drop / clear recommendations, session flag) | offline; needs an audio device (Linux: the null backend) |
 | `queues_test` | several queues (3.77): `QueueSet` (add / rename / activate / remove, limits, numbers), its `session.json` part (round trip, damaged lists), a real `Player` on generated WAVs (switch while playing / paused, empty queues, new, move the upcoming songs, delete the active one, shuffle order and repeat per queue, restore after a restart, unshuffle by saved ranks) | offline; needs an audio device |
 | `stations_test` | radio builder (3.78): the LB Radio prompt, knob → mode → popularity, LB answers from fixtures (JSPF, the 401 body, tag / artist radio, recording metadata), the batch mix (share, era, blocklist, exclusions, duplicates, artist rules, determinism), `stations.json` (round trip, damage, limits), names and keys | offline; `live` (artist / tag radio, metadata, explore's 401 without a token) |
 | `shortcuts_test` | key combo text form, default bindings, conflicts / reset / normalize, reserved keys, palette fuzzy ranking, the zoom keys' fallbacks on US / Turkish Q / German layouts (layouts it loads are unloaded again) and the zoom steps, the Run value (in a test key) | offline |
@@ -6806,12 +6511,11 @@ log) opens the page.
 
 | Flag | Effect |
 |---|---|
-| `--preview` | open the shell without the connect screen (no Spotify session needed); skips the single-instance check |
-| `--login` | open the Spotify WebView2 login window at startup |
+| `--preview` | open the shell without the welcome screen (even before a catalog is picked); skips the single-instance check |
 | `--play "Artist - Title"` | play a synthetic track through the real match + stream pipeline |
 | `--download "Artist - Title"` | queue a real download |
-| `--open-link <url>` | open a pasted link (Spotify / YouTube / MusicBrainz / `shadetube://jam/` invite) once a saved Spotify session has connected; with an instance running (not `--preview`) the link is handed to it |
-| `--route <r>` | start page: `search`, `search:<query>`, `library`, `library:albums` / `artists` / `history`, `library:folder:<id>`, `liked`, `downloads`, `stats`, `local`, `local:<view>` (`songs`, `albums`, `artists`, `folders`, `folder:<path>`), `settings`, `settings:<card>` (that card opened and scrolled into view: `spotify`, `connections`, `playback`, `lyrics`, `audio`, `appearance`, `window`, `keyboard`, `downloads`, `local`, `storage`, `remote`, `jam`, `blocklist`, `about`), `nowplaying`, `lyrics` (full-screen lyrics over Now Playing), `connect`, `playlist:<id>`, `album:<id>`, `artist:<id>`, `profile:<spotify:user:…>`, `podcasts`, `podcasts:<route id>` (`podcasts:spotify`, `podcasts:spotify:show:<id>`...), `smart:<list id>` (`smart:mix:1`, `smart:month`, `smart:year:2025`...), `jam` (the "Birlikte dinle" panel), `queue` (the queue panel) |
+| `--open-link <url>` | open a pasted link (YouTube / MusicBrainz / `shadetube://jam/` invite; a Spotify link shows its toast) on the first housekeeping tick, once the start page is up; with an instance running (not `--preview`) the link is handed to it |
+| `--route <r>` | start page: `search`, `search:<query>`, `library`, `library:albums` / `artists` / `history`, `liked`, `downloads`, `stats`, `local`, `local:<view>` (`songs`, `albums`, `artists`, `folders`, `folder:<path>`), `settings`, `settings:<card>` (that card opened and scrolled into view: `catalog`, `connections`, `playback`, `lyrics`, `audio`, `appearance`, `window`, `keyboard`, `downloads`, `local`, `storage`, `remote`, `jam`, `filters`, `blocklist`, `about`), `nowplaying`, `lyrics` (full-screen lyrics over Now Playing), `connect` (the welcome screen), `playlist:<id>`, `album:<id>`, `artist:<id>`, `radio`, `radio:<id>`, `podcasts`, `podcasts:<route id>`, `audiobooks`, `audiobooks:<id>`, `smart:<list id>` (`smart:mix:1`, `smart:month`, `smart:year:2025`...), `jam` (the "Birlikte dinle" panel), `queue` (the queue panel) |
 | `--play-episode "<feed URL>[#n][@sec]"` | play podcast episode n (0 = newest) of a feed through the real pipeline, seeking to `sec` once it plays |
 | `--mini` | open the mini player at startup (with `--screenshot` the mini player is captured; `SHADETUBE_MINI_MODE` / `SHADETUBE_MINI_DEMO` pick its mode and drive it, 5.4) |
 | `--theme dark\|light\|system` | theme for this run only (not saved) |
@@ -6835,18 +6539,16 @@ change), `--installed` / `--updated` (notice after an install or update; the set
 | `SHADETUBE_AUDIO_OUTAGE` | `<from ms>-<to ms>`: a simulated audio device outage that long after startup (`audio/WasapiOutput`): opening the device fails as if another app held it exclusively and a playing stream as if it was unplugged (3.4 Failures; the tests call `WasapiOutput::simulateOutage`). E.g. `4000-9000` with `SHADETUBE_PLAY_FILES` |
 | `SHADETUBE_I18N_DIR` | folder with `<code>.json` read instead of the embedded translation |
 | `SHADETUBE_FORCE_ALT=1` | skip YoutubeExplode while a backup source is set (tests the Piped / Invidious path) |
-| `SHADETUBE_OFFLINE=1` | the shared transport (`http::client()`, `getLimited()`: YouTube, SponsorBlock, covers, Spotify, lyrics, MusicBrainz) goes through a proxy name that never resolves, so every request fails as on a PC without a connection (the song cache's offline plays, 3.45). The engine's stream downloads and the private WinHTTP sessions (backup servers, radio, podcasts, listen together) are not affected |
+| `SHADETUBE_OFFLINE=1` | the shared transport (`http::client()`, `getLimited()`: YouTube, SponsorBlock, covers, lyrics, MusicBrainz) goes through a proxy name that never resolves, so every request fails as on a PC without a connection (the song cache's offline plays, 3.45). The engine's stream downloads and the private WinHTTP sessions (backup servers, radio, podcasts, listen together) are not affected |
 | `SHADETUBE_UPDATE_URL` | replaces the GitHub latest-release URL (mock server) |
 | `SHADETUBE_VERSION_OVERRIDE` | pretend the running exe has this version (update tests) |
 | `SHADETUBE_INSTALL_DIR`, `SHADETUBE_SHORTCUT_DIR`, `SHADETUBE_DESKTOP_DIR`, `SHADETUBE_UNINSTALL_KEY` | installer locations (key always under HKCU) |
 | `SHADETUBE_SETUP_SANDBOX` | `<folder>`: the setup (and anything it starts) installs into that folder and `HKCU\Software\ShadeTubeSandbox\<id>` only: sets the installer locations above, `SHADETUBE_RUN_KEY`, `SHADETUBE_DATA_DIR` and the instance class / mutex (3.57) |
 | `SHADETUBE_INSTANCE_CLASS`, `SHADETUBE_INSTANCE_MUTEX` | how the uninstaller recognizes a running ShadeTube |
-| `SHADETUBE_SPDC` | `sp_dc` cookie for the live `spotify_test` modes (never printed) |
 | `SHADETUBE_DISCORD_APPID` | Discord application id for `scrobble_test`'s live presence |
 | `SHADETUBE_APP_ID` | Linux: the GtkApplication / D-Bus name instead of `io.github.shadesofdeath.ShadeTube` (a second instance beside a running one, tests; 3.86) |
 | `SHADETUBE_AUTOSTART_DIR` | Linux: the folder of the autostart entry instead of `~/.config/autostart` (3.86); without it a sandbox profile never touches the real entry |
-| `SHADETUBE_LOGIN_URL`, `SHADETUBE_LOGIN_COOKIE_URL` | the Spotify sign-in window's start page and the URL whose cookies are read, instead of Spotify's (a local test page; 3.86) |
-| `SHADETUBE_YTM_LOGIN_URL`, `SHADETUBE_YTM_LOGIN_COOKIE_URL` | the same for the YouTube Music history's Google sign-in window (3.89) |
+| `SHADETUBE_YTM_LOGIN_URL`, `SHADETUBE_YTM_LOGIN_COOKIE_URL` | the YouTube Music history's Google sign-in window: its start page and the URL whose cookies are read (a local test page; 3.86, 3.89). The window reads only the variables its `LoginSpec` names (`startUrlEnv` / `cookieUrlEnv`); `login_test` uses `SHADETUBE_LOGIN_TEST_URL` / `SHADETUBE_LOGIN_TEST_COOKIE_URL` |
 | `SHADETUBE_YTM_BASE` | replaces `https://music.youtube.com` as the address the YouTube Music history and its sync ask (a mock server; 3.89, 3.93) |
 | `SHADETUBE_YTMSYNC_DEMO` | `1`: the YouTube Music sync's first pass 2 s after the start, and its preview opened at once instead of the toast (screenshots; 3.93) |
 | `SHADETUBE_RUN_KEY` | HKCU key used instead of `…\CurrentVersion\Run` for *Start with Windows* (its `StartupApproved` stand-in is a subkey); without it a sandbox profile never touches the real value |
@@ -6913,15 +6615,13 @@ change), `--installed` / `--updated` (notice after an install or update; the set
 | `SHADETUBE_HOME_DEMO` | `scroll:<DIPs>`, `shelf:<pages>[@<n>]` (comma separated): once Home has its content it scrolls down that far and glides the n-th scrollable shelf (0 = the first) by that many pages, as its arrows do (screenshots); `edit` opens *Ana sayfayı düzenle* (3.69) |
 | `SHADETUBE_NO_BROWSER` | `1`: links the app would open in the browser (the support page, 3.73) are only logged |
 | `SHADETUBE_AUDIOFOCUS_DEMO` | `unplug` (headphones in use, then the default moves to speakers) or `call` (a call starts, ends 6 s later): fake events 4 s after start through the same path as Windows' (3.70) |
-| `SHADETUBE_SPOTIFY_DEMO` | `<folder>`: friend activity and new releases without a session from `buddylist.json` / `whatsnew.json` there (app/Social.h); a `home.json` gives the logged-out Home Spotify's shelves (3.34); an `artist.json` (a raw `queryArtistOverview` answer) stands in for any `artist:spotify:artist:<id>` route while logged out (3.47); `search.json` (a searchV2 answer) + `search_users.json` answer every search (the Spotify kinds: playlists, podcasts, profiles), `profile.json` + `profile_playlists.json` any `profile:` route, `library_shows.json` the followed shows (Podcastler's Spotify section and `podcasts:spotify`); `artist-events.json` stands in for the concerts / announced releases cache (Home's "Yakınındaki konserler" / "Yakında", the artist pages; never scanned or saved, 3.75); the files of `tests/spotify/fixtures` fit |
 | `SHADETUBE_GPU_LOSS` | `<point>[:<n>][,…]` with `resize`, `create`, `present`: the n-th `ResizeBuffers` / swap-chain creation / `Present` (default the first) acts as if the GPU device were removed (`DXGI_ERROR_DEVICE_REMOVED`), once per entry; the log shows the simulated loss and the new device (3.3). E.g. `present:60,create:3` |
 | `SHADETUBE_FOCUS_LOG` | `1`: every keyboard focus change is logged (`focus` lines: the widget's class, window rect and tooltip); with `SHADETUBE_OVERLAY_DEMO`'s `key=Tab` steps it checks a page's Tab order (3.47 Lists) |
 | `SHADETUBE_THEME_PRESET` | `<theme id>` (`nord`, `pastel`, `user:<file>`...): that theme for this run, whatever the mode; nothing is saved (3.35) |
 | `SHADETUBE_THEME_DEMO` | `<ms>:<step>,<step>…`: live theme changes the way the Ayarlar rows make them, the first after `<ms>`, then every 700 ms: a theme id, `mode:dark\|light\|system`, `corners:sharp\|default\|round`, `font:<family>` (`font:` = bundled), `accent:dynamic\|theme\|#RRGGBB` |
 | `SHADETUBE_THEME_DIALOG` | `accent`, `font`, `editor:<id>` or `new:<id>`: opens that dialog when the Görünüm rows are first built (with `--route settings:appearance`; screenshots) |
 | `SHADETUBE_THEME_IMPORT` | `<file>`: imports that theme file when the Görünüm rows are first built (the toast says why a file is refused) |
-| `SHADETUBE_OVERLAY_DEMO` | `<action>@<ms>[=<arg>];…` run `<ms>` after startup (3.36): `menu=x,y` (the track menu of the playing song, else a sample one with two artists, at window DIPs), `sleep=x,y` (the sleep timer menu), `key=<combo>` (posts a plain key to the window: `Down`, `Right`, `Escape`, `S`…; `Tab*6` that many times; with modifiers, `Alt+Down`, `Shift+Tab`, `Shift+F10`, it is sent with them set in the thread's key state), `focus=queue` (the keyboard focus and its ring on the queue panel's row cursor, for the keys after it), `hover=x,y`, `dialog` (a delete confirmation), `toast=<text>` (`!` = error), `toastaction=<text>`, `palette[=<query>]`, `credits` (the "Krediler" dialog of the playing song, else a sample one), `lyricspicker` ("Yanlış sözler mi?" for it), `lyricsync` (the lyrics synchronizer for it, 3.58; `key=Ctrl+Enter` steps on, `key=Space` stamps), `songinfo[=<Artist - Title>]` ("Şarkı hakkında" for the playing song, else a sample one, or that song, 3.76), `matchpicker` ("Yanlış eşleşme mi?"), `cookielogin=<text>` (Ayarlar' Spotify sign-in with that text pasted, #31), `newplaylist`, `rename`, `details` (only for a playlist that exists), `blendcreate` (the consent dialog; needs listening history), `blendjoin`, `jamjoin`, `ytimport[=deezer\|apple\|tidal]` (that service's link dialog, 3.60), `importmenu=x,y` (the "İçe aktar" menu), `addmenu=x,y` (*Çalma listesine ekle* for a sample song: the filterable menu), `type=<text>` (posts the text as characters: typing into the focused field, e.g. a menu's filter), `clearqueue` (*Sırayı temizle* with its *Geri al* toast), `queuemenu[=x,y]` (the queue panel picker's menu, 3.77; or at window DIPs), `queuenew`, `queuemove`, `queuedelete` (its dialogs), `stationbuilder[=<id>|first]` ("Radyo oluştur", or a saved station to edit, 3.78), `stationstart=<id>` (plays a saved station), `smartreorder` (Akıllı sırala for the queue, else 24 sample songs, 3.82), `download` (downloads the playing song), `usematch=<video id>` (picks that video for the playing song as "Yanlış eşleşme?" does, `applyMatchPick`: #46's re-download), `stats` (logs the acrylic captures so far and the bytes held). E.g. `menu@1500=520,180;key@1900=Down;key@2000=Right` with `--screenshot 3000`; `newplaylist@3000;key@3400=Tab*2` for the focus ring in a dialog |
-| `SHADETUBE_ACCOUNT_DEMO` | `<action>@<ms>[=<arg>];…` after startup (3.48): `menu[=x,y]` (the account menu at window DIPs, default under the title bar's tag), `switch[=<id>]` (the next signed-in account, or that one), `signout[=<id>]` (the active one), `add` (the login window), `log` (the active account and its data folder). E.g. `switch@8000;menu@11000` with `--screenshot 12000` |
+| `SHADETUBE_OVERLAY_DEMO` | `<action>@<ms>[=<arg>];…` run `<ms>` after startup (3.36): `menu=x,y` (the track menu of the playing song, else a sample one with two artists, at window DIPs), `sleep=x,y` (the sleep timer menu), `key=<combo>` (posts a plain key to the window: `Down`, `Right`, `Escape`, `S`…; `Tab*6` that many times; with modifiers, `Alt+Down`, `Shift+Tab`, `Shift+F10`, it is sent with them set in the thread's key state), `focus=queue` (the keyboard focus and its ring on the queue panel's row cursor, for the keys after it), `hover=x,y`, `dialog` (a delete confirmation), `toast=<text>` (`!` = error), `toastaction=<text>`, `palette[=<query>]`, `credits` (the "Krediler" dialog of the playing song, else a sample one), `lyricspicker` ("Yanlış sözler mi?" for it), `lyricsync` (the lyrics synchronizer for it, 3.58; `key=Ctrl+Enter` steps on, `key=Space` stamps), `songinfo[=<Artist - Title>]` ("Şarkı hakkında" for the playing song, else a sample one, or that song, 3.76), `matchpicker` ("Yanlış eşleşme mi?"), `spotifyimport=<path>` (reads that Spotify data export, a ZIP, folder or `.json`, and shows its summary, 3.5), `newplaylist`, `rename`, `details` (only for a playlist that exists), `blendcreate` (the consent dialog; needs listening history), `blendjoin`, `jamjoin`, `ytimport[=deezer\|apple\|tidal]` (that service's link dialog, 3.60), `importmenu=x,y` (the "İçe aktar" menu), `addmenu=x,y` (*Çalma listesine ekle* for a sample song: the filterable menu), `type=<text>` (posts the text as characters: typing into the focused field, e.g. a menu's filter), `clearqueue` (*Sırayı temizle* with its *Geri al* toast), `queuemenu[=x,y]` (the queue panel picker's menu, 3.77; or at window DIPs), `queuenew`, `queuemove`, `queuedelete` (its dialogs), `stationbuilder[=<id>|first]` ("Radyo oluştur", or a saved station to edit, 3.78), `stationstart=<id>` (plays a saved station), `smartreorder` (Akıllı sırala for the queue, else 24 sample songs, 3.82), `download` (downloads the playing song), `usematch=<video id>` (picks that video for the playing song as "Yanlış eşleşme?" does, `applyMatchPick`: #46's re-download), `stats` (logs the acrylic captures so far and the bytes held). E.g. `menu@1500=520,180;key@1900=Down;key@2000=Right` with `--screenshot 3000`; `newplaylist@3000;key@3400=Tab*2` for the focus ring in a dialog |
 | `SHADETUBE_RECOGNIZE_DEMO` | `<action>@<ms>[=<arg>];…` after startup (3.59): `open[=system\|mic]` (the dialog, listening for real), `state=<listening\|identifying\|result[:<cover url>]\|notfound\|silent\|failed:<access\|busy\|device\|network\|rate\|service>>` (a state without listening; `result` resolves a sample song against the catalog), `history=<n>` (sample entries, not saved until a real one is), `act=<play\|like\|radio\|add>` (the result card's buttons), `close`. E.g. with `SHADETUBE_PLAY_FILES` and `open@3500` for ShadeTube's own playback |
 | `SHADETUBE_RECOGNIZE_LOOPBACK` | `endpoint`: *Bilgisayarın sesi* uses the default output's loopback (ShadeTube's own sound included) instead of the process loopback, as on a Windows without it |
 | `SHADETUBE_ACRYLIC` | `force`: the overlays' acrylic material also with transparency effects off or in high contrast; `off`: always the opaque surfaces (3.36) |
@@ -7045,15 +6745,12 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   wrong positions.
 - **Menu filter**: the field takes over Home / End and Left / Right while it has the focus (they edit the text); Up /
   Down move through the matches. A long menu that is not filterable has no field (type-ahead jumps by first letters).
-- **Customize Home** (3.69): checked on the logged-out Home (MusicBrainz, local library) in a sandbox; the logged-in
-  Spotify feed's ids (`Shelf::id` = the section URI) and YouTube Music's titles as ids were not seen live (no signed-in
-  sandbox; YouTube Music's titles follow the UI language, so a language change shows its shelves as new ones). Hiding
-  a shelf of the Spotify or YouTube Music feed saves no request (each feed is one).
+- **Customize Home** (3.69): checked on the MusicBrainz catalog's Home (and the local library) in a sandbox;
+  YouTube Music's titles as ids were not seen live (they follow the UI language, so a language change shows its
+  shelves as new ones). Hiding a shelf of the YouTube Music feed saves no request (the feed is one).
 - **Headphones and calls** (3.70): tested through the rules (`homecontrols_test`) and `SHADETUBE_AUDIOFOCUS_DEMO`;
   no real headphones were unplugged and no real call was made during development. Windows reports calls only while
   Sound › Communications is not "Do nothing"; an app whose calls don't open a communications stream is not seen.
-- **Private session** (3.72): plays are never reported to Spotify by ShadeTube in any case, so there is nothing to stop
-  there; a song started on another Spotify device is that device's business.
 - **Cast to device** (3.74): built and tested against mock renderers only (a Python UPnP renderer and a Python CASTV2
   receiver over TLS on 127.0.0.1, driven by the app in a sandbox and by `cast_test`): no real Chromecast, Nest, Android
   TV, DLNA TV / receiver or Sonos was played to, so device quirks (Samsung / LG DLNA dialects, Sonos' own URI schemes,
@@ -7078,12 +6775,9 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   `tlyric` are not used. Downloads write enhanced LRC when word times exist; a player that doesn't know the `<mm:ss.xx>`
   stamps shows them as text.
 - **Rule-based playlists** (3.64): a release year is known only for local files and saved albums' tracks (catalog
-  tracks carry none), so "year" rules over Spotify / YouTube Music likes and playlists match nothing but "unknown".
-  Spotify collections are read from the collection cache, fetched in the background while a list needs them: a new
-  list shows its Spotify songs once their listing is done (minutes for a large library), and the cache follows Spotify
-  only as often as 3.64 says. The editor's playlist picker names the sidebar's playlists (signed in, Spotify's; local
-  ones are not offered then). Verified on a synthetic logged-out library only: no logged-in Spotify sandbox was
-  available, so the Spotify collection fetching ran in no live session. A pool of ~1 KB per distinct song is held while
+  tracks carry none), so "year" rules over liked songs and playlists of catalog songs match nothing but "unknown".
+  Saved albums are read from the collection cache, fetched in the background while a list needs them. The editor's
+  playlist picker names the sidebar's playlists. Verified on a synthetic library only. A pool of ~1 KB per distinct song is held while
   any rule list exists (7 MB for 5 000 songs, 70 MB for 50 000).
 - **Headphone correction** (3.66): only parametric profiles; AutoEq's GraphicEQ files and Equalizer APO's other commands
   (Include, Copy, Delay, Convolution, per-device sections) are not read. A profile belongs to the WASAPI endpoint id: a
@@ -7097,12 +6791,12 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   mistake ("Yapay zekâ değil" fixes that locally). It holds Spotify ids; on YouTube Music, MusicBrainz and local files
   an artist is matched by name only when the name is distinctive, and then only automatic picks leave it out (no badge,
   not hidden) unless the user marks it. YouTube's "altered or synthetic content" label is not in any InnerTube answer
-  the app reads, so it is not used. Explicit flags exist only for Spotify and YouTube Music songs. Genres come from
-  local tags and MusicBrainz only (Spotify's web player and YouTube Music send none, no mood data anywhere): a new
+  the app reads, so it is not used. Explicit flags exist only for YouTube Music songs. Genres come from
+  local tags and MusicBrainz only (YouTube Music sends none, no mood data anywhere): a new
   library's genre chips fill in over minutes (one artist every 20 s), artists missing on MusicBrainz or without genre
   votes there get none, and a namesake can be picked when the right artist has fewer tag votes. The first scan after
-  updating reads every local file once again (for the genre column). Verified logged out only (no Spotify sandbox):
-  the Spotify id matching ran in `contentfilter_test` and its live list check, not on a signed-in Home or radio.
+  updating reads every local file once again (for the genre column). The list's id matching ran in
+  `contentfilter_test` and its live list check only.
 - **BPM** (3.65): like every tempo estimator it can return half or double the tempo musicians would name (strong
   eighths, half-time grooves); free-tempo music, speech and ambient pieces get no tempo. Only audio already on this PC
   is analysed: a song streamed but not finished (not in the song cache) or never played has none. The analysis of a
@@ -7110,7 +6804,7 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
 - **Proxy** (3.68): NTLM / Kerberos proxies (a corporate proxy that wants the Windows sign-in) work only through
   *Sistem*: the HTTP mode sends Basic credentials. UDP is not proxied (WebView2's WebRTC is limited to the proxy's TCP;
   nothing else in the app uses UDP to the internet). Loopback targets are always direct. The bridge serves only
-  ShadeTube and its child processes. An open Spotify login window picks up a change when it is opened again. HTTPS to
+  ShadeTube and its child processes. An open sign-in window (3.89) picks up a change when it is opened again. HTTPS to
   the proxy itself (an `https://` proxy) is not supported, nor are SOCKS4 or a PAC file of the user's choosing (Sistem
   follows the Windows PAC setting). The live check used local Python proxies, not a real corporate or commercial proxy.
 - **Exit and user files** (3.1, 3.14): a worker task that ignores cancellation (a request without a token, a scan of a
@@ -7119,18 +6813,9 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   program holds open at startup is not saved for the rest of the session (changes to it are lost, the file is never
   overwritten). Only one previous copy (`.old`) is kept: when that one is unreadable too (a failing disk), the data
   starts empty (the damaged file is still kept as `.corrupt`).
-- **Concerts and upcoming releases** (3.75): everything comes from Spotify's web player endpoints with the logged-out
-  token, which Spotify can change or close at any time (the feature then shows nothing). Only the overview's first ten
-  concerts per artist are kept (with their venues): a city whose dates are further down an artist's tour isn't seen
-  ("Tümünü gör" opens Spotify's full list). The location filter works by city name only (Spotify names no country or
-  region), and the automatic place is Spotify's IP guess. Open-catalog artists are matched to Spotify by their
-  MusicBrainz link or by exact name, so a namesake on Spotify can lend an artist someone else's concerts; Spotify's own
-  listings can mix up namesakes too (seen live: "Mor ve Ötesi" listed with five US club dates, not verified). A Spotify
-  pre-release opens in the browser (no playable page before release day); there is no notification of its own.
-  Open-catalog artist pages show MusicBrainz' future-dated releases only, which are rare (none ahead among the test
-  artists). Verified with the logged-out token and fixtures only: the logged-in path (the
-  session's Api, the account's concert location) ran in no live session (no logged-in Spotify sandbox was available),
-  and a concert with several ticket sellers (the menu) was not seen live (the one asked had one seller).
+- **Upcoming releases** (3.75): MusicBrainz' future-dated release groups only, which are rare (none ahead among the
+  test artists), and only for artists with an MBID (MusicBrainz artists the user plays or follows). There is no
+  notification of its own.
 - **Şarkı hakkında** (3.76): Genius' JSON is the site's own, undocumented, and may change or start a bot check (then
   only MusicBrainz answers); its search is matched by title and artist, so a song Genius names differently is unknown.
   MusicBrainz' sample / cover / remix relationships are community data and thin outside well-known songs (none for the
@@ -7144,8 +6829,8 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   since 2026); signed out of ListenBrainz the station is built from LB Radio's public blocks (artist and tag radio),
   which follow the same idea without troi's ranking. LB Radio knows the artists and tags ListenBrainz users listen to
   and tag: a little-known artist or a rare tag can give few or no songs ("Bu istasyon için şarkı bulunamadı"), and
-  moods are only as good as the community's tags. A batch of new songs costs one catalog search each on Spotify /
-  YouTube Music (≈ 6 s for 30 on YouTube Music); about one in six is not found there and plays as the MusicBrainz
+  moods are only as good as the community's tags. A batch of new songs costs one catalog search each on
+  YouTube Music (≈ 6 s for 30); about one in six is not found there and plays as the MusicBrainz
   recording, found by name. The queue-low extension was exercised in code and tests, not through a long live session.
   Artist picks found by name may land on a namesake (the exact folded name wins, else MusicBrainz' first hit).
 - **AutoMix** (3.80): the tempo match is WSOLA (`audio/TimeStretch`): fine for drums and most music within 8 %, but
@@ -7162,44 +6847,21 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
 - **Musical key and Akıllı sırala** (3.82): accuracy is measured on synthetic audio only (94 % exact); real songs with
   modulations, modal or atonal music can get the relative or a fifth, and the confidence is shown nowhere. A key tag
   without a tempo tag is stored only once the file is analysed (not with the analysis setting off). 0.12's analysed
-  songs are analysed again for their key in the background. A Spotify reorder is several requests: a failure in the
-  middle leaves a partly moved list (the page reloads it). Closing the dialog stops its analysis. In the queue only
+  songs are analysed again for their key in the background. Closing the dialog stops its analysis. In the queue only
   the last run of list songs is reordered, not songs added by hand. Not in Now Playing's *Hakkında* yet.
 
-- **Spotify internal API.** Pathfinder GraphQL and spclient are the web player's private endpoints and can change
-  without notice. Rotated hashes heal themselves (3.5), but a changed request shape (HTTP 400 naming a variable)
-  needs a code change. The TOTP secret comes from a public gist with a fallback. Spotify rate-limits hard; iterate
-  with `spotify_test home` rather than the full live run.
-- **Spotify connection trouble** (3.5, 3.48): the refused / transient split rests on what the token endpoint answered
-  on 2026-12-02 (401 for a made-up `sp_dc`, 400 for a wrong TOTP secret; `spotify_test token-probe` checks it again).
-  The renewal, the 401 retry and the expired prompt were verified with fakes (`accounts_test`) and a made-up cookie in a
-  sandbox, not with a real cookie Spotify revoked (no sandbox account). The library is not cached on disk, so an
-  offline start shows the open catalog's pages (and history) until Spotify answers; an account marked expired stays so
-  for the run (a restart tries its cookie once more).
 - **Local-network guard** (3.17): each redirect hop's name is resolved for the check and again by WinHTTP for the
   request, so a name whose DNS answer changes between the two (DNS rebinding) is not caught.
 - **Matching folds** (3.4): letters lose their diacritics rather than taking a language's spelling ("ä" → "a", not
   "ae"), which ranks "Mädchen" and "Maedchen" apart; builds other than Windows fold ASCII only.
-- **Spotify podcasts** (3.54) play only when Apple's directory lists a public feed under the same name: a show renamed on
-  one side, or listed under a very different name, counts as "no public feed" (*Apple Podcasts'ta ara* and *RSS
-  adresiyle ekle* remain), and a short generic name from a different publisher is never matched. Matches are not
-  checked against the episodes; *Yanlış podcast mi?* undoes a wrong one. The directory allows about 20 requests a
-  minute, so the first look at a long list of followed shows takes a while (verdicts are kept). The libraryV3 filter id
-  for shows (`"Podcasts & Shows"`) and the logged-in `searchUsers` answer were not seen live by the development
-  session (no logged-in Spotify sandbox was available); both have fallbacks or captured shapes (an unfiltered library
-  walk; the anonymous answer has the same shape).
-- **Page layout pass** (3.47 Lists, "Page layout"): the Spotify-only layouts (search kinds, profiles, followed shows,
-  new releases, the logged-in Home's shelves, an artist) were checked through the `SHADETUBE_SPOTIFY_DEMO` fixtures
-  only, and a Spotify library folder's page not at all (no logged-in sandbox). A density change re-lays out the card
-  grids but keeps their column width (160 / 140) until the page is opened again.
-- **WebView2 Runtime** is required for the Spotify login (present on Windows 11; installable on Windows 10).
-- **Song credits** (3.46): Spotify's credits query was taken from the web player's bundle (2026-11-26) and is
-  covered by fixtures, but was not run against a logged-in account during development (no sandbox `sp_dc`); its
-  response shape is the one the web player's code reads. MusicBrainz credits are only as complete as its community
+- **Page layout pass** (3.47 Lists, "Page layout"): a density change re-lays out the card grids but keeps their
+  column width (160 / 140) until the page is opened again.
+- **WebView2 Runtime** is required only for the YouTube Music history's sign-in window (3.89; present on Windows 11,
+  installable on Windows 10).
+- **Song credits** (3.46): MusicBrainz credits are only as complete as its community
   data (often just the writers), and instrument names stay in English. Credits are searched by title and artist, so
   a song without an artist gets none from MusicBrainz.
-- **Lyrics picker** (3.46): LRCLIB's free-text search returns at most 20 records; the Spotify choice needs a Spotify
-  track and a session. A picked record is cached in `cache\lyrics` (pruned with the cache), so it is fetched again by
+- **Lyrics picker** (3.46): LRCLIB's free-text search returns at most 20 records. A picked record is cached in `cache\lyrics` (pruned with the cache), so it is fetched again by
   id when the cache was cleared.
 - **Lyrics tools** (3.58): the synchronizer stamps line times only (no word timing / enhanced LRC). Its saved lyrics
   are the song's "file" pick: choosing another pick in the picker later deletes that copy (a download's / local file's
@@ -7222,22 +6884,13 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   appends to vectors meanwhile; in a Debug build that allocation takes the CRT debug heap's lock, which another thread
   may hold while waiting for the same heap: the UI thread then hangs in the report (seen twice in a row with Now
   Playing playing). `SHADETUBE_MEMLOG` and `frames=` steps are not affected.
-- **Several Spotify accounts** (3.48): verified live with one real account only (a 0.10 profile migrated, connected, a
-  switch to a second record holding the same cookie while a song played); two different real accounts were not
-  available, so the second login's own cookie jar and a re-login matched by user id are covered by `accounts_test`
-  (fake connect) only. A request in flight at the very moment of a switch (e.g. a like or a playlist edit queued a
-  split second before) still goes out with whichever token the worker reads. One Spotify Liked Songs sync rule per PC
-  (bound to the account that made it); Last.fm / ListenBrainz, the phone remote's pairing, listen together's name and
-  `library.json`'s local play history stay per PC; the Settings' expanded sidebar folders are shared (folder ids differ
-  per account, so they don't clash). Signed-out accounts keep their folder (history, blocklist) for a later sign in;
-  there is no "forget this account's data" yet.
 - **Song notification** (3.49): needs the app's AUMID to be known to the shell (the Start menu shortcut the app keeps);
   otherwise it falls back to a tray balloon without cover or buttons. The buttons reach the app through the toast's
   in-process event (no COM activator is registered): once ShadeTube has quit, its entry is removed from the notification
   center; an entry left behind by a crash doesn't reach a new ShadeTube. "In view" is a heuristic (the foreground window covering 90 % of ours);
   a ShadeTube window hidden behind several smaller windows counts as in view. Verified live: the toast with the cover,
   the replacement per song, "Sonraki" from the toast, the mini player suppressing it, the balloon fallback; the "Beğen"
-  button was not clicked live (on a Spotify track it writes to the real account).
+  button was not clicked live.
 - **YouTube Music** is read through its web client's private InnerTube API (anonymous): its renderer layout changes
   between experiments without notice. The parsers find rows wherever they are and skip what they don't understand, so
   a change usually loses a section rather than breaking the page; new captures go through `ytmusic_test dump`. Only
@@ -7273,9 +6926,8 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   bundle when refused); if TIDAL closes it to that client, TIDAL imports stop with a clear message. TIDAL's hosts
   reset connections from this network now and then (retried). Deezer's `deezer.page.link` short links belong to
   Firebase Dynamic Links, which Google shut down in 2025: old ones may no longer resolve (`link.deezer.com` ones do);
-  no real short link was available for a live test (the expired-link path and a recorded landing page were). The
-  Spotify path (ISRC search with a logged-in session) was not run live during development (no Spotify sandbox
-  session). YouTube Music has no ISRCs, so that catalog matches by name only (98-100 % on pop lists, 86 % on a
+  no real short link was available for a live test (the expired-link path and a recorded landing page were).
+  YouTube Music has no ISRCs, so that catalog matches by name only (98-100 % on pop lists, 86 % on a
   classical box); matching a 500-song list takes about 1.5 min there, MusicBrainz is bound to one request a second.
 - **YouTube** matching can pick the wrong video (*Wrong match?* fixes it per track), and stream access depends on
   YoutubeExplode keeping up with YouTube changes.
@@ -7393,7 +7045,7 @@ differs from GitHub's asset digest or from the `sha256:` line in the notes.
   between runs), so the table's cost is compared in thread cycles of its paint, not in frame gaps.
 - **Memory** (0.11.0, Release, Intel UHD at 2560 × 1440 / 175 %, a 1345 × 712 DIP window, measured with the
   `SHADETUBE_MEM_DEMO` scripts of 3.2; "populated" = 5 000 local songs in 250 folders with covers and 30 000 imported
-  plays; logged out, MusicBrainz catalog). Private commit / GPU memory (DXGI local segment) in MB, 0.10.0 → 0.11.0, the
+  plays; the MusicBrainz catalog). Private commit / GPU memory (DXGI local segment) in MB, 0.10.0 → 0.11.0, the
   two builds run back to back:
 
   | Scenario | 0.10.0 | 0.11.0 |

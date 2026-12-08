@@ -1,7 +1,7 @@
 // The artist page (docs/DEVELOPMENT.md, "Artist and Search pages"): a banner hero that collapses into the bar (app/
 // CollapsingHeader), the popular songs beside the artist's pick and newest release, the discography with its groups
 // as chips (a shelf, or every release as a grid with a sort order), fans also like, playlists featuring the artist and
-// an About block. Everything comes from source::artistPage (Spotify, MusicBrainz or any other catalog): a part whose
+// an About block. Everything comes from source::artistPage (MusicBrainz or YouTube Music): a part whose
 // data the source doesn't give is left out, never shown empty.
 #include "app/ArtistEventsUi.h"
 #include "app/Blacklist.h"
@@ -16,7 +16,6 @@
 #include "app/PageWidgets.h"
 #include "app/Pages.h"
 #include "app/Radio.h"
-#include "app/Social.h"
 #include "app/Source.h"
 #include "app/SystemOpen.h"
 #include "core/I18n.h"
@@ -36,7 +35,6 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <fstream>
 
 namespace st::app {
 
@@ -78,16 +76,6 @@ bool isFresh(const std::string& iso) {
     return age.count() >= 0 && age.count() <= 30;
 }
 
-// Dev (SHADETUBE_SPOTIFY_DEMO, app/Social.h): artist.json in that folder (a raw queryArtistOverview answer) stands in for
-// any Spotify artist while logged out, so the Spotify layout can be checked without a session. Worker thread.
-std::optional<ArtistPage> demoArtist(const std::filesystem::path& dir) {
-    std::ifstream f(dir / L"artist.json", std::ios::binary);
-    if (!f) return std::nullopt;
-    const auto j = nlohmann::json::parse(f, nullptr, false);
-    if (!j.is_object()) return std::nullopt;
-    return spotify::Api::parseArtistOverview(j.contains("data") ? j["data"] : j);
-}
-
 void openUrl(const std::string& url) {
     sysopen::url(url);
 }
@@ -117,14 +105,15 @@ public:
         shuffle_ = add<Button>(ButtonKind::IconOutline, L"", "shuffle-thin");
         shuffle_->setTooltip(tr(L"Karıştır"));
         follow_ = add<Button>(ButtonKind::Secondary, tr(L"Takip et"));
-        // Spotify's artist radio (needs a Spotify session and a Spotify artist; MusicBrainz artists have none).
+        // YouTube Music's artist radio (needs YouTube Music as the catalog and one of its artists; MusicBrainz has none).
         radio_ = add<Button>(ButtonKind::IconOutline, L"", "radio");
         radio_->setTooltip(tr(L"Bu sanatçıya benzer şarkılarla radyo başlat"));
         more_ = add<Button>(ButtonKind::IconOutline, L"", "more");
         more_->setTooltip(tr(L"Diğer seçenekler"));
         blockBtn_ = add<Button>(ButtonKind::Secondary, tr(L"Engelli"), "error");
         blockBtn_->setTooltip(tr(L"Sanatçının engelini kaldır"));
-        // The numbers: Spotify's listeners and followers, else ListenBrainz' listens, else MusicBrainz' note.
+        // The numbers: the source's listeners and followers (YouTube Music), else ListenBrainz' listens, else
+        // MusicBrainz' note.
         std::wstring meta;
         auto add = [&meta](const std::wstring& part) {
             if (part.empty()) return;
@@ -145,9 +134,8 @@ public:
         follow_->setLabel(f ? tr(L"Takip ediliyor") : tr(L"Takip et"));
         follow_->setIcon(f ? "check" : "");
         follow_->setActive(f);
-        // Spotify's artist radio, or YouTube Music's (the artist's mix).
-        radio_->setVisible(radioAvailable() && (artist_.id.rfind("spotify:artist:", 0) == 0 || source::isYtmId(artist_.id)) &&
-                           !radioSeed(artist_.id).empty());
+        // YouTube Music's artist radio (the artist's mix).
+        radio_->setVisible(radioAvailable() && !radioSeed(artist_.id).empty());
         blockBtn_->setVisible(blocked());
         requestLayout();
         invalidate();
@@ -220,7 +208,7 @@ protected:
         const auto& col = colors();
         float x = r.x;
         std::wstring label;
-        if (verified_) {   // Spotify's check: a small accent seal, then the words
+        if (verified_) {   // the source's verified mark: a small accent seal, then the words
             c.icon("check", {x, r.y + 70, 14, 14}, accent().base);
             x += 20;
             label = toUpperTr(tr(L"Doğrulanmış sanatçı"));
@@ -602,7 +590,7 @@ public:
         artistId_ = p.artist.id;
         owner_ = {p.artist.id, p.artist.name};
         groups_ = browse::groupsOf(data_);
-        // Spotify leads with the popular releases; the albums are the default where there is no such list.
+        // A source with popular releases leads with them; the albums are the default where there is no such list.
         live_ = std::any_of(p.other.begin(), p.other.end(), [](const Album& a) {
             return std::find(a.secondaryTypes.begin(), a.secondaryTypes.end(), "Live") != a.secondaryTypes.end();
         });
@@ -741,8 +729,7 @@ private:
                                 : g == browse::Group::Compilations ? ReleaseGroup::Compilations
                                 : g == browse::Group::AppearsOn    ? ReleaseGroup::AppearsOn
                                                                    : ReleaseGroup::Albums;
-        spotify::Api* api = source::activeApi();
-        async(Priority::High, life_.ref(), [api, id = artistId_, rg] { return source::artistReleases(api, id, rg); },
+        async(Priority::High, life_.ref(), [id = artistId_, rg] { return source::artistReleases(id, rg); },
               [this, g](Result<std::vector<Album>> r) {
                   std::vector<Album>& list = g == browse::Group::Singles        ? data_.singles
                                              : g == browse::Group::Compilations ? data_.other
@@ -1027,14 +1014,7 @@ private:
     void load() {
         hero_ = nullptr;   // the skeleton / error panel replaced it
         const std::string id = id_;
-        spotify::Api* api = source::activeApi();
-        const std::filesystem::path demo = !api && source::isSpotifyId(id) ? socialDemoDir() : std::filesystem::path();
-        async(Priority::High, life_.ref(),
-              [id, api, demo] {
-                  if (!demo.empty())
-                      if (auto d = demoArtist(demo)) return *d;
-                  return source::artistPage(api, id);
-              },
+        async(Priority::High, life_.ref(), [id] { return source::artistPage(id); },
               [this](Result<catalog::ArtistPage> r) {
                   if (!r) {
                       showError(toWide(r.errorMessage()), [this] {
@@ -1186,8 +1166,6 @@ private:
             const std::wstring meta = browse::isMbid(d.artist.id) ? std::wstring(L"LISTENBRAINZ") : std::wstring();
             c->add<PopularBlock>(top, meta, ctxUri, ctxName, std::move(feats));
         }
-        // Concerts (app/ArtistEventsUi: Spotify's tour dates; hidden until there are some).
-        addArtistConcerts(c, d);
         // Discography.
         if (auto* disc = c->add<Discography>(d); disc->empty()) c->removeChild(disc);
         // Fans also like.

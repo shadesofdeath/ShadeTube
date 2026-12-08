@@ -10,8 +10,8 @@ namespace st::app {
 
 void buildEndlessPlaybackRows(ui::Column* c, const std::function<void()>&) {
     settingsToggle(c, tr(L"Sonsuz çalma"),
-                   tr(L"Sıra bitince çalan şarkılara benzer şarkılarla (Spotify radyosu) devam eder. Spotify "
-                      L"bağlantısı gerekir."),
+                   tr(L"Sıra bitince çalan şarkılara benzer şarkılarla (YouTube Music radyosu) devam eder. "
+                      L"YouTube Music kataloğunda çalışır."),
                    Settings::get().endlessPlayback, [](bool v) {
                        Settings::get().endlessPlayback = v;
                        if (v) endlessCheck();   // already on the last track: fill the queue now

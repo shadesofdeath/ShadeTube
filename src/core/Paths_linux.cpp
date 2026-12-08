@@ -62,11 +62,7 @@ fs::path logDir() { return ensure(overrideDir() ? appData() / "logs" : home(stat
 fs::path cacheDir() { return ensure(overrideDir() ? appData() / "cache" : home(cacheHome)); }
 fs::path imageCacheDir() { return ensure(cacheDir() / "images"); }
 
-fs::path downloadsDir() {
-    const char* music = g_get_user_special_dir(G_USER_DIRECTORY_MUSIC);
-    const fs::path base = music && *music ? fs::path(music) : fs::path(g_get_home_dir()) / "Music";
-    return ensure(base / "ShadeTube");
-}
+fs::path downloadsDir() { return ensure(appData() / "downloads"); }
 
 fs::path settingsFile() {
     if (overrideDir()) return appData() / "settings.json";

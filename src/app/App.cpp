@@ -15,6 +15,8 @@
 #endif
 
 #include "app/Accounts.h"
+#include "app/LegacySpotify.h"
+#include "app/SpotifyExport.h"
 #include "app/AudiobookUi.h"
 #include "app/CommandPalette.h"
 #include "app/Commands.h"
@@ -23,7 +25,6 @@
 #include "app/JamInvite.h"
 #include "app/LinkOpener.h"
 #include "app/LyricsService.h"
-#include "app/LoginWindow.h"
 #include "app/MatchPicker.h"
 #include "app/MemDemo.h"
 #include "app/NowPlaying.h"
@@ -42,7 +43,6 @@
 #ifdef __APPLE__
 #include "app/MacMenu.h"
 #endif
-#include "app/Social.h"
 #include "app/Source.h"
 #include "app/SongNotification.h"
 #include "app/ThemeStudio.h"
@@ -312,10 +312,6 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
         const bool on = !shell_->jamOpen();
         if (on && shell_->nowPlaying()) shell_->setNowPlaying(false);
         shell_->setJamOpen(on);
-        if (on && Settings::get().friendActivityOpen) {
-            Settings::get().friendActivityOpen = false;
-            Settings::get().markDirty();
-        }
         window_->invalidate();
         return true;
     });
@@ -390,7 +386,6 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
     window_->onCtrlWheel = [](float delta) { return display::onCtrlWheel(delta); };   // zoom
     display::scheduleKeysDemo();   // SHADETUBE_KEYS_DEMO (dev)
     overlaydemo::schedule();       // SHADETUBE_OVERLAY_DEMO (dev)
-    accounts::scheduleDemo();      // SHADETUBE_ACCOUNT_DEMO (dev)
     // SHADETUBE_MEM_DEMO (dev): scripted memory measurements (app/MemDemo).
     memdemo::schedule({[this] { hideMainToTray(); }, [this] { mini_ ? closeMini() : showMain(); }, [this] { openMini(); },
                        [this] { closeMini(); }, [this] { trimMemory(); }, [this] { quit(); },
@@ -410,7 +405,6 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
         // the background (it keeps playing), as Android apps do.
         if (shell_ && shell_->nowPlaying()) return ctx().toggleNowPlaying(false);
         if (shell_ && shell_->jamOpen()) return shell_->setJamOpen(false);
-        if (shell_ && shell_->friendsOpen()) return shell_->setFriendsOpen(false);
         if (shell_ && shell_->queueOpen()) return shell_->setQueueOpen(false);
         if (!ctx().router->canBack()) return window_->minimize();
 #endif
@@ -611,47 +605,17 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
     };
     syncAccentIcons();   // a fixed accent: the window and tray icons in it before the window shows
 
-    // Spotify session (sp_dc cookie login). The local library lives on this PC and MusicBrainz is the
-    // open-catalog fallback, so the app is fully usable logged out too.
-    session_ = std::make_unique<spotify::Session>();
-    c.session = session_.get();
-    // The saved accounts first (a single-account profile migrates here): every feature reads its per-account files from
-    // the active account's folder (app/Accounts).
-    session_->loadAccounts(accounts::perAccountFiles());
-    // (Copies: a hook may lead a feature to register its own hooks for the first time.)
-    session_->onAccountLeaving = [] {
-        const auto hooks = ctx().accountLeaveHooks;
-        for (auto& hook : hooks) hook();
-    };
-    session_->onAccountEntered = [this] {
-        const auto hooks = ctx().accountEnterHooks;
-        for (auto& hook : hooks) hook();
-        onAccountSwitched();
-    };
-    c.startSpotifyLogin = [this] { startLogin(); };
-    // A cookie Spotify refused (signed out elsewhere, expired): say so, with the way back in.
-    session_->onExpired = [this](const std::string& accountId) { spotifyExpired(accountId); };
-    // The network coming back: a connect / token renewal waiting for its next try goes at once.
-    netWatch_ = std::make_unique<NetworkWatch>([this] {
-        http::networkChanged();   // Linux: drop pooled connections and cached names; Windows: nothing to do
-        if (session_) session_->networkChanged();
-    });
+    // A profile that signed in to Spotify before 0.18: its account's files back in the root, its stored sign-ins gone
+    // (app/LegacySpotify), before anything reads those files.
+    legacySpotify_ = legacy_spotify::migrate(paths::appData(), accounts::perAccountFiles()).found;
+    if (legacySpotify_) {
+        Settings::get().catalogChosen = false;   // the welcome screen once more: pick a catalog, import the library
+        Settings::get().markDirty();
+    }
+    // The network coming back: Linux drops pooled connections and cached names (Windows: nothing to do).
+    netWatch_ = std::make_unique<NetworkWatch>([] { http::networkChanged(); });
     c.showConnect = [this](bool on) {
         if (shell_) shell_->setConnect(on);
-    };
-    c.logoutSpotify = [this] {
-        // With another signed-in account it takes over and the music plays on (switching keeps the queue). Signing out
-        // of the last one stops the music (the queue came from that account), leaves Now Playing and shows the connect
-        // screen over everything.
-        const std::string active = session_->activeAccountId();
-        const auto others = session_->signedInAccounts();
-        const bool fallback = std::any_of(others.begin(), others.end(), [&](const spotify::Account& a) { return a.id != active; });
-        if (!fallback) {
-            if (player_ && player_->isPlaying()) player_->pause();
-            if (shell_) shell_->setNowPlaying(false);
-        }
-        session_->logout();
-        if (!fallback && shell_) shell_->setConnect(true);
     };
 
     c.library.load();
@@ -682,38 +646,6 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
     background(Priority::Low, [] { gfx::ImageCache::pruneDisk(400ull * 1024 * 1024); });
 }
 
-void App::startLogin() {
-    // A fresh WebView2 profile for this login (its own cookie jar): the accounts already here stay signed in, and the
-    // login never just picks up one of their cookies again.
-    const auto slot = session_->beginLogin();
-    if (slot.id.empty()) {
-        toast(tr(L"Spotify girişi tamamlanmadı."), true);
-        return;
-    }
-#ifdef _WIN32
-    void* const parent = window_->hwnd();
-#else
-    void* const parent = window_->gtkWindow();
-#endif
-    LoginWindow::open(parent, slot.webViewDir.wstring(), [this, slot](std::string spDc) {
-        if (spDc.empty()) {
-            session_->finishLogin(slot, {});
-            // Closed, or a window that never reached Spotify (a country or network it doesn't open in): the cookie
-            // pasted from a browser is the other way in.
-            if (window_ && window_->isShown())
-                ui::Toasts::show(window_.get(), tr(L"Spotify girişi tamamlanmadı."), ui::ToastKind::Info,
-                                 tr(L"Çerezle giriş yap"), [] { accounts::openCookieLogin(); });
-            else
-                toast(tr(L"Spotify girişi tamamlanmadı."));
-            return;
-        }
-        session_->finishLogin(slot, std::move(spDc), [](bool ok) {
-            if (!ok) toast(tr(L"Spotify'a bağlanılamadı. Biraz sonra yeniden dene."), true);
-        });
-        toast(tr(L"Spotify'a bağlanılıyor…"));
-    });
-}
-
 // A play qualified (Scrobbler::onListened): into the YouTube Music history when it is on, for the YouTube video the song
 // played from. Only songs with a video: the user's own local files and the backup server's stand-in (no video id) stay
 // out, and so does anything during a private session (radio and podcasts never get here: the scrobbler ignores them).
@@ -732,64 +664,6 @@ void App::reportYtmHistory(const ScrobbleTrack& t) {
             videoId = cm->videoId;      // a download: the video it was matched to
     if (videoId.empty()) return;
     ytmHistory_->report(std::move(videoId), t.artist.empty() ? t.title : t.artist + " - " + t.title);
-}
-
-// Spotify refused an account's cookie (spotify/Session::onExpired): a prompt that stays out of the way, with the login
-// as its action (signing in as the same Spotify user brings that account back with its data). The title bar chip, the
-// account menu and Ayarlar keep saying it until then.
-void App::spotifyExpired(const std::string& accountId) {
-    std::wstring message = tr(L"Spotify oturumu sona erdi");
-    if (const auto* a = session_->accounts().find(accountId); a && session_->signedInAccounts().size() > 1)
-        message += L" (" + toWide(a->label()) + L")";
-    if (window_ && window_->isShown())
-        ui::Toasts::show(window_.get(), message, ui::ToastKind::Warning, tr(L"Tekrar bağlan"), [] {
-            if (ctx().startSpotifyLogin) ctx().startSpotifyLogin();
-        });
-    else
-        toast(message, false, true);   // the mini player's toast / a tray notification
-}
-
-// The active Spotify account changed (a switch, a login of another account, a sign out with another account taking
-// over): the features already reloaded their per-account files (accountEnterHooks). The page on screen is rebuilt when it
-// shows account data (a playlist of the other account may not exist for this one: its page says so); Settings,
-// Downloads, local files, podcasts and radio stay as they are (the ones that show the account follow its notification).
-void App::onAccountSwitched() {
-    if (!shell_) return;
-    shell_->sidebar()->refresh();
-    shell_->playerBar()->sync();
-    if (auto* r = ctx().router) {
-        switch (r->current().kind) {
-        case RouteKind::Settings:
-        case RouteKind::Downloads:
-        case RouteKind::LocalFiles:
-        case RouteKind::Radio:
-        case RouteKind::Podcasts:
-        case RouteKind::Audiobooks:
-        case RouteKind::Stats: break;   // Stats follows the listening history it shows
-        default: r->navigate(r->current(), true); break;
-        }
-    }
-    window_->invalidate();
-}
-
-void App::wireSession() {
-    wasLoggedIn_ = session_->loggedIn();
-    session_->subscribe(life_.ref(), [this] {
-        const bool now = session_->loggedIn();
-        if (shell_) {
-            shell_->sidebar()->refresh();   // playlists come from the session when logged in
-            shell_->requestLayout();        // the friend activity panel needs a session
-        }
-        if (now != wasLoggedIn_) {
-            wasLoggedIn_ = now;
-            // (--route connect keeps the connect screen up for a dev capture even though the session logs in.)
-            if (now && shell_ && shell_->connectMode() && options_.route != "connect") shell_->setConnect(false);
-            // Re-apply the initial route now that the source has flipped: pages built while logged out (or a
-            // detail page like Liked that needs the Api) rebuild against Spotify.
-            if (ctx().router) ctx().router->navigate(startRoute_, true);
-        }
-        if (window_) window_->invalidate();
-    });
 }
 
 namespace {
@@ -854,8 +728,8 @@ App::~App() {
     scrobbler_.reset();
     ytmHistory_.reset();
     discord_.reset();   // joins the RPC thread promptly; closing the pipe removes the presence
-    // Pool tasks still running may use the services freed below through raw pointers (MatchService, AudioCache, the
-    // Spotify Api): wait for them. The pages are gone (their queued work is skipped) and the long jobs were cancelled
+    // Pool tasks still running may use the services freed below through raw pointers (MatchService, AudioCache): wait
+    // for them. The pages are gone (their queued work is skipped) and the long jobs were cancelled
     // above, so what is left are single requests. One still running after a few seconds keeps the services alive
     // rather than having them freed under it; main then ends the process.
     // Reads still under way (covers, lookups) are of no use any more: they stop now (core/Http) instead of keeping the
@@ -868,10 +742,8 @@ App::~App() {
                     ThreadPool::shared().running(), ThreadPool::shared().pending());
         c.matcher = nullptr;
         c.audioCache = nullptr;
-        c.session = nullptr;
         (void)matcher_.release();
         (void)audioCache_.release();
-        (void)session_.release();
         return;
     }
     if (const auto waited = std::chrono::steady_clock::now() - waitStart; waited > std::chrono::milliseconds(100))
@@ -880,8 +752,6 @@ App::~App() {
     c.matcher = nullptr;
     audioCache_.reset();   // after the player: its download threads are joined (flushes the index)
     c.audioCache = nullptr;
-    session_.reset();
-    c.session = nullptr;
 }
 
 
@@ -914,21 +784,6 @@ void App::showShell() {
         }
         shell_->setQueueOpen(!shell_->queueOpen());
         shell_->queuePanel()->sync();
-        if (shell_->queueOpen() && Settings::get().friendActivityOpen) {   // it took the friend activity's place
-            Settings::get().friendActivityOpen = false;
-            Settings::get().markDirty();
-        }
-    };
-    // Arkadaş etkinliği (Spotify): open / close; the choice is remembered for the next start.
-    c.toggleFriendActivity = [this] {
-        if (!shell_) return;
-        const bool on = !shell_->friendsOpen() || !shell_->friendPanel()->visible();
-        if (on && !socialAvailable()) return;
-        if (on && shell_->nowPlaying()) shell_->setNowPlaying(false);
-        shell_->setFriendsOpen(on);
-        Settings::get().friendActivityOpen = on;
-        Settings::get().markDirty();
-        window_->invalidate();
     };
     window_->setRoot(std::move(shell));
 
@@ -954,16 +809,9 @@ void App::showShell() {
         for (const auto& s : sponsor_.segments()) extra.emplace_back(s.startMs, s.endMs);
         return extra;
     });
-    wireSession();
-    // Restore a saved sp_dc (starts a background token + library fetch). With no session and not in preview,
-    // greet the user with the connect screen; they can still choose "Spotify olmadan keşfet".
-    session_->restore();
-    if ((!options_.preview && !session_->loggedIn() && session_->state() != spotify::SessionState::Connecting) ||
-        options_.route == "connect")
-        shell_->setConnect(true);
+    // The first start (no catalog picked yet) greets the user with the welcome screen (app/ConnectScreen).
+    if ((!options_.preview && !Settings::get().catalogChosen) || options_.route == "connect") shell_->setConnect(true);
     shell_->sidebar()->refresh();
-    // The friend activity panel as it was left (it shows once a Spotify session is there).
-    if (Settings::get().friendActivityOpen || options_.route == "friends") shell_->setFriendsOpen(true);
     if (options_.route == "jam") shell_->setJamOpen(true);   // dev: the "Birlikte dinle" panel
     if (options_.route == "queue") shell_->setQueueOpen(true);   // dev: the queue panel
     Route start{RouteKind::Home};
@@ -986,11 +834,8 @@ void App::showShell() {
     else if (options_.route == "audiobooks") start = {RouteKind::Audiobooks};
     else if (options_.route.rfind("audiobooks:", 0) == 0) start = {RouteKind::Audiobooks, options_.route.substr(11)};
     else if (options_.route.rfind("smart:", 0) == 0) start = {RouteKind::SmartList, options_.route.substr(6)};
-    else if (options_.route == "releases") start = {RouteKind::NewReleases};
-    else if (options_.route.rfind("profile:", 0) == 0) start = {RouteKind::Profile, options_.route.substr(8)};
     else if (options_.route == "settings") start = {RouteKind::Settings};
     else if (options_.route.rfind("settings:", 0) == 0) start = {RouteKind::Settings, options_.route.substr(9)};
-    startRoute_ = start;
     router_->navigate(start, true);
     if (player_) player_->restoreSession();
     if (player_ && !options_.previewPlay.empty()) {
@@ -1025,7 +870,16 @@ void App::showShell() {
             });
         }
     }
-    if (options_.login) Dispatcher::post([this] { startLogin(); });
+    // Signed in to Spotify before 0.18: say once where the library went, with the way to bring it over.
+    if (legacySpotify_ && options_.screenshotAfterMs <= 0)
+        Dispatcher::post([this] {
+            if (!window_) return;
+            if constexpr (spotify_export::kCanImport)
+                ui::Toasts::show(window_.get(), tr(L"Spotify girişi artık yok. Kitaplığını Spotify'ın veri dosyasıyla getirebilirsin."),
+                                 ui::ToastKind::Info, tr(L"İçe aktar"), [] { spotify_export::openImport(); });
+            else
+                ui::Toasts::show(window_.get(), tr(L"Spotify girişi artık yok."), ui::ToastKind::Info);
+        });
     if (!options_.download.empty()) {
         catalog::Track t;
         const auto dash = options_.download.find(" - ");
@@ -1038,12 +892,18 @@ void App::showShell() {
 
 void App::wirePlayer() {
     player_->onChanged = [this] {
-        // SponsorBlock follows the YouTube video that is actually playing ("" while resolving or for an offline
-        // file). Same id = no-op. `enabled` is synced first so a user who turned it off never triggers a lookup.
+        // SponsorBlock follows the YouTube video that is actually playing: the stream's, or the one a download was
+        // taken from ("" while resolving or for a local file). Same id = no-op. `enabled` is synced first so a user
+        // who turned it off never triggers a lookup.
         {
             sponsor_.enabled = Settings::get().sponsorBlockEnabled;
             const auto m = player_->currentMatch();
-            sponsor_.setVideo(m ? m->videoId : std::string{}, m ? m->durationSec * 1000LL : 0);
+            const auto* t = player_->current();
+            const auto* dl = !m && t ? ctx().downloads.item(t->id) : nullptr;
+            if (dl && dl->state == DlState::Done && dl->cutSegments == 0 && !dl->videoId.empty())
+                sponsor_.setVideo(dl->videoId, t->durationMs);
+            else
+                sponsor_.setVideo(m ? m->videoId : std::string{}, m ? m->durationSec * 1000LL : 0);
         }
         syncSmtc();
         syncThumbBar();
@@ -1104,9 +964,13 @@ void App::wirePlayer() {
         syncTray();
         if (window_) window_->invalidate();
     });
-    // A song in the song cache keeps its video's SponsorBlock segments: an offline play skips the same parts.
-    sponsor_.stored = [this](const std::string& videoId, const std::string& key) {
-        return audioCache_ ? audioCache_->sponsor(videoId, key) : std::nullopt;
+    // A song in the song cache, or a download, keeps its video's SponsorBlock segments: an offline play skips the same
+    // parts.
+    sponsor_.stored = [this](const std::string& videoId, const std::string& key) -> std::optional<std::string> {
+        if (auto json = audioCache_ ? audioCache_->sponsor(videoId, key) : std::nullopt) return json;
+        for (const auto& d : ctx().downloads.items())
+            if (d.videoId == videoId && d.sponsorKey == key && !d.sponsorJson.empty()) return d.sponsorJson;
+        return std::nullopt;
     };
     sponsor_.onFetched = [this](const std::string& videoId, const std::string& key, const std::string& json) {
         if (audioCache_) audioCache_->setSponsor(videoId, key, json);
@@ -1367,10 +1231,8 @@ void App::housekeeping() {
     if (matcher_) matcher_->flush();
     // The song cache's index: plays and SponsorBlock data only mark it (written on a worker).
     if (audioCache_ && audioCache_->dirty()) background(Priority::Low, [cache = audioCache_.get()] { cache->flush(); });
-    if (session_) session_->maybeRefresh();
-    // Dev: --open-link, once a saved Spotify session has finished connecting (its login re-applies the start route) or
-    // waits offline for its next try.
-    if (!options_.openLink.empty() && session_ && (session_->state() != spotify::SessionState::Connecting || session_->offline()))
+    // Dev: --open-link, on the first housekeeping tick (the start route is up).
+    if (!options_.openLink.empty())
         openLink(links::parse(std::wstring_view(std::exchange(options_.openLink, {}))));
 
     // Started hidden in the tray but the icon never made it (no taskbar after 30 s): show the window minimized, so the

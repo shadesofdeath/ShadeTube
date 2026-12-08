@@ -1,7 +1,7 @@
-// Search (docs/DEVELOPMENT.md, "Artist and Search pages"): type-ahead over the active catalog (Spotify when logged in,
-// MusicBrainz or YouTube Music otherwise, see Source.h) with the top result beside the songs and a shelf per result
-// kind, a tab per kind, and recent searches + genres (YouTube Music: its moods & genres) while the box is empty. Result kinds are data (resultKinds()): a kind is a tab,
-// a section of "Tümü", its cards or rows and what its recent-search entries open.
+// Search (docs/DEVELOPMENT.md, "Artist and Search pages"): type-ahead over the open catalog (MusicBrainz or YouTube
+// Music, see Source.h) with the top result beside the songs and a shelf per result kind, a tab per kind, and recent
+// searches + genres (YouTube Music: its moods & genres) while the box is empty. Result kinds are data (resultKinds()): a
+// kind is a tab, a section of "Tümü", its cards or rows and what its recent-search entries open.
 #include "app/AudiobookUi.h"
 #include "app/BrowseModel.h"
 #include "app/BrowseWidgets.h"
@@ -13,7 +13,6 @@
 #include "app/LyricSearch.h"
 #include "app/PageWidgets.h"
 #include "app/Pages.h"
-#include "app/PodcastsSpotify.h"
 #include "app/Recognize.h"
 #include "app/Source.h"
 #include "core/I18n.h"
@@ -24,7 +23,6 @@
 #include "gfx/ImageCache.h"
 #include "gfx/Theme.h"
 #include "musicbrainz/MusicBrainz.h"
-#include "spotify/SpotifyApi.h"
 #include "ui/Popups.h"
 #include "ui/TextBox.h"
 #include "ui/Window.h"
@@ -73,7 +71,7 @@ std::optional<Color> artColor(const std::vector<Image>& images, float px) {
 struct ResultEntry {
     std::wstring title, subtitle;             // the card's lines
     std::vector<Image> images;
-    bool circle = false;                      // round artwork (artists, profiles)
+    bool circle = false;                      // round artwork (artists)
     Placeholder placeholder = Placeholder::Album;
     std::function<void()> open;               // click / Enter
     std::function<void()> play;               // the play button; null = none
@@ -147,7 +145,7 @@ ResultEntry albumEntry(const Album& a) {
     return e;
 }
 
-// Spotify only (MusicBrainz has none of these kinds: their tabs and shelves never show there).
+// YouTube Music only (MusicBrainz has no playlists: the tab and shelf never show there).
 ResultEntry playlistEntry(const Playlist& p) {
     ResultEntry e;
     e.title = toWide(p.name);
@@ -165,46 +163,6 @@ ResultEntry playlistEntry(const Playlist& p) {
     return e;
 }
 
-// A podcast opens in Podcastler, which plays it from its public feed (app/PodcastsSpotify: matched by name and
-// publisher) or says why it can't.
-void openShow(const PodcastShow& s) {
-    spotifyshows::remember(s);   // its name and publisher: what the directory is searched for
-    ctx().router->navigate({RouteKind::Podcasts, s.id});
-}
-
-ResultEntry showEntry(const PodcastShow& s) {
-    ResultEntry e;
-    e.title = toWide(s.name);
-    e.subtitle = s.publisher.empty() ? std::wstring(tr(L"Podcast")) : toWide(s.publisher);
-    e.images = s.images;
-    e.open = [s] { openShow(s); };
-    e.recent = {"show", s.id, e.title, toWide(s.publisher), s.images, std::nullopt};
-    return e;
-}
-
-ResultEntry profileEntry(const Profile& p) {
-    ResultEntry e;
-    e.title = toWide(p.name);
-    e.subtitle = tr(L"Profil");
-    e.images = p.images;
-    e.circle = true;
-    e.placeholder = Placeholder::Artist;
-    e.open = [id = p.id] { ctx().router->navigate({RouteKind::Profile, id}); };
-    e.recent = {"profile", p.id, e.title, {}, p.images, std::nullopt};
-    return e;
-}
-
-// The kinds Spotify pages one at a time (Api::searchMore): every kind of its results.
-std::optional<spotify::SearchKind> pagedKind(const std::string& id) {
-    if (id == "track") return spotify::SearchKind::Tracks;
-    if (id == "album") return spotify::SearchKind::Albums;
-    if (id == "artist") return spotify::SearchKind::Artists;
-    if (id == "playlist") return spotify::SearchKind::Playlists;
-    if (id == "show") return spotify::SearchKind::Shows;
-    if (id == "profile") return spotify::SearchKind::Profiles;
-    return std::nullopt;
-}
-
 // The kinds YouTube Music pages (ytm::searchMore): songs, albums, artists, playlists.
 std::optional<ytm::SearchKind> ytmKind(const std::string& id) {
     if (id == "track") return ytm::SearchKind::Songs;
@@ -214,13 +172,13 @@ std::optional<ytm::SearchKind> ytmKind(const std::string& id) {
     return std::nullopt;
 }
 
-// A page of more rows of one kind, from whichever catalog answered.
+// A page of more rows of one kind (YouTube Music).
 struct MoreBatch {
     SearchResults results;
     bool hasMore = false;
 };
 
-bool roundKind(const std::string& id) { return id == "artist" || id == "profile"; }
+bool roundKind(const std::string& id) { return id == "artist"; }
 
 // The "Sözler" tab (app/LyricSearch): not a kind of the catalog's answer but a search of its own, run when the tab is
 // shown. Its chip is in tabKinds_ as this value ("Tümü" is -1).
@@ -607,26 +565,18 @@ public:
 
 // =====================================================================================================================
 // The row under the search box while its text is a link (app/Links): what the link is and what opening it does.
-// Enter in the box or a click opens it; a Spotify link while logged out offers the connect screen instead; an
-// unsupported link only explains itself.
+// Enter in the box or a click opens it; a link that doesn't open (unsupported, any Spotify link) only explains itself.
 class LinkHint : public ui::Widget {
 public:
     static constexpr float kH = 72, kMaxW = 640;
     explicit LinkHint(links::Link link) : link_(std::move(link)) {
-        const bool unsupported = link_.kind == links::Kind::Unsupported;
-        const bool connect = linkNeedsSpotify(link_);
-        title_ = gfx::Text(unsupported ? tr(L"Bu bağlantı açılamıyor")
-                           : connect   ? tr(L"Spotify'a bağlan")
-                                       : linkAction(link_),
-                           type::body);
-        sub_ = gfx::Text(unsupported && link_.service == links::Service::ShadeTube
-                             ? tr(L"Birlikte dinleme davetleri shadetube://jam/ ile başlar.")
-                         : unsupported ? tr(L"Şarkı, albüm, çalma listesi, sanatçı, podcast ve profil bağlantıları desteklenir.")
-                         : connect   ? i18n::format(tr(L"{} · Açmak için Spotify hesabınla bağlan"), {linkLabel(link_)})
-                                     : linkLabel(link_),
+        const bool opens = linkOpens(link_);
+        title_ = gfx::Text(opens ? linkAction(link_) : std::wstring(tr(L"Bu bağlantı açılamıyor")), type::body);
+        const bool jam = !opens && link_.service == links::Service::ShadeTube;   // a shadetube: link that isn't one
+        sub_ = gfx::Text(jam ? std::wstring(tr(L"Birlikte dinleme davetleri shadetube://jam/ ile başlar.")) : linkLabel(link_),
                          type::secondary);
         key_ = gfx::Text(L"ENTER", type::monoMeta);
-        focusable = !unsupported;
+        focusable = opens;
     }
     float preferredHeight(float) override { return kH; }
     void paint(Canvas& c) override {
@@ -662,11 +612,8 @@ public:
         return true;
     }
     Rect focusRect() const override { return box(); }
-    // Opens the link, or the Spotify connect screen when the link needs a session.
-    static void activate(const links::Link& link) {
-        if (linkNeedsSpotify(link) && ctx().showConnect) ctx().showConnect(true);
-        else openLink(link);
-    }
+    // Opens the link (one that doesn't open says why in a toast).
+    static void activate(const links::Link& link) { openLink(link); }
 
 private:
     Rect box() const {
@@ -683,7 +630,7 @@ private:
 };
 
 // =====================================================================================================================
-// Genres (the empty view): a search for the genre (Spotify) or a MusicBrainz tag search (logged out).
+// Genres (the empty view): a MusicBrainz tag search.
 
 struct Genre {
     const wchar_t* title;   // already translated (tr() pointers live for the whole process)
@@ -718,7 +665,7 @@ std::deque<CachedSearch>& searchCache() {
 std::string cacheKey(const std::wstring& q) {
     std::wstring folded = browse::RecentSearches::normalizeQuery(q);
     std::transform(folded.begin(), folded.end(), folded.begin(), [](wchar_t ch) { return static_cast<wchar_t>(towlower(ch)); });
-    return (source::loggedIn() ? "spotify|" : source::ytmMode() ? "ytm|" : "mb|") + toUtf8(folded);
+    return (source::ytmMode() ? "ytm|" : "mb|") + toUtf8(folded);
 }
 
 // YouTube Music's "Moods & genres" tiles, fetched once per run (UI language) for the empty view; the pages that wait for
@@ -831,18 +778,17 @@ private:
     MediaCard* addCard(ui::Widget* parent, const ResultEntry& e);
     float headerBottom() const;
 
-    // ---- more of one kind (Spotify, YouTube Music)
+    // ---- more of one kind (YouTube Music)
     static constexpr size_t kOverview = 12;   // rows of each kind in the overview search
     static constexpr int kPage = 30;
     void setResults(SearchResults r) {
         filters::dropHidden(r);   // İçerik filtreleri' "Gizle": no AI songs, releases or artists
         results_ = std::move(r);
-        spotifyResults_ = source::loggedIn();   // the catalog the answer (or the cached one) came from
-        ytmResults_ = !spotifyResults_ && source::ytmMode();
+        ytmResults_ = source::ytmMode();   // the catalog the answer (or the cached one) came from
         exhausted_.clear();
     }
     bool pagedHere(const std::string& kindId) const {
-        return (spotifyResults_ && pagedKind(kindId)) || (ytmResults_ && ytmKind(kindId));
+        return ytmResults_ && ytmKind(kindId);
     }
     bool canLoadMore(size_t kind) const;
     void loadMore(size_t kind);
@@ -865,8 +811,7 @@ private:
     bool loading_ = false;
     double loadingSince_ = 0;
     bool linkShown_ = false;
-    // "Daha fazla yükle" of the kind tab shown (Spotify, YouTube Music).
-    bool spotifyResults_ = false;
+    // "Daha fazla yükle" of the kind tab shown (YouTube Music).
     bool ytmResults_ = false;
     std::set<std::string> exhausted_;   // kinds of this query with no more pages
     size_t kindShown_ = SIZE_MAX;       // the kind whose tab is shown
@@ -909,19 +854,6 @@ const std::vector<ResultKind>& resultKinds() {
         // after "Tümü" and the order of the sections.
         k.push_back(cardKind<Playlist>("playlist", tr(L"Çalma listeleri"), tr(L"Çalma listesi"), &SearchResults::playlists,
                                        playlistEntry, RouteKind::Playlist));
-        auto shows = cardKind<PodcastShow>("show", tr(L"Podcastler"), tr(L"Podcast"), &SearchResults::shows, showEntry,
-                                           RouteKind::Podcasts);
-        shows.reopen = [](const RecentItem& it) {   // the name and publisher the page looks the feed up with
-            PodcastShow s;
-            s.id = it.id;
-            s.name = toUtf8(it.title);
-            s.publisher = toUtf8(it.subtitle);
-            s.images = it.images;
-            openShow(s);
-        };
-        k.push_back(std::move(shows));
-        k.push_back(cardKind<Profile>("profile", tr(L"Profiller"), tr(L"Profil"), &SearchResults::profiles, profileEntry,
-                                      RouteKind::Profile));
         return k;
     }();
     return kinds;
@@ -1107,8 +1039,9 @@ void SearchPage::showBrowse(int focusIndex) {
     }
     std::vector<RecentCard*> cards;
     std::vector<RecentItem> recent;
-    for (const auto& it : recents().items())   // the kinds this build can open
-        if (it.isQuery() || kindById(it.kind)) recent.push_back(it);
+    // The kinds this build can open; an album / artist / playlist of the Spotify catalog (before 0.18) opens nothing.
+    for (const auto& it : recents().items())
+        if (it.isQuery() || (kindById(it.kind) && (it.kind == "track" || !source::isSpotifyId(it.id)))) recent.push_back(it);
     if (!recent.empty()) {
         // Header like SectionHeader, with a plain "Temizle" link (no arrow: it is not a navigation).
         auto* head = c->add<ui::Box>();
@@ -1152,7 +1085,7 @@ void SearchPage::showBrowse(int focusIndex) {
             nav(card);
         }
     }
-    // Genres: Spotify's search for the genre, MusicBrainz' tags, or YouTube Music's own moods & genres.
+    // Genres: MusicBrainz' tags, or YouTube Music's own moods & genres.
     if (source::ytmMode()) {
         addMoodTiles(c, !cards.empty());
         scroll_->contentChanged();
@@ -1163,8 +1096,7 @@ void SearchPage::showBrowse(int focusIndex) {
             }
         return;
     }
-    const bool spotify = source::loggedIn();
-    auto* genres = c->add<SectionHeader>(tr(L"Türlere göz at"), spotify ? std::wstring() : std::wstring(tr(L"MUSICBRAINZ ETİKETLERİ")));
+    auto* genres = c->add<SectionHeader>(tr(L"Türlere göz at"), tr(L"MUSICBRAINZ ETİKETLERİ"));
     if (!cards.empty()) c->setSpacingBefore(genres, metrics::sectionGap + 8);
     auto* grid = c->add<ui::Grid>(180.f, metrics::gridGap, [](float) { return 104.f; });
     c->setSpacingBefore(grid, 16);
@@ -1175,15 +1107,9 @@ void SearchPage::showBrowse(int focusIndex) {
         auto* t = grid->add<Tile>(idx, g.title, Color::rgb(g.color));
         const std::wstring title = g.title;
         const std::string tag = g.tag;
-        t->onClick = [this, title, tag, spotify] {
-            Dispatcher::post([this, title, tag, spotify, ref = life_.ref()] {
-                if (ref.expired()) return;
-                if (spotify) {   // Spotify has no tags: a search for the genre's name
-                    box_->setText(title);
-                    runSearch(title);
-                } else {
-                    runTagSearch(title, tag);
-                }
+        t->onClick = [this, title, tag] {
+            Dispatcher::post([this, title, tag, ref = life_.ref()] {
+                if (!ref.expired()) runTagSearch(title, tag);
             });
         };
         nav(t);
@@ -1486,8 +1412,8 @@ void SearchPage::buildLyrics(ui::Column* c) {
                   std::move(done));
         else
             async(Priority::High, lyricsLife_.ref(),
-                  [api = source::activeApi(), a = std::move(partial), token = lyricsCts_->token()]() mutable {
-                      lyricsearch::resolve(api, a, token);
+                  [a = std::move(partial), token = lyricsCts_->token()]() mutable {
+                      lyricsearch::resolve(a, token);
                       return a;
                   },
                   std::move(done));
@@ -1545,8 +1471,8 @@ void SearchPage::buildAll(ui::Column* c) {
     }
 }
 
-// One kind's own tab: everything (songs as a full list, cards as a grid), and with Spotify "Daha fazla yükle" while
-// the kind has more.
+// One kind's own tab: everything (songs as a full list, cards as a grid), and with YouTube Music "Daha fazla yükle"
+// while the kind has more.
 void SearchPage::buildKind(ui::Column* c, size_t k) {
     const auto& kind = resultKinds()[k];
     kindShown_ = k;
@@ -1570,30 +1496,21 @@ bool SearchPage::canLoadMore(size_t k) const {
     return pagedHere(kind.id) && !exhausted_.contains(kind.id) && kind.count(results_) >= kOverview;
 }
 
-// The kind's next page (Api::searchMore / ytm::searchMore from the rows already here): new rows go to results_ (and the
+// The kind's next page (ytm::searchMore from the rows already here): new rows go to results_ (and the
 // cache) and, while the tab is still on screen, to its grid / list. A page that adds nothing ends the kind.
 void SearchPage::loadMore(size_t k) {
     const auto& kind = resultKinds()[k];
-    const auto paged = pagedKind(kind.id);
     const auto ytmPaged = ytmKind(kind.id);
-    spotify::Api* api = spotifyResults_ ? source::activeApi() : nullptr;
-    if (moreLoading_ || !canLoadMore(k) || (spotifyResults_ && (!paged || !api)) || (ytmResults_ && !ytmPaged)) return;
+    if (moreLoading_ || !canLoadMore(k) || !ytmPaged) return;
     moreLoading_ = true;
     setLoadMore(moreButton_, true, true);
     const int offset = static_cast<int>(kind.count(results_));
-    const bool ytmMore = ytmResults_;
     async(Priority::High, moreLife_.ref(),
-          [api, paged, ytmPaged, ytmMore, q = toUtf8(query_), offset] {
+          [ytmPaged, q = toUtf8(query_), offset] {
+              auto r = ytm::searchMore(q, *ytmPaged, offset, kPage);
               MoreBatch b;
-              if (ytmMore) {
-                  auto r = ytm::searchMore(q, *ytmPaged, offset, kPage);
-                  b.results = std::move(r.results);
-                  b.hasMore = r.hasMore;
-              } else {
-                  auto r = api->searchMore(*paged, q, offset, kPage);
-                  b.results = std::move(r.results);
-                  b.hasMore = r.hasMore();
-              }
+              b.results = std::move(r.results);
+              b.hasMore = r.hasMore;
               return b;
           },
           [this, k, search = searchLife_.ref()](Result<MoreBatch> r) {
@@ -1618,8 +1535,6 @@ void SearchPage::loadMore(size_t k) {
               merge(R.albums, r->results.albums);
               merge(R.artists, r->results.artists);
               merge(R.playlists, r->results.playlists);
-              merge(R.shows, r->results.shows);
-              merge(R.profiles, r->results.profiles);
               if (kind.count(results_) == before || !r->hasMore) exhausted_.insert(kind.id);
               cacheSearch(query_, results_);   // typing back shows them too
               if (kindShown_ == k) {
@@ -1656,7 +1571,7 @@ void SearchPage::addTopRow(ui::Column* c) {
                 cands.push_back({kinds[k].id, i, e.title, e.recent.id});
                 candKind.push_back(k);
             }
-    // Spotify names its own top hit: that one, wherever it is in its list. Otherwise (MusicBrainz, or a top hit of a
+    // YouTube Music names its own top hit: that one, wherever it is in its list. Otherwise (MusicBrainz, or a top hit of a
     // kind not shown) the best match by name.
     int top = -1;
     if (const std::string& hit = results_.topResult; !hit.empty()) {
@@ -1776,8 +1691,8 @@ void SearchPage::scheduleSearch(const std::wstring& q) {
         return;
     }
     pending_ = q;
-    // Spotify answers in a few hundred ms; MusicBrainz allows one request a second (a search is three).
-    pendingAt_ = ui::frame::realNow() + (source::loggedIn() ? 220 : 380);
+    // MusicBrainz allows one request a second (a search is three): a pause in the typing first.
+    pendingAt_ = ui::frame::realNow() + 380;
     if (auto* w = window()) w->invalidateAfter(pendingAt_ - ui::frame::realNow() + 1);
 }
 
@@ -1821,9 +1736,8 @@ void SearchPage::startRequest(const std::wstring& q) {
         scroll_->contentChanged();
     }
     const std::string query = toUtf8(q);
-    spotify::Api* api = source::activeApi();
     const auto token = cts_->token();
-    async(Priority::High, searchLife_.ref(), [query, api, token] { return source::search(api, query, 12, token); },
+    async(Priority::High, searchLife_.ref(), [query, token] { return source::search(query, 12, token); },
           [this, q](Result<SearchResults> r) {
               if (q != requested_) return;   // a newer search follows
               requested_.clear();

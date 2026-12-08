@@ -122,7 +122,7 @@ fi
 # (versioned sonames) and libjpeg-turbo linked into the binary with its symbols kept private (build_libjpeg: a
 # bundled libjpeg.so.8 would also be the one the system's GTK and libtiff get, and libtiff on Arch needs libjpeg-turbo
 # 3's 12-bit functions, issue #7). What comes from the system: glibc, GTK 4 (4.14+) with GLib, cairo, Pango, librsvg, libcurl,
-# OpenSSL, libsecret, libpulse and, for the Spotify login, WebKitGTK 6.0 - what every current GNOME / KDE desktop has.
+# OpenSSL, libsecret, libpulse and, for the YouTube Music sign-in, WebKitGTK 6.0 - what every current GNOME / KDE desktop has.
 # Bundling GTK (linuxdeploy-plugin-gtk) is deliberately not done: a bundled GTK older than the system's breaks the
 # system's WebKitGTK (the login window), input methods and themes, and WebKitGTK itself cannot be relocated into an
 # AppImage (its helper processes are found through a compiled-in path).

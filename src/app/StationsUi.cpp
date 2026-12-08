@@ -567,8 +567,7 @@ private:
         resultList_->clearChildren();
         resultList_->add<SkeletonLines>(3, 52.f);
         results_->contentChanged();
-        spotify::Api* api = source::activeApi();
-        async(Priority::High, life_.ref(), [api, q = toUtf8(q)] { return source::quickSearch(api, q, 8); },
+        async(Priority::High, life_.ref(), [q = toUtf8(q)] { return source::quickSearch(q, 8); },
               [this](Result<catalog::SearchResults> r) {
                   resultList_->clearChildren();
                   if (!r) {

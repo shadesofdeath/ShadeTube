@@ -1,8 +1,9 @@
 // Developer test for audio/TagWriter (the tag editor's core), offline. Every file is generated in a per-process work
 // folder (%TEMP%\ShadeTube-tags-test-<pid>, deleted at the end unless --keep):
-//   * MP3: audio::downloadTrack (Media Foundation MP3 encoder: ID3v2.3 with APIC, USLT, SYLT, TXXX ReplayGain and the
-//     sink's COMM / TFLT frames) plus hand-built tags around the same audio: v2.4 (UTF-8, multi-value, TDRC, POPM, PRIV,
-//     an unsynchronised frame) + ID3v1, v2.2, no tag, ID3v1 only, big padding, a tag-wide unsynchronisation, junk;
+//   * MP3: Media Foundation's MP3 encoder behind a hand-built ID3v2.3 tag (UTF-16 text, APIC, USLT, SYLT, TXXX
+//     ReplayGain and the sink's own COMM / TFLT frames) plus other hand-built tags around the same audio: v2.4 (UTF-8,
+//     multi-value, TDRC, POPM, PRIV, an unsynchronised frame) + ID3v1, v2.2, no tag, ID3v1 only, big padding, a
+//     tag-wide unsynchronisation, junk;
 //   * FLAC: Media Foundation's FLAC encoder when it has a sink, else ffmpeg (on PATH), else a hand-built FLAC (verbatim
 //     subframes) - and always the hand-built one - with test metadata (Vorbis comments incl. ReplayGain, APPLICATION,
 //     PICTURE, padding / no padding);
@@ -15,7 +16,6 @@
 // the write - and that a failure never leaves the original changed or a temporary file behind.
 //   tags_test [--keep]
 #include "app/LocalLibrary.h"
-#include "audio/Downloader.h"
 #include "audio/ReplayGain.h"
 #include "audio/TagWriter.h"
 #include "core/Utf.h"
@@ -30,7 +30,6 @@
 #include <wrl/client.h>
 
 #include <algorithm>
-#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <crtdbg.h>
@@ -208,7 +207,7 @@ bool mfEncode(const fs::path& out, const std::vector<int16_t>& pcm, const GUID& 
     outType->SetGUID(MF_MT_SUBTYPE, subtype);
     outType->SetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, kRate);
     outType->SetUINT32(MF_MT_AUDIO_NUM_CHANNELS, 2);
-    outType->SetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, 16);
+    if (subtype != MFAudioFormat_MP3) outType->SetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, 16);   // (MP3 out: no sample size)
     if (avgBytes) outType->SetUINT32(MF_MT_AUDIO_AVG_BYTES_PER_SECOND, avgBytes);
     MFCreateMediaType(&inType);
     inType->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio);
@@ -324,6 +323,14 @@ Bytes id3Tag(int major, const Bytes& frames, size_t padding, uint8_t flags = 0) 
 }
 Bytes latin(std::string_view s) { return cat({{0}, str(s)}); }
 Bytes utf8Text(std::string_view s) { return cat({{3}, str(s)}); }
+// UTF-16LE with a BOM (the strings of ID3v2.3's encoding 1), optionally with its two-byte terminator.
+Bytes utf16(std::string_view s, bool terminated) {
+    Bytes b{0xFF, 0xFE};
+    for (const wchar_t c : toWide(s)) b.insert(b.end(), {static_cast<uint8_t>(c & 0xFF), static_cast<uint8_t>(c >> 8)});
+    if (terminated) b.insert(b.end(), {0, 0});
+    return b;
+}
+Bytes utf16Text(std::string_view s) { return cat({{1}, utf16(s, false)}); }
 Bytes v1Tag(std::string_view title, std::string_view artist, std::string_view album, std::string_view year, int track, int genre) {
     Bytes b(128, 0);
     b[0] = 'T', b[1] = 'A', b[2] = 'G';
@@ -706,25 +713,39 @@ struct Images {
     Bytes jpeg, big, png;   // ("small" is a Windows macro)
 };
 
-void testMp3(const fs::path& wav, const Images& img) {
-    std::printf("[mp3: a Media Foundation download]\n");
-    const fs::path mp3 = g_dir / L"download.mp3";
-    st::audio::DownloadRequest req;
-    req.localPath = wav.wstring();
-    req.mimeType = "audio/wav";
-    req.outPath = mp3.wstring();
-    req.mp3Kbps = 128;
-    req.title = "Eski Başlık";
-    req.artist = "Eski Sanatçı";
-    req.album = "Eski Albüm";
-    req.year = "2001";
-    req.coverJpeg = img.jpeg;
-    req.lyricsText = "Birinci satır\nİkinci satır";
-    req.syncedLyrics = {{0, "Bir"}, {1500, "İki"}};
-    req.replayGainDb = -4.5f;
-    std::atomic<bool> cancel{false};
-    CHECK(st::audio::downloadTrack(req, {}, cancel) == st::audio::DownloadStatus::Ok);
-    const fs::path orig = copyAs(mp3, L"download.orig.mp3");
+// An MP3 with a full ID3v2.3 tag: Media Foundation's MP3 encoder at 128 kbps (its sink writes a small v2.3 tag of its
+// own: TFLT and a COMM "iTunSMPB" frame with the encoder delay / padding), that tag replaced by one with UTF-16 text
+// frames, a JPEG cover, plain and synced lyrics and a ReplayGain TXXX, followed by the sink's frames.
+bool writeTaggedMp3(const fs::path& out, const std::vector<int16_t>& pcm, const Bytes& jpeg) {
+    const fs::path encoded = g_dir / L"encoded.mp3";
+    if (!mfEncode(encoded, pcm, MFAudioFormat_MP3, 128000 / 8)) return false;
+    const Bytes enc = readAll(encoded);
+    std::error_code ec;
+    fs::remove(encoded, ec);
+    Bytes uslt = cat({{1}, str("eng"), utf16("", true), utf16("Birinci satır\nİkinci satır", false)});
+    Bytes sylt = cat({{1}, str("eng"), {2, 1}, utf16("", true)});   // time stamps in ms, content: lyrics
+    for (const auto& [ms, line] : {std::pair<uint32_t, std::string_view>{0, "Bir"}, {1500, "İki"}}) {
+        sylt = cat({sylt, utf16(line, true)});
+        put32(sylt, ms);
+    }
+    Bytes frames = cat({id3Frame(3, "TIT2", utf16Text("Eski Başlık")), id3Frame(3, "TPE1", utf16Text("Eski Sanatçı")),
+                        id3Frame(3, "TALB", utf16Text("Eski Albüm")), id3Frame(3, "TYER", utf16Text("2001")),
+                        id3Frame(3, "TSSE", utf16Text("ShadeTube")),
+                        id3Frame(3, "APIC", cat({latin("image/jpeg"), {0, 3, 0}, jpeg})),   // front cover, no description
+                        id3Frame(3, "TXXX", cat({latin("REPLAYGAIN_TRACK_GAIN"), {0}, str("-4.50 dB")})),
+                        id3Frame(3, "USLT", uslt), id3Frame(3, "SYLT", sylt)});
+    const auto ours = id3Frames(id3Tag(3, frames, 0));
+    for (const auto& [id, body] : id3Frames(enc))
+        if (!ours.count(id)) frames = cat({frames, id3Frame(3, id, body)});
+    writeAll(out, cat({id3Tag(3, frames, 0), Bytes(enc.begin() + static_cast<std::ptrdiff_t>(id3Size(enc)), enc.end())}));
+    return true;
+}
+
+void testMp3(const std::vector<int16_t>& pcm, const Images& img) {
+    std::printf("[mp3: Media Foundation's encoder behind a full ID3v2.3 tag]\n");
+    const fs::path mp3 = g_dir / L"tagged.mp3";
+    CHECK(writeTaggedMp3(mp3, pcm, img.jpeg));
+    const fs::path orig = copyAs(mp3, L"tagged.orig.mp3");
     const auto r0 = tags::read(mp3);
     dump("before", r0.tags);
     CHECK(r0.ok && r0.format == tags::Format::Mp3);
@@ -804,7 +825,7 @@ void testMp3(const fs::path& wav, const Images& img) {
     CHECK(tags::payloadHash(mp3) == pay0);
     CHECK(sameAudio(orig, mp3));
 
-    // The audio of the download, for hand-built tags.
+    // The encoded audio alone, for hand-built tags.
     const Bytes all = readAll(orig);
     const Bytes audio(all.begin() + static_cast<std::ptrdiff_t>(id3Size(all)), all.end());
 
@@ -1333,8 +1354,8 @@ int wmain(int argc, wchar_t** argv) {
     CHECK(tags::imageSize(img.jpeg) == std::make_pair(300, 300) && tags::imageSize(img.png) == std::make_pair(200, 120));
 
     const auto t0 = std::chrono::steady_clock::now();
-    testMp3(wav, img);
-    testSafety(g_dir / L"download.orig.mp3", wav);
+    testMp3(pcm, img);
+    testSafety(g_dir / L"tagged.orig.mp3", wav);
     testFlac(pcm, wav, img);
     testMp4(pcm, wav, img);
     const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();

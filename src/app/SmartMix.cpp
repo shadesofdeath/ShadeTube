@@ -113,13 +113,6 @@ std::vector<catalog::Track> candidates(const std::vector<catalog::Track>& pool, 
     return out;
 }
 
-std::vector<catalog::Track> inOrder(const std::vector<catalog::Track>& picks, const Exclusions& exclude,
-                                    const std::function<bool(const catalog::Track&)>& blocked) {
-    std::vector<catalog::Track> out = usableOf(picks, exclude, blocked);
-    for (auto& t : out) t.recommended = true;
-    return out;
-}
-
 std::vector<int> insertionPoints(const std::vector<bool>& isRec, int pos, uint64_t seed, int window) {
     std::vector<int> points;
     const int n = static_cast<int>(isRec.size());

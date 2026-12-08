@@ -15,7 +15,6 @@
 #include "core/Settings.h"
 #include "core/Utf.h"
 #include "gfx/Theme.h"
-#include "spotify/SpotifyApi.h"
 #include "ui/Window.h"
 
 #ifdef _WIN32
@@ -560,10 +559,6 @@ void Sections::layout() { place(rect().w, true); }
 homelayout::Pin pinOf(std::string kind, std::string id, const std::string& name, const std::vector<catalog::Image>& images,
                       std::wstring subtitle) {
     homelayout::Pin p;
-    if (kind == "playlist" && id == spotify::Api::kLikedSongsUri) {
-        kind = "liked";
-        id.clear();
-    }
     p.kind = std::move(kind);
     p.id = std::move(id);
     p.name = name;
@@ -588,7 +583,7 @@ std::function<void(gfx::Point)> cardMenu(std::string kind, std::string id, std::
     return [kind = std::move(kind), id = std::move(id), name = std::move(name), images = std::move(images)](gfx::Point wp) {
         if (kind == "album") {
             showAlbumCardMenu(id, sync::Target{sync::Kind::Album, id, name, images}, wp);
-        } else if (kind == "liked" || (kind == "playlist" && id == spotify::Api::kLikedSongsUri)) {
+        } else if (kind == "liked") {
             showPlaylistCardMenu({RouteKind::Liked}, sync::likedTarget(), wp);
         } else if (kind == "playlist") {
             showPlaylistCardMenu({RouteKind::Playlist, id}, sync::Target{sync::Kind::Playlist, id, name, images}, wp);
@@ -751,9 +746,7 @@ void addSupportCard(ui::Column* c) {
 namespace st::app {
 
 void initHomeLayout() {
-    // The active Spotify account's layout (app/Accounts); the profile's own without an account.
     homelayout::setStoreFile(accounts::file(L"home-layout.json"));
-    ctx().accountEnterHooks.push_back([] { homelayout::setStoreFile(accounts::file(L"home-layout.json")); });
 }
 
 } // namespace st::app

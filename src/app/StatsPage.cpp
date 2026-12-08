@@ -1,8 +1,9 @@
 // İstatistikler: what the user really listened to over the last 7 / 30 days, all time or one year
 // ("Yıl özeti") — total time, streams, distinct songs / artists, top songs / artists / albums, recent plays and when
 // in the week they listen (hour x weekday heatmap). The data comes from app/ListenStats, which initListenStats()
-// feeds from the player through the AppContext hooks (every source: Spotify, MusicBrainz, downloads, local files; not
-// internet radio stations), plus the history the user imports from Spotify's data download (app/HistoryImport).
+// feeds from the player through the AppContext hooks (every source: the open catalog, downloads, local files; not
+// internet radio stations), plus the history the user imports from Spotify's data download (app/HistoryImport) and from
+// Last.fm / ListenBrainz (app/ScrobbleImport).
 #include "app/Accounts.h"
 #include "app/AppContext.h"
 #include "app/ArtistCountries.h"
@@ -76,7 +77,7 @@ namespace type = gfx::type;
 namespace {
 
 ListenStats& store() {
-    // The active Spotify account's listening.json (+ listening-imported.json); the profile's own without an account.
+    // listening.json (+ the imported histories next to it) in the app's data folder.
     static ListenStats s(accounts::file(L"listening.json"));
     return s;
 }
@@ -167,8 +168,8 @@ std::wstring dayAbbrev(int weekday) {
     return dayName(weekday).substr(0, 3);
 }
 
-// Only ids the detail pages can open: MusicBrainz MBIDs, and Spotify URIs of that kind while logged in (logged out they
-// would reach MusicBrainz and fail). Local files have their own ids. The rest opens a search.
+// Only ids the detail pages can open: MusicBrainz MBIDs and YouTube Music collections (a "spotify:" URI has no catalog
+// to answer for it). Local files have their own ids. The rest opens a search.
 bool isMbid(const std::string& id) {
     if (id.size() != 36) return false;
     for (size_t i = 0; i < id.size(); ++i) {
@@ -177,13 +178,11 @@ bool isMbid(const std::string& id) {
     }
     return true;
 }
-bool routable(const std::string& id, std::string_view spotifyPrefix) {
-    return (id.rfind(spotifyPrefix, 0) == 0 && source::loggedIn()) || isMbid(id) || source::isYtmId(id);   // YouTube Music: no login
-}
+bool routable(const std::string& id) { return isMbid(id) || source::isYtmId(id); }
 
-// Artist pictures. Tracks carry none: a followed artist's comes from the library (Spotify or local); the others are
-// looked up (see fetchArtistImages). Answers are cached for the session ({} = the source has none); a failed lookup
-// (offline, 429, timeout) waits kRetryMs and is asked again by a later build. UI thread only.
+// Artist pictures. Tracks carry none: a followed artist's comes from the library; the others are looked up (see
+// fetchArtistImages). Answers are cached for the session ({} = the source has none); a failed lookup (offline, 429,
+// timeout) waits kRetryMs and is asked again by a later build. UI thread only.
 constexpr int64_t kRetryMs = 2 * 60'000;
 std::unordered_map<std::string, std::vector<Image>> g_artistImages;   // id -> images
 std::unordered_map<std::string, int64_t> g_artistRetryAt;             // id -> steadyMs() of the next attempt
@@ -193,9 +192,6 @@ std::vector<std::pair<Lifetime::Ref, std::function<void()>>> g_artistWaiters;   
 
 const std::vector<Image>* libraryArtistImages(const ArtistRef& a) {
     auto match = [&a](const Artist& x) { return !x.images.empty() && ((!a.id.empty() && x.id == a.id) || x.name == a.name); };
-    if (auto* s = ctx().session)
-        for (const auto& x : s->library().artists)
-            if (match(x)) return &x.images;
     for (const auto& x : ctx().library.artists())
         if (match(x)) return &x.images;
     return nullptr;
@@ -207,17 +203,16 @@ std::vector<Image> artistImages(const ArtistRef& a) {
     return it != g_artistImages.end() ? it->second : std::vector<Image>{};
 }
 
-// Looks the pictures of `ids` up on a worker, one request at a time (MusicBrainz is rate limited, Spotify 429s on
-// bursts): an MBID through MusicBrainz (+ Wikimedia Commons), a Spotify URI through the artist overview (only while
-// logged in). The asking page is called back (`landed`, UI thread) when pictures arrive or a batch stopped early, also
-// for ids another page's batch was already fetching; its rebuild shows them and asks again for what is still missing.
+// Looks the pictures of `ids` up on a worker, one request at a time (MusicBrainz is rate limited): an MBID through
+// MusicBrainz (+ Wikimedia Commons), a YouTube Music id through its artist page. The asking page is called back
+// (`landed`, UI thread) when pictures arrive or a batch stopped early, also for ids another page's batch was already
+// fetching; its rebuild shows them and asks again for what is still missing.
 void fetchArtistImages(std::vector<std::string> ids, Lifetime::Ref owner, std::function<void()> landed) {
-    spotify::Api* api = source::activeApi();   // captured on the UI thread
     const int64_t now = steadyMs();
     std::erase_if(ids, [&](const std::string& id) {
         if (g_artistImages.contains(id)) return true;
-        if (const auto it = g_artistRetryAt.find(id); it != g_artistRetryAt.end() && now < it->second) return true;
-        return !api && source::isSpotifyId(id);   // logged out / connecting: asked again after a login
+        const auto it = g_artistRetryAt.find(id);
+        return it != g_artistRetryAt.end() && now < it->second;
     });
     if (ids.empty()) return;
     std::erase_if(g_artistWaiters, [](const auto& w) { return w.first.expired(); });
@@ -234,12 +229,12 @@ void fetchArtistImages(std::vector<std::string> ids, Lifetime::Ref owner, std::f
     static Lifetime cacheLife;   // results land in the cache even if the page is gone by then
     async(
         Priority::Low, cacheLife.ref(),
-        [ids, api, owner]() {
+        [ids, owner]() {
             std::vector<Found> found;
             for (const auto& id : ids) {
-                if (owner.expired()) break;   // the page closed (and at exit the session goes away after the pages)
+                if (owner.expired()) break;   // the page closed
                 try {
-                    Artist a = source::isSpotifyId(id) || source::isYtmId(id) ? source::artistPage(api, id).artist : mb::artist(id);
+                    Artist a = source::isYtmId(id) ? source::artistPage(id).artist : mb::artist(id);
                     found.push_back({id, std::move(a.images), true, std::move(a.tags)});
                 } catch (const std::exception& e) {
                     ST_LOG_DEBUG("stats", "artist picture for {}: {}", id, e.what());
@@ -271,7 +266,7 @@ void fetchArtistImages(std::vector<std::string> ids, Lifetime::Ref owner, std::f
 
 // ---- artwork and ids for entries that have none -----------------------------------------------------------------
 // Spotify's history has names (and track URIs) but no covers and no artist / album ids; plain-text credits have no ids
-// either. The top entries on screen are looked up once through the catalog search (Spotify while logged in, else
+// either. The top entries on screen are looked up once through the open catalog's search (YouTube Music or
 // MusicBrainz), one request at a time, and the answers kept in cache\stats-artwork.json (misses too: asked again
 // after kArtRetryDays). UI thread only, except the lookups.
 
@@ -394,9 +389,9 @@ void loadArtAsync() {
         });
 }
 
-// One lookup: the first search result with the same (folded) name and, when known, the same artist. Spotify answers
-// all kinds in one request; MusicBrainz is asked for just the kind needed (it allows one request a second).
-Art lookupArt(spotify::Api* api, bool ytmCatalog, const ArtWant& w) {
+// One lookup: the first search result with the same (folded) name and, when known, the same artist. The catalog is
+// asked for just the kind needed (MusicBrainz allows one request a second).
+Art lookupArt(bool ytmCatalog, const ArtWant& w) {
     Art art;
     art.at = nowUnix();
     const std::string name = artFold(w.name), artist = artFold(w.artist);
@@ -406,8 +401,7 @@ Art lookupArt(spotify::Api* api, bool ytmCatalog, const ArtWant& w) {
     };
     const std::string query = w.kind == ArtKind::Artist ? w.artist : w.artist.empty() ? w.name : w.name + " " + w.artist;
     SearchResults res;
-    if (api) res = api->search(query, 8);
-    else if (ytmCatalog)   // YouTube Music: one filtered search of the kind needed
+    if (ytmCatalog)   // YouTube Music: one filtered search of the kind needed
         res = ytm::searchKind(query, w.kind == ArtKind::Track ? ytm::SearchKind::Songs
                                      : w.kind == ArtKind::Album ? ytm::SearchKind::Albums
                                                                 : ytm::SearchKind::Artists);
@@ -447,8 +441,9 @@ Art lookupArt(spotify::Api* api, bool ytmCatalog, const ArtWant& w) {
     return art;
 }
 
-// Looks `wants` up on a worker, one request at a time (a short pause between Spotify requests). Each answer lands on
-// the UI thread as it comes (the asking page rebuilds, coalesced); the cache file is written when the batch is done.
+// Looks `wants` up on a worker, one request at a time (a short pause between YouTube Music requests). Each answer
+// lands on the UI thread as it comes (the asking page rebuilds, coalesced); the cache file is written when the batch is
+// done.
 void fetchArt(std::vector<ArtWant> wants, Lifetime::Ref owner, std::function<void()> landed) {
     if (!g_artLoaded) {   // the cache file first (asked again by the rebuild it triggers)
         std::erase_if(g_artWaiters, [](const auto& w) { return w.first.expired(); });
@@ -462,17 +457,16 @@ void fetchArt(std::vector<ArtWant> wants, Lifetime::Ref owner, std::function<voi
     });
     if (wants.empty()) return;
     for (const auto& w : wants) g_artLookups.insert(w.key);
-    spotify::Api* api = source::activeApi();
     const bool ytmCatalog = source::ytmMode();
     static Lifetime cacheLife;
     async(
         Priority::Low, cacheLife.ref(),
-        [wants, api, ytmCatalog, owner, landed]() {
+        [wants, ytmCatalog, owner, landed]() {
             for (size_t i = 0; i < wants.size(); ++i) {
                 if (owner.expired()) break;
-                if (i && (api || ytmCatalog)) Sleep(250);
+                if (i && ytmCatalog) Sleep(250);
                 try {
-                    Art art = lookupArt(api, ytmCatalog, wants[i]);
+                    Art art = lookupArt(ytmCatalog, wants[i]);
                     Dispatcher::post([key = wants[i].key, art = std::move(art), owner, landed]() mutable {
                         g_artLookups.erase(key);
                         const bool found = art.found;
@@ -546,7 +540,6 @@ struct ImportProgress {
     double fraction = 0;
     int waitingS = 0;                  // waiting for the service's rate limit
     bool stopping = false;             // "Durdur" pressed: what was fetched so far is being kept
-    bool switched = false;             // stopped by an account switch: it belongs to the account left
     std::shared_ptr<ImportCancel> cancel;
 };
 ImportProgress g_import;
@@ -575,16 +568,12 @@ void stopImport() {
     importChanged();
 }
 
-// Exit and account switches: a running import stops at once and its Last.fm / ListenBrainz job is waited for, so the
-// batches it committed (and its cursor) are in the files of the history it was importing into before that history
-// goes. A Spotify import (a pool job) stops reading; a merge already under way still writes into its own account's file.
+// Exit: a running import stops at once and its Last.fm / ListenBrainz job is waited for, so the batches it committed
+// (and its cursor) are on disk. A Spotify import (a pool job) stops reading.
 void stopImportNow() {
     if (g_import.cancel) g_import.cancel->cancel();
     if (g_importThread.joinable()) g_importThread.join();
 }
-
-// The toast after an import an account switch stopped.
-void switchedToast() { toast(tr(L"İçe aktarma hesap değiştiği için durdu. Getirilenler o hesabın geçmişinde kalır.")); }
 
 std::wstring serviceName(scrobbles::Service s) { return s == scrobbles::Service::LastFm ? L"Last.fm" : L"ListenBrainz"; }
 
@@ -669,15 +658,8 @@ void startImport(std::vector<std::filesystem::path> files) {
             return o;
         },
         [](Result<Outcome> r) {
-            const bool switched = g_import.switched;
             g_import = {};
             auto& s = store();
-            if (switched) {   // another account's history by now (detach() dropped this import)
-                if (r) s.finishImport(std::move(r->result));   // superseded: nothing lands here
-                importChanged();
-                switchedToast();
-                return;
-            }
             if (!r || r->parsed.cancelled) {
                 if (!r) ST_LOG_ERROR("stats", "import failed: {}", r.errorMessage());
                 s.cancelImport();
@@ -798,16 +780,11 @@ void startScrobbleImport(scrobbles::Service service, std::string user, std::vect
         }
         Dispatcher::post([out, service = job->service, files = !job->files.empty()] {
             if (g_importThread.joinable()) g_importThread.join();   // it has posted this as its last act
-            const bool switched = g_import.switched;
             g_import = {};
             auto& s = store();
             const size_t added = out->added;
-            s.finishImport(std::move(out->result));   // superseded after a switch: nothing lands in the new history
+            s.finishImport(std::move(out->result));
             importChanged();
-            if (switched) {
-                switchedToast();
-                return;
-            }
             if (added > 0) {
                 s.saveAsync();
                 g_lastSaveMs = steadyMs();
@@ -897,9 +874,8 @@ void pickScrobbleFilesPosted(scrobbles::Service service) {
 
 // "Last.fm geçmişini getir" / "ListenBrainz geçmişini getir": the account, Last.fm's API key when none is stored (or it
 // was refused), where the account's last import got to; or export files.
-// The pre-filled name is per Spotify account: the one this history imported from last (its cursors live in the active
-// account's files), and only for a history that never imported from the service, the PC's scrobbling login (Ayarlar ›
-// Bağlantılar is one per PC: on a shared PC another person's Last.fm is not offered to a history that has its own).
+// The pre-filled name is the account this history imported from last, else (a history that never imported from the
+// service) the PC's scrobbling login (Ayarlar › Bağlantılar).
 void openScrobbleDialog(scrobbles::Service service) {
     if (refuseImport()) return;
     auto& s = store();
@@ -1547,11 +1523,6 @@ public:
         smart::subscribe(life_.ref(), [this] {
             if (g_view == View::Year) scheduleRebuild();
         });
-        // Logging in / out changes which artist / album ids can open their page (and which photos can be looked up).
-        if (ctx().session)
-            ctx().session->subscribe(life_.ref(), [this] {
-                if (source::loggedIn() != builtLoggedIn_) scheduleRebuild();
-            });
         // An import starting or ending rebuilds (banner, buttons); its progress only repaints the banner.
         watchImport(life_.ref(), [this] {
             if (g_import.active != builtImporting_) scheduleRebuild();
@@ -1617,7 +1588,6 @@ private:
             return;
         }
         built_ = true;
-        builtLoggedIn_ = source::loggedIn();
         builtImporting_ = g_import.active;
         const int64_t now = nowUnix();
         const bool anything = s.playCount() > 0 || s.currentListenedMs() >= listen::kMinPlayMs;
@@ -1860,11 +1830,11 @@ private:
         std::vector<std::string> lookup;
         for (auto& a : tops) {
             enrich(a, wants);
-            if (routable(a.artist.id, "spotify:artist:") && !libraryArtistImages(a.artist)) lookup.push_back(a.artist.id);
+            if (routable(a.artist.id) && !libraryArtistImages(a.artist)) lookup.push_back(a.artist.id);
             const std::wstring sub = i18n::plural(L"{} dinleme", a.streams) + L" · " + durationLabel(a.listenedMs);
             auto* card = grid->add<MediaCard>(toWide(a.artist.name), sub, artistImages(a.artist), MediaCard::Shape::Circle,
                                               Placeholder::Artist);
-            const Route open = routable(a.artist.id, "spotify:artist:") ? Route{RouteKind::Artist, a.artist.id}
+            const Route open = routable(a.artist.id) ? Route{RouteKind::Artist, a.artist.id}
                                                                        : Route{RouteKind::Search, a.artist.name};
             card->previewTarget = preview::collectionTarget(open, toWide(a.artist.name), artistImages(a.artist));
             card->onOpen = [open] { ctx().router->navigate(open); };
@@ -1884,7 +1854,7 @@ private:
             std::wstring sub = i18n::plural(L"{} dinleme", a.streams);
             if (!by.empty()) sub = by + L" · " + sub;
             auto* card = grid->add<MediaCard>(toWide(a.album.name), sub, a.album.images);
-            if (routable(a.album.id, "spotify:album:")) {
+            if (routable(a.album.id)) {
                 const std::string id = a.album.id;
                 card->previewTarget = preview::collectionTarget({RouteKind::Album, id}, toWide(a.album.name), a.album.images);
                 card->onOpen = [id] { ctx().router->navigate({RouteKind::Album, id}); };
@@ -1986,11 +1956,11 @@ private:
             for (size_t i = 0; i < t->artists.size() && i < 12; ++i) {
                 StatsArtist a{t->artists[i].artist, t->artists[i].streams, t->artists[i].listenedMs};
                 enrich(a, wants);
-                if (routable(a.artist.id, "spotify:artist:") && !libraryArtistImages(a.artist)) lookup.push_back(a.artist.id);
+                if (routable(a.artist.id) && !libraryArtistImages(a.artist)) lookup.push_back(a.artist.id);
                 const std::wstring sub = i18n::plural(L"{} dinleme", a.streams) + L" · " + durationLabel(a.listenedMs);
                 auto* card = grid->add<MediaCard>(toWide(a.artist.name), sub, artistImages(a.artist), MediaCard::Shape::Circle,
                                                   Placeholder::Artist);
-                const bool canOpen = routable(a.artist.id, "spotify:artist:");
+                const bool canOpen = routable(a.artist.id);
                 const Route open = canOpen ? Route{RouteKind::Artist, a.artist.id} : Route{RouteKind::Search, a.artist.name};
                 card->previewTarget = preview::collectionTarget(open, toWide(a.artist.name), artistImages(a.artist));
                 card->onOpen = [open] { ctx().router->navigate(open); };
@@ -2253,7 +2223,6 @@ private:
     std::unordered_set<std::string> discoverFailed_;
     bool rebuildQueued_ = false;
     bool built_ = false;           // real content (not the loading skeleton) is on screen
-    bool builtLoggedIn_ = false;
     bool builtImporting_ = false;
 };
 
@@ -2278,7 +2247,7 @@ void enrichStatsArtwork(std::vector<StatsTrack>& tracks, std::vector<StatsAlbum>
     artistPictures.clear();
     for (auto& a : artists) {
         enrich(a, wants);
-        if (routable(a.artist.id, "spotify:artist:") && !libraryArtistImages(a.artist)) lookup.push_back(a.artist.id);
+        if (routable(a.artist.id) && !libraryArtistImages(a.artist)) lookup.push_back(a.artist.id);
         artistPictures.push_back(artistImages(a.artist));
     }
     fetchArt(std::move(wants), owner, landed);
@@ -2292,16 +2261,14 @@ std::vector<std::string> statsArtistGenres(const ArtistRef& a) {
 }
 
 namespace {
-// The history is parsed on a worker (a big file takes a moment); plays recorded meanwhile are merged on top. A read
-// of a history that is no longer the store's (an account switch while it ran) is dropped.
+// The history is parsed on a worker (a big file takes a moment); plays recorded meanwhile are merged on top.
 void loadHistory(std::function<void()> then = {}) {
     static Lifetime life;   // the store lives as long as the process
     async(
-        Priority::Normal, life.ref(), [file = store().file()] { return std::pair{file, ListenStats::readFile(file)}; },
-        [then = std::move(then)](Result<std::pair<std::filesystem::path, ListenStats::Snapshot>> r) {
-            if (r && r->first != store().file()) return;
+        Priority::Normal, life.ref(), [file = store().file()] { return ListenStats::readFile(file); },
+        [then = std::move(then)](Result<ListenStats::Snapshot> r) {
             if (!r) ST_LOG_WARN("stats", "reading listening.json failed: {}", r.errorMessage());
-            store().adopt(r ? std::move(r->second) : ListenStats::Snapshot{});
+            store().adopt(r ? std::move(*r) : ListenStats::Snapshot{});
             if (then) then();
         });
 }
@@ -2309,22 +2276,6 @@ void loadHistory(std::function<void()> then = {}) {
 
 void initListenStats() {
     auto& c = ctx();
-    // Another Spotify account: its own history (app/Accounts). The play in progress carries over.
-    c.accountLeaveHooks.push_back([] {
-        // A running import belongs to the account being left: stopped and waited for first, so what it fetched (and an
-        // API import's cursor: it resumes there when that account is back) is in that account's files.
-        if (g_import.active) {
-            g_import.switched = g_import.stopping = true;
-            stopImportNow();
-        }
-        sample();
-        store().detach();
-        g_lastSaveMs = steadyMs();
-    });
-    c.accountEnterHooks.push_back([] {
-        store().attach(accounts::file(L"listening.json"));
-        loadHistory();
-    });
     loadHistory([] {
             // SHADETUBE_IMPORT_HISTORY = <file>[;<file>...] (dev / tests): import these once the history is loaded.
             wchar_t buf[4096];

@@ -148,14 +148,6 @@ private:
         });
     }
 
-    void openFolder() {
-        const auto& s = Settings::get();
-        std::filesystem::path p = s.downloadsDir.empty() ? paths::downloadsDir() : std::filesystem::path(toWide(s.downloadsDir));
-        std::error_code ec;
-        std::filesystem::create_directories(p, ec);
-        sysopen::path(p.wstring());
-    }
-
     void rebuild() {
         auto& dm = ctx().downloads;
         auto* c = resetContent();   // sections 32 apart; a section's header and its content 16 (Column(16))
@@ -190,8 +182,6 @@ private:
                 });
             };
         }
-        Button* openBtn = top->addAction(ButtonKind::Ghost, tr(L"Klasörü aç"), "folder");
-        openBtn->onClick = [this] { openFolder(); };
         Button* newBtn = top->addAction(ButtonKind::Secondary, tr(L"Yeni klasör"), "plus");
         newBtn->onClick = [this] { promptNewCollection(); };
 
@@ -272,7 +262,7 @@ private:
             };
         } else if (collectionFilter_.empty() && dm.activeCount() == 0) {
             emptyState(c, "download", tr(L"Henüz indirilen şarkı yok"),
-                       tr(L"Bir şarkıya sağ tıklayıp \"İndir\" de; MP3 olarak buraya insin."), tr(L"Şarkı ara"),
+                       tr(L"Bir şarkıya sağ tıklayıp \"İndir\" de; internet olmadan da buradan çalsın."), tr(L"Şarkı ara"),
                        [] { ctx().router->navigate({RouteKind::Search}); }, "search");
         }
         contentReady();

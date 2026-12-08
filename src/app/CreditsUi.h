@@ -25,6 +25,6 @@ std::wstring creditGroupLabel(catalog::CreditGroup g);   // "Seslendirenler", "Y
 // source wrote them with a capital first letter.
 std::wstring creditRoleLabel(const std::string& role);
 std::wstring creditRolesText(const std::vector<std::string>& roles);   // "Besteci · Söz yazarı"
-std::wstring creditsProviderLabel(const std::string& provider);        // "Spotify" / "MusicBrainz"
+std::wstring creditsProviderLabel(const std::string& provider);        // "MusicBrainz"
 
 } // namespace st::app

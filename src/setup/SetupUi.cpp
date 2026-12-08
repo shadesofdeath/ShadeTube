@@ -483,7 +483,7 @@ public:
         default:
             label_ = tr(L"Hoş geldin");
             hero_.set(tr(L"Müziğin,\nbir tık uzağında."));
-            sub_ = tr(L"Reklamsız, hafif, yerel bir müzik çalar. Spotify kitaplığın burada, sesler YouTube'dan akar.");
+            sub_ = tr(L"Hafif, yerel bir müzik çalar. Kitaplığın bu bilgisayarda, sesler YouTube'dan akar.");
             break;
         }
         subText_ = gfx::Text(sub_, type::bodyL.withSize(14), wrapOpts(3));
@@ -616,10 +616,10 @@ public:
     explicit UninstallPage(Ui& ui) : Page(ui) {
         Model& m = ui.m;
         hero_.set(tr(L"ShadeTube\nkaldırılsın mı?"));
-        sub_ = gfx::Text(tr(L"Program dosyaları, kısayollar ve Yüklü uygulamalar kaydı silinir. İndirdiğin şarkılar silinmez."),
+        sub_ = gfx::Text(tr(L"Program dosyaları, kısayollar ve Yüklü uygulamalar kaydı silinir."),
                          type::bodyL.withSize(14), wrapOpts(3));
         keep_ = add<OptionRow>(tr(L"Ayarlarımı ve kitaplığımı sakla"),
-                               tr(L"Spotify oturumu, kitaplık, ayarlar ve önbellek bu bilgisayarda kalır; yeniden kurunca her şey yerinde olur."),
+                               tr(L"Kitaplık, indirilen şarkılar, ayarlar ve önbellek bu bilgisayarda kalır; yeniden kurunca her şey yerinde olur."),
                                m.keepData, [&m](bool v) { m.keepData = v; });
         keep_->last = true;
         back_ = add<Button>(ButtonKind::Ghost, tr(L"Vazgeç"));
@@ -794,7 +794,7 @@ public:
             hero_.set(tr(L"Kaldırıldı.\nGörüşmek üzere."));
             sub = m.result.dataKept ? tr(L"Program kaldırıldı; açık bir ShadeTube kapatılamadığı için ayarlar ve veriler silinmedi.")
                   : m.keepData      ? tr(L"Ayarların, oturumun ve kitaplığın bu bilgisayarda duruyor: yeniden kurunca kaldığın yerden devam edersin.")
-                                    : tr(L"Ayarlar, oturum, kitaplık ve önbellek de silindi. İndirdiğin şarkılar yerinde.");
+                                    : tr(L"Ayarlar, kitaplık, indirilen şarkılar ve önbellek de silindi.");
         } else {
             label_ = tr(L"Tamamlandı");
             hero_.set(m.job == Action::Update ? tr(L"Güncellendi.\nİyi dinlemeler.") : tr(L"Hazır.\nİyi dinlemeler."));

@@ -2,7 +2,6 @@
 
 #include "core/Dispatcher.h"
 #include "core/Env.h"
-#include "core/I18n.h"
 #include "core/Log.h"
 #include "core/Paths.h"
 #include "core/Proxy.h"
@@ -25,21 +24,6 @@ using Microsoft::WRL::Callback;
 using Microsoft::WRL::ComPtr;
 
 constexpr wchar_t kClassName[] = L"ShadeTube.LoginWindow";
-// Spotify sets sp_dc on .spotify.com after sign-in; open.spotify.com can read it. We land the WebView there.
-constexpr char kStartUrl[] = "https://accounts.spotify.com/en/login?continue=https%3A%2F%2Fopen.spotify.com%2F";
-constexpr char kCookieUrl[] = "https://open.spotify.com";
-
-LoginSpec spotifySpec() {
-    LoginSpec s;
-    s.title = tr(L"Spotify ile bağlan");
-    s.startUrl = kStartUrl;
-    s.cookieUrl = kCookieUrl;
-    s.required = {"sp_dc"};
-    s.logTag = "spotify";
-    s.startUrlEnv = "SHADETUBE_LOGIN_URL";
-    s.cookieUrlEnv = "SHADETUBE_LOGIN_COOKIE_URL";
-    return s;
-}
 
 std::string takeUtf8(LPWSTR s) {
     if (!s) return {};
@@ -107,8 +91,7 @@ private:
     }
 
     void createWebView() {
-        // The login's own profile folder (one per account, app/Accounts): a second account signs in with an empty
-        // cookie jar, so the accounts already saved are neither signed out nor captured again.
+        // The sign-in's own profile folder (userDataDir, the caller's): its cookies stay apart from other browsers.
         // The app-wide proxy (core/Proxy): the browser goes through the same bridge as the rest of the app (its user
         // name / password stay with the bridge, so WebView2 never asks), or direct for Kapalı; Sistem: Windows' own.
         // Read when the browser starts: a login window already open keeps its way until it is closed.
@@ -284,10 +267,6 @@ private:
 };
 
 } // namespace
-
-void LoginWindow::open(void* parentHwnd, std::wstring userDataDir, std::function<void(std::string)> onDone) {
-    Impl::open(reinterpret_cast<HWND>(parentHwnd), std::move(userDataDir), spotifySpec(), std::move(onDone));
-}
 
 void LoginWindow::open(void* parentHwnd, std::wstring userDataDir, LoginSpec spec, std::function<void(std::string)> onDone) {
     Impl::open(reinterpret_cast<HWND>(parentHwnd), std::move(userDataDir), std::move(spec), std::move(onDone));

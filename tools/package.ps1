@@ -55,18 +55,20 @@ Kurulum gerekmez: ShadeTube.exe'yi istediğin klasöre koy ve çalıştır.
 
 Gereksinimler
 - Windows 10 (1809+) veya Windows 11, 64 bit.
-- Spotify girişi için Microsoft Edge WebView2 Runtime (Windows 11'de hazır gelir;
-  Windows 10'da yoksa: https://developer.microsoft.com/microsoft-edge/webview2/).
+- İsteğe bağlı YouTube Music girişi için Microsoft Edge WebView2 Runtime (Windows 11'de
+  hazır gelir; Windows 10'da yoksa: https://developer.microsoft.com/microsoft-edge/webview2/).
 
 İlk çalıştırma
-- "Spotify ile bağlan" -> Spotify hesabınla giriş yap (Apple/Google/e-posta).
-  İstersen "Spotify olmadan keşfet" ile açık katalogla (MusicBrainz) da kullanabilirsin.
-- Sesler eşleşen YouTube kaydından reklamsız çalar.
+- Bir katalog seç: "YouTube Music ile keşfet" ya da "MusicBrainz ile keşfet". Hesap gerekmez.
+- Spotify'dan mı geliyorsun? "Spotify kitaplığını içe aktar…" ile Spotify'ın veri dosyasını
+  (my_spotify_data.zip) seç: beğendiklerin, çalma listelerin, albümlerin ve sanatçıların gelir.
+- Sesler eşleşen YouTube kaydından çalar.
 
 Verilerin nerede?
-- Ayarlar, kitaplık, oturum, önbellek: %LOCALAPPDATA%\ShadeTube
-  (Spotify çerezi ve Last.fm/ListenBrainz bilgileri Windows DPAPI ile şifreli saklanır.)
-- İndirilen MP3'ler: Müzik\ShadeTube\Sanatçı\Albüm\
+- Ayarlar, kitaplık, oturumlar, önbellek: %LOCALAPPDATA%\ShadeTube
+  (Oturumlar ve Last.fm/ListenBrainz bilgileri Windows DPAPI ile şifreli saklanır.)
+- İndirilen şarkılar: %LOCALAPPDATA%\ShadeTube\downloads (yalnızca uygulamada, internetsiz
+  dinlemek için). 0.18'den önce indirilenler eski yerlerinde kalır.
 
 Kurulum (isteğe bağlı)
 - Kurulu sürüm isteyenler için ayrı bir kurulum dosyası var: ShadeTube-$version-setup.exe.

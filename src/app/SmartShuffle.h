@@ -10,16 +10,11 @@
 // interleaved in its track list, marked; "+" adds one to the collection for real, "−" hides it for this session.
 // Playing the list plays them in order.
 //
-// Smart shuffle on a Spotify playlist or Liked Songs (logged in) takes Spotify's own smart shuffle picks
-// (spotify/Enhance.cpp): turning it on sends one "reset" + resolve for the playing list (a new set), any other list
-// gets one resolve the first time it plays; the picks keep Spotify's order, their metadata is fetched 8 at a time as
-// the queue needs them, and smartmix places them like any recommendation. An error, an empty answer or a 429 falls
-// back to recommend() below until smart shuffle is turned on again.
 // Recommendations for a collection (a sample of its songs as seeds) are fetched on a worker and cached per collection
-// for 30 minutes: Spotify's song radios of up to 3 of its Spotify songs (logged in), topped up with the popular
-// recordings of ListenBrainz's similar artists for its most frequent MusicBrainz artists, then with local-library songs
-// by its artists. A Spotify 429 pauses fetching for 10 minutes. Recommended tracks are ordinary catalog::Tracks with
-// `recommended` set (the queue, its session and the badges keep it); once played they count like any play.
+// for 30 minutes: the YouTube Music song radios of up to 3 of its YouTube Music songs (no account needed), topped up,
+// when they bring fewer than 20, with the popular recordings of ListenBrainz's similar artists for its most frequent
+// MusicBrainz artists, then with local-library songs by its artists. Recommended tracks are ordinary catalog::Tracks
+// with `recommended` set (the queue, its session and the badges keep it); once played they count like any play.
 #include "catalog/Models.h"
 #include "core/Async.h"
 #include "gfx/Canvas.h"
@@ -46,8 +41,7 @@ void setEnhanced(const std::string& key, bool on);
 void recommend(const std::string& key, const std::vector<catalog::Track>& collection, Lifetime::Ref guard,
                std::function<void(std::vector<catalog::Track>)> done);
 // "−": not recommended again this session for `key` ("" = what the queue plays). In smart shuffle, when the queue plays
-// that collection, the pick also leaves the upcoming queue at once, and a Spotify pick is sent to Spotify as "minus"
-// (then one resolve for the new set).
+// that collection, the pick also leaves the upcoming queue at once.
 void hide(const std::string& key, const catalog::Track& t);
 bool isHidden(const std::string& key, const catalog::Track& t);
 

@@ -1,10 +1,10 @@
 #pragma once
 // "Sözden şarkı bul" in the app (docs/DEVELOPMENT.md, "Lyrics tools"): a remembered line of lyrics -> songs of the
 // active catalog. lyrics::searchGenius names the songs and the line each was found by; every one is then looked up in
-// the active catalog (Spotify / YouTube Music / MusicBrainz, by title and artist) so it plays and has its menu like any
-// search result. When Genius can't be asked (offline, a bot check), YouTube Music's song search for the line is the
-// fallback (it resolves lyric fragments too, without naming the line). The Search page shows the hits in its "Sözler"
-// tab; the command palette's "Sözden şarkı bul" opens that tab.
+// the active catalog (YouTube Music / MusicBrainz, by title and artist) so it plays and has its menu like any search
+// result. When Genius can't be asked (offline, a bot check), YouTube Music's song search for the line is the fallback
+// (it resolves lyric fragments too, without naming the line). The Search page shows the hits in its "Sözler" tab; the
+// command palette's "Sözden şarkı bul" opens that tab.
 #include "catalog/Models.h"
 #include "lyrics/LyricSearch.h"
 
@@ -15,9 +15,6 @@
 #include <string>
 #include <vector>
 
-namespace st::spotify {
-class Api;
-}
 namespace st::ui {
 class Column;
 class Widget;
@@ -54,15 +51,14 @@ struct Answer {
 // Worker thread, in two steps so the page can show the songs before the catalog answers (MusicBrainz allows a request
 // a second): search() asks the source (Genius, else YouTube Music) and gives its songs, Pending; resolve() looks them
 // up in the active catalog in parallel (on MusicBrainz only the first four) and drops a second entry of one catalog
-// song. `api`: the Spotify session captured on the UI thread (nullptr = the open catalog). Both throw
-// OperationCanceledException when `ct` fires.
+// song. Both throw OperationCanceledException when `ct` fires.
 Answer search(const std::string& query, const YoutubeExplode::CancellationToken& ct = {});
-void resolve(spotify::Api* api, Answer& a, const YoutubeExplode::CancellationToken& ct = {});
+void resolve(Answer& a, const YoutubeExplode::CancellationToken& ct = {});
 
 // One song named by a source (title, main artist) in the active catalog, as resolve() looks hits up: the first of the
 // catalog's tracks for "<title> <artist>" that is the same song (lyrics::sameSong). nullopt = the catalog has none or
 // couldn't be asked. Worker thread ("Şarkı hakkında" plays related songs through it, app/SongInfoUi).
-std::optional<catalog::Track> findInCatalog(spotify::Api* api, const std::string& title, const std::string& artist,
+std::optional<catalog::Track> findInCatalog(const std::string& title, const std::string& artist,
                                             const YoutubeExplode::CancellationToken& ct = {});
 
 // The run's answers (12 queries, per catalog). UI thread.

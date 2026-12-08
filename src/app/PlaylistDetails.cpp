@@ -1,18 +1,15 @@
-// "Ayrıntıları düzenle": the name, description and cover of a playlist (Spotify's "Edit details" dialog). Opened from a
-// playlist's cover / title / "⋯" menu and the sidebar. A picked picture (JPEG / PNG / WebP...) is cropped to a centered
-// square and encoded as a JPEG of at most 256 KB on a worker (app/PlaylistEditing); Spotify gets it uploaded, a local
-// playlist keeps it in %LOCALAPPDATA%\ShadeTube\playlist-covers.
+// "Ayrıntıları düzenle": the name, description and cover of a local playlist. Opened from a playlist's cover /
+// title / "⋯" menu and the sidebar. A picked picture (JPEG / PNG / WebP...) is cropped to a centered square and
+// encoded as a JPEG of at most 256 KB on a worker (app/PlaylistEditing); the playlist keeps it in
+// %LOCALAPPDATA%\ShadeTube\playlist-covers.
 #include "app/AppContext.h"
 #include "app/Components.h"
 #include "app/LocalLibrary.h"
 #include "app/PlaylistEditing.h"
-#include "app/Source.h"
 #include "core/Dispatcher.h"
 #include "core/I18n.h"
 #include "core/Log.h"
-#include "core/Utf.h"
 #include "gfx/Theme.h"
-#include "spotify/Session.h"
 #include "ui/Popups.h"
 #include "ui/TextBox.h"
 #include "ui/Window.h"
@@ -37,7 +34,7 @@ namespace type = gfx::type;
 
 namespace {
 
-constexpr size_t kMaxDescription = 300;   // Spotify's limit (characters)
+constexpr size_t kMaxDescription = 300;   // characters
 
 std::wstring trimmed(std::wstring s) {
     const auto ws = [](wchar_t c) { return c == L' ' || c == L'\t' || c == L'\r' || c == L'\n'; };
@@ -91,7 +88,7 @@ namespace {
 // Cover tile (click: pick a picture) + name and description fields + "Görsel seç…" / "Görseli kaldır".
 class DetailsEditor : public ui::Widget {
 public:
-    using Cover = spotify::PlaylistDetailsChange::Cover;
+    enum class Cover { Keep, Set, Remove };   // the picture as it is, a new one (jpeg()), none
 
     DetailsEditor(const std::wstring& name, const std::wstring& description, std::vector<catalog::Image> images,
                   bool hasCover)
@@ -240,49 +237,20 @@ private:
     Lifetime life_;
 };
 
-// The picture is the user's own (not Spotify's mosaic of the first songs' covers).
-bool customSpotifyCover(const std::vector<catalog::Image>& images) {
-    return !images.empty() && images.front().url.find("mosaic") == std::string::npos;
-}
-
 } // namespace
 
 void editPlaylistDetails(const std::string& id, const std::wstring& name, const std::wstring& description,
                          const std::vector<catalog::Image>& images) {
-    const bool spotify = source::isSpotifyId(id);
-    if (spotify && !(source::loggedIn() && ctx().session)) {
-        toast(tr(L"Spotify bağlantısı yok"), true);
-        return;
-    }
-    if (!spotify && !ctx().library.playlist(id)) return;
-    auto* d = ui::Dialog::open(ctx().window, tr(L"Ayrıntıları düzenle"),
-                               spotify ? tr(L"Değişiklikler Spotify hesabına kaydedilir.") : std::wstring(), 600);
+    if (!ctx().library.playlist(id)) return;
+    auto* d = ui::Dialog::open(ctx().window, tr(L"Ayrıntıları düzenle"), std::wstring(), 600);
     if (!d) return;
-    const bool hasCover = spotify ? customSpotifyCover(images) : ctx().library.hasCustomCover(id);
-    auto* editor = d->body()->add<DetailsEditor>(name, description, images, hasCover);
-    auto apply = [editor, id, spotify, oldName = name, oldDesc = description] {
+    auto* editor = d->body()->add<DetailsEditor>(name, description, images, ctx().library.hasCustomCover(id));
+    auto apply = [editor, id, oldName = name, oldDesc = description] {
         std::wstring newName = editor->name();
         if (newName.empty()) newName = oldName;   // a playlist always has a name
         const std::wstring newDesc = editor->description();
         const auto cover = editor->cover();
-        using Cover = spotify::PlaylistDetailsChange::Cover;
-        if (spotify) {
-            auto* s = source::loggedIn() ? ctx().session : nullptr;
-            if (!s) {
-                toast(tr(L"Spotify bağlantısı yok"), true);
-                return;
-            }
-            spotify::PlaylistDetailsChange change;
-            if (newName != oldName) change.name = toUtf8(newName);
-            if (newDesc != oldDesc) change.description = toUtf8(newDesc);
-            change.cover = cover;
-            if (cover == Cover::Set) change.jpeg = editor->jpeg();
-            if (change.empty()) return;
-            s->updatePlaylistDetails(id, std::move(change), [](bool ok) {
-                toast(ok ? tr(L"Ayrıntılar kaydedildi") : tr(L"Ayrıntılar kaydedilemedi"), !ok);
-            });
-            return;
-        }
+        using Cover = DetailsEditor::Cover;
         auto& lib = ctx().library;
         if (!lib.playlist(id)) return;
         if (newName != oldName) lib.renamePlaylist(id, newName);

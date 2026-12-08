@@ -3,7 +3,7 @@
 // queue window ("queue" event), the position tick ("pos" event) and the catalog items of search / album / playlist /
 // artist answers. Pure: catalog models in, text out.
 //
-// Covers: an http(s) image URL is passed through (Spotify / Cover Art Archive images load straight from the phone);
+// Covers: an http(s) image URL is passed through (YouTube / Cover Art Archive images load straight from the phone);
 // anything else goes through the CoverMapper, which the app points at its token-protected cover endpoint for the
 // file:/// covers it extracted itself (local files, downloads), so no file system path ever reaches the phone.
 //

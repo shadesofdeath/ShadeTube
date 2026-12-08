@@ -170,7 +170,7 @@ std::string formatTimestamp(int ms) {
 
 // ---- Disk cache ------------------------------------------------------------------------------
 // {"v":2, "found":bool, "at":unix, "synced", "instrumental", "lines":[[ms,text]...], "words":{"<line>":[[ms,text]...]},
-//  "src":"lrclib"|"spotify"|"apple"..., "tried":["lrclib","spotify"...], "lang":"tr", "tr":{"en":[text per line]}}.
+//  "src":"lrclib"|"apple"..., "tried":["lrclib","apple"...], "lang":"tr", "tr":{"en":[text per line]}}.
 //  Entries without "tried" were written by LRCLIB alone; "lang" / "tr" only when the source gave them. Word-level
 //  sources add, only when they have them: "ends":[line end ms...], "wend":{"<line>":[word end ms...]},
 //  "voice":{"<line>":1 (the other voice) | 2 (both)}, "bg":{"<line>":{"t":text, "w":[[ms,text,end]...]}} - beside the
@@ -447,18 +447,12 @@ ProviderResult lrclib(const Query& q, const YoutubeExplode::CancellationToken& c
     }
 }
 
-// One source of the chain: LRCLIB, the app's own provider (Spotify) or a word-level one (lyrics/WordSources).
-// Failed when it can't be asked now (the app's provider not plugged in: asked once it is).
+// One source of the chain: LRCLIB or a word-level one (lyrics/WordSources). Failed (not remembered as asked) for an
+// id it doesn't know.
 ProviderResult askSource(const std::string& id, const Query& q, const YoutubeExplode::CancellationToken& ct) {
     if (id == kSourceLrclib) return lrclib(q, ct);
-    if (id == q.fallbackName) return q.fallback ? q.fallback(ct) : ProviderResult{};
     if (isWordSource(id)) return askWordSource(id, q, ct);
     return {};
-}
-
-bool skipSource(const std::string& id, const Query& q) {
-    if (id == kSourceLrclib || isWordSource(id)) return false;
-    return id != q.fallbackName || !q.fallback;   // Spotify without a session
 }
 
 // One walk of a track's sources at a time: the views that show lyrics ask for the same track together, and the second
@@ -504,7 +498,6 @@ std::optional<Lyrics> fetchOnline(const Query& q, const YoutubeExplode::Cancella
         if (bestRank >= 3) break;
         if (bestRank == 2 && !isWordSource(id)) continue;
         if (entry.triedBy(id)) continue;
-        if (skipSource(id, q)) continue;
         auto r = askSource(id, q, ct);
         if (r.kind != ProviderResult::Kind::Failed) {
             entry.tried.push_back(id);
@@ -547,29 +540,6 @@ std::optional<Lyrics> chosenRecord(int64_t id, const YoutubeExplode::Cancellatio
         ST_LOG_WARN("lyrics", "lrclib record {} failed: {}", id, e.what());
         return std::nullopt;
     }
-}
-
-// The fallback provider's lyrics as the pick (Spotify's for a Spotify track), cached apart from the chain's answer.
-// `none`: the provider said it has none (cached for kNegativeTtlSec like the chain's "none").
-std::optional<Lyrics> chosenFallback(const Query& q, const YoutubeExplode::CancellationToken& ct, bool& none) {
-    none = false;
-    if (!q.fallback || q.fallbackName.empty()) return std::nullopt;
-    const fs::path cache = cachePath(q.cacheKey + "~" + q.fallbackName);
-    if (auto e = readCache(cache)) {
-        if (e->found) return e->lyrics;
-        none = true;
-        return std::nullopt;
-    }
-    auto r = q.fallback(ct);
-    if (r.kind == ProviderResult::Kind::Failed) return std::nullopt;
-    if (r.kind == ProviderResult::Kind::Found && !r.lyrics.lines.empty()) {
-        if (r.lyrics.source.empty()) r.lyrics.source = q.fallbackName;
-        writeCache(cache, CacheEntry{true, r.lyrics, {q.fallbackName}});
-        return std::move(r.lyrics);
-    }
-    writeCache(cache, CacheEntry{false, {}, {q.fallbackName}});
-    none = true;
-    return std::nullopt;
 }
 
 fs::path sourcePickPath(const std::string& cacheKey, const std::string& source) {
@@ -701,69 +671,6 @@ std::string toPlainText(const Lyrics& l) {
     return out;
 }
 
-std::optional<Lyrics> parseSpotify(const std::string& body) {
-    const json j = json::parse(body, nullptr, false);
-    if (!j.is_object()) return std::nullopt;
-    const auto lit = j.find("lyrics");
-    if (lit == j.end() || !lit->is_object()) return std::nullopt;
-    const std::string syncType = jstr(*lit, "syncType");
-    const bool synced = syncType == "LINE_SYNCED" || syncType == "SYLLABLE_SYNCED";
-    Lyrics l;
-    l.synced = synced;
-    l.source = kSourceSpotify;
-    l.language = jstr(*lit, "language");
-    if (l.language == "und") l.language.clear();   // "undetermined"
-    // Each kept line remembers its index in "lines": the alternatives' lines are indexed like that.
-    std::vector<std::pair<Line, size_t>> kept;
-    if (auto it = lit->find("lines"); it != lit->end() && it->is_array()) {
-        for (size_t i = 0; i < it->size(); ++i) {
-            const auto& x = (*it)[i];
-            if (!x.is_object()) continue;
-            int ms = -1;
-            if (synced) {
-                if (auto t = x.find("startTimeMs"); t != x.end()) {
-                    if (t->is_string()) ms = std::atoi(t->get<std::string>().c_str());
-                    else if (t->is_number_integer()) ms = t->get<int>();
-                }
-                if (ms < 0) continue;
-            }
-            std::string text(trim(jstr(x, "words")));
-            if (text == "\xE2\x99\xAA") text.clear();   // "♪": an instrumental gap
-            kept.push_back({{ms, std::move(text), {}}, i});
-        }
-    }
-    if (synced) {
-        std::stable_sort(kept.begin(), kept.end(), [](const auto& a, const auto& b) { return a.first.timeMs < b.first.timeMs; });
-    } else {
-        while (!kept.empty() && kept.back().first.text.empty()) kept.pop_back();
-        auto first = std::find_if(kept.begin(), kept.end(), [](const auto& x) { return !x.first.text.empty(); });
-        kept.erase(kept.begin(), first);
-    }
-    if (std::none_of(kept.begin(), kept.end(), [](const auto& x) { return !x.first.text.empty(); })) return std::nullopt;
-    if (auto alts = lit->find("alternatives"); alts != lit->end() && alts->is_array()) {
-        for (const auto& a : *alts) {
-            if (!a.is_object()) continue;
-            const std::string lang = jstr(a, "language");
-            const auto al = a.find("lines");
-            if (lang.empty() || al == a.end() || !al->is_array()) continue;
-            std::vector<std::string> lines;
-            bool any = false;
-            for (const auto& [line, src] : kept) {
-                std::string t = !line.text.empty() && src < al->size() && (*al)[src].is_string()
-                                    ? std::string(trim((*al)[src].get<std::string>()))
-                                    : std::string();
-                if (t == "\xE2\x99\xAA") t.clear();
-                any |= !t.empty();
-                lines.push_back(std::move(t));
-            }
-            if (any) l.translations[lang] = std::move(lines);
-        }
-    }
-    l.lines.reserve(kept.size());
-    for (auto& k : kept) l.lines.push_back(std::move(k.first));
-    return l;
-}
-
 int activeLine(const Lyrics& l, int positionMs) {
     if (!l.synced || l.lines.empty()) return -1;
     auto it = std::upper_bound(l.lines.begin(), l.lines.end(), positionMs,
@@ -810,12 +717,6 @@ std::optional<Lyrics> fetch(const Query& q, const YoutubeExplode::CancellationTo
         if (auto l = readLyricsFile(q.choiceFile)) return l;
         ST_LOG_WARN("lyrics", "the picked lyrics file of '{}' is gone", q.title);
         break;
-    case Choice::Kind::Spotify: {
-        bool none = false;
-        if (auto l = chosenFallback(q, ct, none)) return l;
-        if (none) return std::nullopt;
-        break;
-    }
     case Choice::Kind::Source:
         if (auto l = chosenSource(q, ct)) return l;
         break;
@@ -963,8 +864,6 @@ void Offsets::loadLocked() {
                 e.choice.kind = Choice::Kind::Lrclib;
                 e.choice.lrclibId = v.contains("id") && v["id"].is_number_integer() ? v["id"].get<int64_t>() : 0;
                 if (e.choice.lrclibId <= 0) continue;
-            } else if (k == "spotify") {
-                e.choice.kind = Choice::Kind::Spotify;
             } else if (k == "file") {
                 e.choice.kind = Choice::Kind::File;
                 e.choice.file = v.value("f", std::string());
@@ -979,7 +878,7 @@ void Offsets::loadLocked() {
                 e.choice.source = v.value("s", std::string());
                 if (!isWordSource(e.choice.source)) continue;
             } else {
-                continue;
+                continue;   // also an old "spotify" (Spotify's own lyrics, no longer a source): no choice
             }
             choices_[id] = std::move(e);
         }
@@ -997,7 +896,6 @@ void Offsets::saveLocked() {
             v["k"] = "lrclib";
             v["id"] = e.choice.lrclibId;
             break;
-        case Choice::Kind::Spotify: v["k"] = "spotify"; break;
         case Choice::Kind::File:
             v["k"] = "file";
             v["f"] = e.choice.file;

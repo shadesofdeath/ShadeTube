@@ -14,7 +14,7 @@ the following third-party components, which keep their own licenses.
 | **libvorbis** 1.3.7 (decoder, vorbisfile) | `external/libvorbis` — Xiph.Org release tarball, the decoder sources only, unchanged; decodes Ogg Vorbis files and radio, Vorbis in WebM / Matroska | BSD-3-Clause — `external/libvorbis/COPYING` (text below) |
 | **libogg** 1.3.6 | `external/libogg` — Xiph.Org release tarball, unchanged; Ogg framing for opusfile and libvorbis | BSD-3-Clause — `external/libogg/COPYING` (text below) |
 | **miniaudio** 0.11.26 | `external/miniaudio` — [mackron/miniaudio](https://miniaud.io/), vendored unchanged (only the playback part is compiled); Linux audio output through PulseAudio / ALSA | Public domain (Unlicense) or MIT No Attribution, at your choice — `external/miniaudio/LICENSE` |
-| **FFmpeg** (libavformat, libavcodec, libswresample, libswscale, libavutil) | Linux only: the system's shared libraries, not shipped with ShadeTube; audio and video decoding (and libmp3lame through libavcodec for downloads) | LGPL-2.1-or-later, or GPL-2.0-or-later when the distribution built them with GPL parts — see the distribution's copyright files |
+| **FFmpeg** (libavformat, libavcodec, libswresample, libswscale, libavutil) | Linux only: the system's shared libraries, not shipped with ShadeTube; audio and video decoding | LGPL-2.1-or-later, or GPL-2.0-or-later when the distribution built them with GPL parts — see the distribution's copyright files |
 | **libjpeg-turbo** 3.2.1 | Linux AppImage only: built from the [release tarball](https://github.com/libjpeg-turbo/libjpeg-turbo/releases) unchanged and linked into the binary (cover pictures); the .deb and Flatpak use the system's libjpeg | IJG License + BSD-3-Clause (+ zlib for the SIMD parts) — `usr/share/doc/shadetube/libjpeg-turbo-LICENSE.md` and `libjpeg-turbo-README.ijg` in the AppImage. This software is based in part on the work of the Independent JPEG Group. |
 | **PulseAudio client libraries** (libpulse, libpulse-simple) | Linux only: the system's shared libraries; song recognition capture and the headphones / calls watcher | LGPL-2.1-or-later |
 | **Bricolage Grotesque** (font) | `assets/fonts/BricolageGrotesque.ttf`, embedded in the exe | SIL Open Font License 1.1 — [`assets/fonts/OFL.txt`](assets/fonts/OFL.txt) |
@@ -30,13 +30,11 @@ the following third-party components, which keep their own licenses.
 ShadeTube talks to these services at runtime. It is not affiliated with, endorsed by or sponsored by any of them;
 all trademarks belong to their owners.
 
-- **Spotify** — the user's own library, playlists and search, through the same web endpoints the Spotify web
-  player uses (unofficial).
 - **YouTube** — audio streams. Optionally **Piped** / **Invidious** instances as a backup source (off by default).
 - **LRCLIB** — synced lyrics.
-- **MusicBrainz**, **Cover Art Archive**, **ListenBrainz**, **Wikimedia Commons** — open catalog data used when
-  no Spotify account is connected. MusicBrainz also tells which country the artists of the listening history are
-  from (the statistics' world map; artist names / ids only, when the map is shown).
+- **MusicBrainz**, **Cover Art Archive**, **ListenBrainz**, **Wikimedia Commons** — open catalog data (the
+  MusicBrainz catalog, song credits, upcoming releases). MusicBrainz also tells which country the artists of the
+  listening history are from (the statistics' world map; artist names / ids only, when the map is shown).
 - **SponsorBlock** — community-submitted non-music / sponsor segments (queried with k-anonymity hash prefixes).
 - **Last.fm**, **ListenBrainz**, **Discord** — only when the user connects them.
 - **GitHub** — update checks against this repository's releases; the AutoEq headphone index and the chosen

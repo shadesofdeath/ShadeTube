@@ -602,9 +602,14 @@ void YtmSync::load() {
     if (!loaded) return;
     const json& j = *loaded;
     liked_ = j.value("liked", false);
+    // A Spotify playlist a version before 0.18 picked ("spotify:playlist:"): no pass can list it any more, so it is no
+    // longer picked and its queued list writes are dropped. Its playlist stays on YouTube Music, as when a list is
+    // turned off.
+    auto spotifyList = [](const std::string& key) { return key.rfind("spotify:", 0) == 0; };
     if (const auto it = j.find("lists"); it != j.end() && it->is_array())
         for (const auto& e : *it)
-            if (const std::string key = jstr(e, "key"); !key.empty() && !listPicked(key)) lists_.emplace_back(key, jstr(e, "name"));
+            if (const std::string key = jstr(e, "key"); !key.empty() && !spotifyList(key) && !listPicked(key))
+                lists_.emplace_back(key, jstr(e, "name"));
     account_ = jstr(j, "account");
     confirmed_ = j.value("confirmed", false);
     if (const auto it = j.find("ledger"); it != j.end()) ledger_ = ytms::ledgerFromJson(*it);
@@ -614,7 +619,9 @@ void YtmSync::load() {
     }
     if (const auto it = j.find("queue"); it != j.end() && it->is_array())
         for (const auto& e : *it)
-            if (auto op = ytms::opFromJson(e)) queue_.push_back(std::move(*op));
+            if (auto op = ytms::opFromJson(e))
+                if (op->kind == ytms::OpKind::Like || op->kind == ytms::OpKind::Unlike || !spotifyList(op->key))
+                    queue_.push_back(std::move(*op));
     stop_ = ytms::stopFromName(jstr(j, "stop"));
     stopDetail_ = jstr(j, "stopDetail");
     lastSync_ = int64Of(j, "lastSync");

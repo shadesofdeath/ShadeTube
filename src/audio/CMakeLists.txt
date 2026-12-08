@@ -26,7 +26,7 @@ add_library(st_audio STATIC
     ReplayGain.cpp ReplayGain.h                 # ReplayGain track gain from ID3 / FLAC / MP4 tags (local files)
     Limiter.cpp Limiter.h                       # look-ahead output limiter (-0.3 dBFS ceiling)
     TimeStretch.cpp TimeStretch.h               # playback speed without a pitch change (WSOLA)
-    Downloader.cpp Downloader.h                 # offline download + PCM->MP3 transcode (MF / libmp3lame) + ID3
+    Downloader.cpp Downloader.h                 # offline download: the original stream's bytes, verbatim
     Tempo.cpp Tempo.h                           # BPM: onset envelope + autocorrelation comb, file analysis
     AutoMix.cpp AutoMix.h                       # AutoMix: beat grids, mix plan, crossover + transition DSP
     Key.cpp Key.h                               # musical key (chroma + key profiles) and energy of an excerpt
@@ -53,7 +53,7 @@ if(WIN32)
                 xiph_opusfile xiph_vorbis xiph_opus xiph_ogg)
 else()
     # FFmpeg (system libraries, LGPL, linked dynamically): demuxing + decoding (Decoder, LiveDecoder), resampling to
-    # the device rate, MP3 encoding for downloads (libmp3lame inside libavcodec), AES-128 for HLS (libavutil).
+    # the device rate, AES-128 for HLS (libavutil).
     # OpenSSL: SHA-256 of the audio payload (TagWriter). GLib (through st_core): Latin-1 best fit (TagWriter).
     pkg_check_modules(ST_FFMPEG REQUIRED IMPORTED_TARGET GLOBAL libavformat libavcodec libswresample libavutil)
     add_subdirectory(${PROJECT_SOURCE_DIR}/external/miniaudio ${CMAKE_BINARY_DIR}/external/miniaudio EXCLUDE_FROM_ALL)

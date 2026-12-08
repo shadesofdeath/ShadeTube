@@ -4,7 +4,7 @@
 
 # ShadeTube
 
-**Spotify kitaplığın, YouTube'dan çalan sesle — Windows, Linux, macOS ve Android için hızlı, yerel bir uygulamada.**<br/>
+**YouTube Music kataloğu ve kendi kitaplığın — Windows, Linux, macOS ve Android için hızlı, yerel bir uygulamada.**<br/>
 Electron yok, telemetri yok. Sıfırdan C++ ile yazılmış, yaklaşık 20 MB'lık tek bir exe.
 
 [![Sürüm](https://img.shields.io/github/v/release/shadesofdeath/ShadeTube?style=flat-square&color=DDFF47&labelColor=0F0D0B&label=s%C3%BCr%C3%BCm)](https://github.com/shadesofdeath/ShadeTube/releases/latest)
@@ -30,18 +30,26 @@ Electron yok, telemetri yok. Sıfırdan C++ ile yazılmış, yaklaşık 20 MB'l�
 
 ---
 
-ShadeTube bir Windows müzik çalardır. Spotify hesabınla giriş yaparsın; kitaplığın, çalma listelerin ve sana özel
-ana sayfan gelir, her şarkı eşleşen YouTube kaydından çalar. Bir pencereye gömülmüş web sayfası değildir: arayüzün
-tamamı Direct2D ile çizilir, anında açılır ve hafif kalır.
+ShadeTube bir Windows müzik çalardır. YouTube Music'i ya da açık MusicBrainz kataloğunu hesapsız gezersin;
+kitaplığın kendi bilgisayarında durur, Spotify kitaplığını da Spotify'ın veri dışa aktarımından getirirsin. Her şarkı
+eşleşen YouTube kaydından çalar. Bir pencereye gömülmüş web sayfası değildir: arayüzün tamamı Direct2D ile çizilir,
+anında açılır ve hafif kalır.
 
 ## ✨ Özellikler
 
-- 🎧 **Spotify kitaplığın** — çalma listeleri, Beğenilen Şarkılar, kayıtlı albümler, takip ettiğin sanatçılar ve
-  kişisel ana sayfa (Daily Mix'ler, Haftalık Keşif, Yakınlarda Çalınanlar), liste klasörlerinle birlikte. Beğenme,
-  kaydetme, takip ve liste düzenleme doğrudan hesabına yazılır. Kitaplıkta ızgara ya da liste görünümü, sıralama
-  (son çalınanlar, son eklenenler, alfabetik, oluşturan) ve hızlı arama.
+- 🎵 **Açık katalog** — varsayılan olarak YouTube Music: arama, albümler, tam diskografisiyle sanatçılar, çalma
+  listeleri, mood'lar ve ana sayfa akışı; her şarkı tam o kayda sabitlenir. Ya da açık MusicBrainz kataloğu. Hesap
+  gerekmez; karşılama ekranında birini seç, istediğin zaman Ayarlar › Katalog'dan değiştir.
+- 🎧 **Kitaplığın bilgisayarında** — çalma listeleri, Beğenilen Şarkılar, kayıtlı albümler ve takip ettiğin
+  sanatçılar kendi bilgisayarında durur. Kitaplıkta ızgara ya da liste görünümü, sıralama (son çalınanlar, son
+  eklenenler, alfabetik, oluşturan) ve hızlı arama.
+- 📥 **Spotify kitaplığını içe aktar** — Spotify'ın gizlilik sayfasından verilerini iste (Hesap verileri,
+  `my_spotify_data.zip` gelir) ve o zip'i seç: beğenilen şarkılar, çalma listeleri (açıklamaları ve yerel dosyalarıyla),
+  kayıtlı albümler ve takip ettiğin sanatçılar katalogda eşleşip kitaplığına eklenir. Katalogda bulunmayan şarkılar
+  adıyla tutulur, çalınca YouTube'da bulunur; iki kez içe aktarmak hiçbir şeyi iki kez eklemez. Spotify'a hiçbir şey
+  gönderilmez.
 - 👥 **Birlikte dinle** — bir oturum başlat, davet bağlantısını paylaş: arkadaşların aynı şarkıyı aynı anda dinler;
-  Spotify hesabı da bizim bir sunucumuz da gerekmez (uçtan uca şifreli). Misafirler şarkı ekler, çalmayı kimin
+  hesap da bizim bir sunucumuz da gerekmez (uçtan uca şifreli). Misafirler şarkı ekler, çalmayı kimin
   yöneteceğine oturum sahibi karar verir. Podcast bölümleri ve radyo istasyonları da paylaşılır; oturum yeniden
   başlatmada sürer.
 - 📱 **Telefondan kumanda** — QR kodu tara, aynı Wi-Fi'daki telefonunun tarayıcısından ShadeTube'u yönet: çalma, ses,
@@ -50,18 +58,14 @@ tamamı Direct2D ile çizilir, anında açılır ve hafif kalır.
 - 📺 **Cihazda çal** — Chromecast'te, Google / Nest hoparlörde, Android TV'de, DLNA TV ya da alıcıda veya Sonos
   hoparlörde çal; ShadeTube kumanda olarak kalır (kuyruk, ileri sarma, ses, sözler), "Bu bilgisayar" çalmayı aynı
   saniyeden geri getirir.
-- 🎵 **YouTube Music kataloğu** — Spotify hesabın yok mu? YouTube Music'i gez: arama, albümler, tam diskografisiyle
-  sanatçılar, çalma listeleri, mood'lar ve ana sayfa akışı; her şarkı tam o kayda sabitlenir.
-- 🔎 **Her şeyi ara** — şarkı, albüm, sanatçı, çalma listesi, podcast ve profil; "en iyi sonuç" kartı ve yazarken
-  güncellenen sonuçlarla.
-- 👤 **Birden fazla Spotify hesabı** — hesap ekle, başlık çubuğundan yeniden giriş yapmadan geç; her hesabın kendi
-  kitaplığı, istatistikleri ve akıllı listeleri olur.
-- 🤝 **Blend** — senin ve bir arkadaşının zevkinden ortak liste ve uyum yüzdesi; sunucu da Spotify hesabı da gerekmez,
+- 🔎 **Her şeyi ara** — şarkı, albüm, sanatçı ve çalma listesi; "en iyi sonuç" kartı ve yazarken güncellenen
+  sonuçlarla.
+- 🤝 **Blend** — senin ve bir arkadaşının zevkinden ortak liste ve uyum yüzdesi; sunucu da hesap da gerekmez,
   gönderilmeden önce neyin paylaşıldığını görürsün.
 - 📝 **Krediler** — her şarkının icracıları, yazarları, prodüktörleri ve plak şirketi; Şimdi Çalıyor'da ve şarkı menüsünde.
-- 🎟️ **Konserler ve yakında çıkacaklar** — sanatçı sayfalarında bilet bağlantılı yaklaşan konserler ve geri sayımlı
-  duyurulmuş albümler; Ana sayfada dinlediğin sanatçılar için "Yakınındaki konserler" ve "Yakında". "Şarkı
-  hakkında" Genius'un şarkı hakkında anlattıklarını ve örneklediği, cover'ladığı ya da remiks edildiği şarkıları gösterir.
+- 🗓️ **Yakında** — dinlediğin ve takip ettiğin sanatçıların duyurulmuş albümleri, MusicBrainz'den; sanatçı sayfasında
+  ve Ana sayfada geri sayımla. "Şarkı hakkında" Genius'un şarkı hakkında anlattıklarını ve örneklediği, cover'ladığı ya
+  da remiks edildiği şarkıları gösterir.
 - 🖱️ **Sürükle bırak** — şarkıları bir listeye, Beğenilen Şarkılar'a ya da sıraya sürükle; Explorer'dan müzik
   dosyası ve klasör bırak, hemen çalsın.
 - 🔄 **Liste içe / dışa aktarma** — her listeyi, Beğenilen Şarkılar'ı, bir albümü ya da sırayı M3U8, CSV (Excel),
@@ -70,7 +74,7 @@ tamamı Direct2D ile çizilir, anında açılır ve hafif kalır.
 - 🎧 **Ses YouTube'dan** — otomatik eşleşmeyle gelir; yanlışsa "Yanlış eşleşme?" ile başka
   bir video seçersin (önerilerden, istediğin bir aramadan ya da yapıştırdığın bir YouTube bağlantısından).
 - ✨ **Akıllı karıştırma ve Geliştir** — dinlediklerine uyan öneriler: akıllı karıştırma sıraya uyan şarkıları
-  karıştırır (Spotify listelerinde ve Beğenilen Şarkılar'da Spotify'ın kendi akıllı karıştırma önerileri), Geliştir onları çalma listesinin arasına ekler; beğendiğini tek tıkla listeye kat.
+  karıştırır, Geliştir onları çalma listesinin arasına ekler; beğendiğini tek tıkla listeye kat.
 - 📻 **Radyo ve sonsuz çalma** — şarkıdan, sanatçıdan, albümden ya da listeden radyo başlat; sıra bitince benzer
   şarkılarla devam eder.
 - 🛠️ **Radyo oluştur ve birden fazla kuyruk** — beşe kadar sanatçı, şarkı, tür ve ruh halinden kendi sonsuz
@@ -94,15 +98,15 @@ tamamı Direct2D ile çizilir, anında açılır ve hafif kalır.
   süz (`tür:rock`).
 - 🙈 **Gizli oturum ve kulaklık** — gizli oturum hiçbir şey kaydetmez (geçmiş, istatistik, scrobble, Discord);
   kulaklık ya da Bluetooth kulaklık ayrılınca müzik durur, aramalarda ses kısılabilir ya da duraklatılabilir.
-- ⬇️ **Gerçek MP3 indirme** — etiketli ve kapaklı 320 kbps MP3 (ya da orijinal m4a), Sanatçı/Albüm klasörlerine;
-  videodaki müzik dışı bölümler SponsorBlock ile kesilir. İndirilenler çevrimdışı çalar; dinlediğin şarkılar boyutu sınırlı bir
+- ⬇️ **Çevrimdışı indirme** — şarkıları ShadeTube'un içinde çevrimdışı çalmak için indir: akışın orijinal sesi,
+  yeniden kodlanmadan, uygulamanın kendi veri klasöründe saklanır; SponsorBlock bölümleri indirilen şarkı çalarken
+  (çevrimdışıyken de) atlanır. Dinlediğin şarkılar boyutu sınırlı bir
   önbellekte tutulur ve anında (çevrimdışıyken de) başlar; Beğenilen Şarkılar,
   çalma listeleri ve albümler kendiliğinden indirilip güncel tutulabilir; senkrondan çıkardığın şarkılar geri gelmez.
 - 📁 **Yerel dosyalar** — kendi klasörlerin: MP3, FLAC, M4A/ALAC, AAC, WAV ve WMA, etiket ve kapaklarıyla; klasör
   klasör gez, etiketlerini ve kapaklarını düzenle (MP3, FLAC, M4A), tek şarkıda ya da topluca.
 - 🎙️ **Podcastler** — Apple Podcasts dizininde ara ya da herhangi bir RSS beslemesini ekle; abone ol, yeni bölümleri
-  gör, kaldığın yerden devam et, bölüm notlarını oku ve bölümleri çevrimdışı dinlemek için indir. Spotify'da takip ettiğin
-  programlar açık beslemeleri üzerinden içe aktarılabilir.
+  gör, kaldığın yerden devam et, bölüm notlarını oku ve bölümleri çevrimdışı dinlemek için indir.
 - 📚 **Sesli kitaplar** — LibriVox gönüllülerinin okuduğu, telifi kalkmış ücretsiz sesli kitaplar: ara, dile ve türe
   göre gez, bölümleri okuyanlarıyla gör, kaldığın yerden devam et ve çevrimdışı dinlemek için indir.
 - 📑 **Bölümler ve dökümler** — podcast bölümleri ilerleme çubuğunda ve kendi sekmesinde, konuşmacı adlarıyla senkron
@@ -112,12 +116,12 @@ tamamı Direct2D ile çizilir, anında açılır ve hafif kalır.
   şarkılarda resmi klip bulunur ve sese hizalanır.
 - 👆 **Şarkı önizleme** — bir şarkıya, albüme, listeye ya da sanatçıya basılı tut, 20 saniyesini dinle; bırakınca
   çalan şarkı kaldığı yerden devam eder.
-- 🎤 **Senkron şarkı sözleri** — LRCLIB'den, Spotify'a bağlıyken Spotify'dan ya da kendi `.lrc` dosyalarından; bir
+- 🎤 **Senkron şarkı sözleri** — LRCLIB'den ya da kendi `.lrc` dosyalarından; bir
   satıra tıkla, oraya atla, zamanlama kaymışsa düzelt ya da sözleri söylendikçe dolduran tam ekran karaoke
-  görünümünü aç. İndirilenlerin etiketine sözler yazılır, yanlarına `.lrc` kaydedilir. Birkaç satırı
+  görünümünü aç. İndirilenlerin yanına `.lrc` kaydedilir. Birkaç satırı
   kapaklı bir görsel kart olarak paylaş. Sözler yanlışsa başka bir sonuç seç, dosyadan yükle ya da o şarkı için kapat.
 - 🔤 **Kelime kelime şarkı sözleri** — sözler kelime kelime (kaynakta varsa hece hece) dolar; Apple Music, KuGou,
-  NetEase, LRCLIB ve Spotify'dan, düetler ve arka vokallerle; kaynakları istediğin sıraya koy.
+  NetEase ve LRCLIB'den, düetler ve arka vokallerle; kaynakları istediğin sıraya koy.
 - 📊 **İstatistikler** — gerçek dinleme süren; son 7 gün, 30 gün ya da tüm zamanların en çok dinlenenleri,
   yıl özeti, dinleme saatlerin (ısı haritası) ve Spotify'ın veri indirmesinden, Last.fm'den
   ya da ListenBrainz'den içe aktarılan geçmişin. Sanatçı dünya haritası dinlediğin müziğin nereden geldiğini
@@ -138,7 +142,7 @@ tamamı Direct2D ile çizilir, anında açılır ve hafif kalır.
   ve uygulama arka plandayken de çalışan isteğe bağlı genel kısayollar.
 - 🔗 **Scrobble ve durum** — Last.fm, ListenBrainz, YouTube Music geçmişin ve Discord'da "dinliyor"; beğenilerin ve
   çalma listelerin YouTube Music'e de senkronize edilebilir (hepsi isteğe bağlı).
-- 📋 **Bağlantı yapıştır** — Ara'ya (ya da her yerde Ctrl+V ile) yapıştırdığın Spotify, YouTube veya MusicBrainz
+- 📋 **Bağlantı yapıştır** — Ara'ya (ya da her yerde Ctrl+V ile) yapıştırdığın YouTube, YouTube Music veya MusicBrainz
   bağlantısı albümü, listeyi ya da sanatçıyı açar; şarkıyı veya videoyu çalar.
 - 🛟 **Yedek ses kaynağı** — YouTube çalışmazsa Piped / Invidious sunucuları, sonra SoundCloud (varsayılan olarak kapalı).
 - 🌐 **Proxy** — ShadeTube'un tüm trafiğini bir HTTP ya da SOCKS5 proxy üzerinden gönder (kullanıcı adı ve
@@ -157,7 +161,7 @@ tamamı Direct2D ile çizilir, anında açılır ve hafif kalır.
 - 🌈 **Görselleştirici** — kapağın renklerinde tam ekran görünüm: spektrum, halka, dalga ya da aurora (V tuşu).
 - ⚡ **Hafif ve kendini güncelleyen** — yaklaşık 20 MB'lık bir exe; kurmadan çalışan taşınabilir zip'i ya da kullanıcına
   kuran kurulumu seç (yönetici izni gerekmez). Yeni sürümler uygulama içinden güncellenir.
-- 🔒 **Gizlilik** — telemetri yok, bizim bir sunucumuz yok. Spotify oturumun Windows DPAPI ile şifreli saklanır.
+- 🔒 **Gizlilik** — telemetri yok, bizim bir sunucumuz yok. Kitaplığın ve dinleme geçmişin bilgisayarında kalır.
 
 ## 📸 Ekran görüntüleri
 
@@ -183,8 +187,8 @@ Daha fazlası, tam boyutta: [sitedeki galeri](https://shadesofdeath.github.io/Sh
    izni gerekmez) ya da **`ShadeTube-<sürüm>-win64.zip`** (taşınabilir: bir klasöre çıkar) dosyasını indir.
 2. Kurulumu ya da zip'teki **`ShadeTube.exe`**'yi çalıştır. Exe henüz imzalı olmadığı için Windows SmartScreen "bilinmeyen yayımcı"
    uyarısı verebilir: **Ek bilgi → Yine de çalıştır**.
-3. **Spotify ile bağlan**'a tıklayıp hesabınla giriş yap (e-posta, Google ya da Apple) ya da
-   **Spotify olmadan keşfet** ile YouTube Music'i ya da açık MusicBrainz kataloğunu gez.
+3. **YouTube Music ile keşfet** ya da **MusicBrainz ile keşfet**'i seç; hesap gerekmez. Spotify'dan mı geliyorsun?
+   **Spotify kitaplığını içe aktar…** onu Spotify'ın veri dışa aktarımından getirir (bkz. [SSS](#-sss)).
 
 **Ya da bir paket yöneticisiyle:**
 
@@ -197,8 +201,9 @@ winget install shadesofdeath.ShadeTube   # paket winget'e kabul edildikten sonra
 Güncellemeler iki sürümde de günde bir kez denetlenir ve tek tıkla kurulur. Kurulum sessiz de çalışır
 (`ShadeTube-<sürüm>-setup.exe /S`).
 
-**Gereksinimler:** Windows 10 (1809 ve sonrası) ya da Windows 11, 64 bit. Spotify girişi için Microsoft Edge
-WebView2 Runtime gerekir; Windows 11'de hazır gelir ([Windows 10 için indir](https://developer.microsoft.com/microsoft-edge/webview2/)).
+**Gereksinimler:** Windows 10 (1809 ve sonrası) ya da Windows 11, 64 bit. İsteğe bağlı YouTube Music girişi
+(dinleme geçmişin için) Microsoft Edge WebView2 Runtime ister; Windows 11'de hazır gelir
+([Windows 10 için indir](https://developer.microsoft.com/microsoft-edge/webview2/)).
 
 ### Linux
 
@@ -214,7 +219,7 @@ yanındadır):
 | `ShadeTube-<sürüm>-x86_64.AppImage` | GTK 4.14 ve sonrası ile WebKitGTK 6.0 olan dağıtımlar | `chmod +x ShadeTube-*.AppImage`, sonra çalıştır |
 
 `.deb`'in ihtiyaç duyduklarını apt kurar. Flatpak ilk seferde GNOME çalışma ortamını Flathub'dan kurar (yaklaşık
-450 MB). AppImage kendi FFmpeg'ini taşır; GTK 4, WebKitGTK 6.0 (Spotify girişi), libcurl ve libsecret'i sistemden
+450 MB). AppImage kendi FFmpeg'ini taşır; GTK 4, WebKitGTK 6.0 (YouTube Music girişi), libcurl ve libsecret'i sistemden
 kullanır, bunların kurulu olması gerekir: Ubuntu'da `sudo apt install libgtk-4-1 libwebkitgtk-6.0-4 libsecret-1-0`,
 Arch'ta `sudo pacman -S gtk4 webkitgtk-6.0 libsecret`, Fedora'da `sudo dnf install gtk4 webkitgtk6.0 libsecret`. Güncellemek için yeni paketi
 aynı şekilde kur: uygulama içi güncelleyici yalnızca Windows'ta.
@@ -265,22 +270,24 @@ Discord durumu, dosya pencereleri ve sistem sesinden şarkı tanıma (mikrofon �
 
 ## ❓ SSS
 
-**Spotify Premium gerekir mi?** Hayır. Spotify kitaplığını ve bilgileri verir; ses YouTube'dan çalar.
+**Spotify hesabı gerekir mi?** Hayır. Katalog YouTube Music ya da MusicBrainz'dir, ses YouTube'dan çalar. Spotify
+kitaplığını getirmek için [Spotify'ın gizlilik sayfasından](https://www.spotify.com/account/privacy/) verilerini iste
+(**Hesap verileri**; Spotify `my_spotify_data.zip` dosyasını e-postayla gönderir, birkaç gün sürebilir), sonra
+karşılama ekranında ya da **Ayarlar → Katalog**'da **Spotify kitaplığını içe aktar…**'ı seçip zip'i (ya da açılmış
+klasörünü veya `.json` dosyalarını) göster. Beğenilen şarkılar, çalma listeleri, kayıtlı albümler ve takip ettiğin
+sanatçılar kitaplığına eklenir; Spotify'a hiçbir şey gönderilmez. Spotify dinleme geçmişin (Extended streaming
+history) **İstatistikler**'den içe aktarılır.
 
-**Şifrem güvende mi?** Giriş, bir WebView2 penceresinde Spotify'ın kendi sayfasında yapılır; ShadeTube şifreni hiç
-görmez. Yalnızca Spotify'ın koyduğu oturum çerezini, Windows DPAPI ile şifreleyip `%LOCALAPPDATA%\ShadeTube`
-içinde saklar. **Ayarlar → Spotify → Çıkış yap** onu siler.
-
-**Spotify'ın giriş sayfası ülkemde açılmıyor.** open.spotify.com'a onu açabilen bir tarayıcıda giriş yap, `sp_dc`
-çerezini kopyala (geliştirici araçları, F12 → Uygulama ya da Depolama → Çerezler) ve **Ayarlar → Spotify hesabı →
-Ya da çerezle giriş yap**'a yapıştır. ShadeTube de Spotify'a ulaşamıyorsa **Ayarlar → Bağlantılar**'dan bir proxy
-ayarla.
+**Şifrem güvende mi?** ShadeTube şifreni hiç görmez. Tek giriş, isteğe bağlı YouTube Music girişi (dinleme geçmişin,
+beğenilerin ve çalma listelerin için), Google'ın kendi sayfasında yapılır; ShadeTube yalnızca oturum çerezlerini,
+Windows DPAPI ile şifreleyip `%LOCALAPPDATA%\ShadeTube` içinde saklar.
 
 **Bir şarkı yanlış sürümden çalıyor.** Sağ tıkla → **YouTube kaynağını değiştir** ya da Şimdi Çalıyor ekranında
 **Yanlış eşleşme?**. Seçimin hatırlanır.
 
-**Dosyalarım nerede?** Ayarlar, kitaplık ve önbellek: `%LOCALAPPDATA%\ShadeTube`. İndirilenler:
-`Müzik\ShadeTube\Sanatçı\Albüm\`. Çökme raporları (hiçbir yere gönderilmez): `%LOCALAPPDATA%\ShadeTube\crashes`.
+**Dosyalarım nerede?** Ayarlar, kitaplık ve önbellek: `%LOCALAPPDATA%\ShadeTube`. ShadeTube'un içinde çevrimdışı
+çalmak için indirilenler: `%LOCALAPPDATA%\ShadeTube\downloads` (0.18'den önce indirilenler kaydedildikleri yerde
+kalır). Çökme raporları (hiçbir yere gönderilmez): `%LOCALAPPDATA%\ShadeTube\crashes`.
 
 **Nasıl kaldırırım?** Kurduysan: Windows Ayarlar → Uygulamalar → Yüklü uygulamalar → ShadeTube → Kaldır.
 Taşınabilir kullanımda: `ShadeTube.exe`'yi ve `%LOCALAPPDATA%\ShadeTube` klasörünü sil.
@@ -288,7 +295,7 @@ Taşınabilir kullanımda: `ShadeTube.exe`'yi ve `%LOCALAPPDATA%\ShadeTube` klas
 **Linux sürümü var mı?** Evet (x86_64): sürümler sayfasında Ubuntu 24.04 / 26.04 ve onlara dayanan dağıtımlar için
 `.deb`, bir Flatpak ve bir AppImage bulunur; henüz olmayanlar için [Linux](#linux) bölümüne bak. Linux'ta kitaplığın ve oturumun `~/.local/share/ShadeTube`, ayarlar
 `~/.config/ShadeTube`, önbellek `~/.cache/ShadeTube` içindedir (Flatpak bunları
-`~/.var/app/io.github.shadesofdeath.ShadeTube/` altında tutar), indirilenler `~/Müzik/ShadeTube` (ya da `~/Music`)
+`~/.var/app/io.github.shadesofdeath.ShadeTube/` altında tutar), indirilenler `~/.local/share/ShadeTube/downloads`
 içinde. Kaldırmak için `sudo apt remove shadetube` ya da `flatpak uninstall io.github.shadesofdeath.ShadeTube`.
 macOS (Apple Silicon) için bkz. [macOS](#macos).
 
@@ -299,14 +306,15 @@ gizliliğe saygılı olmasıdır — eksik bulduğun bir kod olursa issue ya da 
 
 ## 🔒 Gizlilik
 
-ShadeTube'un sunucusu yoktur ve hiçbir veri toplamaz. Doğrudan şunlarla konuşur: Spotify (kitaplığın ve LRCLIB'de
-olmayan sözler), YouTube (ses), LRCLIB (sözler), SponsorBlock (bölümler; video açık edilmeden, hash önekiyle
-sorulur), MusicBrainz / Cover Art Archive / ListenBrainz (açık katalog) ve GitHub (güncelleme denetimi). Podcastler,
+ShadeTube'un sunucusu yoktur ve hiçbir veri toplamaz. Doğrudan şunlarla konuşur: YouTube (ses), LRCLIB (sözler),
+SponsorBlock (bölümler; video açık edilmeden, hash önekiyle sorulur), MusicBrainz / Cover Art Archive / ListenBrainz
+(açık katalog, krediler ve yakında çıkacaklar) ve GitHub (güncelleme denetimi). Podcastler,
 Apple'ın podcast dizinini (arama ve listeler) ve her programın kendi besleme ve ses sunucusunu yalnızca sen açınca
 kullanır; internet radyosu radio-browser.info'yu ve istasyonların kendisini, sesli kitaplar LibriVox'u ve Internet
 Archive'ı kullanır. YouTube Music (katalog olarak, dünya haritasındaki ülke listeleri için, bir de giriş yapıp açarsan
-dinleme geçmişin, beğenilerin ve çalma listelerin için) ve Wikipedia (Spotify'sız sanatçı biyografileri) yalnızca o
-modlarda kullanılır; birlikte dinleme ve Blend uçtan uca
+dinleme geçmişin, beğenilerin ve çalma listelerin için) ve Wikipedia (MusicBrainz kataloğunda sanatçı biyografileri)
+yalnızca o modlarda kullanılır. Spotify kitaplığını içe aktarmak diskindeki bir dosyayı okur; şarkılarını eşlemek
+için yalnızca kataloğa sorulur. Birlikte dinleme ve Blend uçtan uca
 şifreli olarak açık MQTT sunucularını kullanır. Last.fm, ListenBrainz scrobble,
 Discord ve Piped / Invidious / SoundCloud yalnızca sen açarsan kullanılır.
 
@@ -330,8 +338,8 @@ Katkı vermek ister misin? Hata bildirimi ve PR'lar için [CONTRIBUTING.md](CONT
 ## ⚖️ Yasal uyarı
 
 ShadeTube bağımsız bir projedir; Spotify, YouTube, Google ya da bağlandığı diğer servislerle bir bağlantısı
-yoktur ve onlar tarafından desteklenmez. Tüm markalar sahiplerine aittir. Spotify'ın web oynatıcı uç noktalarını
-resmî olmayan yoldan kullanır — kullanım sorumluluğu sana aittir; kullandığın servislerin koşullarına ve
+yoktur ve onlar tarafından desteklenmez. Tüm markalar sahiplerine aittir. YouTube'un ve YouTube Music'in web uç
+noktalarını resmî olmayan yoldan kullanır — kullanım sorumluluğu sana aittir; kullandığın servislerin koşullarına ve
 sanatçıların haklarına saygı göster.
 
 ## ☕ ShadeTube'u destekle

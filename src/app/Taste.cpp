@@ -88,7 +88,7 @@ struct State {
     int64_t sessionEnd = 0;                // unix seconds the last song of the session ended
     Current cur;
     std::unordered_set<std::string> likedAtStart;   // ids liked when the current song started (a new like teaches)
-    Lifetime life;                         // builds of the previous account are dropped
+    Lifetime life;                         // the builds and the subscriptions
 };
 
 State& st() {
@@ -427,24 +427,6 @@ void initTaste() {
     c.persistHooks.push_back([] {
         st().cur = {};   // the song playing at exit teaches nothing (the exit is not a skip)
         save(true);
-    });
-    // Another account: its own model; the session and the picks start over.
-    c.accountLeaveHooks.push_back([] {
-        auto& s = st();
-        save(true);
-        s.life.renew();
-        s.building = false;
-        s.built.reset();
-        s.buildAt = 0;
-        s.buildPlays = 0;
-        s.cur = {};
-        s.session.clear();
-        s.picked.clear();
-        s.pickedOrder.clear();
-    });
-    c.accountEnterHooks.push_back([] {
-        load();
-        maybeRebuild();
     });
     // The history loaded / an import landed / it was cleared: rebuild when it changed enough.
     listenStats().subscribe(st().life.ref(), [] { Dispatcher::post([] { maybeRebuild(); }); });

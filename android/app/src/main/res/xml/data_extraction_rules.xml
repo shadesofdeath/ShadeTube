@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Nothing leaves the device (Android 12+; android:allowBackup="false" covers older ones): the files folder holds the
-     stored secrets next to their salt, the WebView's cookies the Spotify session. -->
+     stored secrets next to their salt, the WebView's cookies a sign-in session. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="root" path="." />

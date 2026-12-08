@@ -316,13 +316,13 @@ public:
     // This PC's history plus the current play so far (unless `withCurrent` is false), as a job for write(); clears
     // dirty(). Empty file = nothing to do (not loaded yet, or read-only).
     SaveJob makeSaveJob(bool withCurrent = true);
-    // Another Spotify account becomes active (app/Accounts). detach(), before the switch: every play stored so far is
+    // Moving the history to another file. detach(), before the move: every play stored so far is
     // written to the current file at once, without the play in progress (it carries over and is stored in the history
     // that is active when it ends), and so is every imported file a removal left to rewrite; a running import is
-    // dropped from memory (the batches it committed are in that account's files already: they show, and an API import
-    // resumes from its cursor, when that account is back; app/StatsPage stops the import job itself first); the store
-    // empties (imported plays and cursors too) and is not loaded. Not loaded yet (a switch right after the start):
-    // nothing is written and the plays recorded so far go along. attach(file), after it: the new account's file (its
+    // dropped from memory (the batches it committed are in that file's siblings already: they show, and an API import
+    // resumes from its cursor, when that file is back; the caller stops the import job itself first); the store
+    // empties (imported plays and cursors too) and is not loaded. Not loaded yet (a move right after the start):
+    // nothing is written and the plays recorded so far go along. attach(file), after it: the new file (its
     // imported files are its siblings), which readFile() + adopt() then bring in under what was recorded meanwhile.
     void detach();
     void attach(std::filesystem::path file) { file_ = std::move(file); }

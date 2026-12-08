@@ -70,9 +70,9 @@ constexpr float kTabGap = 24;       // between the tab row's labels
 constexpr float kAboutArt = 76;     // Hakkında: album / artist / show pictures
 constexpr float kSwapShift = 1.6f;  // the player bar's track-change slide (10 DIP), a bit longer for the big cover
 
-// Catalog ids the detail lookups know: Spotify URIs and MusicBrainz MBIDs (local files, previews and imports have none).
+// Catalog ids the detail lookups here ask for: MusicBrainz MBIDs (local files, previews, imports and old Spotify ids
+// have none).
 bool catalogId(const std::string& id) {
-    if (id.rfind("spotify:", 0) == 0) return true;
     if (id.size() != 36) return false;
     for (size_t i = 0; i < id.size(); ++i) {
         const unsigned char ch = static_cast<unsigned char>(id[i]);
@@ -976,17 +976,15 @@ void NowPlayingView::fetchLyrics() {
     state_ = LyricsState::Loading;
     loadingSince_ = ui::frame::realNow();
     syncLyricsControls();
-    // The user's pick, else the track's own file first (a .lrc next to it, its tags), then LRCLIB, then Spotify when
-    // logged in.
+    // The user's pick, else the track's own file first (a .lrc next to it, its tags), then the online sources in the
+    // user's order.
     std::function<std::optional<lyrics::Lyrics>()> work;
     if (!transcript.empty()) {
         pick_ = {};
-        askedSpotify_ = false;
         work = [transcript] { return podcast::fetchTranscript(transcript); };
     } else {
         const lyrics::Query q = lyricsQueryFor(*t);
         pick_ = q.choice;
-        askedSpotify_ = static_cast<bool>(q.fallback);
         work = [q] { return lyrics::fetch(q); };
     }
     async(Priority::High, lyricsLife_.ref(), std::move(work),
@@ -1230,7 +1228,7 @@ void NowPlayingView::paintLyrics(Canvas& c, const Rect& r) {
         if (pick_.kind == lyrics::Choice::Kind::None)
             centered(tr(L"Bu şarkıda sözleri kapattın."), toUpperTr(tr(L"Senin seçimin")).c_str());
         else
-            centered(tr(L"Bu şarkı için söz bulunamadı."), lyricsSourcesNote(askedSpotify_).c_str());
+            centered(tr(L"Bu şarkı için söz bulunamadı."), lyricsSourcesNote().c_str());
         // Find them by hand (app/LyricsPicker); not when lyrics are off in Ayarlar.
         if (Settings::get().lyricsEnabled) {
             const std::wstring link = tr(L"Sözleri ara");
@@ -1473,16 +1471,15 @@ void NowPlayingView::fetchAbout() {
         return;
     }
     about_.state = About::State::Loading;
-    spotify::Api* api = source::activeApi();
     async(
         Priority::Normal, life_.ref(),
-        [api, albumId, artistId] {
+        [albumId, artistId] {
             AboutFetch f;
             int asked = 0, failed = 0;
             if (!albumId.empty()) {
                 ++asked;
                 try {
-                    auto a = source::album(api, albumId);
+                    auto a = source::album(albumId);
                     if (a.totalTracks <= 0) a.totalTracks = static_cast<int>(a.tracks.size());
                     a.tracks.clear();
                     a.tracks.shrink_to_fit();
@@ -1495,7 +1492,7 @@ void NowPlayingView::fetchAbout() {
             if (!artistId.empty()) {
                 ++asked;
                 try {
-                    auto page = source::artistPage(api, artistId);
+                    auto page = source::artistPage(artistId);
                     f.artist = std::move(page.artist);
                     f.similar = std::move(page.similar);
                     if (f.similar.size() > 8) f.similar.resize(8);
@@ -1530,7 +1527,7 @@ void NowPlayingView::fetchCredits() {
     creditTexts_.clear();
     const std::string id = t->id;
     async(Priority::Normal, life_.ref(),
-          [req = credits::requestFor(source::activeApi(), *t)] { return credits::fetch(req); },
+          [req = credits::requestFor(*t)] { return credits::fetch(req); },
           [this, id](Result<std::optional<catalog::Credits>> r) {
               if (about_.trackId != id) return;
               about_.credits = r ? *r : std::optional<catalog::Credits>{};

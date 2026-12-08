@@ -16,7 +16,6 @@ endif()
 # tests/TestEnv.h (console, temp folder, environment, the UI queue) and tests/TestSocket.h (Winsock names over BSD
 # sockets) help a test program build on both.
 set(_linux_tests
-    accounts
     altsource
     audio
     audiobooks
@@ -68,6 +67,7 @@ set(_linux_tests
     smartshuffle
     smtc
     sponsorblock
+    spotifyexport
     stats
     streamquality
     tags

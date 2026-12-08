@@ -180,7 +180,6 @@ private:
     // Lyrics (as before the redesign).
     LyricsState state_ = LyricsState::None;
     double loadingSince_ = 0;
-    bool askedSpotify_ = false;          // the "no lyrics" note names the sources asked
     lyrics::Choice pick_;                // the user's pick for this track ("Yanlış sözler mi?", app/LyricsPicker)
     Rect pickerRect_{};                  // the picker's link as last painted (empty = not shown)
     bool hoverPicker_ = false;

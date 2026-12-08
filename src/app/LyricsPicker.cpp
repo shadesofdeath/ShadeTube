@@ -6,7 +6,6 @@
 #include "app/InternetRadio.h"
 #include "app/LyricsService.h"
 #include "app/LyricsSync.h"
-#include "app/Source.h"
 #include "catalog/TrackKind.h"
 #include "core/Dispatcher.h"
 #include "core/I18n.h"
@@ -193,13 +192,6 @@ public:
         status_ = add<ui::Label>(std::wstring(), type::secondary, ui::Tone::Tertiary);
         status_->setWrap(true);
         // The other choices.
-        const bool spotify = t.id.rfind("spotify:track:", 0) == 0 && source::activeApi();
-        if (spotify) {
-            spotify_ = add<ui::Button>(ui::ButtonKind::Secondary, tr(L"Spotify'ın sözleri"));
-            spotify_->setTooltip(tr(L"Spotify'ın bu şarkı için verdiği sözleri kullan"));
-            spotify_->setActive(choice_.kind == Kind::Spotify);
-            spotify_->onClick = [this] { pick(lyrics::Choice{Kind::Spotify}, tr(L"Sözler: Spotify")); };
-        }
         file_ = add<ui::Button>(ui::ButtonKind::Secondary, tr(L"Dosyadan yükle…"));
         file_->setTooltip(tr(L"Bilgisayarındaki bir .lrc ya da .txt dosyasını kullan"));
         file_->setActive(choice_.kind == Kind::File);
@@ -236,7 +228,7 @@ public:
         status_->setRect({4, list.y + 8, r.w - 8, 40});
         float x = 0;
         const float y = list.bottom() + 16;
-        for (auto* b : {spotify_, file_, none_, sync_}) {
+        for (auto* b : {file_, none_, sync_}) {
             if (!b) continue;
             const float w = std::ceil(b->naturalWidth());
             b->setRect({x, y, w, 36});
@@ -406,7 +398,6 @@ private:
     ui::ScrollView* scroll_;
     ui::Column* list_;
     ui::Label* status_;
-    ui::Button* spotify_ = nullptr;
     ui::Button* file_ = nullptr;
     ui::Button* none_ = nullptr;
     ui::Button* sync_ = nullptr;

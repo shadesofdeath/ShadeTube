@@ -95,7 +95,7 @@ bool syncOk();                     // guest: lined up (for the dot's color)
 // Fired (UI thread) when the session changes (role, members, link, permissions); dies with `owner`.
 void subscribe(Lifetime::Ref owner, std::function<void()> fn);
 
-// The name others see: Settings::jamName, else the Spotify display name, else the Windows user's first name.
+// The name others see: Settings::jamName, else the Windows user's first name.
 std::string defaultName();   // without Settings::jamName
 std::string displayName();
 

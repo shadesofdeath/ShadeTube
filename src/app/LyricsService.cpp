@@ -4,8 +4,6 @@
 #include "app/InternetRadio.h"
 #include "app/LyricsFullscreen.h"
 #include "app/Shell.h"
-#include "app/Source.h"
-#include "audio/Downloader.h"
 #include "core/I18n.h"
 #include "core/Log.h"
 #include "core/SafeFile.h"
@@ -13,12 +11,10 @@
 #include "core/Utf.h"
 #include "lyrics/WordSources.h"
 #include "player/Player.h"
-#include "spotify/SpotifyApi.h"
 #include "ui/Anim.h"
 #include "ui/Window.h"
 
 #include <algorithm>
-#include <atomic>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -27,35 +23,8 @@ namespace st::app {
 
 namespace {
 
-using K = lyrics::ProviderResult::Kind;
-
 double g_offsetChangedAt = 0;
 std::function<lyrics::Ranges()> g_extraProvider;
-// Spotify answered 429 / 403: leave its lyrics alone until then (steadyMs), instead of asking again for every track.
-std::atomic<int64_t> g_spotifyPausedUntil{0};
-
-// `language`: the translation language, which the translations Spotify sends along follow.
-lyrics::ProviderResult spotifyLyrics(spotify::Api* api, const std::string& trackId, const std::string& language,
-                                     const YoutubeExplode::CancellationToken& ct) {
-    const int64_t now = steadyMs();
-    if (now < g_spotifyPausedUntil.load()) return {K::Failed, {}};
-    try {
-        const std::string body = api->trackLyrics(trackId, ct, language);
-        if (body.empty()) return {K::NotFound, {}};
-        auto l = lyrics::parseSpotify(body);
-        if (!l) return {K::NotFound, {}};
-        return {K::Found, std::move(*l)};
-    } catch (const spotify::ApiError& e) {
-        if (e.status == 429 || e.status == 403) {
-            g_spotifyPausedUntil = now + (e.status == 429 ? 10 : 30) * 60 * 1000;
-            ST_LOG_WARN("lyrics", "spotify lyrics paused after HTTP {}", e.status);
-        }
-        return {K::Failed, {}};
-    } catch (const std::exception& e) {
-        ST_LOG_WARN("lyrics", "spotify lyrics failed: {}", e.what());
-        return {K::Failed, {}};
-    }
-}
 
 // The file a track plays from (a download or a local file), "" when it streams.
 std::filesystem::path audioPathFor(const catalog::Track& t) {
@@ -97,13 +66,6 @@ lyrics::Query lyricsQueryFor(const catalog::Track& t) {
     q.audioPath = audioPathFor(t);
     q.choice = lyricsChoice(t.id);   // keyed like the offset
     if (q.choice.kind == lyrics::Choice::Kind::File) q.choiceFile = lyrics::Offsets::get().fileDir() / q.choice.file;
-    // Spotify's own lyrics (Musixmatch and others) for its tracks while logged in, when LRCLIB has no synced ones.
-    if (auto* api = source::activeApi(); api && t.id.rfind("spotify:track:", 0) == 0) {
-        q.fallbackName = lyrics::kSourceSpotify;
-        q.fallback = [api, id = t.id, lang = lyricsTranslationTarget()](const YoutubeExplode::CancellationToken& ct) {
-            return spotifyLyrics(api, id, lang, ct);
-        };
-    }
     return q;
 }
 
@@ -148,7 +110,6 @@ std::wstring formatLyricsOffset(int ms) {
 }
 
 std::wstring lyricsSourceLabel(const std::string& source) {
-    if (source == lyrics::kSourceSpotify) return L"SPOTIFY";
     if (source == lyrics::kSourceBetterLyrics) return L"BETTER LYRICS";
     if (source == lyrics::kSourceApple) return L"APPLE MUSIC";
     if (source == lyrics::kSourceKugou) return L"KUGOU";
@@ -163,7 +124,6 @@ std::wstring lyricsSourceName(const std::string& source) {
     if (source == lyrics::kSourceBetterLyrics) return L"Better Lyrics";
     if (source == lyrics::kSourceApple) return L"Apple Music";
     if (source == lyrics::kSourceLrclib) return L"LRCLIB";
-    if (source == lyrics::kSourceSpotify) return L"Spotify";
     if (source == lyrics::kSourceKugou) return L"KuGou";
     if (source == lyrics::kSourceNetease) return L"NetEase Cloud Music";
     return toWide(source);
@@ -175,18 +135,15 @@ std::wstring lyricsSourceNote(const std::string& source) {
     if (source == lyrics::kSourceApple)
         return tr(L"Apple Music'in sözleri, Paxsenix üzerinden. Türkçe şarkılarda da; biraz yavaş.");
     if (source == lyrics::kSourceLrclib) return tr(L"Topluluğun satır satır senkron sözleri.");
-    if (source == lyrics::kSourceSpotify) return tr(L"Spotify'a bağlıyken Spotify şarkılarında.");
     if (source == lyrics::kSourceKugou) return tr(L"KuGou'nun kelime kelime sözleri. Asya şarkılarında güçlü.");
     if (source == lyrics::kSourceNetease) return tr(L"NetEase'in kelime kelime sözleri. Yavaş; Asya şarkılarında.");
     return {};
 }
 
-std::wstring lyricsSourcesNote(bool spotify) {
+std::wstring lyricsSourcesNote() {
     std::wstring note = tr(L"KAYNAK");
-    for (const auto& id : lyrics::enabledSources(Settings::get().lyricsSources)) {
-        if (id == lyrics::kSourceSpotify && !spotify) continue;
+    for (const auto& id : lyrics::enabledSources(Settings::get().lyricsSources))
         note += L" · " + lyricsSourceLabel(id);
-    }
     return note;
 }
 
@@ -358,7 +315,6 @@ std::wstring LyricsTranslation::note() const {
     case State::Ready: {
         std::wstring s = toUpperTr(tr(L"Çeviri")) + L" · " + toUpperTr(lyricsTranslationLanguageName(result_.target));
         if (result_.provider == lyrics::kTranslatorGoogle) s += L" · GOOGLE";
-        else if (result_.provider == lyrics::kSourceSpotify) s += L" · SPOTIFY";
         return s;
     }
     default: return {};
@@ -375,7 +331,7 @@ std::optional<lyrics::Query> downloadLyricsQuery(const catalog::Track& t) {
     return q;
 }
 
-std::optional<lyrics::Lyrics> addDownloadLyrics(audio::DownloadRequest& req, const std::optional<lyrics::Query>& q) {
+std::optional<lyrics::Lyrics> fetchDownloadLyrics(const std::optional<lyrics::Query>& q) {
     if (!q) return std::nullopt;
     std::optional<lyrics::Lyrics> l;
     try {
@@ -384,9 +340,6 @@ std::optional<lyrics::Lyrics> addDownloadLyrics(audio::DownloadRequest& req, con
         ST_LOG_WARN("lyrics", "lyrics for download failed: {}", e.what());
     }
     if (!l || l->instrumental || l->lines.empty()) return std::nullopt;
-    req.lyricsText = lyrics::toPlainText(*l);
-    if (l->synced)
-        for (const auto& line : l->lines) req.syncedLyrics.emplace_back(line.timeMs, line.text);
     return l;
 }
 

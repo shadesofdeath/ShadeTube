@@ -16,8 +16,8 @@
     <!-- the in-app update: the release APK to the package installer (MainActivity.installApk) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
-    <!-- no backups, no device-to-device copies (res/xml/data_extraction_rules.xml): the secrets and the Spotify
-         session stay on this device. usesCleartextTraffic: many internet radio stations stream over plain HTTP. -->
+    <!-- no backups, no device-to-device copies (res/xml/data_extraction_rules.xml): the secrets and the sign-in
+         sessions stay on this device. usesCleartextTraffic: many internet radio stations stream over plain HTTP. -->
     <application
         android:label="ShadeTube"
         android:allowBackup="false"
@@ -44,7 +44,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="shadetube" />
             </intent-filter>
-            <!-- Spotify / YouTube links shared to the app -->
+            <!-- links shared to the app (YouTube, Deezer, Apple Music, TIDAL...) -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />

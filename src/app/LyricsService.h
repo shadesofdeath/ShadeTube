@@ -1,9 +1,9 @@
 #pragma once
 // Lyrics in the app (initLyrics): the provider chain for a track - its own file, then the online sources in the order
-// set in Ayarlar (word-by-word Apple Music lyrics, LRCLIB, Spotify's lyrics when logged in, KuGou, NetEase:
-// lyrics/WordSources) - the per-track timing offset (ctx().lyricsOffsetBy) with its feedback, the full-screen karaoke view
-// (ctx().toggleLyricsFullscreen, app/LyricsFullscreen), the lyrics written with MP3 downloads and the translation of
-// the lyrics on screen (LyricsTranslation, lyrics/Translate).
+// set in Ayarlar (word-by-word Apple Music lyrics, LRCLIB, KuGou, NetEase: lyrics/WordSources) - the per-track timing
+// offset (ctx().lyricsOffsetBy) with its feedback, the full-screen karaoke view (ctx().toggleLyricsFullscreen,
+// app/LyricsFullscreen), the lyrics kept with downloads (a .lrc next to the file) and the translation of the lyrics on screen
+// (LyricsTranslation, lyrics/Translate).
 #include "catalog/Models.h"
 #include "core/Async.h"
 #include "lyrics/Lyrics.h"
@@ -17,14 +17,10 @@
 #include <utility>
 #include <vector>
 
-namespace st::audio {
-struct DownloadRequest;
-}
-
 namespace st::app {
 
-// UI thread: the query for `t` - its file when it plays from disk (a local file or a download), and Spotify as the
-// fallback provider for a Spotify track while logged in.
+// UI thread: the query for `t` - the sources in the user's order, the user's pick for it and its file when it plays
+// from disk (a local file or a download).
 lyrics::Query lyricsQueryFor(const catalog::Track& t);
 
 // The playing item's parts that aren't in the song (App: the SponsorBlock segments of the matched music video; empty
@@ -43,15 +39,14 @@ double lyricsOffsetChangedAt();                        // ui::frame::realNow() o
 std::wstring formatLyricsOffset(int ms);               // "+0,5 sn" / "−1,25 sn" / "0 sn"
 inline constexpr int kLyricsOffsetStepMs = 250;        // the −/+ buttons and keys
 
-// "LRCLIB" / "SPOTIFY" / "APPLE MUSIC" / "KUGOU" / ".LRC DOSYASI" / "DOSYA ETİKETİ" / "SEÇİLEN DOSYA" for a
+// "LRCLIB" / "APPLE MUSIC" / "KUGOU" / ".LRC DOSYASI" / "DOSYA ETİKETİ" / "SEÇİLEN DOSYA" for a
 // lyrics::Lyrics::source (mono label, uppercased).
 std::wstring lyricsSourceLabel(const std::string& source);
 // An online source's name and one line about it (Ayarlar › Şarkı sözleri, the picker).
 std::wstring lyricsSourceName(const std::string& source);
 std::wstring lyricsSourceNote(const std::string& source);
-// "KAYNAK · BETTER LYRICS · APPLE MUSIC · LRCLIB…": the sources switched on, in their order (Spotify only when it was
-// asked).
-std::wstring lyricsSourcesNote(bool spotify);
+// "KAYNAK · BETTER LYRICS · APPLE MUSIC · LRCLIB…": the sources switched on, in their order.
+std::wstring lyricsSourcesNote();
 
 // ---- "Yanlış sözler mi?" (app/LyricsPicker) ----------------------------------------------------------------------
 
@@ -73,7 +68,7 @@ std::wstring lyricsTranslationLanguageName(const std::string& code);
 // A lyrics view's translation (Now Playing, the full-screen view). setLyrics() finds out off the UI thread whether the
 // lyrics are in another language than the target (a cached translation, the source's word, else Windows' offline
 // detection); only then the view offers "Çeviri". With it on (Settings::lyricsTranslate, shared by both views) the
-// translation is fetched off the UI thread - the disk cache, Spotify's own translation, else the machine translator -
+// translation is fetched off the UI thread - the disk cache, the lyrics' own translation, else the machine translator -
 // and line(i) gives the text to show under line i. UI thread.
 class LyricsTranslation {
 public:
@@ -115,12 +110,11 @@ private:
 
 // Downloads. UI thread: the lyrics query for a track being downloaded (nullopt when lyrics in downloads are off).
 std::optional<lyrics::Query> downloadLyricsQuery(const catalog::Track& t);
-// Worker thread: fetches the lyrics and puts them into the MP3 request (USLT text, SYLT lines). Returns them for the
-// sidecar.
-std::optional<lyrics::Lyrics> addDownloadLyrics(audio::DownloadRequest& req, const std::optional<lyrics::Query>& q);
-// Worker thread, after a finished download: writes "<file>.lrc" next to it (synced lyrics only). The times need no
-// mapping: once the video's non-music parts are cut, the file is the song the lyrics are timed to. False when nothing
-// was written.
+// Worker thread: fetches the lyrics for a download (nullopt: none, instrumental, or lyrics in downloads are off).
+std::optional<lyrics::Lyrics> fetchDownloadLyrics(const std::optional<lyrics::Query>& q);
+// Worker thread, after a finished download: writes "<file>.lrc" next to it (synced lyrics only). The times are the
+// song's, as the lyrics view shows them: playing the file maps them through the video's SponsorBlock segments as it
+// does for the stream. False when nothing was written.
 bool writeLyricsSidecar(const std::wstring& audioPath, const lyrics::Lyrics& l, const catalog::Track& t);
 
 } // namespace st::app

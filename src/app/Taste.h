@@ -9,11 +9,11 @@
 // fully; songs the user chose a little. Nothing is learned in a private session, from radio stations or podcasts.
 //
 // Building: the embeddings and the profile are made on a worker from the listening history (ListenStats, imported
-// plays included) and the liked songs: when the history loads, after kRebuildPlays new plays, every kRebuildHours, and
-// when the account changes. Until the first build (or below taste::kMinListens plays) the prior weights work alone.
+// plays included) and the liked songs: when the history loads, after kRebuildPlays new plays and every kRebuildHours.
+// Until the first build (or below taste::kMinListens plays) the prior weights work alone.
 //
-// Storage: taste-model.json of the active account (accounts::file): the ranker's weights and counters, written at most
-// every minute and at exit (core/SafeFile). The embeddings are not stored: they are rebuilt from the history.
+// Storage: taste-model.json in the app's data folder (accounts::file): the ranker's weights and counters, written at
+// most every minute and at exit (core/SafeFile). The embeddings are not stored: they are rebuilt from the history.
 //
 // Ranking: rerank() orders a source's songs by the model (UI thread, cheap) and remembers them as the app's picks with
 // the reason, which the track menus show ("Neden önerildi").

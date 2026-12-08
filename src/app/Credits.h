@@ -1,9 +1,9 @@
 #pragma once
-// Song credits per track (docs/DEVELOPMENT.md, "Song credits"): the chain that finds them - Spotify's own credits for a
-// spotify:track: while logged in, then MusicBrainz (the recording itself, or the one found by title / artist / length)
-// - and the per-track cache (memory, then cache\credits\<id>.json). Nothing here runs on its own: Now Playing's
-// Hakkında tab asks while it is open, the "Krediler" dialog when it opens.
-// Standalone (catalog, spotify, musicbrainz, core): tests compile it directly; the UI is app/CreditsUi.
+// Song credits per track (docs/DEVELOPMENT.md, "Song credits"): the chain that finds them - MusicBrainz (the recording
+// itself, or the one found by title / artist / length) - and the per-track cache (memory, then
+// cache\credits\<id>.json). Nothing here runs on its own: Now Playing's Hakkında tab asks while it is open, the
+// "Krediler" dialog when it opens.
+// Standalone (catalog, musicbrainz, core): tests compile it directly; the UI is app/CreditsUi.
 #include "catalog/Credits.h"
 #include "catalog/Models.h"
 
@@ -15,10 +15,6 @@
 #include <optional>
 #include <string>
 #include <vector>
-
-namespace st::spotify {
-class Api;
-}
 
 namespace st::app::credits {
 
@@ -36,13 +32,14 @@ struct Request {
 // empty one ("nobody known") only when every provider answered (a failed one is asked again). nullopt = not cached
 // and no provider answered; no providers at all = empty Credits (nothing cached). Throws only when `ct` is cancelled.
 std::optional<catalog::Credits> fetch(const Request& r, const CT& ct = {});
-// Any thread: the cached answer (memory, then disk) without asking anybody. nullopt = not cached.
+// Any thread: the cached answer (memory, then disk) without asking anybody. nullopt = not cached (also an answer of
+// Spotify's credits cached by an older version: MusicBrainz is asked instead).
 std::optional<catalog::Credits> cached(const std::string& key);
 
-// The real chain for a track. `api`: the logged-in Spotify Api captured on the UI thread (nullptr = logged out).
-// MusicBrainz' answer takes the label of the track's own album (a release group MBID) as its source when the
-// recording names none.
-Request requestFor(spotify::Api* api, const catalog::Track& t);
+// The real chain for a track: MusicBrainz, by the recording's MBID, else by title and artist (no provider without
+// both). Its answer takes the label of the track's own album (a release group MBID) as its source when the recording
+// names none.
+Request requestFor(const catalog::Track& t);
 
 // Now Playing's short list: up to `max` people, the first two of each group in group order, a person listed once with
 // the roles of every group they appear in (and an artist id any of their entries has).

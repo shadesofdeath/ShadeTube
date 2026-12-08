@@ -17,7 +17,6 @@
 #include "gfx/Theme.h"
 #include "musicbrainz/MusicBrainz.h"
 #include "recognize/Session.h"
-#include "spotify/SpotifyApi.h"
 #include "ui/Layout.h"
 #include "ui/Popups.h"
 #include "ui/Window.h"
@@ -76,14 +75,12 @@ recognition::History& history() {
 
 // Worker thread: the recognized song as a track of the active catalog (the first search hit that is the song), else
 // the song by name (matched on YouTube when played).
-catalog::Track resolveTrack(spotify::Api* api, bool ytm, const Song& song) {
+catalog::Track resolveTrack(bool ytm, const Song& song) {
     const std::string query = recognition::searchQuery(song);
     std::vector<catalog::Track> hits;
     try {
-        if (api) {
-            hits = api->search(query, 10).tracks;
-        } else if (ytm) {
-            hits = source::quickSearch(nullptr, query, 10).tracks;
+        if (ytm) {
+            hits = source::quickSearch(query, 10).tracks;
         } else {
             if (!song.isrc.empty()) hits = mb::searchTracks("isrc:" + song.isrc, 10);
             if (recognition::bestMatch(hits, song) < 0) hits = mb::searchTracks(query, 10);
@@ -476,10 +473,9 @@ private:
     }
 
     void resolve(bool fresh) {
-        spotify::Api* api = source::activeApi();
         const bool ytm = source::ytmMode();
         const Song s = song_;
-        async(Priority::High, life_.ref(), [api, ytm, s] { return resolveTrack(api, ytm, s); },
+        async(Priority::High, life_.ref(), [ytm, s] { return resolveTrack(ytm, s); },
               [this, s, fresh](Result<catalog::Track> r) {
                   if (view_ != View::Result || song_.title != s.title || song_.artist != s.artist) return;
                   track_ = r ? *r : recognition::fallbackTrack(s);
@@ -507,13 +503,11 @@ private:
         const bool canLike = ready && lib.canLike(track_.id);
         like_->setEnabled(canLike);
         like_->setActive(ready && lib.isLiked(track_.id));
-        like_->setTooltip(!ready     ? tr(L"Beğen")
-                          : canLike  ? (lib.isLiked(track_.id) ? tr(L"Beğenilenlerden kaldır") : tr(L"Beğenilen Şarkılar'a ekle"))
-                                     : tr(L"Bu şarkı Spotify'da bulunamadı: beğenilemiyor"));
+        like_->setTooltip(!canLike ? tr(L"Beğen")
+                          : lib.isLiked(track_.id) ? tr(L"Beğenilenlerden kaldır") : tr(L"Beğenilen Şarkılar'a ekle"));
         const bool radio = ready && radioAvailable() && !radioSeed(track_.id).empty();
         radio_->setEnabled(radio);
-        radio_->setTooltip(radio ? tr(L"Bu şarkının radyosunu başlat")
-                                 : tr(L"Radyo, Spotify'da ya da YouTube Music'te bulunan şarkılar için var"));
+        radio_->setTooltip(radio || !ready ? tr(L"Bu şarkının radyosunu başlat") : tr(L"YouTube Music bunun için radyo sunmuyor"));
         add_->setTooltip(tr(L"Çalma listesine ekle"));
         play_->setTooltip(tr(L"Şarkıyı çal"));
         requestLayout();

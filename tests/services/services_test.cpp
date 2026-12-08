@@ -12,24 +12,19 @@
 //              token, header, cursor pages, a refused client replaced by the bundle's, album, track, 404); short links
 //   matching : catmatch::score / best / albumScore on made-up candidates (versions, featuring, live, wrong artist,
 //              lengths, Turkish letters, other scripts), nameOnly ids
-//   live     : `services_test live <link> [ytm|mb|spotify] [--quiet]`: reads the list for real and matches it against
-//              that catalog (Spotify: an anonymous web-player token, search only), printing timings and the match rate;
-//              `services_test live-set [ytm|mb]` runs the list of public playlists in kLiveSet
+//   live     : `services_test live <link> [ytm|mb|none] [--quiet]`: reads the list for real and matches it against
+//              that catalog, printing timings and the match rate; `services_test live-set [ytm|mb]` runs the list of
+//              public playlists in kLiveSet
 #include "app/CatalogMatch.h"
 #include "app/Links.h"
 #include "app/PlaylistIO.h"
 #include "app/ServiceImport.h"
-#include "core/Http.h"
 #include "core/Log.h"
 #include "core/Settings.h"
 #include "core/Utf.h"
-#include "spotify/Auth.h"
-#include "spotify/SpotifyApi.h"
-#include "spotify/Totp.h"
 #include "ytmusic/YtMusic.h"
 
 #include <YoutubeExplode/YoutubeClient.hpp>
-#include <nlohmann/json.hpp>
 
 #include "../TestEnv.h"
 
@@ -552,19 +547,6 @@ static void testMatching() {
 
 // ---- live -----------------------------------------------------------------------------------------------------------
 
-static std::string anonymousSpotifyToken() {
-    using namespace st::spotify;
-    const Nuance n = fetchNuance(false, {});
-    const std::string code = totp(n.secret, fetchServerTimeSeconds({}));
-    const std::string url = "https://open.spotify.com/api/token?reason=init&productType=web-player&totp=" + code +
-                            "&totpServer=" + code + "&totpVer=" + std::to_string(n.version);
-    const auto resp = http::get(url, {{"User-Agent", kUserAgent}, {"Accept", "application/json"},
-                                      {"Referer", "https://open.spotify.com/"}, {"App-Platform", "WebPlayer"}});
-    if (!resp.isSuccessStatusCode()) return {};
-    const auto j = nlohmann::json::parse(resp.body, nullptr, false);
-    return j.is_object() ? j.value("accessToken", std::string()) : std::string();
-}
-
 static double secondsSince(std::chrono::steady_clock::time_point t) {
     return std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count();
 }
@@ -575,7 +557,7 @@ struct LiveResult {
     double readS = 0, matchS = 0;
 };
 
-static LiveResult liveOne(const std::string& linkText, const std::string& catalogName, spotify::Api* api, bool quiet) {
+static LiveResult liveOne(const std::string& linkText, const std::string& catalogName, bool quiet) {
     LiveResult out;
     auto link = links::parse(std::string_view(linkText));
     std::optional<svc::Ref> ref;
@@ -597,13 +579,11 @@ static LiveResult liveOne(const std::string& linkText, const std::string& catalo
                     toUtf8(svc::serviceName(l.service)).c_str(), l.title.c_str(), l.owner.c_str(), l.songs.size(), l.expected,
                     l.skipped, l.partial ? ", PARTIAL" : "", withIsrc, out.readS);
         if (catalogName.empty() || l.songs.empty()) return out;
-        const auto cat = catalogName == "mb" ? catmatch::Catalog::MusicBrainz
-                         : catalogName == "spotify" ? catmatch::Catalog::Spotify
-                                                    : catmatch::Catalog::YouTubeMusic;
+        const auto cat = catalogName == "mb" ? catmatch::Catalog::MusicBrainz : catmatch::Catalog::YouTubeMusic;
         catmatch::Counters c;
         const auto t1 = std::chrono::steady_clock::now();
         bool interrupted = false;
-        const auto results = catmatch::matchAll(l.songs, cat, api, c, {}, &interrupted);
+        const auto results = catmatch::matchAll(l.songs, cat, c, {}, &interrupted);
         out.matchS = secondsSince(t1);
         out.found = c.found;
         out.byIsrc = c.byIsrc;
@@ -654,24 +634,14 @@ static void live(int argc, char** argv) {
     bool quiet = false;
     for (int i = 2; i < argc; ++i) {
         const std::string a = argv[i];
-        if (a == "ytm" || a == "mb" || a == "spotify" || a == "none") cat = a == "none" ? "" : a;
+        if (a == "ytm" || a == "mb" || a == "none") cat = a == "none" ? "" : a;
         else if (a == "--quiet") quiet = true;
         else linksToRead.push_back(a);
     }
     if (set)
         for (const char* l : kLiveSet) linksToRead.push_back(l);
-    spotify::Api api;
-    if (cat == "spotify") {
-        const std::string token = anonymousSpotifyToken();
-        std::printf("anonymous Spotify web-player token: %s\n", token.empty() ? "FAILED" : "ok");
-        if (token.empty()) {
-            ++g_failures;
-            return;
-        }
-        api.setCredentials(token, "");
-    }
     std::printf("live (%s)\n", cat.empty() ? "read only" : cat.c_str());
-    for (const auto& l : linksToRead) liveOne(l, cat, &api, quiet);
+    for (const auto& l : linksToRead) liveOne(l, cat, quiet);
 }
 
 int main(int argc, char** argv) {

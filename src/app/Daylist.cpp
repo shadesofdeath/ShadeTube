@@ -127,10 +127,8 @@ bool isMbid(const std::string& id) {
     return id.size() == 36 && id[8] == '-' && id[13] == '-' && id[18] == '-' && id[23] == '-';
 }
 
-// A song a catalog can make a radio of (Spotify, YouTube Music).
-bool radioSeed(const std::string& id) {
-    return id.rfind("spotify:track:", 0) == 0 || (id.rfind("yt:", 0) == 0 && id.size() == 14);
-}
+// A song a catalog can make a radio of (YouTube Music; an old "spotify:" song has no catalog any more).
+bool radioSeed(const std::string& id) { return id.rfind("yt:", 0) == 0 && id.size() == 14; }
 
 std::wstring capitalized(std::wstring s) {
     if (!s.empty()) s = toUpperTr(s.substr(0, 1)) + s.substr(1);

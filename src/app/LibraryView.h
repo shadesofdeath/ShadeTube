@@ -1,5 +1,5 @@
 #pragma once
-// Kitaplık: the Library page's grid ("Izgara") and list ("Liste") of playlists, folders, albums and artists, painted
+// Kitaplık: the Library page's grid ("Izgara") and list ("Liste") of playlists, albums and artists, painted
 // from the page's cells like the track table: no widget per card or row, so 10 000 items cost their data and a few
 // screens of text layouts. The order, the filter and the fallbacks are app/LibrarySort's; this is the drawing and the
 // input: hover / press / the play button, the keyboard cursor (one Tab stop; arrows move it, Enter opens, Shift+Enter
@@ -29,8 +29,8 @@ struct LibraryCell {
     Placeholder placeholder = Placeholder::Playlist;
     bool circle = false;                // artists: round artwork
     bool likedTile = false;             // Liked Songs without a picture: the accent heart tile of its page
-    bool playable = true;               // has the play button (folders don't)
-    bool pinned = false;                // pinned to the top (Spotify): the pin mark
+    bool playable = true;               // has the play button (artists don't)
+    bool pinned = false;                // pinned to the top (Liked Songs): the pin mark
     std::string syncId;                 // download-sync rule id ("" = none): the "downloaded" mark while it is synced
     std::string context;                // the player context it plays as: accent title (+ equalizer) while it plays
     std::optional<Route> drop;          // where songs dropped on it go (dragdrop::tracksForRow decides); none = no target

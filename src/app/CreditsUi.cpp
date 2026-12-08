@@ -6,7 +6,6 @@
 #include "app/Credits.h"
 #include "app/InternetRadio.h"
 #include "app/Router.h"
-#include "app/Source.h"
 #include "catalog/TrackKind.h"
 #include "core/I18n.h"
 #include "core/Utf.h"
@@ -216,7 +215,6 @@ std::wstring creditRolesText(const std::vector<std::string>& roles) {
 }
 
 std::wstring creditsProviderLabel(const std::string& provider) {
-    if (provider == "spotify") return L"Spotify";
     if (provider == "musicbrainz") return L"MusicBrainz";
     return toWide(provider);
 }
@@ -235,8 +233,8 @@ void showCredits(const catalog::Track& t) {
     d->addButton(tr(L"Kapat"), ui::ButtonKind::Ghost, {});
     auto guard = std::make_shared<Lifetime>();
     d->onClosed = [guard] { guard->renew(); };
-    // The cache answers at once; otherwise Spotify / MusicBrainz are asked while the dialog is open.
-    async(Priority::High, guard->ref(), [req = credits::requestFor(source::activeApi(), t)] { return credits::fetch(req); },
+    // The cache answers at once; otherwise MusicBrainz is asked while the dialog is open.
+    async(Priority::High, guard->ref(), [req = credits::requestFor(t)] { return credits::fetch(req); },
           [d, list](Result<std::optional<Credits>> r) {
               list->setCredits(r ? *r : std::optional<Credits>{});
               d->requestLayout();

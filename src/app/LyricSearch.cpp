@@ -11,7 +11,6 @@
 #include "gfx/Theme.h"
 #include "musicbrainz/MusicBrainz.h"
 #include "musicbrainz/Parse.h"
-#include "spotify/SpotifyApi.h"
 #include "ui/Anim.h"
 #include "ui/Layout.h"
 #include "ui/Micro.h"
@@ -43,13 +42,11 @@ constexpr const char* kSourceYtm = "ytmusic";
 // One lookup of a song in the active catalog: its tracks for "<title> <artist>", the first that is the same song.
 // nullopt = the catalog has none; a failed request (offline, MusicBrainz busy) throws LookupFailed.
 struct LookupFailed {};
-std::optional<catalog::Track> lookup(spotify::Api* api, const lyrics::LyricMatch& m, const CT& ct) {
+std::optional<catalog::Track> lookup(const lyrics::LyricMatch& m, const CT& ct) {
     const std::string title = mb::detail::searchableTitle(m.title);
     std::vector<catalog::Track> tracks;
     try {
-        if (api) {
-            tracks = api->searchMore(spotify::SearchKind::Tracks, title + " " + m.mainArtist, 0, 10, ct).results.tracks;
-        } else if (source::ytmCatalog()) {
+        if (source::ytmCatalog()) {
             tracks = ytm::searchKind(title + " " + m.mainArtist, ytm::SearchKind::Songs, ct).tracks;
         } else {
             const std::string q = "recording:\"" + mb::detail::luceneEscape(title) + "\" AND artist:\"" +
@@ -83,7 +80,7 @@ catalog::Track sourceTrack(const lyrics::LyricMatch& m) {
 std::string cacheKey(const std::wstring& q) {
     std::wstring folded = foldForSearch(q);
     folded.erase(std::unique(folded.begin(), folded.end(), [](wchar_t a, wchar_t b) { return a == L' ' && b == L' '; }), folded.end());
-    return (source::loggedIn() ? "spotify|" : source::ytmMode() ? "ytm|" : "mb|") + toUtf8(folded);
+    return (source::ytmMode() ? "ytm|" : "mb|") + toUtf8(folded);
 }
 
 struct Cached {
@@ -197,14 +194,13 @@ private:
 
 } // namespace
 
-std::optional<catalog::Track> findInCatalog(spotify::Api* api, const std::string& title, const std::string& artist,
-                                            const CT& ct) {
+std::optional<catalog::Track> findInCatalog(const std::string& title, const std::string& artist, const CT& ct) {
     lyrics::LyricMatch m;
     m.title = title;
     m.mainArtist = artist;
     m.artist = artist;
     try {
-        return lookup(api, m, ct);
+        return lookup(m, ct);
     } catch (const LookupFailed&) {
         return std::nullopt;
     }
@@ -261,9 +257,9 @@ Answer search(const std::string& query, const CT& ct) {
     return out;
 }
 
-void resolve(spotify::Api* api, Answer& a, const CT& ct) {
-    const bool ytmCatalog = !api && source::ytmCatalog();
-    const bool mb = !api && !ytmCatalog;
+void resolve(Answer& a, const CT& ct) {
+    const bool ytmCatalog = source::ytmCatalog();
+    const bool mb = !ytmCatalog;
     std::vector<std::pair<size_t, std::future<std::optional<catalog::Track>>>> lookups;
     size_t asked = 0;
     for (size_t i = 0; i < a.hits.size(); ++i) {
@@ -279,7 +275,7 @@ void resolve(spotify::Api* api, Answer& a, const CT& ct) {
             continue;
         }
         ++asked;
-        lookups.emplace_back(i, std::async(std::launch::async, [api, m = h.match, ct] { return lookup(api, m, ct); }));
+        lookups.emplace_back(i, std::async(std::launch::async, [m = h.match, ct] { return lookup(m, ct); }));
     }
     std::exception_ptr cancelled;
     for (auto& [i, f] : lookups) {

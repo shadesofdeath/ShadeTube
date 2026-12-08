@@ -11,6 +11,8 @@
 //             removals limited to the ledger (the user's own likes and rows stay); a 429 stopping the queue and a
 //             restart resuming it; a 401 waiting for a new sign-in; an unexpected answer stopping (no loop); network
 //             errors tried again; another account starting a new ledger; turning a collection off stopping its writes.
+//   old file: a Spotify playlist an older version picked ("spotify:playlist:") is no longer picked when the state loads,
+//             and its queued list writes are dropped (likes stay queued).
 //
 // The profile is a temp folder (SHADETUBE_DATA_DIR). No real Google account or server is involved, and no session value
 // is printed: the checks only look whether the headers are there and what shape they have.
@@ -948,6 +950,35 @@ static void testEngine(const std::filesystem::path& dir) {
     server.stop();
 }
 
+// A state file from a version that still synced Spotify playlists.
+static void testOldSpotifyLists(const std::filesystem::path& dir) {
+    std::printf("old Spotify list picks:\n");
+    const auto file = dir / "ytmsync-old.json";
+    const json queue = json::array({
+        ytms::toJson(ytms::Op{ytms::OpKind::Add, "spotify:playlist:abc", {}, {"s1", "s2"}, {}}),
+        ytms::toJson(ytms::Op{ytms::OpKind::Remove, "spotify:playlist:abc", {}, {}, {{"s3", "SV3"}}}),
+        ytms::toJson(ytms::Op{ytms::OpKind::Add, "pl:one", {}, {"p1"}, {}}),
+        ytms::toJson(ytms::Op{ytms::OpKind::Like, "spotify:user:x", {}, {"v1"}, {}}),
+        ytms::toJson(ytms::Op{ytms::OpKind::Unlike, "local", {}, {"v2"}, {}}),
+    });
+    const json state = {{"v", 1},
+                        {"liked", true},
+                        {"lists", json::array({{{"key", "spotify:playlist:abc"}, {"name", "Eski"}},
+                                               {{"key", "pl:one"}, {"name", "Yol"}}})},
+                        {"account", "@testuser"},
+                        {"confirmed", true},
+                        {"queue", queue}};
+    {
+        std::ofstream f(file, std::ios::binary);
+        f << state.dump();
+    }
+    YtmSync s(file);
+    s.load();
+    CHECK(s.lists().size() == 1 && s.listPicked("pl:one") && !s.listPicked("spotify:playlist:abc"));
+    CHECK(s.likedOn() && s.confirmed());
+    CHECK(s.queued() == 3);   // the add to "pl:one" and both likes
+}
+
 // The default pace: about a second between writes.
 static void testDefaultPace(const std::filesystem::path& dir) {
     std::printf("default pace:\n");
@@ -990,6 +1021,7 @@ int main() {
     testJson();
     testAnswers();
     testEngine(dir);
+    testOldSpotifyLists(dir);
     testDefaultPace(dir);
 
     Dispatcher::shutdown();

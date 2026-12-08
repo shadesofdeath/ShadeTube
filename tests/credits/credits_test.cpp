@@ -2,24 +2,21 @@
 //
 //   model     : role names folded, the groups they belong to (with the source's group title as the hint), one person's
 //               roles merged per group, sources deduplicated
-//   spotify   : the web player's credits (queryTrackCreditsGroupedModal data) and the legacy track-credits-view JSON
 //   mb        : a recording lookup's artist / work / label relationships, song titles cleaned for the search, the
 //               recording picked from a search (title, artist, length)
 //   cache     : app/Credits: JSON round trip and expiry, the provider chain (first answer naming somebody wins, a failure
-//               isn't cached when nobody is known, the cache answers without asking), memory + disk, the summary list
+//               isn't cached when nobody is known, the cache answers without asking), memory + disk, an older version's
+//               Spotify entry ignored, requestFor, the summary list
 //
 // Offline (fixtures in tests/credits/fixtures). Everything runs in a temp folder (SHADETUBE_DATA_DIR points there).
 //
 //   credits_test live ["Artist" "Title" [seconds]] : MusicBrainz for real (search, then the recording's credits;
-//                                                    read-only); with SHADETUBE_SPDC also Spotify's credits for
-//                                                    SHADETUBE_CREDITS_TRACK (a spotify:track: URI)
+//                                                    read-only), then the app's chain and its cache
 #include "app/Credits.h"
 #include "catalog/Credits.h"
 #include "core/Utf.h"
 #include "musicbrainz/MusicBrainz.h"
 #include "musicbrainz/Parse.h"
-#include "spotify/Auth.h"
-#include "spotify/SpotifyApi.h"
 
 #include <nlohmann/json.hpp>
 #include "../TestEnv.h"
@@ -125,40 +122,6 @@ static void testModel() {
     CHECK((c.sources == std::vector<std::string>{"EMI", "Hollywood Records"}));
 }
 
-static void testSpotify() {
-    std::printf("spotify\n");
-    const Credits c = spotify::Api::parseTrackCredits(fixture("spotify_credits.json"));
-    print(c);
-    CHECK(c.provider == "spotify");
-    CHECK(c.group(CreditGroup::Performers).size() == 2 && c.group(CreditGroup::Performers)[0].name == "Queen");
-    const Credit* queen = find(c, CreditGroup::Performers, "Queen");
-    CHECK(roles(queen, {"main artist"}) && queen && queen->artistId == "spotify:artist:1dfeR4HaWDbWqFHLkxsg1d");
-    CHECK(roles(find(c, CreditGroup::Performers, "Brian May"), {"guitar"}));
-    const Credit* fm = find(c, CreditGroup::Writers, "Freddie Mercury");
-    CHECK(roles(fm, {"composer", "lyricist"}) && fm && fm->artistId == "spotify:artist:2qCdWVPhRbA4G9cvhI7mHn");   // reference.uri
-    const Credit* arr = find(c, CreditGroup::Writers, "Some Arranger");
-    CHECK(roles(arr, {"arranger"}) && arr && arr->artistId.empty());   // a spotify:creator: is no artist page
-    CHECK(roles(find(c, CreditGroup::Writers, "Unknown Helper"), {"thanks"}));   // by its group title
-    CHECK(c.group(CreditGroup::Producers).size() == 2 && roles(find(c, CreditGroup::Producers, "Roy Thomas Baker"), {"producer"}));
-    CHECK(find(c, CreditGroup::Producers, "Roy Thomas Baker")->artistId.empty());   // "uri": null
-    CHECK(roles(find(c, CreditGroup::Engineers, "Mike Stone"), {"mixing engineer"}));
-    CHECK(roles(find(c, CreditGroup::Other, "Kosh"), {"art direction"}));
-    CHECK(c.people() == 9);   // the nameless entry dropped
-    CHECK((c.sources == std::vector<std::string>{"EMI", "Hollywood Records"}));
-    // Not a track / no credits trait: nobody, no crash.
-    CHECK(spotify::Api::parseTrackCredits(json{{"trackUnion", {{"__typename", "NotFound"}}}}).empty());
-    CHECK(spotify::Api::parseTrackCredits(json()).empty() && spotify::Api::parseTrackCredits(json::array()).empty());
-
-    const Credits legacy = spotify::Api::parseLegacyCredits(fixture("spotify_credits_legacy.json"));
-    print(legacy);
-    CHECK(roles(find(legacy, CreditGroup::Performers, "Queen"), {"main artist"}));
-    const Credit* lfm = find(legacy, CreditGroup::Writers, "Freddie Mercury");
-    CHECK(roles(lfm, {"composer", "lyricist"}) && lfm && lfm->artistId == "spotify:artist:2qCdWVPhRbA4G9cvhI7mHn");   // creatorUri
-    CHECK(roles(find(legacy, CreditGroup::Producers, "Roy Thomas Baker"), {"producer"}));
-    CHECK(roles(find(legacy, CreditGroup::Producers, "Queen"), {}));   // no subroles: listed by its group
-    CHECK((legacy.sources == std::vector<std::string>{"EMI"}));
-}
-
 static void testMusicBrainz() {
     std::printf("mb\n");
     namespace d = mb::detail;
@@ -209,8 +172,8 @@ static void testMusicBrainz() {
 
 static Credits sample(const std::string& name) {
     Credits c;
-    c.provider = "spotify";
-    c.add(name, "spotify:artist:x", "Main Artist");
+    c.provider = "musicbrainz";
+    c.add(name, "0383dadf-2a4e-4d10-a46a-e9e041da8eb3", "Main Artist");
     c.add("Writer One", "", "Composer");
     return c;
 }
@@ -222,11 +185,11 @@ static void testCache() {
     const int64_t now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
 
     // JSON round trip; expiry (30 days found, 3 days "nobody").
-    Credits c = spotify::Api::parseTrackCredits(fixture("spotify_credits.json"));
+    Credits c = mb::detail::parseRecordingCredits(fixture("mb_recording_credits.json"));
     auto back = cr::fromJson(cr::toJson(c, now), now);
-    CHECK(back && back->provider == "spotify" && back->people() == c.people() && back->sources == c.sources);
+    CHECK(back && back->provider == "musicbrainz" && back->people() == c.people() && back->sources == c.sources);
     CHECK(back && back->group(CreditGroup::Writers)[0].roles == c.group(CreditGroup::Writers)[0].roles);
-    CHECK(back && back->group(CreditGroup::Performers)[0].artistId == "spotify:artist:1dfeR4HaWDbWqFHLkxsg1d");
+    CHECK(back && back->group(CreditGroup::Performers)[0].artistId == "0383dadf-2a4e-4d10-a46a-e9e041da8eb3");
     CHECK(cr::fromJson(cr::toJson(c, now - cr::kFoundTtlSec + 60), now).has_value());
     CHECK(!cr::fromJson(cr::toJson(c, now - cr::kFoundTtlSec - 60), now));
     CHECK(!cr::fromJson(cr::toJson(Credits{"musicbrainz", {}, {}}, now - cr::kNoneTtlSec - 60), now));
@@ -236,18 +199,34 @@ static void testCache() {
     // The chain: the first provider that names somebody wins, its answer is cached (memory and disk).
     int a = 0, b = 0;
     cr::Request r;
-    r.cacheKey = "spotify:track:one";
-    r.providers = {[&](const cr::CT&) -> std::optional<Credits> { ++a; return Credits{"spotify", {}, {"EMI"}}; },   // nobody
+    r.cacheKey = "yt:one";
+    r.providers = {[&](const cr::CT&) -> std::optional<Credits> { ++a; return Credits{"musicbrainz", {}, {"EMI"}}; },   // nobody
                    [&](const cr::CT&) -> std::optional<Credits> { ++b; return sample("Queen"); }};
     auto got = cr::fetch(r);
     CHECK(got && a == 1 && b == 1 && got->group(CreditGroup::Performers)[0].name == "Queen");
-    CHECK(fs::exists(g_dir / L"credits" / L"spotify_track_one.json"));
+    CHECK(fs::exists(g_dir / L"credits" / L"yt_one.json"));
     got = cr::fetch(r);
     CHECK(got && a == 1 && b == 1);   // the memory cache
     cr::clearMemory();
     got = cr::fetch(r);
     CHECK(got && a == 1 && b == 1 && got->people() == 2);   // the disk cache
-    CHECK(cr::cached("spotify:track:one").has_value() && !cr::cached("spotify:track:none").has_value());
+    CHECK(cr::cached("yt:one").has_value() && !cr::cached("yt:none").has_value());
+
+    // Spotify's credits, cached on disk by an older version: not an answer, MusicBrainz is asked instead.
+    {
+        Credits old = sample("Queen");
+        old.provider = "spotify";
+        std::ofstream(g_dir / L"credits" / L"yt_old.json", std::ios::binary) << cr::toJson(old, now);
+        CHECK(cr::fromJson(cr::toJson(old, now), now).has_value() && !cr::cached("yt:old"));
+        cr::Request o;
+        o.cacheKey = "yt:old";
+        o.providers = {[&](const cr::CT&) -> std::optional<Credits> { ++a; return sample("Queen"); }};
+        a = 0;
+        got = cr::fetch(o);
+        CHECK(got && got->provider == "musicbrainz" && a == 1);
+        cr::clearMemory();
+        CHECK(cr::cached("yt:old") && cr::cached("yt:old")->provider == "musicbrainz");   // written over
+    }
 
     // Nobody known, and a provider failed: returned, but not cached (asked again next time).
     a = b = 0;
@@ -288,22 +267,21 @@ static void testCache() {
     }
     CHECK(cr::cached("mem:0").has_value());   // evicted from memory, still on disk
 
-    // requestFor: Spotify first only for a spotify:track: with an Api; MusicBrainz always (by name or MBID).
+    // requestFor: MusicBrainz, by title and artist or by the recording's MBID; keyed by the track id.
     catalog::Track t;
-    t.id = "spotify:track:4u7EnebtmKWzUH433cf5Qv";
-    t.name = "Bohemian Rhapsody";
-    t.artists = {{"spotify:artist:1dfeR4HaWDbWqFHLkxsg1d", "Queen"}};
-    spotify::Api api;
-    CHECK(cr::requestFor(&api, t).providers.size() == 2 && cr::requestFor(nullptr, t).providers.size() == 1);
     t.id = "local:abc";
-    CHECK(cr::requestFor(&api, t).providers.size() == 1 && cr::requestFor(&api, t).cacheKey == "local:abc");
+    t.name = "Bohemian Rhapsody";
+    t.artists = {{"", "Queen"}};
+    CHECK(cr::requestFor(t).providers.size() == 1 && cr::requestFor(t).cacheKey == "local:abc");
+    t.id.clear();
+    CHECK(cr::requestFor(t).cacheKey == "Bohemian Rhapsody");   // no id: the title
     t.artists.clear();
-    CHECK(cr::requestFor(&api, t).providers.empty());   // a title alone: somebody else's song of that name
+    CHECK(cr::requestFor(t).providers.empty());   // a title alone: somebody else's song of that name
     t.artists = {{"", "Queen"}};
     t.name.clear();
-    CHECK(cr::requestFor(&api, t).providers.empty());   // nothing to search by
+    CHECK(cr::requestFor(t).providers.empty());   // nothing to search by
     t.id = "b1a9c0e9-d987-4042-ae91-78d6a3267d69";
-    CHECK(cr::requestFor(nullptr, t).providers.size() == 1);   // an MBID is looked up directly
+    CHECK(cr::requestFor(t).providers.size() == 1);   // an MBID is looked up directly
 
     // The summary: two per group in group order, a person once with the roles of every group.
     const auto s = cr::summary(mb::detail::parseRecordingCredits(fixture("mb_recording_credits.json")));
@@ -335,18 +313,18 @@ static void testLive() {
         const Credits c = mb::songCredits(title, artist, seconds * 1000);
         print(c);
         CHECK(!c.empty());
-        // The app's chain end to end (MusicBrainz by name: no Api), then the same answer from its cache.
+        // The app's chain end to end (MusicBrainz by name), then the same answer from its cache.
         catalog::Track t;
         t.id = "live:" + artist + ":" + title;
         t.name = title;
         t.artists = {{"", artist}};
         t.durationMs = seconds * 1000;
         const auto t0 = std::chrono::steady_clock::now();
-        auto r = app::credits::fetch(app::credits::requestFor(nullptr, t));
+        auto r = app::credits::fetch(app::credits::requestFor(t));
         const auto t1 = std::chrono::steady_clock::now();
         CHECK(r && !r->empty());
         app::credits::clearMemory();
-        auto again = app::credits::fetch(app::credits::requestFor(nullptr, t));
+        auto again = app::credits::fetch(app::credits::requestFor(t));
         const auto t2 = std::chrono::steady_clock::now();
         CHECK(again && r && again->people() == r->people());
         std::printf("  chain: %lld ms, from the cache: %lld ms\n",
@@ -354,25 +332,6 @@ static void testLive() {
                     static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(t2 - t1).count()));
     } catch (const std::exception& e) {
         std::printf("  FAIL live musicbrainz: %s\n", e.what());
-        ++g_failures;
-    }
-    // Spotify only with SHADETUBE_SPDC: the app profile's cookie is not read here.
-    const char* sp = std::getenv("SHADETUBE_SPDC");
-    if (!sp || !*sp) {
-        std::printf("  spotify: skipped (no SHADETUBE_SPDC)\n");
-        return;
-    }
-    const char* uri = std::getenv("SHADETUBE_CREDITS_TRACK");
-    try {
-        const auto tok = spotify::fetchAccessToken(sp, {});
-        CHECK(tok.valid());
-        spotify::Api api;
-        api.setCredentials(tok.accessToken, sp);
-        const Credits c = api.trackCredits(uri && *uri ? uri : "spotify:track:4u7EnebtmKWzUH433cf5Qv");
-        print(c);
-        CHECK(!c.empty());
-    } catch (const std::exception& e) {
-        std::printf("  FAIL live spotify: %s\n", e.what());
         ++g_failures;
     }
 }
@@ -386,7 +345,6 @@ int main(int argc, char** argv) {
     testenv::setEnv("SHADETUBE_DATA_DIR", g_dir);   // before anything asks paths::appData()
 
     testModel();
-    testSpotify();
     testMusicBrainz();
     testCache();
     if (argc > 1 && std::string(argv[1]) == "live") testLive();

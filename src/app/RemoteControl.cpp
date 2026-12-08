@@ -32,8 +32,6 @@
 #include "core/Settings.h"
 #include "core/Utf.h"
 #include "gfx/Theme.h"
-#include "spotify/Session.h"
-#include "spotify/SpotifyApi.h"
 #include "ui/Popups.h"
 #include "ui/TextBox.h"
 #include "ui/Window.h"
@@ -69,7 +67,6 @@ constexpr const char* kTag = "remote";
 constexpr int kDefaultPort = 48484;
 constexpr int kQueueWindow = 100;       // queue items the phone sees after the playing one
 constexpr size_t kMaxLists = 16;        // answers (search, album, playlist, artist) kept for the play commands
-constexpr int kPlaylistPages = 3;       // a Spotify playlist / Liked Songs: up to 300 songs for the phone
 constexpr uintmax_t kMaxCoverBytes = 8u << 20;
 
 std::string dump(const json& j) { return j.dump(-1, ' ', false, json::error_handler_t::replace); }
@@ -209,28 +206,15 @@ struct RemoteList {
     std::vector<Track> tracks;
 };
 
-// The playlists of the user's library as the phone lists them: Liked Songs first (id "liked"), then the playlists
-// (Spotify's while logged in, else the local ones).
+// The playlists of the user's library as the phone lists them: Liked Songs first (id "liked"), then the local
+// playlists.
 std::vector<std::pair<std::string, catalog::Playlist>> libraryPlaylists() {
     std::vector<std::pair<std::string, catalog::Playlist>> out;
-    if (source::loggedIn()) {
-        for (const auto& p : ctx().session->library().playlists) {
-            if (p.id == spotify::Api::kLikedSongsUri) {
-                catalog::Playlist liked = p;
-                liked.name = toUtf8(tr(L"Beğenilen Şarkılar"));
-                liked.images.clear();
-                out.insert(out.begin(), {"liked", liked});
-            } else {
-                out.emplace_back(p.id, p);
-            }
-        }
-    } else {
-        catalog::Playlist liked;
-        liked.name = toUtf8(tr(L"Beğenilen Şarkılar"));
-        liked.totalTracks = static_cast<int>(ctx().library.liked().size());
-        out.emplace_back("liked", liked);
-        for (const auto& p : ctx().library.playlists()) out.emplace_back(p.id, p);
-    }
+    catalog::Playlist liked;
+    liked.name = toUtf8(tr(L"Beğenilen Şarkılar"));
+    liked.totalTracks = static_cast<int>(ctx().library.liked().size());
+    out.emplace_back("liked", liked);
+    for (const auto& p : ctx().library.playlists()) out.emplace_back(p.id, p);
     return out;
 }
 
@@ -252,7 +236,6 @@ public:
         c.persistHooks.push_back([this] { stop(); });   // exit: close the listener and every phone's connection
         // A like / unlike anywhere (the heart on the phone follows it).
         c.library.subscribe(hooks_.ref(), [this] { schedulePush(); });
-        if (c.session) c.session->subscribe(hooks_.ref(), [this] { schedulePush(); });
         apply();
     }
 
@@ -759,16 +742,13 @@ private:
         json pls = json::array(), albums = json::array(), artists = json::array();
         for (const auto& [id, p] : libraryPlaylists())
             pls.push_back(remote::playlistJson(p, id, p.countKnown ? toUtf8(countText(p.totalTracks)) : std::string{}, covers));
-        const bool spotify = source::loggedIn();
-        for (const auto& a : spotify ? ctx().session->library().albums : ctx().library.albums())
-            albums.push_back(remote::albumJson(a, covers));
-        for (const auto& a : spotify ? ctx().session->library().artists : ctx().library.artists())
-            artists.push_back(remote::artistJson(a, covers));
+        for (const auto& a : ctx().library.albums()) albums.push_back(remote::albumJson(a, covers));
+        for (const auto& a : ctx().library.artists()) artists.push_back(remote::artistJson(a, covers));
         return remote::Response::json(200, dump({{"playlists", pls}, {"albums", albums}, {"artists", artists}}));
     }
 
     void search(const std::string& q, remote::Reply reply) {
-        // The user's own playlists that match (Spotify's search has no playlists of the library).
+        // The user's own playlists that match (the catalog's search knows nothing of the library).
         json playlists = json::array();
         {
             const auto covers = coverMapper();
@@ -782,8 +762,7 @@ private:
             std::stable_sort(hits.begin(), hits.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
             for (size_t i = 0; i < hits.size() && i < 20; ++i) playlists.push_back(std::move(hits[i].second));
         }
-        spotify::Api* api = source::activeApi();
-        async(Priority::High, life_.ref(), [api, q] { return source::search(api, q, 20); },
+        async(Priority::High, life_.ref(), [q] { return source::search(q, 20); },
               [this, reply, playlists = std::move(playlists)](Result<catalog::SearchResults> r) mutable {
                   if (!r) {
                       ST_LOG_INFO(kTag, "search failed: {}", r.errorMessage());
@@ -801,9 +780,9 @@ private:
     }
 
     void album(const std::string& id, remote::Reply reply) {
-        spotify::Api* api = source::activeApi();
-        if (source::isSpotifyId(id) && !api) return reply(refused(409, tr(L"Spotify bağlantısı yok")));
-        async(Priority::High, life_.ref(), [api, id] { return source::album(api, id); },
+        if (source::isSpotifyId(id))   // an old Spotify id: no catalog answers for it
+            return reply(refused(404, tr(L"İçerik bulunamadı. Silinmiş ya da gizli olabilir.")));
+        async(Priority::High, life_.ref(), [id] { return source::album(id); },
               [this, id, reply](Result<catalog::Album> r) {
                   if (!r) return reply(refused(502, tr(L"Bir şeyler ters gitti")));
                   json j = {{"album", remote::albumJson(*r, coverMapper(), remote::kCoverPx)},
@@ -824,10 +803,10 @@ private:
         reply(remote::Response::json(200, dump(j)));
     }
 
+    // Liked Songs ("liked") or a local playlist.
     void playlist(const std::string& id, remote::Reply reply) {
         auto& lib = ctx().library;
-        spotify::Api* api = source::activeApi();
-        if (id == "liked" && !api) {   // the local Liked Songs
+        if (id == "liked") {
             catalog::Playlist meta;
             meta.name = toUtf8(tr(L"Beğenilen Şarkılar"));
             return sendPlaylist(reply, id, meta, lib.liked(), static_cast<int>(lib.liked().size()));
@@ -838,42 +817,13 @@ private:
             const int n = static_cast<int>(list.size());
             return sendPlaylist(reply, id, *local, std::move(list), n);
         }
-        if (!api || (id != "liked" && id.rfind("spotify:", 0) != 0)) return reply(refused(404, tr(L"Bir şeyler ters gitti")));
-        struct Loaded {
-            catalog::Playlist meta;
-            std::vector<Track> tracks;
-            int total = 0;
-        };
-        const bool liked = id == "liked";
-        const std::string uri = liked ? std::string(spotify::Api::kLikedSongsUri) : id;
-        async(Priority::High, life_.ref(),
-              [api, uri, liked] {
-                  Loaded l;
-                  std::string owner;
-                  int offset = 0;
-                  for (int page = 0; page < kPlaylistPages; ++page) {
-                      const bool first = page == 0 && !liked;
-                      auto pg = api->playlistTracks(uri, offset, 100, {}, first ? &l.meta : nullptr, first ? &owner : nullptr);
-                      if (page == 0) l.total = pg.total;
-                      for (auto& t : pg.items) l.tracks.push_back(std::move(t));
-                      const int next = pg.nextOffset >= 0 ? pg.nextOffset : offset + static_cast<int>(pg.items.size());
-                      if (next <= offset || next >= pg.total) break;
-                      offset = next;
-                  }
-                  if (l.meta.ownerName.empty()) l.meta.ownerName = owner;
-                  return l;
-              },
-              [this, id, liked, reply](Result<Loaded> r) {
-                  if (!r) return reply(refused(502, tr(L"Bir şeyler ters gitti")));
-                  if (liked) r->meta.name = toUtf8(tr(L"Beğenilen Şarkılar"));
-                  sendPlaylist(reply, id, r->meta, std::move(r->tracks), r->total);
-              });
+        reply(refused(404, tr(L"Bir şeyler ters gitti")));
     }
 
     void artist(const std::string& id, remote::Reply reply) {
-        spotify::Api* api = source::activeApi();
-        if (source::isSpotifyId(id) && !api) return reply(refused(409, tr(L"Spotify bağlantısı yok")));
-        async(Priority::High, life_.ref(), [api, id] { return source::artistPage(api, id); },
+        if (source::isSpotifyId(id))   // an old Spotify id: no catalog answers for it
+            return reply(refused(404, tr(L"İçerik bulunamadı. Silinmiş ya da gizli olabilir.")));
+        async(Priority::High, life_.ref(), [id] { return source::artistPage(id); },
               [this, id, reply](Result<catalog::ArtistPage> r) {
                   if (!r) return reply(refused(502, tr(L"Bir şeyler ters gitti")));
                   const auto covers = coverMapper();
@@ -916,7 +866,7 @@ private:
     std::unique_ptr<remote::Router> router_;
     std::shared_ptr<remote::Server> server_;   // shared: the web player's sink holds a weak reference
     Lifetime life_;              // the running server's posted work; renewed by stop()
-    Lifetime hooks_;             // library / session subscriptions (for the whole run)
+    Lifetime hooks_;             // the library subscription (for the whole run)
     std::string strings_;
     std::string bindAddress_ = "0.0.0.0";
     std::string failure_;

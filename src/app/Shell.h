@@ -17,7 +17,6 @@ namespace st::app {
 
 class NowPlayingView;
 class ConnectScreen;
-class FriendPanel;
 class JamPanel;   // "Birlikte dinle" (app/Together.h)
 
 // ---- Internet radio (defined in app/RadioPage.cpp) --------------------------------------------------------------
@@ -49,7 +48,6 @@ public:
 private:
     float captionWidth() const;   // room for the caption buttons at the right: ours, or Windows' (Window::systemCaptionWidth)
     ui::Button *back_, *forward_, *collapse_;
-    ui::Button* friends_;   // "Arkadaş etkinliği" (only with a Spotify session)
     ui::Button *min_, *max_, *close_;
     ui::Widget* account_;   // the source tag as the account menu's button (app/Accounts: AccountChip)
     ui::Widget* private_;   // "GİZLİ OTURUM" after it while a private session runs (app/PrivateSessionUi)
@@ -94,7 +92,6 @@ private:
     friend class NavBox;
     friend class NavGroup;
     friend class BottomNav;   // the phone's "Daha fazla" menu: the same pages
-    void setFolderOpen(const std::string& folderId, bool open);   // Settings::expandedFolders, then refresh()
     SidebarRow* rowAt(gfx::Point windowPos) const;
     std::vector<ui::Button*> navButtons() const;   // the page entries, top to bottom (Ayarlar last)
     std::vector<ui::Button*> groupButtons() const; // the pages "Daha fazla" folds (those available now)
@@ -103,15 +100,14 @@ private:
     void layoutNav(float rowH, float gap, float groupH);   // positions the entries in navBox_ (content space)
     float navContentHeight(float rowH, float gap, float groupH, float open) const;
 
-    ui::Button *home_, *search_, *library_, *downloads_, *local_, *radio_, *podcasts_, *audiobooks_, *releases_, *stats_,
-        *settings_, *newPlaylist_;   // releases_: "Yeni çıkanlar", only with a Spotify session
+    ui::Button *home_, *search_, *library_, *downloads_, *local_, *radio_, *podcasts_, *audiobooks_, *stats_,
+        *settings_, *newPlaylist_;
     ui::ScrollView* list_;
     ui::Column* listCol_;
-    std::vector<std::pair<SidebarRow*, Route>> items_;   // folders: {Library, "folder:<id>"}
+    std::vector<std::pair<SidebarRow*, Route>> items_;
     float listLabelY_ = 0;                               // the "Çalma listeleri" label (below the visible nav items)
     SidebarRow* dropRow_ = nullptr;                      // highlighted drop target
-    SidebarRow* restingFolder_ = nullptr;                // closed folder under a drag, since restingSince_
-    double restingSince_ = 0, lastScrollTick_ = 0;
+    double lastScrollTick_ = 0;
     std::vector<std::pair<ui::Button*, std::wstring>> navNames_;   // tooltips of the rail
     float rail_ = 0;           // collapse progress (setRailProgress)
     bool collapsed_ = false;   // setCollapsed
@@ -316,13 +312,10 @@ public:
     bool nowPlaying() const { return nowPlaying_; }
     void setQueueOpen(bool on);
     bool queueOpen() const { return queueOpen_; }
-    // The friend activity panel takes the queue's place: opening one closes the other.
-    void setFriendsOpen(bool on);
-    bool friendsOpen() const { return friendsOpen_; }
-    // "Birlikte dinle" takes the same slot (opening it closes the queue and the friend activity).
+    // "Birlikte dinle" takes the queue's place (opening one closes the other).
     void setJamOpen(bool on);
     bool jamOpen() const { return jamOpen_; }
-    void setConnect(bool on);                     // full-window Spotify connect overlay
+    void setConnect(bool on);                     // full-window welcome overlay (app/ConnectScreen)
     bool connectMode() const { return connectMode_; }
 
     // Sidebar width. Expanded it is Settings::sidebarWidth (200..420 DIPs, dragged at its right edge; the page keeps at
@@ -341,7 +334,6 @@ public:
     PlayerBar* playerBar() const { return playerBar_; }
     PageHost* pageHost() const { return pageHost_; }
     QueuePanel* queuePanel() const { return queue_; }
-    FriendPanel* friendPanel() const { return friends_; }
     JamPanel* jamPanel() const { return jam_; }
     NowPlayingView* nowPlayingView() const { return nowPlayingView_; }
 
@@ -352,7 +344,6 @@ private:
     Sidebar* sidebar_;
     PageHost* pageHost_;
     QueuePanel* queue_;
-    FriendPanel* friends_;
     JamPanel* jam_;
     PlayerBar* playerBar_;
     NowPlayingView* nowPlayingView_;
@@ -364,11 +355,11 @@ private:
     bool sideCollapsed_ = false;
     bool sideDevOverride_ = false;   // SHADETUBE_SIDEBAR_W: this run's width, never saved
     ui::Anim railAnim_;           // 0 = expanded .. 1 = rail
-    bool nowPlaying_ = false, queueOpen_ = false, friendsOpen_ = false, connectMode_ = false;
+    bool nowPlaying_ = false, queueOpen_ = false, connectMode_ = false;
     bool jamOpen_ = false;
     bool npActive_ = false;   // Now Playing holds its resources (activate() ran, deactivate() not yet)
     ui::Anim npAnim_;
-    // The side panels (queue, friend activity, "Birlikte dinle") open and close with the overlay family's motion: the
+    // The side panels (queue, "Birlikte dinle") open and close with the overlay family's motion: the
     // page takes its new width at once, the panel fades in sliding 16 DIP from the right (motion::medium, decelerate)
     // and a closed one fades out drifting 8 DIP right over the page (140 ms, accelerate); none with Hareketi azalt or
     // Windows' animation effects off (ui::overlay::duration).

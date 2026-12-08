@@ -1,6 +1,7 @@
-// Album / Liked Songs / playlist detail page (spec: Playlist detail + Track row + sticky header). Reads Spotify
-// when logged in (albums, playlists and Liked Songs, with progressive paging), YouTube Music for "ytm:" albums and
-// playlists (playlists paged the same way, read-only) and MusicBrainz / the local library otherwise (see Source.h).
+// Album / Liked Songs / playlist detail page (spec: Playlist detail + Track row + sticky header). Albums come from the
+// open catalog (YouTube Music for "ytm:" albums, MusicBrainz otherwise; see Source.h), YouTube Music playlists
+// ("ytm:playlist:") from YouTube Music (paged as the user scrolls, read-only), Liked Songs and the playlists from the
+// local library.
 #include "app/CollapsingHeader.h"
 #include "app/DownloadSync.h"
 #include "app/HomeCustomize.h"
@@ -11,7 +12,6 @@
 #include "app/PlaylistTransfer.h"
 #include "app/Radio.h"
 #include "app/SmartMix.h"
-#include "app/SmartOrder.h"
 #include "app/SmartReorder.h"
 #include "app/SmartShuffle.h"
 #include "app/Source.h"
@@ -21,7 +21,6 @@
 #include "gfx/ImageCache.h"
 #include "gfx/Theme.h"
 #include "musicbrainz/MusicBrainz.h"
-#include "spotify/Session.h"
 #include "ui/Popups.h"
 #include "ui/TextBox.h"
 #include "ui/Window.h"
@@ -30,7 +29,6 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
-#include <unordered_map>
 #include <unordered_set>
 
 namespace st::app {
@@ -45,58 +43,6 @@ namespace type = gfx::type;
 namespace {
 
 enum class Kind { Album, Liked, Playlist };
-
-// A new order of a Spotify playlist's rows (Akıllı sırala and its undo): from `from` (their uids as the playlist has
-// them) to `to` (the same uids), written as blocks of rows moved behind a row that stays (flow::movesFor), one request
-// after another. done(false) at the first refusal (the rows moved so far stay moved).
-struct SpotifyOrderWrite : std::enable_shared_from_this<SpotifyOrderWrite> {
-    std::string uri;
-    std::vector<std::string> uids;   // the rows as they were before the first move
-    std::vector<flow::Move> moves;
-    size_t next = 0;
-    std::function<void(bool)> done;
-
-    void step() {
-        auto* s = ctx().session;
-        if (next >= moves.size() || !s) {
-            done(next >= moves.size());
-            return;
-        }
-        const flow::Move& m = moves[next++];
-        std::vector<std::string> rows;
-        for (const int r : m.rows) rows.push_back(uids[static_cast<size_t>(r)]);
-        spotify::PlaylistPosition to;
-        if (m.after < 0) {
-            to.kind = spotify::PlaylistPosition::Kind::Top;
-        } else {
-            to.kind = spotify::PlaylistPosition::Kind::AfterUid;
-            to.uid = uids[static_cast<size_t>(m.after)];
-        }
-        s->moveInPlaylist(uri, std::move(rows), to, [self = shared_from_this()](bool ok) {
-            if (ok) self->step();
-            else self->done(false);
-        });
-    }
-};
-
-void writeSpotifyOrder(const std::string& uri, const std::vector<std::string>& from, const std::vector<std::string>& to,
-                       std::function<void(bool)> done) {
-    std::unordered_map<std::string, int> at;
-    for (size_t i = 0; i < from.size(); ++i) at.emplace(from[i], static_cast<int>(i));
-    std::vector<int> order;
-    for (const auto& u : to)
-        if (const auto it = at.find(u); it != at.end()) order.push_back(it->second);
-    if (from.empty() || order.size() != from.size() || at.size() != from.size()) {
-        done(false);
-        return;
-    }
-    auto w = std::make_shared<SpotifyOrderWrite>();
-    w->uri = uri;
-    w->uids = from;
-    w->moves = flow::movesFor(order);
-    w->done = std::move(done);
-    w->step();
-}
 
 struct Meta {
     std::wstring label;        // "ALBÜM · 1997"
@@ -336,11 +282,7 @@ class CollectionPage : public ScrollPage {
 public:
     CollectionPage(Kind kind, std::string id, bool autoplay) : kind_(kind), id_(std::move(id)), autoplay_(autoplay) {
         enableCollapse();   // the header collapses into a compact bar (app/CollapsingHeader)
-        // Spotify sources: any album/playlist whose id is a spotify: URI, and Liked Songs while logged in.
-        api_ = source::activeApi();
-        spotifyMode_ = api_ && ((kind_ == Kind::Liked) || (kind_ != Kind::Album && source::isSpotifyId(id_)) ||
-                                (kind_ == Kind::Album && source::isSpotifyId(id_)));
-        // A YouTube Music playlist: read-only, paged like a Spotify one (whatever the active catalog).
+        // A YouTube Music playlist: read-only, paged as the user scrolls (whatever the active catalog).
         ytmMode_ = kind_ == Kind::Playlist && source::isYtmId(id_);
         if (kind_ == Kind::Album) {
             showSkeleton(8);
@@ -348,12 +290,6 @@ public:
         } else if (ytmMode_) {
             showSkeleton(8);
             loadYtmPlaylist();
-        } else if (spotifyMode_) {
-            showSkeleton(8);
-            loadSpotifyCollection();
-            // Follow writes to this playlist (from its own menus, the sidebar or an "add to playlist" elsewhere).
-            if (kind_ == Kind::Playlist && ctx().session)
-                ctx().session->subscribePlaylistEdits(editLife_.ref(), [this](const spotify::PlaylistEdit& e) { onEdit(e); });
         } else {
             buildLocal();
             // Local collections follow library edits live (removals, renames, likes).
@@ -386,14 +322,18 @@ private:
 
     void loadAlbum() {
         const std::string id = id_;
-        spotify::Api* api = api_;
-        async(Priority::High, life_.ref(), [id, api] { return source::album(api, id); },
+        async(Priority::High, life_.ref(), [id] { return source::album(id); },
               [this](Result<Album> r) {
                   if (!r) {
                       showError(toWide(r.errorMessage()), [this] {
                           showSkeleton(8);
                           loadAlbum();
                       });
+                      return;
+                  }
+                  // Nothing at all: an old "spotify:album:" id (no catalog answers for it), or the catalog lost it.
+                  if (r->name.empty() && r->tracks.empty()) {
+                      showError(tr(L"İçerik bulunamadı. Silinmiş ya da gizli olabilir."), {});
                       return;
                   }
                   album_ = *r;
@@ -411,109 +351,6 @@ private:
                   build(m);
                   table_->setTracks(album_.tracks);
                   finishLoading();
-              });
-    }
-
-    // Spotify playlist / Liked Songs: first page (with header metadata), then progressive paging as the user
-    // scrolls. `uri_` is the playlist URI, or spotify:collection:tracks for Liked Songs.
-    void loadSpotifyCollection() {
-        uri_ = (kind_ == Kind::Liked) ? std::string(spotify::Api::kLikedSongsUri) : id_;
-        const std::string uri = uri_;
-        spotify::Api* api = api_;
-        const bool liked = kind_ == Kind::Liked;
-        const int gen = ++gen_;   // a reload supersedes pages still in flight
-        firstPending_ = true;
-        afterLoad_ = {};
-        struct First {
-            catalog::Playlist meta;
-            std::string owner;
-            catalog::Page<Track> page;
-        };
-        async(Priority::High, life_.ref(),
-              [api, uri, liked] {
-                  First f;
-                  f.page = api->playlistTracks(uri, 0, 100, {}, liked ? nullptr : &f.meta, liked ? nullptr : &f.owner);
-                  return f;
-              },
-              [this, liked, gen](Result<First> r) {
-                  if (gen != gen_) return;
-                  firstPending_ = false;
-                  if (!r) {
-                      showError(toWide(r.errorMessage()), [this] {
-                          showSkeleton(8);
-                          loadSpotifyCollection();
-                      });
-                      return;
-                  }
-                  Meta m;
-                  m.label = liked ? tr(L"ÇALMA LİSTESİ · SPOTIFY · BEĞENİLER")
-                                  : tr(L"ÇALMA LİSTESİ · SPOTIFY");
-                  if (liked) {
-                      const std::string& me = ctx().session->profile().name;
-                      m.title = tr(L"Beğenilen Şarkılar");
-                      m.owner = me.empty() ? std::wstring(tr(L"Sen")) : toWide(me);   // owner line: "you" (the user)
-                  } else {
-                      m.title = r->meta.name.empty() ? tr(L"Çalma listesi") : toWide(r->meta.name);
-                      m.description = toWide(r->meta.description);
-                      m.owner = toWide(r->owner);
-                      m.images = r->meta.images;
-                  }
-                  m.total = r->page.total;
-                  total_ = r->page.total;
-                  // Raw server rows consumed (episodes are skipped by the parser but still take an offset).
-                  loadedOffset_ = r->page.nextOffset >= 0 ? r->page.nextOffset : static_cast<int>(r->page.items.size());
-                  loading_ = false;
-                  // Edit rights come from the playlist itself (currentUserCapabilities), not from the library.
-                  editable_ = !liked && r->meta.editable;
-                  owned_ = !liked && r->meta.owned;
-                  build(m);
-                  if (editable_) table_->setPlaylistId(uri_);   // enables "Bu çalma listesinden kaldır"
-                  table_->setTracks(r->page.items);
-                  showEnhanced();
-                  table_->onNearEnd = [this] { loadMore(); };
-                  if (loadedOffset_ < total_) table_->setLoadingRows(std::min(8, total_ - loadedOffset_));
-                  empty_ = nullptr;
-                  if (total_ == 0 && (editable_ || liked)) addEmptyState();
-                  finishLoading();
-                  // A page with no tracks at all (only episodes) gives the table no rows to scroll near: keep paging.
-                  if (table_->tracks().empty() && loadedOffset_ < total_) loadMore();
-                  loadRest(false);   // a column sort kept for this list (build) covers every row
-              });
-    }
-
-    void loadMore() {
-        if (loading_ || loadedOffset_ >= total_) return;
-        loading_ = true;
-        const std::string uri = uri_;
-        const int offset = loadedOffset_;
-        spotify::Api* api = api_;
-        const int gen = gen_, pageGen = pageGen_;
-        async(Priority::Low, life_.ref(), [api, uri, offset] { return api->playlistTracks(uri, offset, 100, {}); },
-              [this, gen, pageGen, offset](Result<catalog::Page<Track>> r) {
-                  if (gen != gen_ || pageGen != pageGen_) return;   // the list was reloaded / edited meanwhile
-                  loading_ = false;
-                  if (!r) {
-                      if (afterLoad_ || sorted()) toast(tr(L"Listenin tamamı yüklenemedi"), true);
-                      afterLoad_ = {};
-                      return;
-                  }
-                  const int next = r->nextOffset >= 0 ? r->nextOffset : offset + static_cast<int>(r->items.size());
-                  loadedOffset_ = next > offset ? next : total_;   // no progress: stop (guards against a stuck tail)
-                  const bool none = r->items.empty();
-                  table_->appendTracks(std::move(r->items));
-                  table_->setLoadingRows(loadedOffset_ < total_ ? std::min(8, total_ - loadedOffset_) : 0);
-                  int64_t ms = 0;
-                  for (const auto& t : table_->tracks())
-                      if (!t.recommended) ms += t.durationMs;
-                  header_->setTotalMs(ms);
-                  scroll_->contentChanged();
-                  if (none && table_->tracks().empty() && loadedOffset_ < total_) loadMore();   // see the first page
-                  // Every row wanted (Akıllı sırala; a column sort, which covers the whole list): the next page, or
-                  // what waited for them.
-                  if (afterLoad_ || sorted()) {
-                      if (loadedOffset_ < total_) loadMore();
-                      else if (afterLoad_) std::exchange(afterLoad_, {})();
-                  }
               });
     }
 
@@ -767,7 +604,7 @@ private:
         auto* c = resetContent(28.f);
         header_ = c->add<DetailHeader>(kind_);
         header_->setMeta(m);
-        // Download sync: Liked Songs by the active source (Spotify's in Spotify mode), else the album / playlist id.
+        // Download sync: Liked Songs (the local ones), else the album / playlist id.
         sync::Target offline = kind_ == Kind::Liked ? sync::likedTarget() : sync::Target{};
         if (kind_ != Kind::Liked) {
             offline.kind = kind_ == Kind::Album ? sync::Kind::Album : sync::Kind::Playlist;
@@ -775,7 +612,7 @@ private:
             offline.name = toUtf8(m.title);
             offline.images = m.images;
         } else {
-            offline.id = spotifyMode_ ? sync::kSpotifyLikedId : sync::kLocalLikedId;
+            offline.id = sync::kLocalLikedId;
         }
         header_->offline_->setTarget(std::move(offline));
         TrackTable::Options opts;
@@ -788,12 +625,12 @@ private:
         // The list's column header docks under the collapsed header's bar.
         attachHeader(header_, table_, table_);
         header_->isPlaying = [this] { return isPlayingThis(); };
-        // A playlist the user may edit: drag its songs into a new order, Delete removes the selected ones (with undo);
-        // the owner (any local list) also edits its details from the cover / title.
-        if (kind_ == Kind::Playlist && !ytmMode_ && (!spotifyMode_ || editable_)) {
+        // A local playlist: drag its songs into a new order, Delete removes the selected ones (with undo), and its
+        // details are edited from the cover / title.
+        if (kind_ == Kind::Playlist && !ytmMode_) {
             table_->onReorder = [this](std::vector<int> rows, int before) { reorder(rows, before); };
             table_->onRemove = [this](const std::vector<Track>& rows) { removeRows(rows); };
-            table_->setReorderable(!moving_);
+            table_->setReorderable(true);
         }
         if (canEditDetails()) header_->onEditDetails = [this] { editDetails(); };
         if (kind_ != Kind::Album) {   // "Geliştir": the recommended rows' "+" / "×" and menu entries
@@ -874,7 +711,8 @@ private:
                                  ctx().player->enqueue(table_->displayedTracks());
                                  toast(tr(L"Sıraya eklendi"));
                              }});
-            // Spotify's radio of this album / playlist (Spotify ids only; Liked Songs and local lists have none).
+            // YouTube Music's radio of this album / playlist (app/Radio: ytm: ids only; Liked Songs, local lists and
+            // MusicBrainz albums have none).
             if (kind_ != Kind::Liked && radioAvailable() && !radioSeed(id_).empty()) {
                 const std::string seed = id_;
                 const std::wstring title = header_->meta().title;
@@ -893,7 +731,7 @@ private:
                                      toast(tr(L"Bağlantı kopyalandı"));
                                  }});
             }
-            if (kind_ == Kind::Playlist && (spotifyMode_ || ytmMode_)) {
+            if (ytmMode_) {
                 const std::wstring url = source::webLink("playlist", id_);
                 items.push_back({source::copyLinkLabel(id_), "link", L"", [url] {
                                      copyText(url);
@@ -908,7 +746,7 @@ private:
             {
                 using transfer::What;
                 const What what = kind_ == Kind::Album ? What::Album : kind_ == Kind::Liked ? What::Liked : What::Playlist;
-                const std::string lid = kind_ != Kind::Liked ? id_ : spotifyMode_ ? sync::kSpotifyLikedId : sync::kLocalLikedId;
+                const std::string lid = kind_ != Kind::Liked ? id_ : std::string(sync::kLocalLikedId);
                 items.push_back(transfer::exportMenuItem(what, lid, toUtf8(header_->meta().title)));
                 // Maksimum: which of the list's songs have YouTube Premium's audio (app/MaxCheck).
                 if (auto max = maxcheck::listMenuItem(what, lid, toUtf8(header_->meta().title))) items.push_back(std::move(*max));
@@ -920,18 +758,16 @@ private:
                 items.push_back(home::pinMenuItem(home::pinOf(kind, kind_ == Kind::Liked ? std::string() : id_, toUtf8(m.title),
                                                               m.images, kind_ == Kind::Album ? m.owner : std::wstring(tr(L"Çalma listesi")))));
             }
-            // Local playlists, and Spotify playlists the user may edit (details: owner only). Others: no edit actions.
-            const bool local = kind_ == Kind::Playlist && !spotifyMode_ && !ytmMode_;
-            const bool spotifyEdit = kind_ == Kind::Playlist && spotifyMode_ && editable_;
-            if (local || spotifyEdit) {
+            // A local playlist: its edit actions (a YouTube Music playlist has none).
+            if (kind_ == Kind::Playlist && !ytmMode_) {
                 const std::string id = id_;
                 const std::wstring title = header_->meta().title;
                 items.push_back(ui::MenuItem::sep());
-                if ((spotifyEdit ? total_ : static_cast<int>(ownTracks().size())) >= 2)
+                if (ownTracks().size() >= 2)
                     items.push_back({tr(L"Akıllı sırala…"), "sort", L"", [this] { smartReorder(); }});
                 if (canEditDetails()) items.push_back({tr(L"Ayrıntıları düzenle"), "edit", L"", [this] { editDetails(); }});
-                ui::MenuItem del{local || owned_ ? tr(L"Çalma listesini sil") : tr(L"Kitaplıktan kaldır"), "trash",
-                                 L"", [id, title] { confirmDeletePlaylist(id, title); }};
+                ui::MenuItem del{tr(L"Çalma listesini sil"), "trash", L"",
+                                 [id, title] { confirmDeletePlaylist(id, title); }};
                 del.destructive = true;
                 items.push_back(std::move(del));
             }
@@ -1000,83 +836,18 @@ private:
         loadRest(announce);
     }
 
-    // A column sort covers the whole list: a paged one (Spotify, YouTube Music) loads the pages it doesn't have yet, one
-    // after another (loadMore / loadMoreYtm go on while the sort is on); the sort takes each in as it lands.
+    // A column sort covers the whole list: a paged one (a YouTube Music playlist) loads the pages it doesn't have yet,
+    // one after another (loadMoreYtm goes on while the sort is on); the sort takes each in as it lands.
     void loadRest(bool announce) {
-        if (!sorted() || loading_) return;
-        const bool more = spotifyMode_ ? loadedOffset_ < total_ && !firstPending_
-                                       : ytmMode_ && !ytmPage_.continuation.empty();
-        if (!more) return;
+        if (!sorted() || loading_ || !ytmMode_ || ytmPage_.continuation.empty()) return;
         if (announce) toast(tr(L"Listenin tamamı yükleniyor…"));
-        if (spotifyMode_) loadMore();
-        else loadMoreYtm();
+        loadMoreYtm();
     }
 
-    // A successful write to this Spotify playlist (UI thread). Removals are applied in place (exact, no refetch);
-    // additions reload the first page (they land at the end); a rename only touches the header.
-    void onEdit(const spotify::PlaylistEdit& e) {
-        using K = spotify::PlaylistEdit::Kind;
-        if (e.uri != uri_ || !table_ || !header_) return;
-        if (e.kind == K::Removed) {
-            const std::unordered_set<std::string> gone(e.removedUids.begin(), e.removedUids.end());
-            std::vector<Track> tracks = table_->tracks();
-            const size_t before = tracks.size();
-            std::erase_if(tracks, [&](const Track& t) { return !t.uid.empty() && gone.contains(t.uid); });
-            const int removed = static_cast<int>(before - tracks.size());
-            if (removed == 0) return;
-            // A first page still loading may predate the removal: load it again rather than resurrect the rows.
-            if (firstPending_) {
-                pendingScroll_ = scroll_->scrollY();
-                loadSpotifyCollection();
-                return;
-            }
-            total_ = std::max(0, total_ - removed);
-            loadedOffset_ = std::max(0, loadedOffset_ - removed);   // the server's rows shifted up
-            if (loading_) {   // a page in flight was requested at the old offset: drop it, the table asks again
-                ++pageGen_;
-                loading_ = false;
-            }
-            table_->setTracks(std::move(tracks));
-            Meta m = header_->meta();
-            m.total = total_;
-            header_->setMeta(m);
-            int64_t ms = 0;
-            for (const auto& t : table_->tracks()) ms += t.durationMs;
-            header_->setTotalMs(ms);
-            if (table_->tracks().empty() && loadedOffset_ < total_) {
-                loadMore();   // every loaded row is gone: no row left to scroll near, fetch the rest now
-            } else if (total_ == 0 && !empty_) {
-                addEmptyState();
-            }
-            loadRest(false);   // a sorted list's paging goes on from the new offset (a dropped page included)
-            scroll_->contentChanged();
-        } else if (e.kind == K::Added) {
-            pendingScroll_ = scroll_->scrollY();   // contentReady() restores it after the rebuild
-            loadSpotifyCollection();
-        } else if (e.kind == K::Renamed) {
-            Meta m = header_->meta();
-            m.title = toWide(e.name);
-            header_->setMeta(m);
-            invalidate();
-        } else if (e.kind == K::Details) {
-            if (e.coverChanged) {   // the new picture's URL comes with the playlist itself
-                pendingScroll_ = scroll_->scrollY();
-                loadSpotifyCollection();
-                return;
-            }
-            Meta m = header_->meta();
-            if (!e.name.empty()) m.title = toWide(e.name);
-            if (e.description) m.description = toWide(*e.description);
-            header_->setMeta(m);
-            invalidate();
-        }
-        // Moved: this page moved its rows itself before the write.
-    }
+    // ---- Editing (a local playlist) -----------------------------------------------------------------------------
 
-    // ---- Editing (a playlist the user may edit) ---------------------------------------------------------------
-
-    // Name / description / cover: any local playlist, a Spotify playlist only when the user owns it.
-    bool canEditDetails() const { return kind_ == Kind::Playlist && !ytmMode_ && (!spotifyMode_ || owned_); }
+    // Name / description / cover: a local playlist (a YouTube Music one is read-only).
+    bool canEditDetails() const { return kind_ == Kind::Playlist && !ytmMode_; }
 
     void editDetails() {
         if (!header_) return;
@@ -1085,84 +856,31 @@ private:
     }
 
     // Rows dragged in front of row `before` (TrackTable::onReorder: custom order, no filter, no recommendations).
-    // The table moves them at once; a Spotify write that fails puts them back.
+    // The table moves them at once and the library stores the new order.
     void reorder(const std::vector<int>& rows, int before) {
-        if (!table_ || moving_) return;
+        if (!table_) return;
         std::vector<Track> previous = table_->tracks();
         const int n = static_cast<int>(previous.size());
         const auto order = pledit::moveOrder(n, rows, before);
         if (pledit::isIdentity(order)) return;
         std::vector<Track> next = pledit::applyOrder(previous, order);
         const auto moved = pledit::newPositions(order, rows);
-        if (!spotifyMode_) {
-            std::vector<std::string> ids;
-            ids.reserve(next.size());
-            for (const auto& t : next) ids.push_back(t.id);
-            table_->setTracks(std::move(next));
-            table_->selectRows(moved);
-            if (!ctx().library.reorderPlaylist(id_, ids)) {   // the list changed under us: show what is stored
-                toast(tr(L"Sıra değiştirilemedi"), true);
-                refreshLocal();
-            }
-            return;
-        }
-        // Spotify moves rows by uid, to a position relative to a row that stays.
-        auto* s = ctx().session;
-        const auto anchor = pledit::moveAnchor(n, rows, before);
-        std::vector<int> picked(rows.begin(), rows.end());
-        std::sort(picked.begin(), picked.end());
-        picked.erase(std::unique(picked.begin(), picked.end()), picked.end());
-        std::vector<std::string> uids;
-        for (int i : picked)
-            if (i >= 0 && i < n) uids.push_back(previous[static_cast<size_t>(i)].uid);
-        const bool known = std::none_of(uids.begin(), uids.end(), [](const std::string& u) { return u.empty(); });
-        if (!s || !known || anchor.kind == pledit::Anchor::Kind::None ||
-            previous[static_cast<size_t>(anchor.row)].uid.empty()) {
-            toast(tr(L"Sıra değiştirilemedi"), true);
-            return;
-        }
-        spotify::PlaylistPosition to;
-        to.kind = anchor.kind == pledit::Anchor::Kind::Before ? spotify::PlaylistPosition::Kind::BeforeUid
-                                                              : spotify::PlaylistPosition::Kind::AfterUid;
-        to.uid = previous[static_cast<size_t>(anchor.row)].uid;
+        std::vector<std::string> ids;
+        ids.reserve(next.size());
+        for (const auto& t : next) ids.push_back(t.id);
         table_->setTracks(std::move(next));
         table_->selectRows(moved);
-        if (loading_) {   // a page in flight was asked for in the old order: the table asks again
-            ++pageGen_;
-            loading_ = false;
+        if (!ctx().library.reorderPlaylist(id_, ids)) {   // the list changed under us: show what is stored
+            toast(tr(L"Sıra değiştirilemedi"), true);
+            refreshLocal();
         }
-        // One move at a time: the next one is computed from the order this one leaves.
-        moving_ = true;
-        table_->setReorderable(false);
-        s->moveInPlaylist(uri_, std::move(uids), to,
-                          [this, ref = editLife_.ref(), previous = std::move(previous), gen = gen_](bool ok) {
-                              if (ref.expired()) return;
-                              moving_ = false;
-                              if (table_) table_->setReorderable(true);
-                              if (ok) return;
-                              toast(tr(L"Yeni sıra Spotify'a kaydedilemedi"), true);
-                              if (!table_ || gen != gen_) return;   // reloaded meanwhile: already the server's order
-                              if (table_->tracks().size() == previous.size()) {
-                                  table_->setTracks(previous);
-                              } else {   // more rows came in since: take the server's order again
-                                  pendingScroll_ = scroll_->scrollY();
-                                  loadSpotifyCollection();
-                              }
-                          });
     }
 
-    // "Akıllı sırala" (app/SmartReorder): the dialog over the list's own rows; applying writes the new order (a local
-    // list at once; a Spotify one as moves of rows, after every page of it is loaded) and shows it in the list's own
-    // order (a column sort the table had is dropped). "Eski sıraya dön" writes the old order back, also after leaving
-    // the page.
+    // "Akıllı sırala" (app/SmartReorder): the dialog over the list's own rows; applying writes the new order to the
+    // local playlist and shows it in the list's own order (a column sort the table had is dropped). "Eski sıraya dön"
+    // writes the old order back, also after leaving the page.
     void smartReorder() {
-        if (!table_ || !header_ || moving_ || afterLoad_) return;
-        if (spotifyMode_ && loadedOffset_ < total_) {
-            toast(tr(L"Listenin tamamı yükleniyor…"));
-            afterLoad_ = [this] { smartReorder(); };
-            loadMore();
-            return;
-        }
+        if (!table_ || !header_) return;
         const std::vector<Track> own = ownTracks();
         if (own.size() < 2) return;
         smartreorder::Target t;
@@ -1173,139 +891,29 @@ private:
             table_->setSort(TrackTable::SortKey::None, false);
             onSort(false);
         };
-        if (!spotifyMode_) {
-            t.apply = [this, ref = editLife_.ref(), id = id_, own, showOwnOrder](const std::vector<int>& order,
-                                                                               std::function<void(bool)> done) {
-                std::vector<std::string> ids;
-                for (const int k : order) ids.push_back(own[static_cast<size_t>(k)].id);
-                const bool ok = ctx().library.reorderPlaylist(id, ids);   // the rows follow (refreshLocal)
-                if (ok && !ref.expired()) showOwnOrder();
-                done(ok);
-            };
-        } else {
-            std::vector<std::string> uids;
-            for (const auto& x : own) uids.push_back(x.uid);
-            if (std::any_of(uids.begin(), uids.end(), [](const std::string& u) { return u.empty(); })) {
-                toast(tr(L"Sıra değiştirilemedi"), true);
-                return;
-            }
-            // The order the playlist has as far as this knows (the last write's); empty after a failed one.
-            auto server = std::make_shared<std::vector<std::string>>(uids);
-            t.apply = [this, ref = editLife_.ref(), uri = uri_, own, uids, server, showOwnOrder](
-                          const std::vector<int>& order, std::function<void(bool)> done) {
-                std::vector<std::string> to;
-                std::vector<Track> rows;
-                for (const int k : order) {
-                    to.push_back(uids[static_cast<size_t>(k)]);
-                    rows.push_back(own[static_cast<size_t>(k)]);
-                }
-                if (server->empty() || (!ref.expired() && moving_)) {
-                    done(false);
-                    return;
-                }
-                // On the page (the same rows still): the new order shows at once, the writes follow.
-                const bool here = !ref.expired() && table_ && ownTracks().size() == rows.size();
-                if (here) {
-                    moving_ = true;
-                    table_->setReorderable(false);
-                    table_->setTracks(std::move(rows));
-                    applyEnhance();
-                    showOwnOrder();
-                    scroll_->contentChanged();
-                }
-                writeSpotifyOrder(uri, *server, to, [this, ref, server, to, here, done](bool ok) {
-                    if (ok) *server = to;
-                    else server->clear();
-                    if (!ref.expired()) {
-                        if (here) {
-                            moving_ = false;
-                            if (table_) table_->setReorderable(true);
-                        }
-                        if (!ok || !here) {   // what the playlist holds now
-                            pendingScroll_ = scroll_ ? scroll_->scrollY() : 0.f;
-                            loadSpotifyCollection();
-                        }
-                    }
-                    done(ok);
-                });
-            };
-        }
+        t.apply = [this, ref = editLife_.ref(), id = id_, own, showOwnOrder](const std::vector<int>& order,
+                                                                           std::function<void(bool)> done) {
+            std::vector<std::string> ids;
+            for (const int k : order) ids.push_back(own[static_cast<size_t>(k)].id);
+            const bool ok = ctx().library.reorderPlaylist(id, ids);   // the rows follow (refreshLocal)
+            if (ok && !ref.expired()) showOwnOrder();
+            done(ok);
+        };
         smartreorder::open(std::move(t));
     }
 
     // Delete key / "Bu çalma listesinden kaldır" on the list's own rows; the toast offers to put them back.
     void removeRows(const std::vector<Track>& rows) {
         if (!table_ || rows.empty()) return;
-        if (!spotifyMode_) {
-            std::vector<std::string> ids;
-            for (const auto& t : rows) ids.push_back(t.id);
-            auto removed = ctx().library.removeFromPlaylist(id_, ids);   // rebuilds this page (posted: safe)
-            if (removed.empty()) return;
-            const std::string id = id_;
-            ui::Toasts::show(ctx().window, i18n::plural(L"{} şarkı listeden kaldırıldı", static_cast<long long>(removed.size())),
-                             ui::ToastKind::Info, tr(L"Geri al"),
-                             [id, removed = std::move(removed)] { ctx().library.restoreToPlaylist(id, removed); });
-            return;
-        }
-        // Spotify removes rows by uid. Undo puts each run of removed rows back in front of the row that followed it
-        // (or after the one before it); the songs come back as new rows.
-        auto* s = ctx().session;
-        std::vector<Track> own;
-        for (const auto& t : table_->tracks())
-            if (!t.recommended) own.push_back(t);
-        std::unordered_set<std::string> gone;
-        for (const auto& t : rows)
-            if (!t.uid.empty()) gone.insert(t.uid);
-        std::vector<int> idx;
-        std::vector<std::string> uids;
-        for (size_t i = 0; i < own.size(); ++i)
-            if (!own[i].uid.empty() && gone.contains(own[i].uid)) {
-                idx.push_back(static_cast<int>(i));
-                uids.push_back(own[i].uid);
-            }
-        if (!s || uids.empty()) {
-            toast(tr(L"Çalma listesinden kaldırılamadı"), true);
-            return;
-        }
-        struct Undo {
-            std::vector<std::string> uris;
-            spotify::PlaylistPosition at;
-        };
-        std::vector<Undo> undo;
-        for (const auto& run : pledit::restoreRuns(static_cast<int>(own.size()), idx)) {
-            Undo u;
-            for (int i : run.rows)
-                if (own[static_cast<size_t>(i)].id.rfind("spotify:", 0) == 0) u.uris.push_back(own[static_cast<size_t>(i)].id);
-            using K = spotify::PlaylistPosition::Kind;
-            if (run.anchor.kind == pledit::Anchor::Kind::None) u.at.kind = K::Top;
-            else {
-                u.at.kind = run.anchor.kind == pledit::Anchor::Kind::Before ? K::BeforeUid : K::AfterUid;
-                u.at.uid = own[static_cast<size_t>(run.anchor.row)].uid;
-                if (u.at.uid.empty()) u.at.kind = K::Bottom;
-            }
-            if (!u.uris.empty()) undo.push_back(std::move(u));
-        }
-        const std::string uri = uri_;
-        const int n = static_cast<int>(uids.size());
-        s->removeFromPlaylist(uri, std::move(uids), [uri, n, undo = std::move(undo)](bool ok) {
-            if (!ok) {
-                toast(tr(L"Çalma listesinden kaldırılamadı"), true);
-                return;
-            }
-            const auto msg = i18n::plural(L"{} şarkı listeden kaldırıldı", static_cast<long long>(n));
-            if (undo.empty()) {
-                toast(msg);
-                return;
-            }
-            ui::Toasts::show(ctx().window, msg, ui::ToastKind::Info, tr(L"Geri al"), [uri, undo] {
-                auto* ss = ctx().session;
-                if (!ss || !source::loggedIn()) return;
-                for (const auto& u : undo)
-                    ss->insertIntoPlaylist(uri, u.uris, u.at, [](bool done) {
-                        if (!done) toast(tr(L"Şarkılar listeye geri eklenemedi"), true);
-                    });
-            });
-        });
+        std::vector<std::string> ids;
+        for (const auto& t : rows) ids.push_back(t.id);
+        auto removed = ctx().library.removeFromPlaylist(id_, ids);   // rebuilds this page (posted: safe)
+        if (removed.empty()) return;
+        const std::string id = id_;
+        ui::Toasts::show(ctx().window,
+                         i18n::plural(L"{} şarkı listeden kaldırıldı", static_cast<long long>(removed.size())),
+                         ui::ToastKind::Info, tr(L"Geri al"),
+                         [id, removed = std::move(removed)] { ctx().library.restoreToPlaylist(id, removed); });
     }
 
     Kind kind_;
@@ -1316,23 +924,13 @@ private:
     TrackTable* table_ = nullptr;
     ui::Widget* empty_ = nullptr;
     Lifetime libLife_;
-    // Spotify paging state (playlists / Liked Songs).
-    bool spotifyMode_ = false;
+    // YouTube Music paging state.
     bool ytmMode_ = false;          // a YouTube Music playlist (read-only)
     ytm::PlaylistPage ytmPage_;     // its header and the continuation of the next page
-    spotify::Api* api_ = nullptr;
-    std::string uri_;
     int total_ = 0;
-    int loadedOffset_ = 0;
     bool loading_ = false;
     int gen_ = 0;             // bumps on every (re)load of the first page
-    int pageGen_ = 0;         // bumps when rows are removed locally (a page in flight has a stale offset)
-    bool firstPending_ = false;   // a (re)load of the first page is in flight
-    bool editable_ = false;   // the user may add/remove items (owner or collaborator)
-    bool owned_ = false;      // the user owns it (details / delete)
-    bool moving_ = false;     // a reorder is being written to Spotify
-    std::function<void()> afterLoad_;   // waits for every page of the Spotify playlist (Akıllı sırala)
-    Lifetime editLife_;
+    Lifetime editLife_;       // Akıllı sırala's writes, which may land after the page is gone
     // "Geliştir".
     std::vector<Track> recs_;     // this list's recommendations (shown while it is on)
     bool enhanceLoading_ = false;

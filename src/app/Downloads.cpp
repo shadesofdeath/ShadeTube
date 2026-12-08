@@ -1,12 +1,10 @@
 #include "app/Downloads.h"
 
 #include "app/AppContext.h"
-#include "app/Bpm.h"
 #include "app/InternetRadio.h"
 #include "app/LyricsService.h"
 #include "app/SponsorBlock.h"
 #include "audio/Downloader.h"
-#include "audio/KeyNotation.h"
 #include "catalog/TrackKind.h"
 #include "core/FileName.h"
 #include "core/Http.h"
@@ -46,31 +44,20 @@ std::filesystem::path downloadsFile() { return paths::appData() / L"downloads.js
 
 constexpr size_t kNameChars = 80;   // per path part (artist, album, title)
 
-// SponsorBlock segments of the matched video to cut out of the MP3 (worker thread; blocking, k-anonymity
-// hash-prefix lookup only). Never throws: a failed lookup just means an untrimmed download, unless the song cache kept
-// the video's segments (a song played before, downloaded offline).
-std::vector<std::pair<int64_t, int64_t>> sponsorCuts(const youtube::Match& m, const player::AudioCache* cache) {
-    std::vector<std::pair<int64_t, int64_t>> cuts;
-    if (m.videoId.empty()) return cuts;
-    const auto categories = SponsorBlock::defaultCategories();
-    std::vector<SponsorBlock::Segment> raw;
+// The SponsorBlock segments of the video a download comes from, kept with its record (worker thread; blocking,
+// k-anonymity hash-prefix lookup only): playing the file skips the same parts and keeps the lyrics in time, also
+// offline. The song cache's copy comes first (no request). Never throws: no segments is not a failed download.
+std::optional<std::string> sponsorJson(const std::string& videoId, const std::string& key, const player::AudioCache* cache) {
+    if (videoId.empty()) return std::nullopt;
+    if (auto stored = cache ? cache->sponsor(videoId, key) : std::nullopt) return stored;
     try {
-        raw = SponsorBlock::fetchSegments(m.videoId, categories, /*hashPrefix=*/true);
+        return SponsorBlock::segmentsToJson(SponsorBlock::fetchSegments(videoId, SponsorBlock::defaultCategories(), /*hashPrefix=*/true));
     } catch (const std::exception& e) {
-        const auto stored = cache ? cache->sponsor(m.videoId, SponsorBlock::categoriesKey(categories)) : std::nullopt;
-        if (!stored) {
-            ST_LOG_WARN("downloads", "sponsorblock lookup failed, downloading untrimmed: {}", e.what());
-            return cuts;
-        }
-        ST_LOG_WARN("downloads", "sponsorblock lookup failed ({}): using the segments the song cache kept", e.what());
-        raw = SponsorBlock::segmentsFromJson(*stored);
+        ST_LOG_WARN("downloads", "sponsorblock lookup failed: {}", e.what());
     } catch (...) {
-        ST_LOG_WARN("downloads", "sponsorblock lookup failed, downloading untrimmed");
-        return cuts;
+        ST_LOG_WARN("downloads", "sponsorblock lookup failed");
     }
-    for (const auto& seg : SponsorBlock::normalize(std::move(raw), int64_t{m.durationSec} * 1000)) cuts.emplace_back(seg.startMs, seg.endMs);
-    ST_LOG_INFO("downloads", "sponsorblock: {} segment(s) to cut from {}", cuts.size(), m.videoId);
-    return cuts;
+    return std::nullopt;
 }
 
 // The song cache's copy of the stream this download would fetch (the track's known video in the format the download's
@@ -79,8 +66,7 @@ struct CachedSource {
     youtube::Resolved resolved;
     std::wstring path;
 };
-std::optional<CachedSource> cachedForDownload(youtube::MatchService& matcher, player::AudioCache* cache, const Track& t, bool mp3,
-                                              bool lowQ) {
+std::optional<CachedSource> cachedForDownload(youtube::MatchService& matcher, player::AudioCache* cache, const Track& t, bool lowQ) {
     if (!cache) return std::nullopt;
     if (matcher.keptMatchStale(t)) return std::nullopt;   // not the remix it names: resolve() looks again
     std::optional<youtube::Match> m = matcher.cachedMatch(t.id);
@@ -92,21 +78,20 @@ std::optional<CachedSource> cachedForDownload(youtube::MatchService& matcher, pl
         m->manual = true;
     }
     if (!m) return std::nullopt;
-    auto hit = cache->find(m->videoId, player::AudioCache::profile(/*allowWebm=*/mp3, lowQ), {});
-    if (!hit || (!mp3 && hit->song.mimeType != "audio/mp4")) return std::nullopt;
-    ST_LOG_INFO("downloads", "\"{}\" converted from the song cache ({})", t.name, hit->song.key);
+    auto hit = cache->find(m->videoId, player::AudioCache::profile(/*allowWebm=*/false, lowQ), {});
+    if (!hit || hit->song.mimeType != "audio/mp4") return std::nullopt;
+    ST_LOG_INFO("downloads", "\"{}\" taken from the song cache ({})", t.name, hit->song.key);
     return CachedSource{{*m, hit->song.stream()}, std::move(hit->path)};
 }
 } // namespace
 
-std::wstring downloadTargetPath(const Track& t, bool mp3) {
-    const auto& s = Settings::get();
-    std::filesystem::path base = s.downloadsDir.empty() ? paths::downloadsDir() : std::filesystem::path(toWide(s.downloadsDir));
+std::wstring downloadTargetPath(const Track& t) {
+    const std::filesystem::path base = paths::downloadsDir();
     const std::wstring artist = sanitizeFileName(t.artists.empty() ? std::string_view("Bilinmeyen Sanatçı") : t.artists[0].name, kNameChars);
     const std::wstring title = sanitizeFileName(t.name.empty() ? t.id : t.name, kNameChars);
     std::filesystem::path dir = base / artist;
     if (!t.album.name.empty()) dir /= sanitizeFileName(t.album.name, kNameChars);
-    return (dir / (title + (mp3 ? L".mp3" : L".m4a"))).wstring();
+    return (dir / (title + L".m4a")).wstring();
 }
 
 std::wstring cutSummary(int segments, int64_t ms) {
@@ -281,6 +266,9 @@ void DownloadManager::redownload(const std::string& id) {
     it->progress = 0;
     it->cutSegments = 0;
     it->cutMs = 0;
+    it->videoId.clear();
+    it->sponsorKey.clear();
+    it->sponsorJson.clear();
     it->error.clear();
     fresh_.insert(id);
     touch();
@@ -297,8 +285,6 @@ void DownloadManager::startNext() {
     if (quitting_ || !activeId_.empty()) return;   // one at a time
     auto* matcher = ctx().matcher;
     if (!matcher) return;
-    const int kbps = Settings::get().downloadMp3Kbps;
-    const bool mp3 = kbps > 0;
     DownloadItem* job = nullptr;
     bool shared = false;
     const bool syncOk = !syncAllowed || syncAllowed();   // sync downloads wait while sync is paused / on a metered net
@@ -306,7 +292,7 @@ void DownloadManager::startNext() {
         if (it.state != DlState::Queued || (!syncOk && it.synced)) continue;
         // Another catalog's copy of the song already downloaded its file (the same Artist \ Album \ Title): this
         // record takes that file instead of downloading it again over the one the other plays.
-        const std::wstring target = downloadTargetPath(it.track, mp3);
+        const std::wstring target = downloadTargetPath(it.track);
         if (const auto* other = fresh_.contains(it.track.id) ? nullptr : dlrec::doneWithFile(items_, target, it.track.id)) {
             std::error_code ec;
             if (std::filesystem::exists(target, ec)) {
@@ -316,6 +302,9 @@ void DownloadManager::startNext() {
                 it.sizeBytes = other->sizeBytes;
                 it.cutSegments = other->cutSegments;
                 it.cutMs = other->cutMs;
+                it.videoId = other->videoId;
+                it.sponsorKey = other->sponsorKey;
+                it.sponsorJson = other->sponsorJson;
                 it.progress = 1.f;
                 it.error.clear();
                 shared = true;
@@ -341,38 +330,35 @@ void DownloadManager::startNext() {
     const Track track = job->track;
     const std::string trackId = track.id;
     auto* cache = ctx().audioCache;
-    const bool trim = mp3 && Settings::get().sponsorBlockEnabled;   // passthrough can't be cut (no re-encode)
+    const std::string sponsorKey =
+        Settings::get().sponsorBlockEnabled ? SponsorBlock::categoriesKey(SponsorBlock::defaultCategories()) : std::string();
     const bool lowQ = Settings::get().quality == AudioQuality::Normal;
-    const std::wstring target = downloadTargetPath(track, mp3);
+    const std::wstring target = downloadTargetPath(track);
     auto cancel = cancelFlag_;
     const auto ct = cts_->token();
     const auto lyricsQuery = downloadLyricsQuery(track);   // nullopt: lyrics in downloads are off
-    const int musicalKey = bpm::music(track).key;           // into TKEY when known (app/Bpm)
-    const std::string keyTag = musicalKey >= 0 ? audio::key::name(musicalKey) : std::string();
 
     struct Out {
         audio::DownloadStatus status = audio::DownloadStatus::NetworkError;
         std::wstring path;
         int64_t size = 0;
         std::string error;
-        int cutSegments = 0;
-        int64_t cutMs = 0;
+        std::string videoId, sponsorJson;
     };
 
     async(
         Priority::Low, life_.ref(),
-        // `matcher` and `cache` belong to App: at exit shutdown() cancels this (the flag stops the transcode, the token
-        // the requests) and App waits for the pool before it frees them.
-        [matcher, cache, track, kbps, mp3, trim, lowQ, target, cancel, ct, trackId, lyricsQuery, keyTag]() -> Out {
+        // `matcher` and `cache` belong to App: at exit shutdown() cancels this (the flag stops the copy, the token the
+        // requests) and App waits for the pool before it frees them.
+        [matcher, cache, track, sponsorKey, lowQ, target, cancel, ct, trackId, lyricsQuery]() -> Out {
             Out o;
             o.path = target;
             try {
                 std::error_code ec;
                 std::filesystem::create_directories(std::filesystem::path(target).parent_path(), ec);
-                // A song the song cache holds in the format this download would pick is converted from that file (no
-                // stream request, also offline). Passthrough keeps only an MP4 as .m4a.
-                const auto cached = cachedForDownload(*matcher, cache, track, mp3, lowQ);
-                const auto resolved = cached ? cached->resolved : matcher->resolve(track, /*allowWebm=*/mp3, lowQ, ct);
+                // A song the song cache holds as MP4 audio is copied from that file (no stream request, also offline).
+                const auto cached = cachedForDownload(*matcher, cache, track, lowQ);
+                const auto resolved = cached ? cached->resolved : matcher->resolve(track, /*allowWebm=*/false, lowQ, ct);
 
                 audio::DownloadRequest req;
                 req.url = resolved.stream.url;
@@ -380,25 +366,8 @@ void DownloadManager::startNext() {
                 req.mimeType = resolved.stream.mimeType;
                 req.contentLength = resolved.stream.contentLength;
                 req.outPath = target;
-                req.mp3Kbps = kbps;
-                // YouTube's loudness (vs. -14 LUFS) as a ReplayGain 2 track gain (to -18 LUFS).
-                if (resolved.stream.loudnessDb) req.replayGainDb = static_cast<float>(-4.0 - *resolved.stream.loudnessDb);
-                if (trim && !cancel->load()) req.cutMs = sponsorCuts(resolved.match, cache);
-                req.title = track.name;
-                req.artist = track.artistLine();
-                req.album = track.album.name;
-                req.year = track.album.name.empty() ? std::string{} : std::string{};
-                req.key = keyTag;
-                if (const auto* img = cancel->load() ? nullptr : pickImage(track.album.images, 300)) {
-                    try {
-                        const auto resp = http::get(img->url, {}, ct);
-                        if (resp.isSuccessStatusCode() && !resp.body.empty())
-                            req.coverJpeg.assign(resp.body.begin(), resp.body.end());
-                    } catch (...) {
-                    }
-                }
-                // Lyrics: into the MP3's tag (USLT / SYLT) and, once the file exists, a synced .lrc next to it.
-                const auto lyr = cancel->load() ? std::nullopt : addDownloadLyrics(req, lyricsQuery);
+                // Synced lyrics: a .lrc next to the file once it exists (offline lyrics).
+                const auto lyr = cancel->load() ? std::nullopt : fetchDownloadLyrics(lyricsQuery);
                 auto progressCb = [trackId](float f) {
                     Dispatcher::post([trackId, f] {
                         auto& dm = ctx().downloads;
@@ -406,13 +375,13 @@ void DownloadManager::startNext() {
                         dm.reportProgress(trackId, f);
                     });
                 };
-                audio::DownloadStats stats;
-                o.status = audio::downloadTrack(req, progressCb, *cancel, &stats);
+                o.status = audio::downloadTrack(req, progressCb, *cancel);
                 if (o.status == audio::DownloadStatus::Ok) {
                     std::error_code ec2;
                     o.size = static_cast<int64_t>(std::filesystem::file_size(target, ec2));
-                    o.cutSegments = stats.segmentsCut;
-                    o.cutMs = stats.cutMs;
+                    o.videoId = resolved.match.videoId;
+                    if (!sponsorKey.empty() && !cancel->load())
+                        if (auto json = sponsorJson(o.videoId, sponsorKey, cache)) o.sponsorJson = std::move(*json);
                     if (lyr) writeLyricsSidecar(target, *lyr, track);
                     // The download plays from now on (Player::localFileFor): the song is never kept twice.
                     if (cache) cache->removeVideo(resolved.match.videoId);
@@ -423,7 +392,7 @@ void DownloadManager::startNext() {
             }
             return o;
         },
-        [this, trackId, cancel](Result<Out> r) {
+        [this, trackId, cancel, sponsorKey](Result<Out> r) {
             if (quitting_) return;   // stopped by the exit: stays queued
             activeId_.clear();
             cancelFlag_.reset();
@@ -445,11 +414,11 @@ void DownloadManager::startNext() {
                     it->filePath = toUtf8(r->path);
                     it->sizeBytes = r->size;
                     it->progress = 1.f;
-                    it->cutSegments = r->cutSegments;
-                    it->cutMs = r->cutMs;
-                    if (r->cutSegments > 0)
-                        toast(i18n::format(tr(L"\"{}\" indirildi · {}"),
-                                           {toWide(it->track.name), cutSummary(r->cutSegments, r->cutMs)}));
+                    it->cutSegments = 0;
+                    it->cutMs = 0;
+                    it->videoId = r->videoId;
+                    it->sponsorKey = r->sponsorJson.empty() ? std::string() : sponsorKey;
+                    it->sponsorJson = r->sponsorJson;
                 } else {
                     it->state = DlState::Failed;
                     it->error = r ? (r->error.empty() ? audio::toString(r->status) : r->error) : "hata";

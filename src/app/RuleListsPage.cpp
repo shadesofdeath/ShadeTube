@@ -15,7 +15,6 @@
 #include "app/RuleSources.h"
 #include "audio/KeyNotation.h"
 #include "app/SettingsWidgets.h"
-#include "app/Source.h"
 #include "app/SystemOpen.h"
 #include "core/Dispatcher.h"
 #include "core/I18n.h"
@@ -24,8 +23,6 @@
 #include "core/Utf.h"
 #include "gfx/Theme.h"
 #include "player/Player.h"
-#include "spotify/Session.h"
-#include "spotify/SpotifyApi.h"
 #include "ui/Popups.h"
 #include "ui/TextBox.h"
 #include "ui/Window.h"
@@ -380,7 +377,7 @@ json listsJson() {
 }
 
 // The lists, written by core/SafeFile (flushed .tmp + rename, the previous file kept as .old). The ticket keeps a
-// worker's save from landing after a newer one (the exit's or an account switch's, written right away).
+// worker's save from landing after a newer one (the exit's, written right away).
 void saveNow(bool now = false) {
     auto& s = state();
     s.dirty = false;
@@ -471,12 +468,6 @@ uint64_t tracksFp(const std::vector<Track>& tracks, std::string_view name = {}) 
     return fnvPod(h, tracks.size());
 }
 
-uint64_t idsFp(const std::unordered_set<std::string>& ids) {
-    uint64_t x = 0;
-    for (const auto& id : ids) x ^= fnv(kFnv, id) * 0x9E3779B97F4A7C15ull;
-    return fnvPod(x, ids.size());
-}
-
 std::vector<PlayStats> aggregate(const ListenStats& st) {
     const auto& tracks = st.tracks();
     std::vector<PlayStats> out(tracks.size());
@@ -541,8 +532,6 @@ void startJob() {
     if (((deps & DepPlays) || (src & History)) && !listenStats().loaded()) return;
     if ((src & LocalFiles) && !LocalLibrary::get().loaded()) return;
     if ((deps & DepBpm) && !bpm::loaded()) return;
-    if (source::loggedIn() && ctx().session && !ctx().session->library().loaded) return;
-    const bool in = source::loggedIn() && ctx().session;
     std::unordered_set<std::string> desired;
     // A local collection: copied into a slice only when its fingerprint changed.
     auto offer = [&](const std::string& id, Source kind, const std::string& name, const std::vector<Track>& tracks) {
@@ -557,12 +546,12 @@ void startJob() {
         j.slices.push_back(std::move(sl));
     };
     auto& lib = ctx().library;
-    if ((src & Liked) && !in) offer("liked", Liked, {}, lib.liked());
-    if ((src & Playlists) && !in)
+    if (src & Liked) offer("liked", Liked, {}, lib.liked());
+    if (src & Playlists)
         for (const auto& p : lib.playlists())
             if (const auto* tracks = lib.playlistTracks(p.id)) offer("playlist:" + p.id, Playlists, p.name, *tracks);
-    for (const auto& c : rulesrc::collections()) {
-        const std::string id = c.kind == Liked ? std::string("liked") : c.kind == Playlists ? "playlist:" + c.id : "album:" + c.id;
+    for (const auto& c : rulesrc::collections()) {   // the saved albums' cached track lists
+        const std::string id = "album:" + c.id;
         desired.insert(id);
         const uint64_t fp = fnvPod(fnvPod(fnv(kFnv, c.name), c.fetchedAt), c.count);
         auto& cur = s.sent[id];
@@ -638,18 +627,12 @@ void startJob() {
     // Liked ids (fingerprinted in place, copied only when they changed), BPMs.
     {
         uint64_t fp = 0;
-        if (in) {
-            fp = idsFp(ctx().session->library().likedIds);
-        } else {
-            for (const auto& t : lib.liked()) fp ^= fnv(kFnv, t.id) * 0x9E3779B97F4A7C15ull;
-            fp = fnvPod(fp, lib.liked().size());
-        }
+        for (const auto& t : lib.liked()) fp ^= fnv(kFnv, t.id) * 0x9E3779B97F4A7C15ull;
+        fp = fnvPod(fp, lib.liked().size());
         if (fp != s.sentLikedFp) {
             s.sentLikedFp = fp;
             std::unordered_set<std::string> liked;
-            if (in) liked = ctx().session->library().likedIds;
-            else
-                for (const auto& t : lib.liked()) liked.insert(t.id);
+            for (const auto& t : lib.liked()) liked.insert(t.id);
             j.liked = std::move(liked);
         }
     }
@@ -1068,7 +1051,6 @@ void init() {
     load();
     auto& subs = s.subs;
     ctx().library.subscribe(subs.ref(), [] { kick(); });
-    if (ctx().session) ctx().session->subscribe(subs.ref(), [] { kick(); });
     LocalLibrary::get().subscribe(subs.ref(), [] {
         if (LocalLibrary::get().generation() != state().sentLocalGen) kick();
     });
@@ -1081,17 +1063,6 @@ void init() {
     ctx().persistHooks.push_back([] {
         if (state().dirty) saveNow(/*now=*/true);
     });
-    ctx().accountLeaveHooks.push_back([] {
-        auto& st = state();
-        if (st.dirty) saveNow(/*now=*/true);
-        st.life.renew();
-        st.running = false;
-        st.lists.clear();
-        st.loaded = false;
-        release();
-        notify();
-    });
-    ctx().accountEnterHooks.push_back([] { load(); });
 }
 
 const std::vector<List>& lists() { return state().lists; }
@@ -1481,15 +1452,10 @@ constexpr Field kFieldMenu[] = {Field::Title,     Field::Artist,     Field::Albu
                                 Field::Added,     Field::LikedAt,    Field::Liked,      Field::Downloaded, Field::LocalFile,
                                 Field::Explicit,  Field::Playlist,   Field::Catalog,    Field::Key,      Field::Genre};
 
-// The playlists a rule can name (what the sidebar lists): Spotify's while signed in, else the local ones.
+// The playlists a rule can name (what the sidebar lists): the local ones.
 std::vector<std::pair<std::string, std::wstring>> playlistChoices() {
     std::vector<std::pair<std::string, std::wstring>> out;
-    if (source::loggedIn() && ctx().session) {
-        for (const auto& p : ctx().session->library().playlists)
-            if (p.id != spotify::Api::kLikedSongsUri) out.emplace_back(p.id, toWide(p.name));
-    } else {
-        for (const auto& p : ctx().library.playlists()) out.emplace_back(p.id, toWide(p.name));
-    }
+    for (const auto& p : ctx().library.playlists()) out.emplace_back(p.id, toWide(p.name));
     return out;
 }
 
@@ -1650,7 +1616,7 @@ private:
                                     rule_.text.clear();
                                     rule_.a = rule_.b = 0;
                                 }
-                                if (f == Field::Catalog && !catalogFromName(rule_.text)) rule_.text = "spotify";
+                                if (f == Field::Catalog && !catalogFromName(rule_.text)) rule_.text = "youtube";
                                 if (f == Field::Playlist && typeOf(f) != Type::Set) rule_.text.clear();
                                 notify(true);
                             }};

@@ -2,16 +2,14 @@
 // Bağlantılar › YouTube Music, under the listening history's.
 //
 // Wiring: the session is YouTube Music history's (app/YtmHistory: its cookies and account, its refusals); nothing goes
-// out in a private session; a pass lists Beğenilen Şarkılar (Spotify's while logged in, else the local ones) and the
-// picked playlists, and finds each song's YouTube video through the matcher (youtube/MatchService::findMatch: the kept
-// match, the song's own video, else a search). Library changes start a pass 30 s later, a corrected match
-// ("Yanlış eşleşme?") 3 s later. The preview opens when the user started the pass, else a toast offers it.
-#include "app/Accounts.h"
+// out in a private session; a pass lists Beğenilen Şarkılar and the picked playlists (the local library's), and finds
+// each song's YouTube video through the matcher (youtube/MatchService::findMatch: the kept match, the song's own video,
+// else a search). Library changes start a pass 30 s later, a corrected match ("Yanlış eşleşme?") 3 s later. The
+// preview opens when the user started the pass, else a toast offers it.
 #include "app/AppContext.h"
 #include "app/InternetRadio.h"
 #include "app/PrivateSession.h"
 #include "app/SettingsWidgets.h"
-#include "app/Source.h"
 #include "app/YtmHistory.h"
 #include "app/YtmSync.h"
 #include "catalog/TrackKind.h"
@@ -21,8 +19,6 @@
 #include "core/I18n.h"
 #include "core/Log.h"
 #include "core/Utf.h"
-#include "spotify/Session.h"
-#include "spotify/SpotifyApi.h"
 #include "ui/Popups.h"
 #include "ui/Window.h"
 #include "youtube/MatchService.h"
@@ -58,10 +54,9 @@ constexpr int kMaxLookupFailures = 5;           // searches failing in a row: th
 struct State {
     std::unique_ptr<YtmSync> sync;
     Lifetime life;
-    std::shared_ptr<CTS> cts = std::make_shared<CTS>();   // the listing / matching on its way (exit, account switch)
+    std::shared_ptr<CTS> cts = std::make_shared<CTS>();   // the matching on its way (exit)
     uint64_t fingerprint = 0;                             // the synced collections when last looked at
     std::unordered_map<std::string, int64_t> noMatch;     // track id -> when the matcher found nothing
-    bool spotifyIn = false;                               // logged in to Spotify when the session last notified
     int toastedSongs = -1;                                // the confirmation toast: not again for the same plan
     int64_t toastedAt = 0;
 };
@@ -84,11 +79,10 @@ bool demo() {
 
 // A collection to sync, taken on the UI thread.
 struct Source {
-    std::string key;          // "local", "spotify:user:<name>" (Beğenilen Şarkılar) or the playlist's id
+    std::string key;          // ytms::kLocalLiked (Beğenilen Şarkılar) or the playlist's id
     std::string name;
     bool liked = false;
-    bool listed = true;       // false: not listable now (logged out, another Spotify account's, a deleted list)
-    std::string spotifyUri;   // listed on the worker; "" = `tracks` already holds it
+    bool listed = true;       // false: not listable now (a deleted list)
     std::vector<catalog::Track> tracks;
 };
 
@@ -103,27 +97,6 @@ void pauseFor(std::chrono::milliseconds ms, const CT& ct) {
     ct.throwIfCancellationRequested();
 }
 
-// Worker: every page of a Spotify playlist / Liked Songs (a short pause between pages). `complete`: all its rows came.
-std::vector<catalog::Track> listSpotify(spotify::Api* api, const std::string& uri, const CT& ct, bool& complete) {
-    std::vector<catalog::Track> out;
-    complete = false;
-    int offset = 0;
-    for (int page = 0; page < 200; ++page) {   // at most 20 000 rows
-        ct.throwIfCancellationRequested();
-        auto p = api->playlistTracks(uri, offset, 100, ct);
-        const int next = p.nextOffset >= 0 ? p.nextOffset : offset + static_cast<int>(p.items.size());
-        for (auto& t : p.items) out.push_back(std::move(t));
-        if (next >= p.total) {
-            complete = true;
-            break;
-        }
-        if (next <= offset) break;
-        offset = next;
-        pauseFor(std::chrono::milliseconds(300), ct);
-    }
-    return out;
-}
-
 bool ownVideo(const catalog::Track& t) {
     return !t.videoId.empty() || (t.id.size() == 14 && t.id.rfind("yt:", 0) == 0);
 }
@@ -133,32 +106,11 @@ bool notASong(const catalog::Track& t) {
     return t.id.empty() || t.id.rfind("local:", 0) == 0 || catalog::isPodcastId(t.id) || radio::isStationId(t.id);
 }
 
-// Worker: the collections listed, each song matched once.
-Collected collectWork(std::vector<Source> sources, spotify::Api* api, youtube::MatchService* matcher,
+// Worker: each song of the collections matched once.
+Collected collectWork(std::vector<Source> sources, youtube::MatchService* matcher,
                       const std::unordered_set<std::string>& skip, const CT& ct,
                       const std::function<void(int, int)>& progress) {
     Collected out;
-    std::unordered_map<std::string, bool> incomplete;   // a Spotify listing that stopped short
-    bool listedOne = false;
-    for (auto& s : sources) {
-        if (s.spotifyUri.empty() || !s.listed) continue;
-        if (!api) {
-            s.listed = false;
-            continue;
-        }
-        try {
-            if (listedOne) pauseFor(std::chrono::milliseconds(1000), ct);
-            listedOne = true;
-            bool complete = false;
-            s.tracks = listSpotify(api, s.spotifyUri, ct, complete);
-            if (!complete) incomplete[s.key] = true;
-        } catch (...) {
-            if (ct.isCancellationRequested()) throw;
-            s.listed = false;   // nothing about it this pass: no removals from a list that could not be read
-            ST_LOG_WARN(kTag, "a Spotify collection could not be listed");
-        }
-    }
-
     enum class Got { Video, None, Unsettled };
     std::unordered_map<std::string, std::pair<Got, std::string>> found;   // track id -> (outcome, video)
     std::vector<const catalog::Track*> order;
@@ -212,7 +164,7 @@ Collected collectWork(std::vector<Source> sources, spotify::Api* api, youtube::M
         w.key = s.key;
         w.name = s.name;
         w.listed = s.listed;
-        w.complete = s.listed && !incomplete.contains(s.key);
+        w.complete = s.listed;
         std::unordered_set<std::string> seen;
         for (const auto& t : s.tracks) {
             const auto it = found.find(t.id);
@@ -235,49 +187,25 @@ Collected collectWork(std::vector<Source> sources, spotify::Api* api, youtube::M
     return out;
 }
 
-const catalog::Playlist* spotifyPlaylist(const std::string& id) {
-    auto* sess = ctx().session;
-    if (!sess || !source::loggedIn()) return nullptr;
-    for (const auto& p : sess->library().playlists)
-        if (p.id == id) return &p;
-    return nullptr;
-}
-
 // UI thread: what the engine asks for at the start of a pass.
 void collect(YtmSync::CollectDone done, YtmSync::Progress progress) {
     auto& st = g();
-    auto* sess = ctx().session;
     auto* matcher = ctx().matcher;
-    // Which liked songs are the user's is known once Spotify answered (the session subscription starts a pass then).
-    if (!st.sync || !matcher || (sess && sess->state() == spotify::SessionState::Connecting)) return done(std::nullopt);
-    const bool spotifyIn = source::loggedIn();
-    const std::string user = accounts::currentUser();
+    if (!st.sync || !matcher) return done(std::nullopt);
     auto& lib = ctx().library;
     std::vector<Source> sources;
     if (st.sync->likedOn()) {
         Source s;
         s.liked = true;
-        if (spotifyIn) {
-            s.key = user;
-            s.spotifyUri = spotify::Api::kLikedSongsUri;
-        } else {
-            s.key = ytms::kLocalLiked;
-            s.tracks = lib.liked();
-        }
+        s.key = ytms::kLocalLiked;
+        s.tracks = lib.liked();
         sources.push_back(std::move(s));
     }
     for (const auto& [key, name] : st.sync->lists()) {
         Source s;
         s.key = key;
         s.name = name;
-        if (source::isSpotifyId(key)) {
-            const catalog::Playlist* p = spotifyPlaylist(key);
-            s.listed = p != nullptr;
-            if (p) {
-                s.name = p->name;
-                s.spotifyUri = key;
-            }
-        } else if (const auto* p = lib.playlist(key); p && lib.playlistTracks(key)) {
+        if (const auto* p = lib.playlist(key); p && lib.playlistTracks(key)) {
             s.name = p->name;
             s.tracks = *lib.playlistTracks(key);
         } else {
@@ -289,21 +217,19 @@ void collect(YtmSync::CollectDone done, YtmSync::Progress progress) {
     const int64_t now = nowUnix();
     std::erase_if(st.noMatch, [&](const auto& e) { return now - e.second > kNoMatchTtl; });
     for (const auto& [id, at] : st.noMatch) skip.insert(id);
-    spotify::Api* api = spotifyIn ? source::activeApi() : nullptr;
     const CT ct = st.cts->token();
     auto report = [progress](int d, int t) { Dispatcher::post([progress, d, t] { progress(d, t); }); };
-    // `api` and `matcher` belong to App: the exit cancels `ct` (persist hook) and App waits for the pool.
+    // `matcher` belongs to App: the exit cancels `ct` (persist hook) and App waits for the pool.
     async(
         Priority::Low, st.life.ref(),
-        [sources = std::move(sources), api, matcher, skip = std::move(skip), ct, report]() mutable {
-            return collectWork(std::move(sources), api, matcher, skip, ct, report);
+        [sources = std::move(sources), matcher, skip = std::move(skip), ct, report]() mutable {
+            return collectWork(std::move(sources), matcher, skip, ct, report);
         },
-        [done, user](Result<Collected> r) {
+        [done](Result<Collected> r) {
             if (!r) {
-                ST_LOG_WARN(kTag, "listing the library failed: {}", r.errorMessage());
+                ST_LOG_WARN(kTag, "matching the library failed: {}", r.errorMessage());
                 return done(std::nullopt);
             }
-            if (accounts::currentUser() != user) return done(std::nullopt);   // another Spotify account meanwhile
             const int64_t t = nowUnix();
             for (const auto& id : r->noMatch) g().noMatch[id] = t;
             done(std::move(r->desired));
@@ -317,26 +243,13 @@ uint64_t fingerprint() {
     uint64_t h = 1469598103934665603ull;
     auto mix = [&h](uint64_t v) { h ^= v + 0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2); };
     const std::hash<std::string> hs;
-    mix(source::loggedIn());
-    mix(hs(accounts::currentUser()));
     auto& lib = ctx().library;
-    if (e->likedOn()) {
-        if (source::loggedIn() && ctx().session) {
-            uint64_t x = 0;
-            for (const auto& id : ctx().session->library().likedIds) x ^= hs(id);
-            mix(x);
-            mix(ctx().session->library().likedIds.size());
-        } else {
-            for (const auto& t : lib.liked()) mix(hs(t.id));
-        }
-    }
+    if (e->likedOn())
+        for (const auto& t : lib.liked()) mix(hs(t.id));
     for (const auto& [key, name] : e->lists()) {
         mix(hs(key));
-        if (const auto* p = spotifyPlaylist(key)) {
-            mix(static_cast<uint64_t>(p->totalTracks));
-        } else if (const auto* tracks = lib.playlistTracks(key)) {
+        if (const auto* tracks = lib.playlistTracks(key))
             for (const auto& t : *tracks) mix(hs(t.id));
-        }
     }
     return h;
 }
@@ -528,7 +441,7 @@ std::wstring listsText() {
     std::wstring names;
     for (const auto& [key, name] : e->lists()) {
         if (!names.empty()) names += L", ";
-        const catalog::Playlist* p = source::isSpotifyId(key) ? spotifyPlaylist(key) : ctx().library.playlist(key);
+        const catalog::Playlist* p = ctx().library.playlist(key);
         names += p ? toWide(p->name) : toWide(name);
     }
     return s + L"\n" + i18n::plural(L"Seçili {} liste:", static_cast<long long>(e->lists().size())) + L" " + names;
@@ -560,14 +473,11 @@ std::vector<ui::MenuItem> pickerItems(const std::shared_ptr<ui::Menu*>& menu) {
         shown.insert(id);
     };
     for (const auto& p : ctx().library.playlists()) add(p.id, p.name, {});
-    if (source::loggedIn() && ctx().session)
-        for (const auto& p : ctx().session->library().playlists)
-            if (p.id != spotify::Api::kLikedSongsUri && source::isSpotifyId(p.id)) add(p.id, p.name, L"Spotify");
-    // Picked lists that are not here now (another Spotify account's, a deleted one): listed to be unpicked.
+    // Picked lists that are not here now (a deleted one): listed to be unpicked.
     for (const auto& [key, name] : e->lists()) {
         if (shown.contains(key)) continue;
         add(key, name, {});
-        items.back().tooltip = tr(L"Bu liste şu an yok (silinmiş ya da başka bir Spotify hesabının). Seçimi kaldırabilirsin.");
+        items.back().tooltip = tr(L"Liste bulunamadı; silinmiş ya da gizli olabilir");
     }
     if (items.empty()) {
         ui::MenuItem none{tr(L"Henüz çalma listen yok"), "", {}, {}};
@@ -651,22 +561,6 @@ void initYtmSync() {
     s.load();
     st.fingerprint = fingerprint();
     ctx().library.subscribe(st.life.ref(), [] { libraryChanged(); });
-    if (auto* sess = ctx().session) {
-        st.spotifyIn = source::loggedIn();
-        sess->subscribe(st.life.ref(), [] {
-            auto& s2 = g();
-            // Logged out while a Spotify list was being read: it stops (its pages would no longer come).
-            if (s2.spotifyIn && !source::loggedIn()) {
-                s2.cts->cancel();
-                s2.cts = std::make_shared<CTS>();
-            }
-            s2.spotifyIn = source::loggedIn();
-            libraryChanged();
-        });
-        sess->subscribePlaylistEdits(st.life.ref(), [](const spotify::PlaylistEdit& ed) {
-            if (auto* e = engine(); e && e->listPicked(ed.uri)) e->syncSoon(YtmSync::kDebounceMs);
-        });
-    }
     // A private session ended: what waited goes out.
     privsession::onChanged([] {
         Dispatcher::post([] {
@@ -676,13 +570,7 @@ void initYtmSync() {
     ctx().housekeepingHooks.push_back([] {
         if (auto* e = engine()) e->tick();
     });
-    // Another Spotify account: a listing of the old one's stops; the new one's collections are looked at.
-    ctx().accountLeaveHooks.push_back([] {
-        g().cts->cancel();
-        g().cts = std::make_shared<CTS>();
-    });
-    ctx().accountEnterHooks.push_back([] { libraryChanged(); });
-    // Exit: the listing / matching and the request on their way stop; the queue is saved and goes on at the next start.
+    // Exit: the matching and the request on their way stop; the queue is saved and goes on at the next start.
     ctx().persistHooks.push_back([] {
         g().cts->cancel();
         if (auto* e = engine()) e->shutdown();

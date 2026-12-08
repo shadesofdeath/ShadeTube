@@ -452,9 +452,9 @@ void confirmUninstall() {
     // One whole text per case (the "ShadeTube closes" note is never appended to a translated sentence).
     const wchar_t* dataDesc =
         others ? tr(L"Başka bir ShadeTube açık: ayarları ve verileri silmek için önce onu kapat.")
-        : self ? tr(L"Spotify oturumu, kitaplık, ayarlar ve önbellek bu bilgisayardan silinir. İndirdiğin şarkılar kalır.")
-               : tr(L"Spotify oturumu, kitaplık, ayarlar ve önbellek bu bilgisayardan silinir. İndirdiğin şarkılar kalır. Bu "
-                    L"seçenekle ShadeTube kapanır.");
+        : self ? tr(L"Kitaplık, indirilen şarkılar, ayarlar, oturumlar ve önbellek bu bilgisayardan silinir.")
+               : tr(L"Kitaplık, indirilen şarkılar, ayarlar, oturumlar ve önbellek bu bilgisayardan silinir. Bu seçenekle "
+                    L"ShadeTube kapanır.");
     auto* row = d->body()->add<SettingRow>(tr(L"Ayarları ve önbelleği de sil"), dataDesc);
     auto* toggle = row->control<ui::Toggle>(40.f);
     toggle->setEnabled(!others);

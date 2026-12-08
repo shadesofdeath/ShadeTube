@@ -9,7 +9,7 @@ using json = nlohmann::json;
 
 namespace {
 
-// The page's security policy: everything from this server, covers also from https/http image hosts (Spotify, Cover
+// The page's security policy: everything from this server, covers also from https/http image hosts (YouTube, Cover
 // Art Archive, podcast and station artwork) and blob: URLs (local covers fetched with the token).
 constexpr const char* kCsp =
     "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; "

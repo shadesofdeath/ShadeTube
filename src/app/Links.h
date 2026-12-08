@@ -1,6 +1,8 @@
 #pragma once
-// Links pasted into ShadeTube: Spotify (open.spotify.com URLs and spotify: URIs), YouTube / YouTube Music videos and
-// MusicBrainz pages. parse() only recognizes the text; opening it (pages, playback) is app/LinkOpener.
+// Links pasted into ShadeTube: YouTube / YouTube Music videos and pages, MusicBrainz pages, other services' lists and
+// songs, and Spotify (open.spotify.com URLs and spotify: URIs: recognized so that the app can name them and say they
+// can't be opened, and so that a playlist file's Spotify song links keep their ids, app/PlaylistIO). parse() only
+// recognizes the text; opening it (pages, playback) is app/LinkOpener.
 //
 // Accepted (the whole trimmed text must be the link; scheme and "www." optional, query and fragment ignored):
 //   open.spotify.com/[intl-xx/][embed/]{track,album,playlist,artist,show}/<22-char base62 id>, the legacy
@@ -48,7 +50,7 @@ enum class Kind {
     Unsupported,        // a known service, but nothing ShadeTube opens
     JamInvite,          // shadetube://jam/<token>: a "Birlikte dinle" invite (app/Together; id = the whole link)
     BlendInvite,        // shadetube://blend/<token>: a Blend invite (app/Blends; id = the whole link)
-    SpotifyShow,        // a podcast: opened in Podcastler through its public feed (app/PodcastsSpotify)
+    SpotifyShow,        // a podcast
     SpotifyUser,        // a profile (id = the username as the link has it, percent-encoding kept)
     // Deezer / Apple Music / TIDAL (Link::service says which; app/ServiceImport):
     ServicePlaylist,    // imported as a local playlist, its songs matched in the active catalog
@@ -63,7 +65,7 @@ struct Link {
     std::string id;     // base62 (Spotify), 11-char video id / playlist id (YouTube), lower-case MBID (MusicBrainz),
                         // the Service* ids above; "" for Unsupported
     explicit operator bool() const { return kind != Kind::None; }
-    // "spotify:album:<id>" for the Spotify kinds (the catalog id the app uses), "" otherwise.
+    // "spotify:album:<id>" for the Spotify kinds (the id such an item has in old histories and libraries), "" otherwise.
     std::string spotifyUri() const;
 };
 

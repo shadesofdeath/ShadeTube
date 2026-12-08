@@ -1,19 +1,16 @@
 // artistinfo_test: concerts, upcoming releases and "Şarkı hakkında" (docs/DEVELOPMENT.md, "Concerts and upcoming
 // releases" and "About the song").
 //
-//   spotify : the artist overview's concerts (goods.concerts) and announced release (preReleaseV2 / the older
-//             preRelease), ArtistConcerts (all concerts + the nearby ones), a concert's ticket offers
 //   genius  : the song search pick, a song's description and relationships, the whole lookup over a fake transport
 //   mb      : a recording's sample / remix relationships, a work's covers, an artist's Spotify link, announced release
 //             groups
-//   events  : app/ArtistEvents: ISO times, countdowns, city folding and the cities setting, the cache's JSON, the
-//             "Yakınındaki konserler" and "Yakında" lists, an artist page's announced release
+//   events  : app/ArtistEvents: ISO times, countdowns, city folding and the cities setting, an entry from an artist page,
+//             the cache's JSON, the nearby concerts and "Yakında" lists, an artist page's announced release
 //   songinfo: app/SongInfo: the cache's JSON and expiry, the Genius -> MusicBrainz chain, MusicBrainz as facts
 //
 // Offline (fixtures in tests/artistinfo/fixtures). Everything runs in a temp folder (SHADETUBE_DATA_DIR points there).
 //
-//   artistinfo_test live : Spotify with the logged-out web player token (overviews, concerts, offers, a name search),
-//                          Genius and MusicBrainz for a handful of artists and songs (read-only), printed coverage
+//   artistinfo_test live : Genius and MusicBrainz for a handful of songs and artists (read-only), printed coverage
 #include "app/ArtistEvents.h"
 #include "app/NewReleases.h"
 #include "app/SongInfo.h"
@@ -21,20 +18,16 @@
 #include "lyrics/SongFacts.h"
 #include "musicbrainz/MusicBrainz.h"
 #include "musicbrainz/Parse.h"
-#include "spotify/Auth.h"
-#include "spotify/SpotifyApi.h"
 
 #include <YoutubeExplode/Exceptions.hpp>
 #include <nlohmann/json.hpp>
 #include <windows.h>
 
-#include <chrono>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <string>
-#include <thread>
 #include <vector>
 
 using namespace st;
@@ -83,93 +76,6 @@ static const lyrics::RelationGroup* group(const lyrics::SongFacts& f, Relation r
     for (const auto& g : f.relations)
         if (g.relation == r) return &g;
     return nullptr;
-}
-
-// ---- spotify ----------------------------------------------------------------------------------------------------------
-
-static void testSpotify() {
-    std::printf("spotify\n");
-    using spotify::Api;
-    // The overview's concerts: soonest first, venues trimmed, festivals marked, the total over the ten shown.
-    const json ov = fixture("spotify_overview_concerts.json");
-    const json& artist = ov["data"]["artistUnion"];
-    int total = 0;
-    auto concerts = Api::parseOverviewConcerts(artist, &total);
-    CHECK(concerts.size() == 10);
-    CHECK(total == 13);
-    if (concerts.size() >= 2) {
-        CHECK(concerts[0].id == "spotify:concert:0tRBhpkfJgSVtBb3aOUHPM");
-        CHECK(concerts[0].city == "İzmir");
-        CHECK(concerts[0].venue == "Swissotel Büyük Efes, Izmir");   // the trailing space dropped
-        CHECK(concerts[0].festival);
-        CHECK(concerts[0].startsAt == "2026-12-05T19:00+03:00");
-        CHECK(concerts[1].venue == "Volkswagen Arena" && concerts[1].city == "İstanbul" && !concerts[1].festival);
-    }
-    for (size_t i = 1; i < concerts.size(); ++i) CHECK(concerts[i - 1].startsAt.substr(0, 16) <= concerts[i].startsAt.substr(0, 16));
-
-    // The whole overview: concerts + total on the page, no announced release.
-    auto page = Api::parseArtistOverview(ov["data"]);
-    CHECK(page.artist.id == "spotify:artist:6RTC1abMgBC7Krg6qJQHJh" && page.artist.name == "Duman");
-    CHECK(page.concerts.size() == 10 && page.concertsTotal == 13);
-    CHECK(page.upcoming.id.empty() && page.upcomingAt.empty());
-
-    // preReleaseV2: the album, its kind, cover, release time and the artist (from the overview).
-    const json pre = fixture("spotify_overview_prerelease.json");
-    std::string at;
-    auto album = Api::parseOverviewPreRelease(pre["data"]["artistUnion"], &at);
-    CHECK(album.id == "spotify:album:1Q162t1eYPTGNMMeIlPLKg");
-    CHECK(album.name == "Turnstiles (50th Anniversary Edition)");
-    CHECK(album.primaryType == "Album");
-    CHECK(at == "2026-12-10T21:00:00Z" && album.firstReleaseDate == "2026-12-10");
-    CHECK(album.images.size() == 3);
-    CHECK(!album.artists.empty() && album.artists[0].name == "Billy Joel");
-    auto prePage = Api::parseArtistOverview(pre["data"]);
-    CHECK(prePage.upcoming.id == album.id && prePage.upcomingAt == at && prePage.concerts.empty());
-
-    // The older preRelease shape; a pre-release without a date / a podcast typename are none.
-    const json legacy = json::parse(R"({"uri":"spotify:artist:A","profile":{"name":"Ali"},"preRelease":{
-        "uri":"spotify:album:X1","releaseDate":{"isoString":"2027-01-09T00:00:00Z"},
-        "preReleaseContent":{"name":"Yeni","type":"SINGLE","coverArt":{"sources":[{"url":"https://i.scdn.co/image/x","width":640,"height":640}]},
-        "artists":{"items":[{"uri":"spotify:artist:A","profile":{"name":"Ali"}}]}}}})");
-    album = Api::parseOverviewPreRelease(legacy, &at);
-    CHECK(album.id == "spotify:album:X1" && album.name == "Yeni" && album.primaryType == "Single");
-    CHECK(at == "2027-01-09T00:00:00Z" && album.firstReleaseDate == "2027-01-09");
-    CHECK(album.artists.size() == 1 && album.artists[0].id == "spotify:artist:A");
-    CHECK(Api::parseOverviewPreRelease(json::parse(R"({"preReleaseV2":{"data":{"__typename":"Album","uri":"spotify:album:Y","name":"N"}}})")).id.empty());
-    CHECK(Api::parseOverviewPreRelease(json::parse(R"({"preReleaseV2":{"data":{"__typename":"Podcast","uri":"spotify:show:Y","name":"N","preReleaseEndDateTime":{"isoString":"2027-01-01T00:00:00Z"}}}})")).id.empty());
-    CHECK(Api::parseOverviewPreRelease(json::object()).id.empty());
-
-    // Broken items: no uri / no date / another typename are dropped; one concert twice is listed once.
-    const json odd = json::parse(R"({"goods":{"concerts":{"totalCount":"x","items":[
-        {"data":{"__typename":"ConcertV2","uri":"spotify:concert:A","title":"A","startDateIsoString":"2027-02-01T20:00+01:00","location":{"city":"Berlin","name":"Arena"}}},
-        {"data":{"__typename":"ConcertV2","uri":"spotify:concert:A","title":"A","startDateIsoString":"2027-02-01T20:00+01:00","location":{"city":"Berlin"}}},
-        {"data":{"__typename":"ConcertV2","title":"no uri","startDateIsoString":"2027-02-01T20:00+01:00"}},
-        {"data":{"__typename":"ConcertV2","uri":"spotify:concert:B","title":"no date"}},
-        {"data":{"__typename":"Merch","uri":"spotify:concert:C","startDateIsoString":"2027-02-01T20:00+01:00"}}]}}})");
-    concerts = Api::parseOverviewConcerts(odd, &total);
-    CHECK(concerts.size() == 1 && total == 1);
-    CHECK(Api::parseOverviewConcerts(json::object(), &total).empty() && total == 0);
-
-    // ArtistConcerts: every concert (city, the bill's artists) and the nearby ones with the place's name.
-    auto all = Api::parseArtistConcerts(fixture("spotify_artist_concerts.json")["data"]);
-    CHECK(all.concerts.size() == 13);
-    CHECK(!all.concerts.empty() && all.concerts[0].artists == std::vector<std::string>{"Duman"} && all.concerts[0].venue.empty());
-    CHECK(all.nearby.size() == 1 && all.nearbyLocation == "İzmir");
-    CHECK(!all.nearby.empty() && all.nearby[0].city == "İzmir");
-
-    // Ticket offers: provider, URL, sold out; non-web URLs dropped; sold-out ones last.
-    auto offers = Api::parseConcertOffers(fixture("spotify_concert.json")["data"]);
-    CHECK(offers.size() == 1);
-    if (!offers.empty()) {
-        CHECK(offers[0].provider == "Ticketmaster" && offers[0].soldOut);
-        CHECK(offers[0].url.rfind("https://", 0) == 0);
-    }
-    offers = Api::parseConcertOffers(json::parse(R"J({"concert":{"offers":{"items":[
-        {"providerName":"Passo","url":"https://passo.example/a","availability":"SOLD_OUT"},
-        {"providerName":"Bad","url":"javascript:alert(1)","availability":"AVAILABLE"},
-        {"providerName":"Biletix","url":"https://biletix.example/b","availability":"AVAILABLE"}]}}})J"));
-    CHECK(offers.size() == 2 && offers[0].provider == "Biletix" && !offers[0].soldOut && offers[1].provider == "Passo");
-    CHECK(Api::parseConcertOffers(json::object()).empty());
 }
 
 // ---- genius -----------------------------------------------------------------------------------------------------------
@@ -347,15 +253,35 @@ static void testEvents() {
     CHECK(!inCities(concert("a", "2027-01-01", "Ankara"), {"istanbul"}));
     CHECK(!inCities(concert("a", "2027-01-01", ""), {"istanbul"}) && !inCities(concert("a", "2027-01-01", "x"), {}));
 
-    // An entry from a parsed overview.
-    const json ov = fixture("spotify_overview_concerts.json");
-    auto page = spotify::Api::parseArtistOverview(ov["data"]);
+    // An entry from an artist page: name, avatar, the concerts and how many there are in all.
+    catalog::ArtistPage page;
+    page.artist.id = "spotify:artist:6RTC1abMgBC7Krg6qJQHJh";
+    page.artist.name = "Duman";
+    page.artist.images = {{"https://example.com/duman.jpg", 640, 640}};
+    page.concerts.push_back(concert("c0", "2026-12-05T19:00+03:00", "İzmir", "Swissotel Büyük Efes, Izmir"));
+    page.concerts[0].festival = true;
+    for (int i = 1; i < 10; ++i)
+        page.concerts.push_back(concert("c" + std::to_string(i), "2026-12-" + std::to_string(10 + i) + "T21:00+03:00", "İstanbul"));
+    page.concertsTotal = 13;
     auto e = entryFrom(page, 1000);
-    CHECK(e.id == "spotify:artist:6RTC1abMgBC7Krg6qJQHJh" && e.name == "Duman" && e.concerts.size() == 10 && e.concertsTotal == 13);
+    CHECK(e.id == page.artist.id && e.name == "Duman" && e.images.size() == 1 && e.concerts.size() == 10 && e.concertsTotal == 13);
     CHECK(e.upcoming.id.empty() && e.fetchedAt == 1000);
-    auto prePage = spotify::Api::parseArtistOverview(fixture("spotify_overview_prerelease.json")["data"]);
+    // The announced release with its time (its track list left out); one without a time is none.
+    catalog::ArtistPage prePage;
+    prePage.artist.id = "spotify:artist:6zFYqv1mOsgBRQbae3JJ9e";
+    prePage.artist.name = "Billy Joel";
+    prePage.upcoming.id = "spotify:album:1Q162t1eYPTGNMMeIlPLKg";
+    prePage.upcoming.name = "Turnstiles (50th Anniversary Edition)";
+    prePage.upcoming.images = {{"https://example.com/640.jpg", 640, 640}, {"https://example.com/300.jpg", 300, 300},
+                               {"https://example.com/64.jpg", 64, 64}};
+    prePage.upcoming.tracks.resize(2);
+    prePage.upcomingAt = "2026-12-10T21:00:00Z";
     auto pre = entryFrom(prePage, 1000);
     CHECK(pre.upcoming.id == "spotify:album:1Q162t1eYPTGNMMeIlPLKg" && pre.upcomingAt == "2026-12-10T21:00:00Z");
+    CHECK(pre.upcoming.tracks.empty() && pre.concerts.empty());
+    catalog::ArtistPage undated = prePage;
+    undated.upcomingAt.clear();
+    CHECK(entryFrom(undated, 1000).upcoming.id.empty());
 
     // The store: put replaces, newest first, JSON round trip, a file round trip; broken entries skipped.
     Store s;
@@ -422,8 +348,8 @@ static void testEvents() {
     CHECK(nearby(n, {}, now).empty() && nearby(n, {"izmir"}, now).empty());
     CHECK(nearby(n, {"istanbul", "ankara"}, now, 2).size() == 2);
 
-    // "Yakında": Spotify's announced releases still ahead and MusicBrainz' dated after today, soonest first; one per
-    // title + artist (Spotify's wins).
+    // "Yakında": the scanned artists' announced releases still ahead and MusicBrainz' dated after today, soonest
+    // first; one per title + artist (the scanned artist's wins).
     Store u;
     ArtistEntry b1;
     b1.id = "spotify:artist:A";
@@ -613,73 +539,7 @@ static void testSongInfo() {
 // ---- live -------------------------------------------------------------------------------------------------------------
 
 static void testLive() {
-    std::printf("live (Spotify logged out, Genius, MusicBrainz)\n");
-    spotify::Api api;
-    try {
-        const auto token = spotify::fetchAnonymousToken();
-        api.setCredentials(token.accessToken, "");
-        std::printf("  logged-out token: %s (anonymous=%d)\n", token.valid() ? "ok" : "none", token.anonymous ? 1 : 0);
-    } catch (const std::exception& e) {
-        std::printf("  FAIL logged-out token: %s\n", e.what());
-        ++g_failures;
-        return;
-    }
-    const char* names[] = {"Metallica", "Coldplay", "Duman", "Tarkan", "Billy Joel", "Khalid", "BTS", "Sezen Aksu", "maNga", "Mor ve Ötesi"};
-    std::string firstWithConcerts;
-    int found = 0, withConcerts = 0, withUpcoming = 0;
-    for (const char* name : names) {
-        try {
-            const auto batch = api.searchMore(spotify::SearchKind::Artists, name, 0, 5);
-            std::string uri;
-            for (const auto& a : batch.results.artists)
-                if (app::events::foldName(a.name) == app::events::foldName(name)) {
-                    uri = a.id;
-                    break;
-                }
-            if (uri.empty()) {
-                std::printf("  %-14s no exact-name match\n", name);
-                continue;
-            }
-            ++found;
-            const auto page = api.artistPage(uri);
-            std::string first;
-            if (!page.concerts.empty()) {
-                const auto& c = page.concerts[0];
-                first = c.startsAt.substr(0, 10) + " " + c.city + " / " + c.venue;
-                if (firstWithConcerts.empty()) firstWithConcerts = c.id + "|" + uri;
-                ++withConcerts;
-            }
-            if (!page.upcoming.id.empty()) ++withUpcoming;
-            std::printf("  %-14s %s  concerts %zu (of %d)%s%s  upcoming: %s %s\n", name, uri.c_str(), page.concerts.size(),
-                        page.concertsTotal ? page.concertsTotal : static_cast<int>(page.concerts.size()),
-                        first.empty() ? "" : "  first: ", first.c_str(), page.upcoming.name.empty() ? "-" : page.upcoming.name.c_str(),
-                        page.upcomingAt.c_str());
-        } catch (const std::exception& e) {
-            std::printf("  %-14s error: %s\n", name, e.what());
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(800));
-    }
-    std::printf("  coverage: %d/%zu matched by name, %d with concerts, %d with an announced release\n", found,
-                std::size(names), withConcerts, withUpcoming);
-    CHECK(found >= 6);
-    if (!firstWithConcerts.empty()) {
-        const std::string concertId = firstWithConcerts.substr(0, firstWithConcerts.find('|'));
-        const std::string artistUri = firstWithConcerts.substr(firstWithConcerts.find('|') + 1);
-        try {
-            const auto all = api.artistConcerts(artistUri, true);
-            std::printf("  ArtistConcerts: %zu concerts, %zu nearby (place %s)\n", all.concerts.size(), all.nearby.size(),
-                        all.nearbyLocation.empty() ? "-" : "named");
-            CHECK(!all.concerts.empty());
-            const auto offers = api.concertOffers(concertId);
-            std::printf("  offers of %s: %zu", concertId.c_str(), offers.size());
-            for (const auto& o : offers) std::printf("  [%s%s]", o.provider.c_str(), o.soldOut ? ", sold out" : "");
-            std::printf("\n");
-        } catch (const std::exception& e) {
-            std::printf("  FAIL concerts: %s\n", e.what());
-            ++g_failures;
-        }
-    }
-
+    std::printf("live (Genius, MusicBrainz)\n");
     struct Song {
         const char* title;
         const char* artist;
@@ -740,7 +600,6 @@ int main(int argc, char** argv) {
     fs::create_directories(g_dir, ec);
     SetEnvironmentVariableW(L"SHADETUBE_DATA_DIR", g_dir.c_str());   // before anything asks paths::appData()
 
-    testSpotify();
     testGenius();
     testMusicBrainz();
     testEvents();

@@ -29,8 +29,7 @@ class Router;
 class Smtc;
 
 struct LaunchOptions {
-    bool preview = false;          // --preview: open the shell without a Spotify session (UI checks)
-    bool login = false;            // --login: open the Spotify WebView2 login window immediately (dev check)
+    bool preview = false;          // --preview: open the shell without the welcome screen (UI checks)
     std::string previewPlay;       // --play "Artist - Title": resolve + play through the real pipeline
     std::string download;          // --download "Artist - Title": queue a real download (dev check)
     std::wstring openLink;         // --open-link <url>: open a pasted link after startup (app/LinkOpener, dev check)
@@ -86,14 +85,10 @@ public:
 private:
     void showShell();
     void wirePlayer();
-    void wireSession();
-    void startLogin();
     void reportYtmHistory(const ScrobbleTrack& t);   // Scrobbler::onListened -> app/YtmHistory
     // Max quality: hands the YouTube Music sign-in to youtube/PremiumSession while Max is chosen and the session is
     // usable, clears it otherwise. Cheap when nothing changed (startup, a quality change, housekeeping).
     void syncPremium();
-    void onAccountSwitched();    // the active Spotify account changed (app/Accounts)
-    void spotifyExpired(const std::string& accountId);   // Spotify refused the account's cookie: "Tekrar bağlan" prompt
     void syncAccent(const catalog::Track& t);
     bool handleKey(const ui::KeyEvent& e);
     void housekeeping();
@@ -134,8 +129,7 @@ private:
     std::unique_ptr<player::AudioCache> audioCache_;   // outlives player_ (its download threads store into it)
     std::unique_ptr<player::Player> player_;
     SponsorBlock sponsor_;               // UI thread; follows player_->currentMatch()
-    std::unique_ptr<spotify::Session> session_;
-    std::unique_ptr<NetworkWatch> netWatch_;   // the network coming back: the session's waiting retry goes at once
+    std::unique_ptr<NetworkWatch> netWatch_;   // the network coming back (core/Http's networkChanged)
     std::unique_ptr<ui::Window> window_;
     std::unique_ptr<Router> router_;
     std::unique_ptr<Smtc> smtc_;         // Windows media flyout / lock screen / media keys
@@ -155,7 +149,6 @@ private:
     UINT activateMsg_ = 0;               // kActivateMessage
     UINT commandMsg_ = 0;                // winshell::kCommandMessage (a jump-list task of a second launch)
     Shell* shell_ = nullptr;
-    Route startRoute_{};                 // initial route; re-applied once the Spotify session logs in
     Lifetime life_;
     bool running_ = true;
     bool startupTrimmed_ = false;
@@ -166,7 +159,7 @@ private:
     HANDLE lowMemory_ = nullptr;         // CreateMemoryResourceNotification(LowMemoryResourceNotification)
 #endif
     bool lowMemoryHandled_ = false;      // responded to the current low-memory period
-    bool wasLoggedIn_ = false;
+    bool legacySpotify_ = false;         // this profile signed in to Spotify before 0.18 (app/LegacySpotify): a notice
     double startedAt_ = 0;
     bool startHidden_ = false;           // --autostart into the tray: the main window was never shown yet
     bool everShown_ = false;             // the main window has been shown once (Window::show applies maximized)

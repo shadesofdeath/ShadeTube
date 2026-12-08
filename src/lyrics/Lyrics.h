@@ -1,13 +1,12 @@
 #pragma once
 // Song lyrics: the online sources in the user's order (Ayarlar › Şarkı sözleri; lyrics/WordSources): Apple Music's
 // word-by-word lyrics through BetterLyrics' cache and the Paxsenix proxy, LRCLIB (https://lrclib.net, free, no key),
-// an optional provider the app layer plugs in (Spotify's own lyrics when logged in),
 // KuGou (KRC) and NetEase (YRC); plus the user's own files for items that play from disk (a sidecar "<same name>.lrc",
 // else lyrics embedded in the file's tags).
 //
 // fetch() is blocking; call it from a worker thread. Online results are cached on disk (cache/lyrics/<trackId>.json)
 // together with the providers already asked, including negative results (for 7 days), so a track without lyrics is
-// never re-queried and a provider added later (the user logs in to Spotify, moves a source up) is still asked once.
+// never re-queried and a source switched on or moved up later is still asked once.
 // Standalone (core only): tests compile it directly.
 #include <YoutubeExplode/Common/Cancellation.hpp>
 
@@ -47,7 +46,6 @@ struct Line {
 
 // Where lyrics came from (Lyrics::source).
 inline constexpr const char* kSourceLrclib = "lrclib";
-inline constexpr const char* kSourceSpotify = "spotify";
 inline constexpr const char* kSourceFile = "file";   // sidecar .lrc next to the audio file
 inline constexpr const char* kSourceTag = "tag";     // embedded in the audio file (ID3 SYLT / USLT, System.Music.Lyrics)
 inline constexpr const char* kSourceUserFile = "userfile";   // a .lrc / .txt the user picked for the track (Choice)
@@ -63,9 +61,9 @@ struct Lyrics {
     std::vector<Line> lines;
     std::string source;   // kSource*; "" = unknown (old cache entries: LRCLIB)
     int64_t lrclibId = 0; // the LRCLIB record they came from (0 = another source, or cached before it was kept)
-    std::string language; // the lyrics' language when the source names it (Spotify: "tr", "en"...), "" = unknown
-    // Translations the source carries (Spotify's "alternatives"), by language code; each list is aligned with
-    // `lines` ("" = no translation for that line).
+    std::string language; // the lyrics' language when the source names it (Apple's TTML: "tr", "en"...), "" = unknown
+    // Translations the source carries (the translations in Apple's TTML head), by language code; each list is aligned
+    // with `lines` ("" = no translation for that line).
     std::map<std::string, std::vector<std::string>> translations;
 
     // Synced word by word: some line carries word times.
@@ -80,12 +78,11 @@ struct ProviderResult {
     Kind kind = Kind::Failed;
     Lyrics lyrics;
 };
-using Provider = std::function<ProviderResult(const YoutubeExplode::CancellationToken&)>;
 
 // The user's pick for a track ("Yanlış sözler mi?"), stored with its timing offset (Offsets). Auto = the provider
 // chain decides.
 struct Choice {
-    enum class Kind { Auto, Lrclib, Spotify, File, None, Source };
+    enum class Kind { Auto, Lrclib, File, None, Source };
     Kind kind = Kind::Auto;
     int64_t lrclibId = 0;   // Kind::Lrclib: the record
     std::string file;       // Kind::File: the stored copy's name in Offsets::fileDir()
@@ -94,14 +91,14 @@ struct Choice {
 };
 
 struct Query {
-    std::string cacheKey;          // catalog track id (MBID / spotify: URI / local: id)
+    std::string cacheKey;          // catalog track id (yt: id / MBID / an old spotify: URI / local: id)
     std::string title;
     std::string artist;            // primary artist
     std::vector<std::string> artists;   // every credited artist (matching; empty = the primary one)
     std::string album;
     int durationSec = 0;
-    // The online sources to ask, in this order (kSource* ids: lrclib, spotify = the fallback below, betterlyrics,
-    // apple, kugou, netease); unset = the default order (lyrics/WordSources: defaultOrder()). The first one with
+    // The online sources to ask, in this order (kSource* ids: lrclib, betterlyrics, apple, kugou, netease; others are
+    // skipped); unset = the default order (lyrics/WordSources: defaultOrder()). The first one with
     // word-by-word (or instrumental) lyrics wins; synced lines are kept while the word-level sources after them are
     // asked, plain text while any are.
     std::optional<std::vector<std::string>> order;
@@ -112,14 +109,10 @@ struct Query {
     // The file this item plays from (a local file or a download), "" = streamed. Its synced sidecar .lrc or embedded
     // synced lyrics win over every online source; unsynced ones are kept when the online sources have nothing synced.
     std::filesystem::path audioPath;
-    // The app's own provider (Spotify's lyrics), asked where `fallbackName` stands in `order` (once per track).
-    std::string fallbackName;      // e.g. kSourceSpotify
-    Provider fallback;
     // The user's pick, which wins over the chain: an LRCLIB record (cache\lyrics\lrclib-<id>.json, else
-    // /api/get/<id>), the fallback provider's lyrics (cached as "<cacheKey>~<fallbackName>"), a word-level source's
-    // lyrics as picked (cached as "<cacheKey>~<source>", else that source asked again), the file `choiceFile` (the
-    // stored copy, resolved by the app), or no lyrics at all. A pick that can't be had right now (offline, the file
-    // gone, no fallback provider) falls back to the chain; Spotify answering "none" for a Spotify pick is none.
+    // /api/get/<id>), a word-level source's lyrics as picked (cached as "<cacheKey>~<source>", else that source asked
+    // again), the file `choiceFile` (the stored copy, resolved by the app), or no lyrics at all. A pick that can't be
+    // had right now (offline, the file gone) falls back to the chain.
     Choice choice;
     std::filesystem::path choiceFile;
 };
@@ -166,11 +159,6 @@ std::string toLrc(const Lyrics& l, const std::string& title = {}, const std::str
 // Plain text, one line per line (instrumental gaps as empty lines).
 std::string toPlainText(const Lyrics& l);
 
-// Spotify's color-lyrics JSON (spclient /color-lyrics/v2/track/<id>) -> Lyrics (source kSourceSpotify, its language
-// and translations: "alternatives":[{"language":"en","lines":["...", ...]}], one string per entry of "lines"). nullopt
-// when the body has no usable lines.
-std::optional<Lyrics> parseSpotify(const std::string& body);
-
 // Lyrics stored with an audio file: `<stem>.lrc` next to it, else its tags (MP3: ID3v2 SYLT, then USLT - read here;
 // other formats: the Windows property system's System.Music.Lyrics). nullopt when there are none. Any thread;
 // initializes COM for the property system when needed.
@@ -195,8 +183,9 @@ int64_t mediaTime(int64_t songMs, const Ranges& extra);
 
 // Per-track lyrics settings, %LOCALAPPDATA%\ShadeTube\lyrics-offsets.json: the timing correction (+ = lyrics later)
 // and the user's choice of lyrics ("Yanlış sözler mi?"), whose picked files are kept in fileDir() (lyrics\ next to
-// it). {"v":1, "offsets":{"<id>":[ms, at]}, "choices":{"<id>":{"k":"lrclib"|"spotify"|"file"|"none", "id":n, "f":
-// "<name>", "at":n}}}. Thread-safe.
+// it). {"v":1, "offsets":{"<id>":[ms, at]}, "choices":{"<id>":{"k":"lrclib"|"file"|"none"|"source", "id":n, "f":
+// "<name>", "s":"<source>", "at":n}}}; an older "k":"spotify" (Spotify's own lyrics, no longer a source) reads as no
+// choice. Thread-safe.
 class Offsets {
 public:
     static Offsets& get();                         // the app's store (paths::appData())

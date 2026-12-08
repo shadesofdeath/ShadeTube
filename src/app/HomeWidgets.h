@@ -56,8 +56,8 @@ struct Item {
     std::wstring progressLabel;               // "23 DK KALDI"
 };
 
-// Nothing played yet: the hero's place holds a short invitation and the ways to start (Ara, Yerel dosyalar, Radyo;
-// logged out also "Spotify ile bağlan").
+// Nothing played yet: the hero's place holds a short invitation and the ways to start (Ara, Spotify kitaplığını içe
+// aktar, Yerel dosyalar, Radyo).
 class Welcome : public ui::Widget {
 public:
     Welcome();

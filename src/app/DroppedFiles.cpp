@@ -182,9 +182,7 @@ std::vector<catalog::Track> droppableOn(DropRow row, const std::vector<catalog::
     std::vector<catalog::Track> out;
     for (const auto& t : tracks) {
         if (t.id.empty() || t.id.rfind("radio:", 0) == 0) continue;
-        const bool takes = row == DropRow::Liked             ? likeable && likeable(t.id)
-                           : row == DropRow::SpotifyPlaylist ? t.id.rfind("spotify:track:", 0) == 0
-                                                             : true;
+        const bool takes = row == DropRow::Liked ? likeable && likeable(t.id) : true;
         if (takes) out.push_back(t);
     }
     return out;

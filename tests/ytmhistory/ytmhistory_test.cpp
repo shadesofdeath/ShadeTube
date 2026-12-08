@@ -173,11 +173,12 @@ static void testLoginSpec() {
     CHECK(loginCookies(s, {{"PREF", "p"}, {"SAPISID", "a"}, {"SID", "s"}}) == "PREF=p; SAPISID=a; SID=s");
     // The pasted-session parser reads what the window hands over.
     CHECK(ytmh::looksSignedIn(ytmh::parseCookies(loginCookies(s, {{"SAPISID", "a"}, {"SID", "s"}}))));
-    // Spotify's (one cookie, its value only) is unchanged.
-    LoginSpec sp;
-    sp.required = {"sp_dc"};
-    CHECK(loginCookies(sp, {{"x", "1"}}).empty());
-    CHECK(loginCookies(sp, {{"x", "1"}, {"sp_dc", "v"}}) == "v");
+    // Without wholeJar: the first required cookie's value only, once every required one is set.
+    LoginSpec one;
+    one.required = {"token", "SID"};
+    CHECK(loginCookies(one, {{"x", "1"}, {"token", "v"}}).empty());
+    CHECK(loginCookies(one, {{"x", "1"}, {"SID", "s"}, {"token", "v"}}) == "v");
+    CHECK(loginCookies(LoginSpec{}, {{"x", "1"}}).empty());   // nothing required: never done
 }
 
 // ---- a fake music.youtube.com ----------------------------------------------------------------------------------------

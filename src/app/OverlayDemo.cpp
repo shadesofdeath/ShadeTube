@@ -1,7 +1,6 @@
 // SHADETUBE_OVERLAY_DEMO (dev): see OverlayDemo.h.
 #include "app/OverlayDemo.h"
 
-#include "app/Accounts.h"
 #include "app/AppContext.h"
 #include "app/Blends.h"
 #include "app/CommandPalette.h"
@@ -15,6 +14,7 @@
 #include "app/Shortcuts.h"
 #include "app/SmartReorder.h"
 #include "app/SongInfoUi.h"
+#include "app/SpotifyExport.h"
 #include "app/Stations.h"
 #include "app/Together.h"
 #include "core/I18n.h"
@@ -34,6 +34,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <filesystem>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -67,9 +68,7 @@ catalog::Track sampleTrack() {
 void run(const Step& s) {
     auto* w = ctx().window;
     if (!w) return;
-    // A pasted cookie stays out of the log (its length is enough to tell what was sent).
-    if (s.action == "cookielogin") ST_LOG_INFO("overlaydemo", "cookielogin ({} characters)", s.arg.size());
-    else ST_LOG_INFO("overlaydemo", "{} {}", s.action, s.arg);
+    ST_LOG_INFO("overlaydemo", "{} {}", s.action, s.arg);
     if (s.action == "menu") {
         showTrackMenu({sampleTrack()}, pointArg(s.arg, {600, 300}), "overlay-demo", {},
                       [](const std::vector<catalog::Track>&) {});   // with "remove from this list"
@@ -141,8 +140,8 @@ void run(const Step& s) {
         promptRenamePlaylist("overlay-demo", L"Midnight Drive");   // "Yeniden adlandır"
     } else if (s.action == "details") {
         editPlaylistDetails("overlay-demo", L"Midnight Drive", L"Late night synthwave for empty highways.", {});
-    } else if (s.action == "cookielogin") {
-        accounts::signInWithCookie(toWide(s.arg));             // "Ya da çerezle giriş yap" with this text pasted
+    } else if (s.action == "spotifyimport") {
+        spotify_export::importFiles({std::filesystem::path(toWide(s.arg))});   // the summary of that export
     } else if (s.action == "matchpicker") {
         if (ctx().showMatchPicker) ctx().showMatchPicker(sampleTrack());   // "Yanlış eşleşme mi?"
     } else if (s.action == "blendcreate") {

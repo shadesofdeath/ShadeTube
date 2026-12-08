@@ -1,21 +1,20 @@
 // LoginWindow on Linux: the same flow as the WebView2 window (LoginWindow.cpp), in a GTK window with a
-// WebKitGTK 6.0 web view. accounts.spotify.com opens in a network session of its own, kept in the login's folder
-// (Session::beginLogin: one per login, so a second account starts with an empty cookie jar); after every finished load
-// and every cookie change the cookie manager is asked for open.spotify.com's cookies, and the sp_dc cookie closes the
-// window. Pop-ups ("Continue with Google / Apple / Facebook") load in the same view.
+// WebKitGTK 6.0 web view. The spec's start page opens in a network session of its own, kept in the caller's folder for
+// the sign-in; after every finished load and every cookie change the cookie manager is asked for the cookies of the
+// spec's cookie URL, and once the required ones are all set (loginCookies()) the window closes. Pop-ups ("Continue with
+// Google / Apple / Facebook") load in the same view.
 //
 // The app-wide proxy (core/Proxy) is given to the session when it is made: Sistem = the desktop's own proxy setting
 // (GProxyResolver / GSettings), Kapalı = no proxy, HTTP / SOCKS5 = that server with its user name / password in the URI
 // (GLib's proxies answer Basic / the SOCKS5 user-password auth themselves), with "Yerel adresleri atla" as WebKit's
 // ignore list.
 //
-// Dev: SHADETUBE_LOGIN_URL (the start page) and SHADETUBE_LOGIN_COOKIE_URL (whose cookies are read) replace the Spotify
-// URLs, so a local test page can set a fake sp_dc (tests never sign in anywhere); a LoginSpec names its own variables
-// (the Google sign-in: SHADETUBE_YTM_LOGIN_URL / SHADETUBE_YTM_LOGIN_COOKIE_URL).
+// Dev: the environment variables a LoginSpec names (startUrlEnv / cookieUrlEnv; the Google sign-in:
+// SHADETUBE_YTM_LOGIN_URL / SHADETUBE_YTM_LOGIN_COOKIE_URL) replace its start page and cookie URL, so a local test page
+// can set fake cookies (tests never sign in anywhere).
 #include "app/LoginWindow.h"
 
 #include "core/Dispatcher.h"
-#include "core/I18n.h"
 #include "core/Log.h"
 #include "core/Proxy.h"
 #include "core/Utf.h"
@@ -32,21 +31,6 @@
 
 namespace st::app {
 namespace {
-
-constexpr const char* kStartUrl = "https://accounts.spotify.com/en/login?continue=https%3A%2F%2Fopen.spotify.com%2F";
-constexpr const char* kCookieUrl = "https://open.spotify.com";
-
-LoginSpec spotifySpec() {
-    LoginSpec s;
-    s.title = tr(L"Spotify ile bağlan");
-    s.startUrl = kStartUrl;
-    s.cookieUrl = kCookieUrl;
-    s.required = {"sp_dc"};
-    s.logTag = "spotify";
-    s.startUrlEnv = "SHADETUBE_LOGIN_URL";
-    s.cookieUrlEnv = "SHADETUBE_LOGIN_COOKIE_URL";
-    return s;
-}
 
 std::string envOr(const std::string& name, const std::string& fallback) {
     const char* v = name.empty() ? nullptr : std::getenv(name.c_str());
@@ -179,7 +163,8 @@ private:
                 std::string value = self->finished_ ? std::string{} : loginCookies(self->spec_, jar);
                 --self->pending_;
                 // Several queries can be in flight (load-changed + cookie "changed"): once finished, whichever answers
-                // last must still tear down, even if it found sp_dc too (finish() returns early when already finished).
+                // last must still tear down, even if it found the cookies too (finish() returns early when already
+                // finished).
                 if (!value.empty() && !self->finished_) self->finish(std::move(value));
                 else if (self->finished_ && self->pending_ == 0) self->teardownLater();
             },
@@ -247,13 +232,8 @@ private:
 
 } // namespace
 
-void LoginWindow::open(void* parentWindow, std::wstring userDataDir, std::function<void(std::string)> onDone) {
-    // `parentWindow` is the app window's GtkWindow (or null).
-    GtkWindow* parent = parentWindow && GTK_IS_WINDOW(parentWindow) ? GTK_WINDOW(parentWindow) : nullptr;
-    Impl::open(parent, std::move(userDataDir), spotifySpec(), std::move(onDone));
-}
-
 void LoginWindow::open(void* parentWindow, std::wstring userDataDir, LoginSpec spec, std::function<void(std::string)> onDone) {
+    // `parentWindow` is the app window's GtkWindow (or null).
     GtkWindow* parent = parentWindow && GTK_IS_WINDOW(parentWindow) ? GTK_WINDOW(parentWindow) : nullptr;
     Impl::open(parent, std::move(userDataDir), std::move(spec), std::move(onDone));
 }

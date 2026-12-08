@@ -883,7 +883,6 @@ int wmain(int argc, wchar_t** argv) {
                                                     tr("11111111-1111-1111-1111-111111111111")};
         const auto onlySpotify = [](const std::string& id) { return id.rfind("spotify:track:", 0) == 0; };
         using DR = dropped::DropRow;
-        CHECK(dropped::droppableOn(DR::SpotifyPlaylist, mixed, onlySpotify).size() == 1);
         CHECK(dropped::droppableOn(DR::Liked, mixed, onlySpotify).size() == 1);
         CHECK(dropped::droppableOn(DR::Liked, mixed, [](const std::string&) { return true; }).size() == 3);
         CHECK(dropped::droppableOn(DR::LocalPlaylist, mixed, onlySpotify).size() == 3);   // never stations / no id

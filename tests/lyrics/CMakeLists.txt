@@ -1,11 +1,7 @@
-# lyrics/ is standalone; the download lyrics frames come from st_audio (Media Foundation libs for its encoder), the
-# live mode's Spotify lyrics from st_spotify.
-# Linux: once st_audio builds there.
-if(WIN32 OR TARGET st_audio)
-    add_executable(lyrics_test lyrics_test.cpp)
-    target_link_libraries(lyrics_test PRIVATE st_lyrics st_audio st_spotify st_core
-                          "$<$<PLATFORM_ID:Windows>:mfplat;mfreadwrite;mfuuid;ole32>")
-endif()
+# The lyrics parsers, the online chain's cache, local lyrics (sidecar .lrc, ID3 frames the test builds itself), the
+# offsets and the picker's choices; offline. "search" asks LRCLIB's search (read-only).
+add_executable(lyrics_test lyrics_test.cpp)
+target_link_libraries(lyrics_test PRIVATE st_lyrics st_core)
 
 # The lyrics translation (lyrics/Translate): offline with a stub translator; "live" asks Google once.
 add_executable(translate_test translate_test.cpp)

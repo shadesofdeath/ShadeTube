@@ -1,5 +1,4 @@
-// The Library page (Search: app/SearchPage.cpp, Artist: app/ArtistPage.cpp). Reads Spotify when logged in and the local
-// library otherwise (see Source.h).
+// The Library page (Search: app/SearchPage.cpp, Artist: app/ArtistPage.cpp): the local library (ctx().library).
 #include "app/Blacklist.h"
 #include "app/BrowseWidgets.h"
 #include "app/CollapsingHeader.h"
@@ -14,7 +13,6 @@
 #include "app/RuleListsPage.h"
 #include "app/SmartListsPage.h"
 #include "app/PlaylistTransfer.h"
-#include "app/Source.h"
 #include "core/I18n.h"
 #include "core/Log.h"
 #include "core/Paths.h"
@@ -23,7 +21,6 @@
 #include "gfx/ImageCache.h"
 #include "gfx/Theme.h"
 #include "musicbrainz/MusicBrainz.h"
-#include "spotify/Session.h"
 #include "ui/Popups.h"
 #include "ui/Window.h"
 
@@ -53,7 +50,7 @@ namespace {
 
 
 // ===================================================================================================
-// Library: playlists (with the Spotify folders), albums, artists and the play history. Grid or list, sorted and
+// Library: playlists, albums, artists and the play history. Grid or list, sorted and
 // filtered by app/LibrarySort and painted by app/LibraryView (no widget per card / row).
 
 using libview::Sort;
@@ -87,19 +84,16 @@ bool blank(const std::wstring& s) { return s.find_first_not_of(L" \t") == std::w
 
 class LibraryPage : public ScrollPage {
 public:
-    // `route` = the Library route's id: "folder:<id>" shows the playlists of one Spotify library folder; "albums",
-    // "artists" and "history" open that tab.
+    // `route` = the Library route's id: "albums", "artists" and "history" open that tab.
     explicit LibraryPage(const std::string& route) {
-        if (route.rfind("folder:", 0) == 0) folder_ = route.substr(7);
-        else if (route == "albums") tab_ = 1;
+        if (route == "albums") tab_ = 1;
         else if (route == "artists") tab_ = 2;
         else if (route == "history") tab_ = 3;
         else if (route.empty()) tab_ = g_lastTab;   // the sidebar / Back: the tab last shown (its scroll offset fits)
-        if (folder_.empty()) g_lastTab = tab_;
+        g_lastTab = tab_;
         readDevPreset();
         rebuild();
         ctx().library.subscribe(libLife_.ref(), [this] { refreshItems(); });
-        if (ctx().session) ctx().session->subscribe(libLife_.ref(), [this] { refreshItems(); });
         rulelists::subscribe(libLife_.ref(), [this] { refreshItems(); });   // Kurallı listeler' cards
         sync::subscribe(libLife_.ref(), [this] {   // the "downloaded" marks
             if (view_) view_->invalidate();
@@ -129,10 +123,6 @@ private:
     };
 
     Tab tabKind() const { return tab_ == 1 ? Tab::Albums : tab_ == 2 ? Tab::Artists : Tab::Playlists; }
-
-    const spotify::PlaylistFolder* currentFolder() const {
-        return !folder_.empty() && source::loggedIn() ? ctx().session->library().tree.folder(folder_) : nullptr;
-    }
 
     // SHADETUBE_LIBRARY_VIEW="<grid|list>[:<recents|added|alpha|creator>[:<filter>]]" (screenshots): this page's view,
     // sort and filter, without touching the settings.
@@ -165,7 +155,6 @@ private:
 
     void rebuild() {
         const float y = scroll_->scrollY();
-        builtLoggedIn_ = source::loggedIn();
         loadPrefs();
         // "Played" as of now: what plays while the page is shown doesn't reorder it under the pointer (library
         // updates keep that order; the next visit or tab shows the new one).
@@ -174,13 +163,8 @@ private:
         view_ = nullptr;
         table_ = nullptr;
         noMatch_ = nullptr;
-        folderTitle_ = nullptr;
         auto* c = resetContent(24.f);
-        // A folder that is gone (moved / deleted on Spotify, logged out): the whole library instead.
-        const spotify::PlaylistFolder* folder = currentFolder();
-        builtInFolder_ = folder != nullptr;
-        if (folder) addFolderHeader(c, *folder);
-        else addHeader(c);
+        addHeader(c);
         addToolbar(c);
         body_ = c->add<ui::Column>(24.f);
         buildBody();
@@ -199,7 +183,6 @@ private:
             const Rect br = import->toWindow(import->rect());
             transfer::showImportMenu({br.x, br.bottom() + 6});
         };
-        // Logged in this creates the playlist on the user's Spotify account; logged out, a local one.
         Button* create = top->addAction(ButtonKind::Secondary, tr(L"Yeni çalma listesi"), "plus");
         create->onClick = [] {
             promptNewPlaylist([](const std::string& id) { ctx().router->navigate({RouteKind::Playlist, id}); });
@@ -213,21 +196,6 @@ private:
                 if (!ref.expired()) rebuild();
             });
         };
-    }
-
-    // One Spotify library folder: its name, the way back up and its playlist count.
-    void addFolderHeader(ui::Column* c, const spotify::PlaylistFolder& f) {
-        const auto& tree = ctx().session->library().tree;
-        const auto* parent = f.parentId.empty() ? nullptr : tree.folder(f.parentId);
-        auto* top = c->add<PageTitle>(f.name.empty() ? std::wstring(tr(L"Adsız klasör")) : toWide(f.name), std::wstring(),
-                                      toUpperTr(i18n::plural(L"{} çalma listesi", f.playlistCount)));
-        // Up one level: the parent folder, else the whole library (a sub-page's way back: a Ghost button).
-        const std::wstring upLabel = parent ? (parent->name.empty() ? std::wstring(tr(L"Adsız klasör")) : toWide(parent->name))
-                                            : std::wstring(tr(L"Kitaplık"));
-        Button* up = top->addAction(ButtonKind::Ghost, upLabel, "arrow-back");
-        const Route upRoute = parent ? Route{RouteKind::Library, "folder:" + parent->id} : Route{RouteKind::Library};
-        up->onClick = [upRoute] { ctx().router->navigate(upRoute); };
-        folderTitle_ = top;
     }
 
     // One toolbar row: "Kitaplıkta ara" (the search pill) and how many items show on the left; "SIRALA <sort>" and the
@@ -344,7 +312,7 @@ private:
             return;
         }
         // "Senin için listeler" shows only without a search: the body changes when that does.
-        if (blank(filter_) != wasBlank && tab_ == 0 && !currentFolder()) {
+        if (blank(filter_) != wasBlank && tab_ == 0) {
             buildBody();
             return;
         }
@@ -384,8 +352,7 @@ private:
             scroll_->contentChanged();
             return;
         }
-        const auto* folder = currentFolder();
-        if (tab_ == 0 && !folder && blank(filter_)) smart::addSection(body_, 1);   // "Senin için listeler" (hidden while there is none)
+        if (tab_ == 0 && blank(filter_)) smart::addSection(body_, 1);   // "Senin için listeler" (hidden while there is none)
         const auto t1 = clock::now();
         makeModel();
         const double modelMs = std::chrono::duration<double, std::milli>(clock::now() - t1).count();
@@ -419,8 +386,6 @@ private:
             noMatch_->setVisible(false);
             applyOrder();
         }
-        if (folder && folder->playlistCount == 0)
-            emptyState(body_, "folder", tr(L"Bu klasör boş"), tr(L"Spotify'da bu klasöre çalma listesi ekleyebilirsin."));
         body_->requestLayout();
         scroll_->contentChanged();
         ST_LOG_INFO("library", "{} tab: {} items, {} shown, built in {:.1f} ms (model {:.1f} ms, order {:.1f} ms)",
@@ -428,15 +393,9 @@ private:
                     std::chrono::duration<double, std::milli>(clock::now() - t0).count(), modelMs, orderMs_);
     }
 
-    // The library changed (a playlist added, a like, a Spotify reload): new items, same widgets (the search box keeps
-    // its focus and the cursor its cell). A login / logout or the open folder going away rebuild the page.
+    // The library changed (a playlist added, a like): new items, same widgets (the search box keeps its focus and the
+    // cursor its cell).
     void refreshItems() {
-        if (source::loggedIn() != builtLoggedIn_ || (!folder_.empty() && (currentFolder() != nullptr) != builtInFolder_)) {
-            rebuild();
-            return;
-        }
-        if (const auto* f = currentFolder(); f && folderTitle_)
-            folderTitle_->setKicker(toUpperTr(i18n::plural(L"{} çalma listesi", f->playlistCount)));
         if (tab_ == 3 || !view_) {
             buildBody();
             return;
@@ -455,7 +414,6 @@ private:
         libview::Query q;
         q.sort = sort_;
         q.filter = filter_;
-        if (const auto* f = currentFolder()) q.root = f->id;
         std::vector<uint32_t> order;
         for (const auto& r : model_.order(q)) order.push_back(r.item);
         const bool narrowed = !blank(filter_) || !genre_.empty();
@@ -464,7 +422,7 @@ private:
             std::erase_if(order, [&](uint32_t i) { return i >= genreOf_.size() || !genres::has(genreOf_[i], genre_); });
         }
         const bool none = order.empty() && narrowed;
-        // The toolbar's count: the whole tab (in the open folder), and how many of them the search leaves.
+        // The toolbar's count: the whole tab, and how many of them the search leaves.
         if (!narrowed) {
             unfiltered_ = order.size();
         } else if (unfiltered_ == SIZE_MAX) {
@@ -492,8 +450,8 @@ private:
     }
 
     // The tab's items and their cells. "Son çalınanlar" reads: the collection's own last play here (libraryRecents),
-    // for albums / artists also the newest stream of one of their songs (libraryPlayRecency), Spotify's played / added
-    // times (libraryV3) and, for local playlists, when they were created or last got a song.
+    // for albums / artists also the newest stream of one of their songs (libraryPlayRecency) and, for local playlists,
+    // when they were created or last got a song.
     void makeModel() {
         std::vector<libview::Item> items;
         auto cells = std::make_shared<std::vector<LibraryCell>>();
@@ -506,82 +464,8 @@ private:
         const auto& recents = recents_;
         const auto& history = history_;
         auto& lib = ctx().library;
-        const spotify::LibrarySnapshot* snap = source::loggedIn() ? &ctx().session->library() : nullptr;
-        bool spotifyTimes = false;   // does libraryV3 send its played times at all?
-        if (snap)
-            for (const auto& [uri, e] : snap->entries)
-                if (e.playedAt > 0) {
-                    spotifyTimes = true;
-                    break;
-                }
-        auto entryOf = [snap](const std::string& key) -> const spotify::LibraryEntry* {
-            if (!snap) return nullptr;
-            const auto it = snap->entries.find(key);
-            return it == snap->entries.end() ? nullptr : &it->second;
-        };
-        auto signals = [&](const std::string& context, const spotify::LibraryEntry* e) {
-            libview::Signals s;
-            s.spotifyItem = snap != nullptr;
-            s.spotifyTimes = spotifyTimes;
-            s.playedHere = recents.at(context);
-            s.playedSpotify = e ? e->playedAt : 0;
-            s.added = e ? e->addedAt : 0;
-            return s;
-        };
         const std::wstring playlistWord = tr(L"Çalma listesi");
-        if (tab_ == 0 && snap) {
-            for (const auto& p : snap->playlists) {
-                const bool liked = p.id == spotify::Api::kLikedSongsUri;
-                const std::string context = liked ? std::string("liked") : "playlist:" + p.id;
-                const auto* e = entryOf(p.id);
-                libview::Signals s = signals(context, e);
-                if (!s.added) s.added = p.createdAt;   // created here before the next reload
-                libview::Item it;
-                it.id = p.id;
-                it.name = toWide(p.name);
-                it.creator = toWide(p.ownerName);
-                if (const auto f = snap->tree.folderOf.find(p.id); f != snap->tree.folderOf.end()) it.folder = f->second;
-                it.recent = libview::recentsTime(s);
-                it.added = s.added;
-                // Without libraryV3's pins Liked Songs stays on top, as it always did.
-                it.pinned = snap->entries.empty() ? liked : (e && e->pinned);
-                const std::wstring count = p.countKnown ? i18n::plural(L"{} şarkı", p.totalTracks) : std::wstring();
-                LibraryCell cell;
-                cell.key = p.id;
-                cell.title = it.name;
-                // No count from Spotify (e.g. "Your Episodes"): the owner instead of a misleading "0 şarkı".
-                cell.gridSubtitle = !count.empty() ? count : !p.ownerName.empty() ? toWide(p.ownerName) : playlistWord;
-                cell.listSubtitle = joinDot({playlistWord, toWide(p.ownerName), count});
-                cell.images = p.images;
-                cell.likedTile = liked;
-                cell.pinned = it.pinned;
-                cell.context = context;
-                const Route open = liked ? Route{RouteKind::Liked} : Route{RouteKind::Playlist, p.id};
-                cell.drop = open;
-                const sync::Target offline = liked ? sync::likedTarget() : sync::Target{sync::Kind::Playlist, p.id, p.name, {}};
-                cell.syncId = offline.id;
-                add(std::move(it), std::move(cell), {open, Act::Menu::Playlist, offline});
-            }
-            for (const auto& f : snap->tree.folders) {
-                const auto* e = entryOf("folder:" + f.id);
-                libview::Item it;
-                it.kind = libview::Item::Kind::Folder;
-                it.id = f.id;
-                it.name = f.name.empty() ? std::wstring(tr(L"Adsız klasör")) : toWide(f.name);
-                it.folder = f.parentId;
-                it.added = e ? e->addedAt : 0;
-                it.pinned = e && e->pinned;
-                LibraryCell cell;
-                cell.key = "folder:" + f.id;
-                cell.title = it.name;
-                cell.gridSubtitle = i18n::plural(L"{} çalma listesi", f.playlistCount);
-                cell.listSubtitle = joinDot({tr(L"Klasör"), cell.gridSubtitle});
-                cell.placeholder = Placeholder::Folder;
-                cell.playable = false;
-                cell.pinned = it.pinned;
-                add(std::move(it), std::move(cell), {Route{RouteKind::Library, "folder:" + f.id}, Act::Menu::None, {}});
-            }
-        } else if (tab_ == 0) {
+        if (tab_ == 0) {
             {   // Liked Songs: always on top
                 libview::Item it;
                 it.id = "liked";
@@ -644,11 +528,10 @@ private:
                 add(std::move(it), std::move(cell), {Route{RouteKind::SmartList, "rule:" + l.id}, Act::Menu::Rule, {}});
             }
         } else if (tab_ == 1) {
-            for (const auto& a : snap ? snap->albums : lib.albums()) {
+            for (const auto& a : lib.albums()) {
                 const std::string artist = a.artists.empty() ? std::string() : a.artists[0].name;
-                const auto* e = entryOf(a.id);
-                libview::Signals s = signals("album:" + a.id, e);
-                s.playedHere = std::max(s.playedHere, history.album(a.id, a.name, artist));
+                libview::Signals s;
+                s.playedHere = std::max(recents.at("album:" + a.id), history.album(a.id, a.name, artist));
                 libview::Item it;
                 it.kind = libview::Item::Kind::Album;
                 it.id = a.id;
@@ -656,8 +539,6 @@ private:
                 it.creator = toWide(artist);
                 it.released = a.firstReleaseDate;
                 it.recent = libview::recentsTime(s);
-                it.added = s.added;
-                it.pinned = e && e->pinned;
                 LibraryCell cell;
                 cell.key = a.id;
                 cell.title = it.name;
@@ -665,24 +546,20 @@ private:
                 cell.listSubtitle = joinDot({albumKind(a), it.creator, toWide(a.year())});
                 cell.images = a.images;
                 cell.placeholder = Placeholder::Album;
-                cell.pinned = it.pinned;
                 cell.context = "album:" + a.id;
                 cell.syncId = a.id;
                 add(std::move(it), std::move(cell),
                     {Route{RouteKind::Album, a.id}, Act::Menu::Album, sync::Target{sync::Kind::Album, a.id, a.name, {}}});
             }
         } else {
-            for (const auto& a : snap ? snap->artists : lib.artists()) {
-                const auto* e = entryOf(a.id);
-                libview::Signals s = signals("artist:" + a.id, e);
-                s.playedHere = std::max(s.playedHere, history.artist(a.name));
+            for (const auto& a : lib.artists()) {
+                libview::Signals s;
+                s.playedHere = std::max(recents.at("artist:" + a.id), history.artist(a.name));
                 libview::Item it;
                 it.kind = libview::Item::Kind::Artist;
                 it.id = a.id;
                 it.name = toWide(a.name);
                 it.recent = libview::recentsTime(s);
-                it.added = s.added;
-                it.pinned = e && e->pinned;
                 LibraryCell cell;
                 cell.key = a.id;
                 cell.title = it.name;
@@ -691,7 +568,6 @@ private:
                 cell.placeholder = Placeholder::Artist;
                 cell.circle = true;
                 cell.playable = false;   // as the artist cards: no play button
-                cell.pinned = it.pinned;
                 cell.context = "artist:" + a.id;
                 add(std::move(it), std::move(cell), {Route{RouteKind::Artist, a.id}, Act::Menu::None, {}});
             }
@@ -707,7 +583,6 @@ private:
     void readGenres() {
         genreOf_.clear();
         if (tab_ != 1 && tab_ != 2) return;
-        const spotify::LibrarySnapshot* snap = source::loggedIn() ? &ctx().session->library() : nullptr;
         auto& lib = ctx().library;
         std::vector<catalog::ArtistRef> unknown;
         const auto known = genrelookup::snapshot();
@@ -716,9 +591,9 @@ private:
             if (genreOf_.back().empty() && !a.name.empty()) unknown.push_back(a);
         };
         if (tab_ == 1) {
-            for (const auto& a : snap ? snap->albums : lib.albums()) add(a.artists.empty() ? catalog::ArtistRef{} : a.artists[0]);
+            for (const auto& a : lib.albums()) add(a.artists.empty() ? catalog::ArtistRef{} : a.artists[0]);
         } else {
-            for (const auto& a : snap ? snap->artists : lib.artists()) add({a.id, a.name});
+            for (const auto& a : lib.artists()) add({a.id, a.name});
         }
         if (genreOf_.size() != model_.size()) genreOf_.clear();   // (never: both come from the same lists)
         genrelookup::want(unknown);
@@ -788,13 +663,11 @@ private:
 
     static inline int g_lastTab = 0;   // the tab a plain Library route opens on
     int tab_ = 0;
-    std::string folder_;   // Spotify library folder shown ("" = the whole library)
     std::wstring filter_;
     libview::View viewMode_ = libview::View::Grid;
     Sort sort_ = Sort::Recents;
     std::optional<libview::View> devView_;
     std::optional<Sort> devSort_;
-    bool builtLoggedIn_ = false, builtInFolder_ = false;
     libview::Recents recents_;              // as of the last rebuild (see rebuild())
     libview::PlayRecency history_;
     libview::Model model_;
@@ -806,7 +679,6 @@ private:
     LibraryView* view_ = nullptr;
     TrackTable* table_ = nullptr;          // Geçmiş
     ui::Widget* noMatch_ = nullptr;        // the compact "no results" state
-    PageTitle* folderTitle_ = nullptr;
     ui::TextBox* filterBox_ = nullptr;
     Button* sortBtn_ = nullptr;
     ViewToggle* viewToggle_ = nullptr;

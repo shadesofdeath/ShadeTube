@@ -31,16 +31,6 @@ bool hasPrefix(const std::string& s, const char* p) { return s.rfind(p, 0) == 0;
 
 } // namespace
 
-bool isSpotifyRule(const Rule& r) { return hasPrefix(r.id, "spotify:"); }
-
-bool accountBound(const Rule& r) { return isSpotifyRule(r) && r.kind != Kind::Album; }
-
-bool listableBy(const Rule& r, const std::string& user) {
-    if (!isSpotifyRule(r)) return true;
-    if (user.empty()) return false;
-    return !accountBound(r) || r.account.empty() || r.account == user;
-}
-
 const Rule* findRule(const State& s, const std::string& id) {
     for (const auto& r : s.rules)
         if (r.id == id) return &r;
@@ -96,7 +86,6 @@ json toJson(const State& s) {
             e["fails"] = r.failures;
             e["retry"] = r.retryAt;
         }
-        if (!r.account.empty()) e["acct"] = r.account;   // absent before 0.11
         rules.push_back(std::move(e));
     }
     json attempts = json::object();
@@ -125,11 +114,10 @@ State stateFromJson(const json& j) {
                 for (const auto& t : *tr)
                     if (t.is_string()) r.trackIds.push_back(t.get<std::string>());
             const int err = e.value("err", 0);
-            r.error = err >= 1 && err <= 3 ? static_cast<ListError>(err) : ListError::None;
+            r.error = err == 1 ? ListError::NotFound : err == 2 || err == 3 ? ListError::Network : ListError::None;
             r.errorDetail = e.value("ed", "");
             r.failures = std::max(0, e.value("fails", 0));
             r.retryAt = e.value("retry", int64_t{0});
-            if (auto ac = e.find("acct"); ac != e.end() && ac->is_string() && accountBound(r)) r.account = ac->get<std::string>();
             if (auto ex = e.find("ex"); ex != e.end() && ex->is_array())   // absent before 0.6
                 for (const auto& x : *ex) {
                     if (!x.is_array() || x.size() != 4 || !x[0].is_string() || x[0].get<std::string>().empty()) continue;
@@ -141,7 +129,8 @@ State stateFromJson(const json& j) {
                     if (!isExcluded(r, ed.id)) r.excluded.push_back(std::move(ed));
                 }
             std::erase_if(r.trackIds, [&r](const std::string& id) { return isExcluded(r, id); });
-            s.rules.push_back(std::move(r));
+            if (hasPrefix(r.id, "spotify:")) s.retired.push_back(std::move(r));   // Spotify's: State::retired
+            else s.rules.push_back(std::move(r));
         }
     }
     if (auto it = j.find("attempts"); it != j.end() && it->is_object()) {
@@ -170,10 +159,9 @@ bool downloadable(const Track& t) {
     return !hasPrefix(t.id, "radio:") && !hasPrefix(t.id, "local:") && !hasPrefix(t.id, "podcast:");
 }
 
-int64_t estimateBytes(int durationMs, int mp3Kbps) {
+int64_t estimateBytes(int durationMs) {
     const int64_t ms = durationMs > 0 ? durationMs : 210000;   // unknown: a typical 3.5 min song
-    const int64_t kbps = mp3Kbps > 0 ? mp3Kbps : 130;           // original: ~128 kbps AAC + container
-    return ms * kbps / 8 + 64 * 1024;                            // + cover art and the tag
+    return ms * 130 / 8 + 16 * 1024;                             // ~128 kbps AAC + the MP4 container
 }
 
 bool retryDue(const Attempt& a, int64_t now) {
@@ -215,7 +203,7 @@ Plan plan(const std::vector<Track>& tracks, const ItemLookup& lookup, const std:
                 continue;
             }
         }
-        const int64_t est = estimateBytes(t.durationMs, limits.mp3Kbps);
+        const int64_t est = estimateBytes(t.durationMs);
         if (limits.capBytes > 0 && used + est > limits.capBytes) {
             ++p.skippedCap;
             continue;
@@ -269,33 +257,21 @@ Progress progress(const Rule& r, const ItemLookup& lookup) {
 
 // ---- Scheduling ----------------------------------------------------------------------------------------------------
 
-int64_t relistInterval(const Rule& r) {
-    if (!isSpotifyRule(r)) return r.kind == Kind::Album ? 24 * 3600 : 45 * 60;
-    if (r.kind == Kind::Liked) return 6 * 3600;
-    if (r.kind == Kind::Album) return 24 * 3600;
-    return 45 * 60;
-}
-
-int64_t minRelistGap(const Rule& r) {
-    if (!isSpotifyRule(r)) return 0;
-    return r.kind == Kind::Liked ? 5 * 60 : 60;
-}
+int64_t relistInterval(const Rule& r) { return r.kind == Kind::Album ? 24 * 3600 : 45 * 60; }
 
 bool ruleDue(const Rule& r, int64_t now, bool pending) {
     if (now < r.retryAt) return false;
     if (r.lastSync == 0) return true;
     const int64_t since = now - r.lastSync;
     if (since < 0) return true;   // the clock went back: list again rather than wait for ever
-    if (r.changedAt > r.lastSync && now - r.changedAt >= kChangeDebounceSec && since >= minRelistGap(r)) return true;
+    if (r.changedAt > r.lastSync && now - r.changedAt >= kChangeDebounceSec) return true;
     if (pending && since >= kPendingRelistSec) return true;
     return since >= relistInterval(r);
 }
 
-int64_t backoffSeconds(int failures, bool rateLimited) {
+int64_t backoffSeconds(int failures) {
     static constexpr int64_t kSteps[] = {60, 5 * 60, 15 * 60, 60 * 60};
-    const int i = std::clamp(failures, 1, 4) - 1;
-    const int64_t s = kSteps[i];
-    return rateLimited ? std::max<int64_t>(s, 10 * 60) : s;
+    return kSteps[std::clamp(failures, 1, 4) - 1];
 }
 
 } // namespace st::app::sync

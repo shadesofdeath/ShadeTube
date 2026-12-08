@@ -1,7 +1,6 @@
 // Komut paleti (Ctrl+K). See CommandPalette.h.
 #include "app/CommandPalette.h"
 
-#include "app/Accounts.h"
 #include "app/AppContext.h"
 #include "app/Blends.h"
 #include "app/Casting.h"
@@ -15,7 +14,6 @@
 #include "app/Shortcuts.h"
 #include "app/Stations.h"
 #include "app/SmartListsPage.h"
-#include "app/Social.h"
 #include "app/Source.h"
 #include "app/ThemeStudio.h"
 #include "app/Together.h"
@@ -27,7 +25,6 @@
 #include "core/Utf.h"
 #include "gfx/ImageCache.h"
 #include "gfx/Theme.h"
-#include "spotify/SpotifyApi.h"
 #include "ui/Acrylic.h"
 #include "ui/Anim.h"
 #include "ui/TextBox.h"
@@ -206,8 +203,7 @@ std::vector<Item> staticItems() {
         if ((a.flags & shortcuts::kGlobalOnly) || std::string_view(a.id) == "command-palette") continue;
         const std::string_view id = a.id;
         if ((id == "lyrics-fullscreen" && !ctx().toggleLyricsFullscreen) ||
-            ((id == "lyrics-earlier" || id == "lyrics-later") && !ctx().lyricsOffsetBy) ||
-            ((id == "friend-activity" || id == "go-new-releases") && !socialAvailable()))   // Spotify only
+            ((id == "lyrics-earlier" || id == "lyrics-later") && !ctx().lyricsOffsetBy))
             continue;
         Item it = commandItem("action:" + std::string(id), a.name(), shortcuts::categoryName(a.category), a.icon,
                               [idStr = std::string(id)] { commands::run(idStr); });
@@ -216,7 +212,7 @@ std::vector<Item> staticItems() {
     }
     // Ayarlar sections (SettingsPage deep links: Route{Settings, <id>}).
     const std::pair<const char*, const wchar_t*> sections[] = {
-        {"spotify", tr(L"Spotify hesabı")},
+        {"catalog", tr(L"Katalog")},
         {"connections", tr(L"Bağlantılar: Last.fm, ListenBrainz, Discord")},
         {"remote", tr(L"Telefondan kumanda")},
         {"jam", tr(L"Birlikte dinle ayarları")},
@@ -253,20 +249,6 @@ std::vector<Item> staticItems() {
         items.push_back(commandItem(qc.key, qc.title, tr(L"Çalma sırası"), qc.icon, std::move(qc.run)));
     for (auto& sc : stations::paletteCommands())   // radio builder: "Radyo oluştur", then each saved station
         items.push_back(commandItem(sc.key, sc.title, sc.subtitle, sc.icon, std::move(sc.run)));
-    if (!source::loggedIn() && ctx().startSpotifyLogin)
-        items.push_back(commandItem("cmd:spotify-login", tr(L"Spotify ile bağlan"), L"Spotify", "spotify-link",
-                                    [] { ctx().startSpotifyLogin(); }));
-    // Several Spotify accounts (app/Accounts): "Hesaba geç: <name>" for each other signed-in one, "Spotify hesabı ekle".
-    if (auto* s = ctx().session) {
-        for (const auto& a : s->signedInAccounts()) {
-            if (s->loggedIn() && a.id == s->activeAccountId()) continue;
-            items.push_back(commandItem("account:" + a.id, i18n::format(tr(L"Hesaba geç: {}"), {toWide(a.label())}),
-                                        L"Spotify", "users", [id = a.id] { accounts::switchTo(id); }));
-        }
-        if (source::loggedIn() && ctx().startSpotifyLogin)
-            items.push_back(commandItem("cmd:spotify-add-account", tr(L"Spotify hesabı ekle"), L"Spotify", "plus",
-                                        [] { accounts::add(); }));
-    }
     for (auto& jc : together::paletteCommands())   // "Birlikte dinle": start / join / copy the link / leave
         items.push_back(commandItem(jc.key, jc.title, tr(L"Birlikte dinle"), jc.icon, std::move(jc.run)));
     for (auto& cc : cast::paletteCommands())       // cast to device: the picker, this PC, each device found
@@ -291,23 +273,15 @@ std::vector<Item> staticItems() {
     if (ctx().quitApp)
         items.push_back(commandItem("cmd:quit", tr(L"ShadeTube'dan çık"), tr(L"Uygulama"), "logout", [] { ctx().quitApp(); }));
 
-    // The library: Spotify's when logged in (Liked Songs is its first pseudo-playlist), else the local one.
-    if (source::loggedIn()) {
-        const auto& lib = ctx().session->library();
-        for (const auto& p : lib.playlists) items.push_back(playlistItem(p, p.id == spotify::Api::kLikedSongsUri));
-        for (const auto& a : lib.albums)
-            items.push_back(albumItem(a.id, toWide(a.name), artistsOf(a.artists), imageOf(a.images), Group::Library));
-        for (const auto& a : lib.artists) items.push_back(artistItem(a.id, toWide(a.name), imageOf(a.images), Group::Library));
-    } else {
-        auto& lib = ctx().library;
-        catalog::Playlist liked;
-        liked.totalTracks = static_cast<int>(lib.liked().size());
-        items.push_back(playlistItem(liked, true));
-        for (const auto& p : lib.playlists()) items.push_back(playlistItem(p, false));
-        for (const auto& a : lib.albums())
-            items.push_back(albumItem(a.id, toWide(a.name), artistsOf(a.artists), imageOf(a.images), Group::Library));
-        for (const auto& a : lib.artists()) items.push_back(artistItem(a.id, toWide(a.name), imageOf(a.images), Group::Library));
-    }
+    // The library (Liked Songs first).
+    auto& lib = ctx().library;
+    catalog::Playlist liked;
+    liked.totalTracks = static_cast<int>(lib.liked().size());
+    items.push_back(playlistItem(liked, true));
+    for (const auto& p : lib.playlists()) items.push_back(playlistItem(p, false));
+    for (const auto& a : lib.albums())
+        items.push_back(albumItem(a.id, toWide(a.name), artistsOf(a.artists), imageOf(a.images), Group::Library));
+    for (const auto& a : lib.artists()) items.push_back(artistItem(a.id, toWide(a.name), imageOf(a.images), Group::Library));
     // "Senin için listeler" (built on this PC).
     for (const auto& l : smart::lists()) {
         Item it = makeItem(Group::Library, "smart:" + l.id, smart::title(l),
@@ -511,10 +485,9 @@ private:
         cts_ = std::make_shared<YoutubeExplode::CancellationTokenSource>();
         const auto token = cts_->token();
         searching_ = true;
-        spotify::Api* api = source::activeApi();
         const std::string query = toUtf8(q);
         life_.renew();
-        async(Priority::High, life_.ref(), [api, query, token] { return source::quickSearch(api, query, 6, token); },
+        async(Priority::High, life_.ref(), [query, token] { return source::quickSearch(query, 6, token); },
               [this, q](Result<catalog::SearchResults> r) {
                   if (box_->text() != q) return;   // typed on meanwhile: a newer search follows
                   searching_ = false;

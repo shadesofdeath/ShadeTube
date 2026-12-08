@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ShadeTube — a native music player for Windows, Linux, macOS and Android</title>
-<meta name="description" content="ShadeTube is a free, open-source music player for Windows, Linux, macOS and Android: your Spotify library or the YouTube Music catalog, with synced lyrics, downloads and listening together, in a small native app.">
+<meta name="description" content="ShadeTube is a free, open-source music player for Windows, Linux, macOS and Android: the YouTube Music catalog and your own library, with synced lyrics, offline downloads and listening together, in a small native app.">
 <meta name="theme-color" content="#0F0D0B">
 <meta property="og:title" content="ShadeTube — a native music player for Windows, Linux, macOS and Android">
-<meta property="og:description" content="Your Spotify library or YouTube Music in a small native app. Windows, Linux, macOS and Android.">
+<meta property="og:description" content="The YouTube Music catalog and your own library in a small native app. Windows, Linux, macOS and Android.">
 <meta property="og:image" content="img/artist.webp">
 <meta property="og:type" content="website">
 <link rel="icon" href="favicon.ico">
@@ -55,8 +55,8 @@
   <canvas class="waves" aria-hidden="true"></canvas>
   <div class="wrap">
     <p class="eyebrow reveal"><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span data-i18n="hero.eyebrow">Native music player for Windows, Linux, macOS and Android · open source</span></p>
-    <h1 class="reveal"><span data-i18n="hero.h1a">Your Spotify library,</span> <em data-i18n="hero.h1b">native and light.</em></h1>
-    <p class="lead reveal" data-i18n="hero.lead">Sign in with Spotify, or browse YouTube Music without any account. Every song plays from its matching YouTube recording. Not a web page in a window: the whole interface is drawn natively, opens instantly and stays light.</p>
+    <h1 class="reveal"><span data-i18n="hero.h1a">All your music,</span> <em data-i18n="hero.h1b">native and light.</em></h1>
+    <p class="lead reveal" data-i18n="hero.lead">Browse YouTube Music or MusicBrainz without any account, and bring your Spotify library along from Spotify's data export. Every song plays from its matching YouTube recording. Not a web page in a window: the whole interface is drawn natively, opens instantly and stays light.</p>
     <div class="cta reveal">
       <a class="btn btn-primary btn-lg js-download" href="https://github.com/shadesofdeath/ShadeTube/releases/latest">
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 4v11m0 0-4.500-4.500M12 15l4.500-4.500M5 19.500h14"/></svg>
@@ -64,7 +64,7 @@
       </a>
       <a class="btn btn-ghost btn-lg" href="https://github.com/shadesofdeath/ShadeTube" rel="noopener" data-i18n="hero.cta2">View on GitHub</a>
     </div>
-    <p class="meta reveal"><a class="whatsnew" href="changelog.html"><span class="js-version">v0.17.0</span> · <span data-i18n="hero.new">what's new</span> →</a><br><a href="#dl-win">Windows 10 / 11 x64</a> · <a href="#dl-linux">Linux x86_64</a> · <a href="#dl-mac">macOS Apple Silicon</a> · <a href="#dl-android">Android arm64</a> · <span data-i18n="hero.meta">free · open source</span></p>
+    <p class="meta reveal"><a class="whatsnew" href="changelog.html"><span class="js-version">v0.18.0</span> · <span data-i18n="hero.new">what's new</span> →</a><br><a href="#dl-win">Windows 10 / 11 x64</a> · <a href="#dl-linux">Linux x86_64</a> · <a href="#dl-mac">macOS Apple Silicon</a> · <a href="#dl-android">Android arm64</a> · <span data-i18n="hero.meta">free · open source</span></p>
 
     <div class="stage">
       <div class="stage-in">
@@ -105,23 +105,23 @@
 
 <section class="news" id="new">
   <div class="wrap">
-    <p class="tag reveal" data-i18n="new.tag">New in 0.17</p>
-    <h2 class="big reveal" data-i18n="new.title">Now in your pocket too.</h2>
+    <p class="tag reveal" data-i18n="new.tag">New in 0.18</p>
+    <h2 class="big reveal" data-i18n="new.title">Your library, on your device.</h2>
     <div class="tg-grid">
       <article class="card reveal">
-        <span class="ic" data-icon="phone"></span>
-        <h3 data-i18n="n1.t">ShadeTube for Android</h3>
-        <p data-i18n="n1.d">The same app with a phone layout: bottom navigation, touch gestures, drawn by Skia on the GPU. For arm64 phones on Android 10 or newer, with new versions installed from inside the app.</p>
+        <span class="ic" data-icon="playlist"></span>
+        <h3 data-i18n="n1.t">Bring your Spotify library</h3>
+        <p data-i18n="n1.d">Ask Spotify for your data and pick the my_spotify_data.zip it sends you: your liked songs, playlists, saved albums and followed artists are matched in the catalog and added to your library. Nothing is sent to Spotify.</p>
       </article>
       <article class="card reveal">
-        <span class="ic" data-icon="globe"></span>
-        <h3 data-i18n="n2.t">Web player</h3>
-        <p data-i18n="n2.d">The phone remote's page can play too: choose Play in this browser, enter the short 8-character code, and any browser that reaches your PC becomes a device, on another computer or a phone.</p>
+        <span class="ic" data-icon="wifi"></span>
+        <h3 data-i18n="n2.t">Downloads for offline</h3>
+        <p data-i18n="n2.d">A download keeps the song's original audio inside ShadeTube and plays without internet, with its synced lyrics. The non-music parts (SponsorBlock) are skipped offline too.</p>
       </article>
       <article class="card reveal">
-        <span class="ic" data-icon="sparkle"></span>
-        <h3 data-i18n="n3.t">Learning recommendations</h3>
-        <p data-i18n="n3.d">A small model learns on your device from the songs you finish, skip, like or block. Smart shuffle, radio and endless play put what fits you first, with a few new songs to try. Nothing leaves your device.</p>
+        <span class="ic" data-icon="volume-3"></span>
+        <h3 data-i18n="n3.t">Very loud</h3>
+        <p data-i18n="n3.d">A fourth volume level next to Quiet, Normal and Loud: -7 LUFS. Quiet songs get up to 8 dB louder, and the limiter keeps their peaks clean.</p>
       </article>
     </div>
     <div class="phones reveal">
@@ -138,11 +138,11 @@
       <div class="row-text">
         <p class="tag" data-i18n="t1.tag">Catalog</p>
         <h2 data-i18n="t1.title">No account? Still everything.</h2>
-        <p data-i18n="t1.body">Search songs, albums, artists, playlists, podcasts and profiles, with a best-result card and results that update as you type. Without a Spotify account the whole YouTube Music catalog is there, and every song is pinned to exactly that recording.</p>
+        <p data-i18n="t1.body">Search songs, albums, artists and playlists, with a best-result card and results that update as you type. The whole YouTube Music catalog is there without an account, and every song is pinned to exactly that recording.</p>
         <ul class="ticks">
-          <li data-i18n="t1.a">Spotify library with likes, playlists and folders written straight to your account</li>
+          <li data-i18n="t1.a">Import your Spotify library from Spotify's data export: liked songs, playlists, albums and artists</li>
           <li data-i18n="t1.b">YouTube Music: albums, full discographies, moods and the home feed</li>
-          <li data-i18n="t1.c">Several Spotify accounts, switched from the title bar</li>
+          <li data-i18n="t1.c">Or the open MusicBrainz catalog, switched any time in Settings</li>
         </ul>
       </div>
       <figure class="shot"><img loading="lazy" src="img/search.webp" width="1800" height="950" alt="Search results"></figure>
@@ -152,7 +152,7 @@
       <div class="row-text">
         <p class="tag" data-i18n="t2.tag">Lyrics</p>
         <h2 data-i18n="t2.title">Words that move with the song.</h2>
-        <p data-i18n="t2.body">Synced lyrics from LRCLIB, Spotify or your own .lrc files. Click a line to jump there, nudge the timing when it drifts, or open the full-screen karaoke view that fills each word as it is sung.</p>
+        <p data-i18n="t2.body">Synced lyrics from LRCLIB or your own .lrc files. Click a line to jump there, nudge the timing when it drifts, or open the full-screen karaoke view that fills each word as it is sung.</p>
         <ul class="ticks">
           <li data-i18n="t2.a">Wrong lyrics? Pick another result, load a file or turn them off for that song</li>
           <li data-i18n="t2.b">Translation under each line</li>
@@ -180,7 +180,7 @@
       <div class="row-text">
         <p class="tag" data-i18n="t4.tag">Library</p>
         <h2 data-i18n="t4.title">Download it. Keep it.</h2>
-        <p data-i18n="t4.body">Real 320 kbps MP3s with tags, cover and lyrics, sorted into Artist/Album folders. Liked Songs, playlists and albums can download themselves and stay up to date. What you have played starts instantly from a size-limited cache, offline too.</p>
+        <p data-i18n="t4.body">Download songs to play them offline inside ShadeTube: the stream's original audio, kept as it is, with SponsorBlock segments skipped as it plays. Liked Songs, playlists and albums can download themselves and stay up to date. What you have played starts instantly from a size-limited cache, offline too.</p>
         <ul class="ticks">
           <li data-i18n="t4.a">Local files: MP3, FLAC, M4A/ALAC, AAC, WAV, WMA, with a tag and cover editor</li>
           <li data-i18n="t4.b">Import and export playlists: M3U8, CSV, XSPF, JSON, YouTube links</li>
@@ -339,7 +339,7 @@
       <article class="card reveal">
         <span class="ic" data-icon="users"></span>
         <h3 data-i18n="tg.jam.t">Listen together</h3>
-        <p data-i18n="tg.jam.d">Start a session and share the invite link: your friends hear the same song at the same moment. End-to-end encrypted, no Spotify account required. Guests add songs; podcasts and radio are shared too.</p>
+        <p data-i18n="tg.jam.d">Start a session and share the invite link: your friends hear the same song at the same moment. End-to-end encrypted, no account required. Guests add songs; podcasts and radio are shared too.</p>
       </article>
       <article class="card reveal">
         <span class="ic" data-icon="sparkle"></span>
@@ -369,8 +369,8 @@
       <article class="f reveal"><span class="ic" data-icon="refresh"></span><h3 data-i18n="f49.t">Sync to YouTube Music</h3><p data-i18n="f49.d">Optional: your likes and the playlists you pick are copied to YouTube Music and kept in step, and your plays can go to your YouTube Music history.</p></article>
       <article class="f reveal"><span class="ic" data-icon="cast"></span><h3 data-i18n="n1o.t">Cast to a device</h3><p data-i18n="n1o.d">Play on a Chromecast, a Google or Nest speaker, an Android TV, a DLNA TV or receiver, or a Sonos speaker. The song carries on there from the same second, and ShadeTube stays the remote: queue, seeking, volume, lyrics.</p></article>
       <article class="f reveal"><span class="ic" data-icon="automix"></span><h3 data-i18n="n2o.t">AutoMix</h3><p data-i18n="n2o.d">Songs flow into each other like a DJ mix. ShadeTube finds their beats, bars and phrases, matches the next song's tempo without changing its pitch and swaps the basslines on a downbeat. Albums played in order stay gapless.</p></article>
-      <article class="f reveal"><span class="ic" data-icon="lyrics"></span><h3 data-i18n="n3o.t">Word-by-word lyrics</h3><p data-i18n="n3o.d">Lyrics fill in word by word, syllable by syllable where the source has them, from Apple Music, KuGou, NetEase, LRCLIB and Spotify. Duets put the second singer on the other side, and you choose the sources and their order.</p></article>
-      <article class="f reveal"><span class="ic" data-icon="calendar"></span><h3 data-i18n="f25.t">Concerts and coming soon</h3><p data-i18n="f25.d">Artist pages list upcoming concerts with their tickets, and announced albums with a countdown. Home adds Concerts near you and Coming soon for the artists you play.</p></article>
+      <article class="f reveal"><span class="ic" data-icon="lyrics"></span><h3 data-i18n="n3o.t">Word-by-word lyrics</h3><p data-i18n="n3o.d">Lyrics fill in word by word, syllable by syllable where the source has them, from Apple Music, KuGou, NetEase and LRCLIB. Duets put the second singer on the other side, and you choose the sources and their order.</p></article>
+      <article class="f reveal"><span class="ic" data-icon="calendar"></span><h3 data-i18n="f25.t">Coming soon</h3><p data-i18n="f25.d">Announced albums of the artists you play and follow, from MusicBrainz, with a countdown on their artist page and on a Coming soon shelf on Home.</p></article>
       <article class="f reveal"><span class="ic" data-icon="music-note"></span><h3 data-i18n="f26.t">About the song</h3><p data-i18n="f26.d">What Genius says about a song, plus the songs it samples, covers or remixes and the ones built on it. Click one to play it.</p></article>
       <article class="f reveal"><span class="ic" data-icon="radio"></span><h3 data-i18n="f27.t">Build a radio</h3><p data-i18n="f27.d">Your own endless station from up to five artists, songs, genres and moods, with a Familiar ↔ Discovery slider and an optional era. Save it by name; no account needed.</p></article>
       <article class="f reveal"><span class="ic" data-icon="queue"></span><h3 data-i18n="f28.t">Several queues</h3><p data-i18n="f28.d">Keep up to ten named queues, each with its own songs, place, shuffle and repeat, and switch between them from the queue panel.</p></article>
@@ -402,11 +402,11 @@
       <article class="f reveal"><span class="ic" data-icon="swap-match"></span><h3 data-i18n="f6.t">Wrong match?</h3><p data-i18n="f6.d">Audio is matched automatically. If it is the wrong recording, pick another video and it is remembered.</p></article>
       <article class="f reveal"><span class="ic" data-icon="info"></span><h3 data-i18n="f7.t">Credits</h3><p data-i18n="f7.d">Performers, writers, producers and label for every song, in Now Playing and the song menu.</p></article>
       <article class="f reveal"><span class="ic" data-icon="play"></span><h3 data-i18n="f8.t">Press and hold to preview</h3><p data-i18n="f8.d">Hold a song, album, list or artist to hear 20 seconds; let go and your song continues where it was.</p></article>
-      <article class="f reveal"><span class="ic" data-icon="next"></span><h3 data-i18n="f9.t">SponsorBlock</h3><p data-i18n="f9.d">Talking, sponsor and intro parts are skipped while playing and cut out of downloads.</p></article>
+      <article class="f reveal"><span class="ic" data-icon="next"></span><h3 data-i18n="f9.t">SponsorBlock</h3><p data-i18n="f9.d">Talking, sponsor and intro parts are skipped while playing, in downloads too, even offline.</p></article>
       <article class="f reveal"><span class="ic" data-icon="podcast"></span><h3 data-i18n="f10.t">Podcasts</h3><p data-i18n="f10.d">Search Apple Podcasts or add any RSS feed; subscribe, resume, read show notes, download episodes.</p></article>
       <article class="f reveal"><span class="ic" data-icon="mini-player"></span><h3 data-i18n="f11.t">Mini player</h3><p data-i18n="f11.d">Three sizes: a strip, a square cover, or a wide one with lyrics. Plus tray, media keys and lock screen controls.</p></article>
       <article class="f reveal"><span class="ic" data-icon="keyboard"></span><h3 data-i18n="f12.t">Everything by keyboard</h3><p data-i18n="f12.d">A command palette on Ctrl+K, full keyboard support, editable shortcuts and optional global hotkeys.</p></article>
-      <article class="f reveal"><span class="ic" data-icon="link"></span><h3 data-i18n="f13.t">Paste a link</h3><p data-i18n="f13.d">A Spotify, YouTube or MusicBrainz link pasted anywhere opens the album, list or artist, or plays the song.</p></article>
+      <article class="f reveal"><span class="ic" data-icon="link"></span><h3 data-i18n="f13.t">Paste a link</h3><p data-i18n="f13.d">A YouTube, YouTube Music or MusicBrainz link pasted anywhere opens the album, list or artist, or plays the song.</p></article>
       <article class="f reveal"><span class="ic" data-icon="drag-handle"></span><h3 data-i18n="f14.t">Drag and drop</h3><p data-i18n="f14.d">Drag songs onto a playlist, Liked Songs or the queue; drop files and folders from Explorer to play them.</p></article>
       <article class="f reveal"><span class="ic" data-icon="close"></span><h3 data-i18n="f15.t">Block list</h3><p data-i18n="f15.d">Songs and artists you block never play on their own.</p></article>
       <article class="f reveal"><span class="ic" data-icon="refresh"></span><h3 data-i18n="f16.t">Updates itself</h3><p data-i18n="f16.d">New versions install from inside the app with one click, for the setup and the portable zip alike.</p></article>
@@ -441,9 +441,9 @@
       <h2 data-i18n="q.title">Good to know.</h2>
     </div>
     <div class="faq-list reveal">
-      <details open><summary data-i18n="q1.q">Do I need Spotify Premium?</summary><p data-i18n="q1.a">No. A free Spotify account is enough, and you do not need an account at all: without one you browse the YouTube Music catalog.</p></details>
-      <details><summary data-i18n="q2.q">Where does the music come from?</summary><p data-i18n="q2.a">The audio plays from YouTube. Spotify, YouTube Music or MusicBrainz only provide the catalog: your library, the song lists and the covers. Each song is matched to its YouTube recording automatically, and you can pick another one if the match is wrong.</p></details>
-      <details><summary data-i18n="q3.q">Does ShadeTube collect anything about me?</summary><p data-i18n="q3.a">No. There is no telemetry and no server of ours. Your listening history, statistics and settings stay in a folder on your computer, and your Spotify session is stored encrypted.</p></details>
+      <details open><summary data-i18n="q1.q">Do I need a Spotify account?</summary><p data-i18n="q1.a">No. You browse the YouTube Music or MusicBrainz catalog without any account. Coming from Spotify? Request your data on Spotify's privacy page and import the my_spotify_data.zip it sends you: your liked songs, playlists, albums and artists come along, and nothing is sent to Spotify.</p></details>
+      <details><summary data-i18n="q2.q">Where does the music come from?</summary><p data-i18n="q2.a">The audio plays from YouTube. YouTube Music or MusicBrainz only provide the catalog: the albums, the song lists and the covers. Each song is matched to its YouTube recording automatically, and you can pick another one if the match is wrong.</p></details>
+      <details><summary data-i18n="q3.q">Does ShadeTube collect anything about me?</summary><p data-i18n="q3.a">No. There is no telemetry and no server of ours. Your library, listening history, statistics and settings stay in a folder on your computer.</p></details>
       <details><summary data-i18n="q4.q">Which systems are supported?</summary><p data-i18n="q4.a">Windows 10 (version 1809 or newer) and Windows 11, 64-bit, and Linux (x86_64): the releases page has a .deb for Ubuntu 24.04 and 26.04 (and the distributions based on them), a Flatpak for any distribution and an AppImage. For macOS there is a .dmg for Apple Silicon Macs on macOS 26 or newer. For Android there is an .apk for arm64 phones on Android 10 or newer. There is no iPhone version yet.</p></details>
       <details><summary data-i18n="q5.q">How do I update?</summary><p data-i18n="q5.a">ShadeTube checks for new versions itself. On Windows, macOS and Android it installs them from inside the app with one click; on Linux it tells you, and you install the new package. With Scoop you can update from the command line too.</p></details>
       <details><summary data-i18n="q6.q">Can I listen offline?</summary><p data-i18n="q6.a">Yes. Downloaded songs, podcast episodes and your local files play without a connection, and songs you played recently start from the cache.</p></details>
@@ -533,7 +533,7 @@
     <span class="ic big-ic" data-icon="lock"></span>
     <div>
       <h2 data-i18n="p.title">Private by construction.</h2>
-      <p data-i18n="p.body">No telemetry and no server of ours: ShadeTube talks only to the services you use. Your Spotify session and passwords are stored encrypted (with DPAPI on Windows, with your keyring on Linux). The source code is open for anyone to read.</p>
+      <p data-i18n="p.body">No telemetry and no server of ours: ShadeTube talks only to the services you use. Your sign-ins and passwords are stored encrypted (with DPAPI on Windows, with your keyring on Linux). The source code is open for anyone to read.</p>
     </div>
   </div>
 </section>

@@ -324,15 +324,16 @@ static void testMatch() {
 
 static void testOrder() {
     std::printf("order\n");
-    CHECK(lyrics::formatSourceOrder(lyrics::parseSourceOrder("")) == "betterlyrics,apple,lrclib,spotify,kugou,-netease");
-    CHECK((lyrics::defaultOrder() == std::vector<std::string>{"betterlyrics", "apple", "lrclib", "spotify", "kugou"}));
+    CHECK(lyrics::formatSourceOrder(lyrics::parseSourceOrder("")) == "betterlyrics,apple,lrclib,kugou,-netease");
+    CHECK((lyrics::defaultOrder() == std::vector<std::string>{"betterlyrics", "apple", "lrclib", "kugou"}));
     // Unknown and repeated ids dropped; the ones it doesn't name at their default places.
     const auto o = lyrics::parseSourceOrder(" lrclib , -apple,foo,lrclib,kugou");
-    CHECK(lyrics::formatSourceOrder(o) == "betterlyrics,lrclib,-apple,spotify,kugou,-netease");
+    CHECK(lyrics::formatSourceOrder(o) == "betterlyrics,lrclib,-apple,kugou,-netease");
     CHECK((lyrics::enabledSources("lrclib,-apple,foo,lrclib,kugou") ==
-           std::vector<std::string>{"betterlyrics", "lrclib", "spotify", "kugou"}));
+           std::vector<std::string>{"betterlyrics", "lrclib", "kugou"}));
+    // A setting saved by an older version still names "spotify": dropped, the rest keeps its order.
     CHECK(lyrics::formatSourceOrder(lyrics::parseSourceOrder("netease,kugou,spotify,lrclib,apple,betterlyrics")) ==
-          "netease,kugou,spotify,lrclib,apple,betterlyrics");
+          "netease,kugou,lrclib,apple,betterlyrics");
     CHECK(lyrics::enabledSources("-betterlyrics,-apple,-lrclib,-spotify,-kugou,-netease").empty());
     CHECK(lyrics::isWordSource("apple") && lyrics::isWordSource("kugou") && !lyrics::isWordSource("lrclib"));
 }
@@ -636,7 +637,7 @@ static void testLive(size_t limit) {
         {"夜に駆ける", "YOASOBI", "ja"},           {"99 Luftballons", "Nena", "de"},
         {"Alors on danse", "Stromae", "fr"},       {"晴天", "周杰倫", "zh"},
     };
-    // "chain": fetch() with the default order (Spotify left out: no session here), as the app would show it.
+    // "chain": fetch() with the default order, as the app would show it.
     const std::vector<std::string> sources = {"betterlyrics", "apple", "lrclib", "kugou", "netease", "chain"};
     struct Tally {
         int word = 0, line = 0, none = 0, failed = 0;

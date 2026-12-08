@@ -1,5 +1,4 @@
-// links_test: checks for app/Links (pasted Spotify / YouTube / MusicBrainz links) and the Spotify id helpers the link
-// opener uses.
+// links_test: checks for app/Links (pasted Spotify / YouTube / MusicBrainz links).
 //
 //   spotify     : open.spotify.com URLs (intl-xx, embed, legacy user playlists, query / fragment, http, no scheme,
 //                 play.spotify.com) and spotify: URIs; shows and profiles (show/, user/<name>, spotify:show:, spotify:user:);
@@ -11,18 +10,9 @@
 //                 trailing slash, brackets), broken ones
 //   not links   : plain text, text around a link, other hosts, empty input, the UTF-16 overload
 //   video song  : "Artist - Title (Official Video)" + channel -> artist / title
-//   spotify ids : base62 <-> gid (librespot's vector), invalid input, the metadata JSON parser (synthetic fixture)
-//   live        : (`links_test live [spotify:track:...]`) Api::track against the metadata service with the saved
-//                 sp_dc of the profile in SHADETUBE_DATA_DIR (read-only)
 #include "app/Links.h"
-#include "spotify/Auth.h"
-#include "spotify/Session.h"
-#include "spotify/SpotifyApi.h"
-
-#include <nlohmann/json.hpp>
 
 #include <cstdio>
-#include <cstring>
 #include <string>
 
 using namespace st;
@@ -251,103 +241,13 @@ static void testVideoSong() {
     song("-Leading", "Chan", "Chan", "-Leading");
 }
 
-static void testSpotifyIds() {
-    std::printf("spotify ids\n");
-    // librespot's conversion vector
-    CHECK(spotify::gidFromId("5sWHDYs0csV6RS48xBl0tH") == "b39fe8081e1f4c54be38e8d6f9f12bb9");
-    CHECK(spotify::idFromGid("b39fe8081e1f4c54be38e8d6f9f12bb9") == "5sWHDYs0csV6RS48xBl0tH");
-    CHECK(spotify::idFromGid("B39FE8081E1F4C54BE38E8D6F9F12BB9") == "5sWHDYs0csV6RS48xBl0tH");
-    CHECK(spotify::gidFromId("0000000000000000000000") == "00000000000000000000000000000000");
-    CHECK(spotify::idFromGid("00000000000000000000000000000000") == "0000000000000000000000");
-    CHECK(spotify::idFromGid("ffffffffffffffffffffffffffffffff") == "7N42dgm5tFLK9N8MT7fHC7");
-    CHECK(spotify::gidFromId("7N42dgm5tFLK9N8MT7fHC7") == "ffffffffffffffffffffffffffffffff");
-    CHECK(spotify::gidFromId("7N42dgm5tFLK9N8MT7fHC8").empty());   // 2^128: one past the largest id
-    CHECK(spotify::gidFromId("zzzzzzzzzzzzzzzzzzzzzz").empty());
-    CHECK(spotify::gidFromId("short").empty());
-    CHECK(spotify::gidFromId("5sWHDYs0csV6RS48xBl0t!").empty());
-    CHECK(spotify::idFromGid("b39fe8081e1f4c54be38e8d6f9f12bb").empty());
-    CHECK(spotify::idFromGid("x39fe8081e1f4c54be38e8d6f9f12bb9").empty());
-    // Round trips.
-    for (const char* id : {"4uLU6hMCjMI75M1A2tKUQC", "1rfofaqEpACxVEHIZBJe6W", "37i9dQZF1DXcBWIGoYBM5M"})
-        CHECK(spotify::idFromGid(spotify::gidFromId(id)) == id);
-
-    // Metadata JSON (synthetic, shaped like spclient metadata/4/track).
-    const auto j = nlohmann::json::parse(R"({
-        "gid": "b39fe8081e1f4c54be38e8d6f9f12bb9", "name": "Synthetic Song", "number": 3, "duration": 201234,
-        "explicit": true,
-        "artist": [{"gid": "00000000000000000000000000000001", "name": "First Artist"},
-                   {"gid": "00000000000000000000000000000002", "name": "Second Artist"}],
-        "album": {"gid": "ffffffffffffffffffffffffffffffff", "name": "Synthetic Album",
-                  "artist": [{"gid": "00000000000000000000000000000001", "name": "First Artist"}],
-                  "cover_group": {"image": [
-                      {"file_id": "AB67616D0000B273000000000000000000000001", "size": "DEFAULT", "width": 300, "height": 300},
-                      {"file_id": "ab67616d00004851000000000000000000000001", "size": "SMALL", "width": 64, "height": 64}]}}
-    })");
-    const auto t = spotify::Api::parseTrackMetadata(j);
-    CHECK(t.id == "spotify:track:5sWHDYs0csV6RS48xBl0tH");
-    CHECK(t.name == "Synthetic Song");
-    CHECK(t.durationMs == 201234);
-    CHECK(t.trackNumber == 3);
-    CHECK(t.explicitContent);
-    CHECK(t.artists.size() == 2);
-    CHECK(t.artists.size() == 2 && t.artists[0].id == "spotify:artist:0000000000000000000001" &&
-          t.artists[1].name == "Second Artist");
-    CHECK(t.album.id == "spotify:album:7N42dgm5tFLK9N8MT7fHC7");
-    CHECK(t.album.name == "Synthetic Album");
-    CHECK(t.album.images.size() == 2);
-    CHECK(!t.album.images.empty() &&
-          t.album.images[0].url == "https://i.scdn.co/image/ab67616d0000b273000000000000000000000001" &&
-          t.album.images[0].width == 300);
-    // camelCase variant, album artists as the fallback credit, no gid = nothing.
-    const auto j2 = nlohmann::json::parse(R"({
-        "gid": "b39fe8081e1f4c54be38e8d6f9f12bb9", "name": "Other",
-        "album": {"gid": "b39fe8081e1f4c54be38e8d6f9f12bb9", "name": "A",
-                  "artist": [{"gid": "00000000000000000000000000000003", "name": "Album Artist"}],
-                  "coverGroup": {"image": [{"fileId": "ab67616d0000b273000000000000000000000002", "width": 640}]}}
-    })");
-    const auto t2 = spotify::Api::parseTrackMetadata(j2);
-    CHECK(t2.artists.size() == 1 && t2.artists[0].name == "Album Artist");
-    CHECK(t2.album.images.size() == 1 && t2.album.images[0].width == 640);
-    CHECK(spotify::Api::parseTrackMetadata(nlohmann::json::parse(R"({"name": "x"})")).id.empty());
-    CHECK(spotify::Api::parseTrackMetadata(nlohmann::json()).id.empty());
-}
-
-static void testLive(const char* uri) {
-    const std::string sp = spotify::store::loadCookie();
-    if (sp.empty()) {
-        std::printf("live: skipped (no saved sp_dc in this profile)\n");
-        return;
-    }
-    try {
-        const auto tok = spotify::fetchAccessToken(sp, {});
-        spotify::Api api;
-        api.setCredentials(tok.accessToken, sp);
-        const auto t = api.track(uri, {});
-        std::printf("live: %s\n  name=%s\n  artists=%s\n  album=%s (%s)\n  duration=%d ms, cover=%s\n", t.id.c_str(),
-                    t.name.c_str(), t.artistLine().c_str(), t.album.name.c_str(), t.album.id.c_str(), t.durationMs,
-                    t.album.images.empty() ? "-" : t.album.images[0].url.c_str());
-        CHECK(!t.name.empty());
-        CHECK(!t.artists.empty());
-        CHECK(t.album.id.rfind("spotify:album:", 0) == 0);
-        CHECK(t.durationMs > 0);
-    } catch (const std::exception& e) {
-        std::printf("  FAIL live: %s\n", e.what());
-        ++g_failures;
-    }
-}
-
-int main(int argc, char** argv) {
-    if (argc >= 2 && std::strcmp(argv[1], "live") == 0) {
-        testLive(argc >= 3 ? argv[2] : "spotify:track:4uLU6hMCjMI75M1A2tKUQC");
-    } else {
-        testSpotify();
-        testYouTube();
-        testMusicBrainz();
-        testNotLinks();
-        testJamInvites();
-        testVideoSong();
-        testSpotifyIds();
-    }
+int main() {
+    testSpotify();
+    testYouTube();
+    testMusicBrainz();
+    testNotLinks();
+    testJamInvites();
+    testVideoSong();
     std::printf(g_failures ? "\n%d FAILURE(S)\n" : "\nall links checks passed\n", g_failures);
     return g_failures ? 1 : 0;
 }

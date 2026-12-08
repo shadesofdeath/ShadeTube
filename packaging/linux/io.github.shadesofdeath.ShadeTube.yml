@@ -22,9 +22,9 @@ finish-args:
   # sound (PulseAudio / PipeWire), streaming, catalogs, cast to devices and the phone remote on the LAN
   - --socket=pulseaudio
   - --share=network
-  # downloads (Music/ShadeTube) and the local music library; other folders through the file chooser portal
+  # the local music library and downloads made before 0.18 (Music/ShadeTube); other folders through the file chooser portal
   - --filesystem=xdg-music
-  # the Spotify session in the keyring (libsecret uses the Secret portal when it can, the Secret Service otherwise)
+  # sign-ins and passwords in the keyring (libsecret uses the Secret portal when it can, the Secret Service otherwise)
   - --talk-name=org.freedesktop.secrets
   # song-change notifications, media keys / GNOME's media controls (MPRIS)
   - --talk-name=org.freedesktop.Notifications

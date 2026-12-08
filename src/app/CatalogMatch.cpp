@@ -5,7 +5,6 @@
 #include "core/Log.h"
 #include "core/Utf.h"
 #include "musicbrainz/MusicBrainz.h"
-#include "spotify/SpotifyApi.h"
 #include "ytmusic/YtMusic.h"
 
 #include <YoutubeExplode/Exceptions.hpp>
@@ -208,7 +207,6 @@ std::string searchTitle(const std::string& title) { return toUtf8(stripGroups(to
 
 const wchar_t* catalogName(Catalog c) {
     switch (c) {
-    case Catalog::Spotify: return L"Spotify";
     case Catalog::YouTubeMusic: return L"YouTube Music";
     case Catalog::MusicBrainz: return L"MusicBrainz";
     }
@@ -336,34 +334,6 @@ void found(Result& r, const Track& t, bool byIsrc, Counters& c, const svc::Song&
     if (byIsrc) ++c.byIsrc;
 }
 
-void matchSpotify(const std::vector<svc::Song>& songs, spotify::Api* api, std::vector<Result>& out, Counters& c, Health& h, const CT& ct) {
-    if (!api) return;
-    parallel(songs.size(), 2, ct, [&](size_t i) {
-        const auto& s = songs[i];
-        if (!h.gaveUp) {
-            try {
-                if (!s.isrc.empty()) {
-                    const auto b = api->searchMore(spotify::SearchKind::Tracks, "isrc:" + s.isrc, 0, 5, ct);
-                    if (const int k = best(s, b.results.tracks, kAcceptIsrc); k >= 0) found(out[i], b.results.tracks[static_cast<size_t>(k)], true, c, s);
-                    sleepFor(std::chrono::milliseconds(100), ct);
-                }
-                if (!out[i].found) {
-                    const auto b = api->searchMore(spotify::SearchKind::Tracks, searchTitle(s.title) + " " + mainArtist(s), 0, 10, ct);
-                    if (const int k = best(s, b.results.tracks, kAccept); k >= 0) found(out[i], b.results.tracks[static_cast<size_t>(k)], false, c, s);
-                    sleepFor(std::chrono::milliseconds(100), ct);
-                }
-                h.ok();
-            } catch (const OperationCanceled&) {
-                throw;
-            } catch (const std::exception& e) {
-                if (ct.isCancellationRequested()) throw OperationCanceled();
-                h.fail("spotify", s.title, e);
-            }
-        }
-        ++c.done;
-    });
-}
-
 void matchYtm(const std::vector<svc::Song>& songs, std::vector<Result>& out, Counters& c, Health& h, const CT& ct) {
     parallel(songs.size(), 4, ct, [&](size_t i) {
         const auto& s = songs[i];
@@ -446,14 +416,13 @@ void matchMusicBrainz(const std::vector<svc::Song>& songs, std::vector<Result>& 
 
 } // namespace
 
-std::vector<Result> matchAll(const std::vector<svc::Song>& songs, Catalog catalog, spotify::Api* api, Counters& counters,
-                             const CT& ct, bool* interrupted) {
+std::vector<Result> matchAll(const std::vector<svc::Song>& songs, Catalog catalog, Counters& counters, const CT& ct,
+                             bool* interrupted) {
     const auto started = std::chrono::steady_clock::now();
     std::vector<Result> out(songs.size());
     for (size_t i = 0; i < songs.size(); ++i) out[i].track = nameOnly(songs[i]);
     Health health;
     switch (catalog) {
-    case Catalog::Spotify: matchSpotify(songs, api, out, counters, health, ct); break;
     case Catalog::YouTubeMusic: matchYtm(songs, out, counters, health, ct); break;
     case Catalog::MusicBrainz: matchMusicBrainz(songs, out, counters, health, ct); break;
     }
@@ -466,7 +435,7 @@ std::vector<Result> matchAll(const std::vector<svc::Song>& songs, Catalog catalo
     return out;
 }
 
-std::string findAlbum(const svc::List& album, Catalog catalog, spotify::Api* api, const CT& ct) {
+std::string findAlbum(const svc::List& album, Catalog catalog, const CT& ct) {
     const std::string artist = album.owner.substr(0, album.owner.find(", "));
     const std::string query = searchTitle(album.title) + " " + artist;
     auto pick = [&](const std::vector<catalog::Album>& albums, double minScore) -> std::string {
@@ -482,12 +451,6 @@ std::string findAlbum(const svc::List& album, Catalog catalog, spotify::Api* api
         return id;
     };
     switch (catalog) {
-    case Catalog::Spotify:
-        if (!api) return {};
-        if (!album.upc.empty())
-            if (auto id = pick(api->searchMore(spotify::SearchKind::Albums, "upc:" + album.upc, 0, 5, ct).results.albums, kAcceptIsrc); !id.empty())
-                return id;
-        return pick(api->searchMore(spotify::SearchKind::Albums, query, 0, 10, ct).results.albums, kAccept);
     case Catalog::YouTubeMusic: return pick(ytm::searchKind(query, ytm::SearchKind::Albums, ct).albums, kAccept);
     case Catalog::MusicBrainz:
         if (!album.upc.empty())

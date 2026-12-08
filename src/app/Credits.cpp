@@ -3,7 +3,6 @@
 #include "core/Log.h"
 #include "core/Paths.h"
 #include "musicbrainz/MusicBrainz.h"
-#include "spotify/SpotifyApi.h"
 
 #include <YoutubeExplode/Exceptions.hpp>
 #include <nlohmann/json.hpp>
@@ -141,6 +140,7 @@ std::optional<Credits> cached(const std::string& key) {
     if (!f) return std::nullopt;
     const std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
     auto c = fromJson(text, nowUnix());
+    if (c && c->provider == "spotify") return std::nullopt;   // Spotify's credits, cached by an older version
     if (c) remember(key, *c);
     return c;
 }
@@ -179,20 +179,9 @@ std::optional<Credits> fetch(const Request& r, const CT& ct) {
     return best;
 }
 
-Request requestFor(spotify::Api* api, const catalog::Track& t) {
+Request requestFor(const catalog::Track& t) {
     Request r;
     r.cacheKey = t.id.empty() ? t.name : t.id;
-    if (api && t.id.rfind("spotify:track:", 0) == 0) {
-        r.providers.push_back([api, id = t.id](const CT& ct) -> std::optional<Credits> {
-            try {
-                return api->trackCredits(id, ct);
-            } catch (const spotify::ApiError& e) {
-                if (ct.isCancellationRequested()) throw;
-                ST_LOG_WARN("credits", "spotify credits for {} failed: {}", id, e.what());
-                return std::nullopt;
-            }
-        });
-    }
     // By name only with a title and an artist: a title alone finds somebody else's song of that name.
     const std::string artist = t.artists.empty() ? std::string() : t.artists.front().name;
     if ((t.name.empty() || artist.empty()) && !isMbid(t.id)) return r;

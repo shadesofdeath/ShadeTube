@@ -36,7 +36,7 @@ const fs::path& appData() {
 fs::path logDir() { return ensure(appData() / L"logs"); }
 fs::path cacheDir() { return ensure(appData() / L"cache"); }
 fs::path imageCacheDir() { return ensure(cacheDir() / L"images"); }
-fs::path downloadsDir() { return ensure(knownFolder(FOLDERID_Music) / L"ShadeTube"); }
+fs::path downloadsDir() { return ensure(appData() / L"downloads"); }
 fs::path settingsFile() { return appData() / L"settings.json"; }
 fs::path runtimeDir() { return appData(); }
 

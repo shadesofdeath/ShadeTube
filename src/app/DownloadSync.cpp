@@ -1,7 +1,6 @@
 // Download sync engine and its UI (see DownloadSync.h; rules and planning: SyncRules.h).
 #include "app/DownloadSync.h"
 
-#include "app/Accounts.h"
 #include "app/AppContext.h"
 #include "app/Blacklist.h"
 #include "app/Components.h"
@@ -16,7 +15,6 @@
 #include "core/Settings.h"
 #include "core/Utf.h"
 #include "gfx/Theme.h"
-#include "spotify/Session.h"
 #include "ytmusic/YtMusic.h"
 #include "ui/Window.h"
 
@@ -29,11 +27,10 @@
 #endif
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <deque>
 #include <optional>
-#include <thread>
+#include <unordered_set>
 
 namespace st::app {
 
@@ -57,11 +54,9 @@ struct Engine {
     bool running = false;
     std::deque<std::string> pass;         // rule ids still to list
     std::string listing;                  // the rule being listed ("" = none)
-    int spotifyListed = 0;                // Spotify listings in this pass (the next one waits a moment first)
     bool capHit = false;                  // a plan in this pass left tracks out for the storage cap
-    std::shared_ptr<CTS> cts;             // cancels listings (logout, exit)
+    std::shared_ptr<CTS> cts;             // cancels listings (a removed rule, exit)
     bool quitting = false;                // exit: the listing in flight was cancelled, no other starts
-    int64_t spotifyRetryAt = 0;           // after a 429: no Spotify listing before this (unix seconds)
     // Conditions.
     bool capReached = false;              // the last pass hit the storage cap
     bool capToasted = false;
@@ -120,12 +115,11 @@ Snapshot snapshot() {
 
 // Sync downloads on disk + the estimate of the queued ones (what the storage cap counts).
 int64_t usedBytes(const Snapshot& s) {
-    const int kbps = Settings::get().downloadMp3Kbps;
     int64_t n = 0;
     for (const auto& [id, i] : s.items) {
         if (!i.synced) continue;
         if (i.state == ItemInfo::St::Done) n += i.sizeBytes;
-        else if (i.state == ItemInfo::St::Queued || i.state == ItemInfo::St::Downloading) n += estimateBytes(i.durationMs, kbps);
+        else if (i.state == ItemInfo::St::Queued || i.state == ItemInfo::St::Downloading) n += estimateBytes(i.durationMs);
     }
     return n;
 }
@@ -201,40 +195,9 @@ struct Listing {
     std::vector<Image> images;
 };
 
-// Worker thread: a pause the listing's token ends early (an exit or a logout doesn't wait it out).
-void pauseFor(std::chrono::milliseconds ms, const CT& ct) {
-    for (auto left = ms; left.count() > 0 && !ct.isCancellationRequested(); left -= std::chrono::milliseconds(50))
-        std::this_thread::sleep_for(std::min(left, std::chrono::milliseconds(50)));
-    ct.throwIfCancellationRequested();
-}
-
-// Worker thread: every page of a Spotify playlist / Liked Songs, a short pause between pages (rate limits).
-Listing listSpotifyPlaylist(spotify::Api* api, const std::string& uri, bool liked, const CT& ct) {
-    Listing l;
-    Playlist meta;
-    std::string owner;
-    int offset = 0, total = 0;
-    for (int page = 0; page < 200; ++page) {   // at most 20 000 rows
-        ct.throwIfCancellationRequested();
-        const bool first = page == 0 && !liked;
-        auto p = api->playlistTracks(uri, offset, 100, ct, first ? &meta : nullptr, first ? &owner : nullptr);
-        if (page == 0) total = p.total;
-        const int next = p.nextOffset >= 0 ? p.nextOffset : offset + static_cast<int>(p.items.size());
-        for (auto& t : p.items) l.tracks.push_back(std::move(t));
-        if (next <= offset || next >= total) break;
-        offset = next;
-        pauseFor(std::chrono::milliseconds(300), ct);
-    }
-    if (!liked) {
-        l.name = meta.name;
-        l.images = meta.images;
-    }
-    return l;
-}
-
-// Worker thread: an album (Spotify or MusicBrainz) with its tracks pointing at it.
-Listing listAlbum(spotify::Api* api, const std::string& id, const CT& ct) {
-    Album a = source::album(api, id, ct);
+// Worker thread: an album (MusicBrainz or YouTube Music) with its tracks pointing at it.
+Listing listAlbum(const std::string& id, const CT& ct) {
+    Album a = source::album(id, ct);
     Listing l;
     l.name = a.name;
     l.images = a.images;
@@ -306,7 +269,6 @@ void queueMissing(const std::vector<Track>& tracks) {
     Limits lim;
     lim.capBytes = static_cast<int64_t>(s.syncCapGb) * kGiB;
     lim.usedBytes = usedBytes(snap);
-    lim.mp3Kbps = s.downloadMp3Kbps;
     const int64_t now = nowUnix();
     const Plan p = plan(tracks, snap.lookup(), [](const Track& t) { return blacklist::isBlocked(t); }, e.state.attempts,
                         lim, now);
@@ -364,29 +326,12 @@ void onListFailed(const std::string& id, ListError kind, const std::string& deta
         ++r->failures;
         r->error = kind;
         r->errorDetail = detail;
-        r->retryAt = nowUnix() + backoffSeconds(r->failures, kind == ListError::RateLimited);
+        r->retryAt = nowUnix() + backoffSeconds(r->failures);
         ST_LOG_WARN("sync", "{}: listing failed ({}), retry in {} s", id, detail, r->retryAt - nowUnix());
-        if (kind == ListError::RateLimited) e.spotifyRetryAt = r->retryAt;   // every Spotify rule waits
     }
     save();
     notify();
     Dispatcher::post([] { listNext(); });
-}
-
-ListError classify(const std::exception_ptr& ep, std::string& detail) {
-    try {
-        std::rethrow_exception(ep);
-    } catch (const spotify::ApiError& ex) {
-        detail = ex.what();
-        if (ex.status == 429) return ListError::RateLimited;
-        if (ex.status == 404 || ex.status == 403) return ListError::NotFound;
-        return ListError::Network;
-    } catch (const std::exception& ex) {
-        detail = ex.what();
-    } catch (...) {
-        detail = "unknown error";
-    }
-    return ListError::Network;
 }
 
 void beginListing(const Rule& r) {
@@ -400,7 +345,7 @@ void beginListing(const Rule& r) {
         l.tracks = lib.liked();
         return onListed(id, std::move(l), startedAt);
     }
-    if (r.kind == Kind::Playlist && !isSpotifyRule(r) && !source::isYtmId(r.id)) {
+    if (r.kind == Kind::Playlist && !source::isYtmId(r.id)) {
         const auto* p = lib.playlist(id);
         const auto* tracks = lib.playlistTracks(id);
         if (!p || !tracks) return onListFailed(id, ListError::NotFound, "local playlist not found");
@@ -410,40 +355,24 @@ void beginListing(const Rule& r) {
         l.images = p->images;
         return onListed(id, std::move(l), startedAt);
     }
-    // Spotify lists and albums (Spotify / MusicBrainz): on a worker.
-    spotify::Api* api = source::activeApi();
-    const bool spotify = isSpotifyRule(r);
-    const bool pause = spotify && e.spotifyListed++ > 0;
+    // Albums (MusicBrainz / YouTube Music) and YouTube Music playlists: on a worker. The exit cancels `ct` (persist
+    // hook).
     const Kind kind = r.kind;
     const CT ct = e.cts ? e.cts->token() : CT{};
     auto cts = e.cts;
-    const std::string user = accounts::currentUser();   // the account the listing runs under
-    // `api` belongs to the Session App frees at exit: the exit cancels `ct` (persist hook) and App waits for the pool.
     async(
         Priority::Low, e.life.ref(),
-        [api, id, kind, pause, ct] {
-            if (pause) pauseFor(std::chrono::milliseconds(1500), ct);   // one collection at a time, gently
-            if (kind == Kind::Album) return listAlbum(api, id, ct);
-            if (kind == Kind::Playlist && ytm::isYtmId(id)) return listYtmPlaylist(id, ct);
-            if (!api) throw spotify::ApiError(401, "not logged in");
-            return listSpotifyPlaylist(api, id, kind == Kind::Liked, ct);
-        },
-        [id, startedAt, cts, user](Result<Listing> res) {
-            const bool switched = id.rfind("spotify:", 0) == 0 && accounts::currentUser() != user;   // pages of two accounts
-            if (res && !switched) {
-                if (Rule* rr = findRule(engine().state, id); rr && accountBound(*rr) && rr->account.empty()) rr->account = user;
-                return onListed(id, std::move(*res), startedAt);
-            }
-            if (switched || (cts && cts->isCancellationRequested())) {   // logged out / switched / removed meanwhile: not the rule's fault
+        [id, kind, ct] { return kind == Kind::Album ? listAlbum(id, ct) : listYtmPlaylist(id, ct); },
+        [id, startedAt, cts](Result<Listing> res) {
+            if (res) return onListed(id, std::move(*res), startedAt);
+            if (cts && cts->isCancellationRequested()) {   // removed meanwhile: not the rule's fault
                 auto& en = engine();
                 en.listing.clear();
                 if (en.running && en.cts == cts) en.cts = std::make_shared<CTS>();   // the rest of the pass goes on
                 notify();
                 return Dispatcher::post([] { listNext(); });
             }
-            std::string detail;
-            const ListError kind = classify(res.error(), detail);
-            onListFailed(id, kind, detail);
+            onListFailed(id, ListError::Network, res.errorMessage());
         });
 }
 
@@ -455,7 +384,6 @@ void listNext() {
         e.pass.pop_front();
         const Rule* r = findRule(e.state, id);
         if (!r) continue;
-        if (!listableBy(*r, accounts::currentUser()) || (isSpotifyRule(*r) && nowUnix() < e.spotifyRetryAt)) continue;
         e.listing = id;
         notify();
         return beginListing(*r);
@@ -468,7 +396,6 @@ void startPass(std::vector<std::string> ids) {
     if (e.running || e.quitting || ids.empty()) return;
     e.running = true;
     e.pass.assign(ids.begin(), ids.end());
-    e.spotifyListed = 0;
     e.capHit = false;
     e.cts = std::make_shared<CTS>();
     ST_LOG_INFO("sync", "pass over {} rule(s)", ids.size());
@@ -503,7 +430,6 @@ void tick() {
     std::vector<std::string> due;
     std::optional<Snapshot> snap;
     for (const auto& r : e.state.rules) {
-        if (!listableBy(r, accounts::currentUser()) || (isSpotifyRule(r) && now < e.spotifyRetryAt)) continue;
         bool isPending = false;
         if (r.lastSync != 0 && now - r.lastSync >= kPendingRelistSec && now >= r.retryAt) {
             if (!snap) snap = snapshot();
@@ -514,31 +440,12 @@ void tick() {
     startPass(std::move(due));
 }
 
-// A change here (library, likes, playlist edits): mark the rules it may concern.
-void markChanged(const std::string& id) {
-    if (Rule* r = findRule(engine().state, id)) r->changedAt = nowUnix();
-}
-
+// A change in the library (likes, local playlists): the local rules are listed again (free: no network).
 void onLibraryChanged() {
     auto& e = engine();
     const int64_t now = nowUnix();
     for (auto& r : e.state.rules)
-        if (!isSpotifyRule(r) && r.kind != Kind::Album && !source::isYtmId(r.id)) r.changedAt = now;   // local lists: free
-    // Spotify Liked Songs: a like / unlike shows in the snapshot's ids at once.
-    auto* sess = ctx().session;
-    Rule* liked = findRule(e.state, kSpotifyLikedId);
-    if (!liked || !sess || !sess->loggedIn() || !sess->library().loaded || liked->lastSync == 0) return;
-    if (!listableBy(*liked, accounts::currentUser())) return;   // another account's Liked Songs
-    const auto& ids = sess->library().likedIds;
-    const std::unordered_set<std::string> have(liked->trackIds.begin(), liked->trackIds.end());
-    bool changed = std::any_of(liked->trackIds.begin(), liked->trackIds.end(), [&](const std::string& id) { return !ids.contains(id); });
-    if (!changed)
-        for (const auto& id : ids)
-            if (!have.contains(id) && !blacklist::isTrackBlocked(id) && !isExcluded(*liked, id)) {
-                changed = true;
-                break;
-            }
-    if (changed && liked->changedAt <= liked->lastSync) liked->changedAt = now;
+        if (r.kind != Kind::Album && !source::isYtmId(r.id)) r.changedAt = now;   // local lists: free
 }
 
 // Liked Songs are named in the UI language of the moment (the stored name is only a fallback for the others).
@@ -552,20 +459,14 @@ Route routeOf(const Rule& r) {
     return {r.kind == Kind::Album ? RouteKind::Album : RouteKind::Playlist, r.id};
 }
 
-void removeRule(const std::string& id, bool deleteFiles) {
-    auto& e = engine();
-    const Rule* r = findRule(e.state, id);
-    if (!r) return;
-    const std::vector<std::string> ids = r->trackIds;
-    const std::wstring name = displayName(*r);
-    std::erase_if(e.state.rules, [&](const Rule& x) { return x.id == id; });
-    std::erase(e.pass, id);
-    if (e.listing == id && e.cts) e.cts->cancel();
-    const auto wanted = wantedIds(e.state.rules);
+// The sync downloads of `ids` that no remaining rule wants: queued ones dropped, failed ones forgotten, downloaded
+// files deleted (`deleteFiles`) or kept as the user's own downloads. Returns {deleted, kept}.
+std::pair<int, size_t> releaseTracks(const std::vector<std::string>& ids, bool deleteFiles) {
+    const auto wanted = wantedIds(engine().state.rules);
     auto& dm = ctx().downloads;
     std::vector<std::string> keep;
     int deleted = 0;
-    for (const auto& tid : ids) {
+    for (const auto& tid : std::unordered_set<std::string>(ids.begin(), ids.end())) {
         const auto* it = dm.item(tid);
         if (!it || !it->synced || wanted.contains(tid)) continue;
         switch (it->state) {
@@ -583,7 +484,33 @@ void removeRule(const std::string& id, bool deleteFiles) {
         }
     }
     dm.keepAsManual(keep);
-    ST_LOG_INFO("sync", "rule {} removed: {} file(s) deleted, {} kept", id, deleted, keep.size());
+    return {deleted, keep.size()};
+}
+
+// The Spotify rules sync.json still had (State::retired): dropped, their downloaded songs kept as the user's own.
+void dropRetired() {
+    auto& e = engine();
+    if (e.state.retired.empty()) return;
+    std::vector<std::string> ids;
+    for (const auto& r : e.state.retired) ids.insert(ids.end(), r.trackIds.begin(), r.trackIds.end());
+    const size_t kept = releaseTracks(ids, false).second;
+    ST_LOG_INFO("sync", "{} Spotify rule(s) dropped: {} download(s) kept as the user's own", e.state.retired.size(),
+                kept);
+    e.state.retired.clear();
+    save();
+}
+
+void removeRule(const std::string& id, bool deleteFiles) {
+    auto& e = engine();
+    const Rule* r = findRule(e.state, id);
+    if (!r) return;
+    const std::vector<std::string> ids = r->trackIds;
+    const std::wstring name = displayName(*r);
+    std::erase_if(e.state.rules, [&](const Rule& x) { return x.id == id; });
+    std::erase(e.pass, id);
+    if (e.listing == id && e.cts) e.cts->cancel();
+    const auto [deleted, kept] = releaseTracks(ids, deleteFiles);
+    ST_LOG_INFO("sync", "rule {} removed: {} file(s) deleted, {} kept", id, deleted, kept);
     save();
     notify();
     if (deleteFiles && deleted > 0)
@@ -609,7 +536,6 @@ std::wstring sizeText(int64_t bytes) {
 std::wstring errorText(ListError e) {
     switch (e) {
     case ListError::NotFound: return tr(L"Liste bulunamadı; silinmiş ya da gizli olabilir");
-    case ListError::RateLimited: return tr(L"Spotify istekleri sınırladı; birazdan yeniden denenecek");
     case ListError::Network: return tr(L"Liste alınamadı; yeniden denenecek");
     default: return {};
     }
@@ -617,9 +543,6 @@ std::wstring errorText(ListError e) {
 
 // "412 / 430 şarkı · 12 iniyor · 2 hata · 3 saat önce"
 std::wstring statusLine(const Rule& r, const Status& st) {
-    if (!st.sourceReady)
-        return source::loggedIn() ? tr(L"Başka bir Spotify hesabının listesi: o hesaba geçince senkronize edilir")
-                                  : tr(L"Spotify'a bağlanınca senkronize edilir");
     if (r.lastSync == 0) {
         if (st.listing) return tr(L"Liste alınıyor…");
         if (st.error != ListError::None) return errorText(st.error);
@@ -807,7 +730,6 @@ Status statusOf(const Rule& r, const Snapshot& snap) {
     Status st;
     st.synced = true;
     st.listing = engine().listing == r.id;
-    st.sourceReady = listableBy(r, accounts::currentUser());
     st.progress = progress(r, snap.lookup());
     st.error = r.error;
     st.lastSync = r.lastSync;
@@ -860,7 +782,7 @@ void showExcluded(const std::string& ruleId) {
 Target likedTarget() {
     Target t;
     t.kind = Kind::Liked;
-    t.id = source::loggedIn() ? kSpotifyLikedId : kLocalLikedId;
+    t.id = kLocalLikedId;
     t.name = toUtf8(tr(L"Beğenilen Şarkılar"));
     return t;
 }
@@ -876,7 +798,6 @@ void enable(const Target& t) {
     r.name = t.name;
     r.images = t.images;
     r.addedAt = nowUnix();
-    if (accountBound(r)) r.account = accounts::currentUser();   // this account's collection
     e.state.rules.push_back(std::move(r));
     ST_LOG_INFO("sync", "rule {} added", t.id);
     save();
@@ -921,14 +842,10 @@ void syncNow(const std::string& ruleId) {
     std::vector<std::string> ids;
     for (auto& r : e.state.rules) {
         if (!ruleId.empty() && r.id != ruleId) continue;
-        if (isSpotifyRule(r) && nowUnix() < e.spotifyRetryAt) continue;   // Spotify asked us to wait
         r.retryAt = 0;
         ids.push_back(r.id);
     }
-    if (ids.empty()) {
-        if (nowUnix() < e.spotifyRetryAt) toast(tr(L"Spotify istekleri sınırladı; birazdan yeniden denenecek"));
-        return;
-    }
+    if (ids.empty()) return;
     if (e.running) {
         for (const auto& id : ids)
             if (id != e.listing && std::find(e.pass.begin(), e.pass.end(), id) == e.pass.end()) e.pass.push_back(id);
@@ -1191,35 +1108,18 @@ void initDownloadSync() {
     e.state = sync::loadState(e.file);
     e.loaded = true;
     e.startedAt = nowUnix();
+    sync::dropRetired();   // after c.downloads.load() (App): their downloads are known
     ST_LOG_INFO("sync", "{} rule(s)", e.state.rules.size());
     ctx().downloads.syncAllowed = [] { return sync::allowedNow(); };
     ctx().housekeepingHooks.push_back([] { sync::tick(); });
     ctx().persistHooks.push_back([] {
         sync::save();
-        // Exit: a listing in flight stops (its worker uses the Spotify Api App frees next) and no other starts; the
-        // rule keeps its last listing.
+        // Exit: a listing in flight stops and no other starts; the rule keeps its last listing.
         auto& en = sync::engine();
         en.quitting = true;
         if (en.cts) en.cts->cancel();
     });
     ctx().library.subscribe(e.life.ref(), [] { sync::onLibraryChanged(); });
-    if (auto* sess = ctx().session) {
-        sess->subscribe(e.life.ref(), [] {
-            auto& en = sync::engine();
-            // Logged out while a Spotify list was being fetched: stop it (the rule keeps its last listing).
-            if (!source::loggedIn() && en.cts && !en.listing.empty() && en.listing.rfind("spotify:", 0) == 0)
-                en.cts->cancel();
-            sync::onLibraryChanged();
-            sync::notify();
-        });
-        sess->subscribePlaylistEdits(e.life.ref(), [](const spotify::PlaylistEdit& ed) { sync::markChanged(ed.uri); });
-    }
-    // Another Spotify account: a Spotify list being fetched stops (its next pages would come from the other account).
-    // The rules stay in this PC's sync.json; each Spotify Liked Songs / playlist rule is listed only with its own account.
-    ctx().accountLeaveHooks.push_back([] {
-        auto& en = sync::engine();
-        if (en.cts && !en.listing.empty() && en.listing.rfind("spotify:", 0) == 0) en.cts->cancel();
-    });
 }
 
 } // namespace st::app

@@ -24,8 +24,6 @@
 #include "gfx/Theme.h"
 #include "musicbrainz/MusicBrainz.h"
 #include "player/Player.h"
-#include "spotify/Session.h"
-#include "spotify/SpotifyApi.h"
 #include "ui/TextBox.h"
 #include "ui/Window.h"
 #include "youtube/MatchService.h"
@@ -45,11 +43,9 @@
 
 #include <algorithm>
 #include <atomic>
-#include <chrono>
 #include <cmath>
 #include <fstream>
 #include <optional>
-#include <thread>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -72,7 +68,7 @@ struct ImportJob;
 std::vector<std::weak_ptr<ImportJob>>& liveJobs();
 void cancelJob(ImportJob& job);
 
-// Exit: a list being read or matched stops (its worker uses the Spotify Api / MatchService App frees next; App waits
+// Exit: a list being read or matched stops (its worker uses the MatchService App frees next; App waits
 // for the pool before it does). The token of the workers that have none of their own; UI thread.
 CT exitToken() {
     static YoutubeExplode::CancellationTokenSource exit;
@@ -89,22 +85,6 @@ CT exitToken() {
 }
 
 // ---- Fetching a whole list ------------------------------------------------------------------------------------------
-
-// Worker thread: every page of a Spotify playlist / Liked Songs (a short pause between pages: rate limits).
-std::vector<Track> spotifyTracks(spotify::Api* api, const std::string& uri, const CT& ct) {
-    std::vector<Track> out;
-    int offset = 0;
-    for (int page = 0; page < 200; ++page) {   // at most 20 000 rows
-        ct.throwIfCancellationRequested();
-        auto p = api->playlistTracks(uri, offset, 100, ct);
-        const int next = p.nextOffset >= 0 ? p.nextOffset : offset + static_cast<int>(p.items.size());
-        for (auto& t : p.items) out.push_back(std::move(t));
-        if (next <= offset || next >= p.total) break;
-        offset = next;
-        for (int i = 0; i < 5 && !ct.isCancellationRequested(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    }
-    return out;
-}
 
 // Songs only: no radio stations or podcast episodes in a playlist file.
 std::vector<Track> songsOnly(std::vector<Track> tracks) {
@@ -291,8 +271,8 @@ Track videoTrack(const std::string& videoId, const std::string& title, const std
     return t;
 }
 
-// Worker thread: local files read, id-only songs named (Spotify / YouTube / MusicBrainz, at most kMaxLookups).
-Prepared prepare(pio::Parsed parsed, spotify::Api* api, youtube::MatchService* matcher, const CT& ct) {
+// Worker thread: local files read, id-only songs named (YouTube / MusicBrainz, at most kMaxLookups).
+Prepared prepare(pio::Parsed parsed, youtube::MatchService* matcher, const CT& ct) {
     Prepared out;
     out.name = parsed.name;
     out.unresolved = std::move(parsed.unresolved);
@@ -337,12 +317,7 @@ Prepared prepare(pio::Parsed parsed, spotify::Api* api, youtube::MatchService* m
         if (lookups < kMaxLookups) {
             ++lookups;
             try {
-                if (t.id.rfind("spotify:track:", 0) == 0 && api) {
-                    Track full = api->track(t.id, ct);
-                    full.addedAt = t.addedAt;
-                    t = std::move(full);
-                    std::this_thread::sleep_for(std::chrono::milliseconds(120));
-                } else if (t.id.rfind("yt:", 0) == 0 && matcher) {
+                if (t.id.rfind("yt:", 0) == 0 && matcher) {
                     const auto v = matcher->client().videos().get(t.videoId, ct);
                     t = videoTrack(t.videoId, v.title(), v.author().channelTitle(),
                                    v.duration() ? static_cast<int>(v.duration()->count()) : 0);
@@ -363,46 +338,7 @@ Prepared prepare(pio::Parsed parsed, spotify::Api* api, youtube::MatchService* m
     return out;
 }
 
-// Adds the songs to the new Spotify playlist 100 at a time (the first batch went with the creation).
-void addSpotifyBatches(std::string uri, std::shared_ptr<std::vector<std::string>> uris, size_t from, int added) {
-    auto* sess = ctx().session;
-    if (!sess || from >= uris->size()) {
-        toast(i18n::plural(L"Spotify'da da oluşturuldu: {} şarkı", added));
-        return;
-    }
-    const size_t to = std::min(uris->size(), from + 100);
-    std::vector<std::string> batch(uris->begin() + static_cast<std::ptrdiff_t>(from), uris->begin() + static_cast<std::ptrdiff_t>(to));
-    const int n = static_cast<int>(batch.size());
-    sess->addToPlaylist(uri, std::move(batch), [uri, uris, to, added, n](bool ok) {
-        if (!ok) {
-            toast(i18n::plural(L"Spotify listesine yalnızca {} şarkı eklenebildi", added), true);
-            return;
-        }
-        addSpotifyBatches(uri, uris, to, added + n);
-    });
-}
-
-void createOnSpotify(const std::string& name, const std::vector<Track>& tracks) {
-    auto* sess = ctx().session;
-    if (!sess || !sess->loggedIn()) return;
-    auto uris = std::make_shared<std::vector<std::string>>();
-    std::unordered_set<std::string> seen;
-    for (const auto& t : tracks)
-        if (t.id.rfind("spotify:track:", 0) == 0 && seen.insert(t.id).second) uris->push_back(t.id);
-    if (uris->empty()) return;
-    std::vector<std::string> first(uris->begin(), uris->begin() + static_cast<std::ptrdiff_t>(std::min<size_t>(100, uris->size())));
-    const size_t firstCount = first.size();
-    sess->createPlaylist(name, std::move(first), [uris, firstCount](const std::string& uri, int added) {
-        if (uri.empty()) {
-            toast(tr(L"Spotify listesi oluşturulamadı"), true);
-            return;
-        }
-        addSpotifyBatches(uri, uris, firstCount, added);
-    });
-}
-
-// The preview: name, what was found, the rows that name no song, and "Spotify'da da oluştur" (logged in, when some
-// songs have Spotify ids). "İçe aktar" creates the local playlist and opens it.
+// The preview: name, what was found and the rows that name no song. "İçe aktar" creates the local playlist and opens it.
 void showPreview(std::shared_ptr<Prepared> prep, std::wstring source) {
     auto& tracks = prep->tracks;
     if (tracks.empty()) {
@@ -417,12 +353,11 @@ void showPreview(std::shared_ptr<Prepared> prep, std::wstring source) {
     auto* body = d->body();
     auto* nameBox = body->add<ui::TextBox>(ui::TextBox::Look::Field, tr(L"Çalma listesi adı"));
     nameBox->setText(toWide(prep->name.empty() ? toUtf8(tr(L"İçe aktarılan liste")) : prep->name));
-    int spotifyCount = 0, localCount = 0, ytCount = 0;
+    int localCount = 0, ytCount = 0;
     for (size_t i = 0; i < tracks.size(); ++i) {
         const auto& t = tracks[i];
         if (prep->service && !prep->service->found[i]) continue;   // songs known by name only: counted below
-        if (t.id.rfind("spotify:track:", 0) == 0) ++spotifyCount;
-        else if (t.id.rfind("local:", 0) == 0) ++localCount;
+        if (t.id.rfind("local:", 0) == 0) ++localCount;
         else if (t.id.rfind("yt:", 0) == 0) ++ytCount;
     }
     constexpr size_t kShown = 6;
@@ -480,15 +415,8 @@ void showPreview(std::shared_ptr<Prepared> prep, std::wstring source) {
             body->add<ui::Label>(i18n::plural(L"ve {} satır daha", static_cast<long long>(prep->unresolved.size() - kShown)),
                                  gfx::type::caption, ui::Tone::Tertiary);
     }
-    ui::Toggle* spotify = nullptr;
-    if (source::loggedIn() && spotifyCount > 0) {
-        auto* row = body->add<SettingRow>(tr(L"Spotify'da da oluştur"),
-                                          i18n::plural(L"{} Spotify şarkısıyla hesabında da bir liste oluşturulur.",
-                                                       spotifyCount));
-        spotify = row->control<ui::Toggle>(40.f);
-    }
     d->addButton(tr(L"Vazgeç"), ui::ButtonKind::Ghost, {});
-    d->addButton(tr(L"İçe aktar"), ui::ButtonKind::Primary, [prep, nameBox, spotify, keepMissing] {
+    d->addButton(tr(L"İçe aktar"), ui::ButtonKind::Primary, [prep, nameBox, keepMissing] {
         std::wstring name = nameBox->text();
         if (name.empty()) name = tr(L"İçe aktarılan liste");
         if (!prep->localEntries.empty()) dropped::Store::get().remember(prep->localEntries);   // they keep playing
@@ -506,7 +434,6 @@ void showPreview(std::shared_ptr<Prepared> prep, std::wstring source) {
             if (!prep->service->coverJpeg.empty()) lib.setPlaylistCover(id, &prep->service->coverJpeg);
         }
         ST_LOG_INFO("transfer", "imported {} song(s) into {}", added, id);
-        if (spotify && spotify->on()) createOnSpotify(toUtf8(name), songs);
         toast(i18n::plural(L"{} şarkı içe aktarıldı", added));
         const std::string open = id;
         Dispatcher::post([open] { ctx().router->navigate({RouteKind::Playlist, open}); });
@@ -516,7 +443,6 @@ void showPreview(std::shared_ptr<Prepared> prep, std::wstring source) {
 }
 
 void runImport(std::function<pio::Parsed(const CT&)> read, std::wstring source) {
-    spotify::Api* api = source::activeApi();
     auto* matcher = ctx().matcher;
     ++g_reading;
     // Most files read at once; a long list (or a YouTube playlist) says so when it isn't done within a second.
@@ -526,8 +452,8 @@ void runImport(std::function<pio::Parsed(const CT&)> read, std::wstring source) 
     });
     async(
         Priority::High, g_life.ref(),
-        [read = std::move(read), api, matcher, ct = exitToken()] {
-            return std::make_shared<Prepared>(prepare(read(ct), api, matcher, ct));
+        [read = std::move(read), matcher, ct = exitToken()] {
+            return std::make_shared<Prepared>(prepare(read(ct), matcher, ct));
         },
         [source](Result<std::shared_ptr<Prepared>> r) {
             --g_reading;
@@ -575,7 +501,6 @@ void pickImportFile() {
 
 catmatch::Catalog activeCatalog() {
     switch (source::active()) {
-    case source::Catalog::Spotify: return catmatch::Catalog::Spotify;
     case source::Catalog::YouTubeMusic: return catmatch::Catalog::YouTubeMusic;
     case source::Catalog::MusicBrainz: break;
     }
@@ -705,7 +630,6 @@ void importService(const svc::Ref& ref, std::shared_ptr<svc::List> preRead) {
     job->kind = ref.kind;
     const catmatch::Catalog catalog = activeCatalog();
     job->catalog = catmatch::catalogName(catalog);
-    spotify::Api* api = catalog == catmatch::Catalog::Spotify ? source::activeApi() : nullptr;
     if (preRead) job->read = job->expected = static_cast<int>(preRead->songs.size());
     const std::wstring label = kindLabel(ref.service, ref.kind);
     auto* d = ui::Dialog::open(ctx().window, tr(L"Çalma listesi içe aktarılıyor"), label, 520);
@@ -723,7 +647,7 @@ void importService(const svc::Ref& ref, std::shared_ptr<svc::List> preRead) {
     };
     async(
         Priority::High, g_life.ref(),
-        [job, ref, preRead, catalog, api, label] {
+        [job, ref, preRead, catalog, label] {
             const CT ct = job->cts.token();
             svc::List list = preRead ? *preRead
                                      : svc::read(ref, svc::liveFetch(), [job](int r, int e) {
@@ -733,7 +657,7 @@ void importService(const svc::Ref& ref, std::shared_ptr<svc::List> preRead) {
             job->total = static_cast<int>(list.songs.size());
             job->phase = 1;
             bool interrupted = false;
-            auto results = catmatch::matchAll(list.songs, catalog, api, job->counters, ct, &interrupted);
+            auto results = catmatch::matchAll(list.songs, catalog, job->counters, ct, &interrupted);
             auto prep = std::make_shared<Prepared>();
             prep->name = list.title;
             ServiceInfo info;
@@ -781,14 +705,13 @@ void importService(const svc::Ref& ref, std::shared_ptr<svc::List> preRead) {
 // A song link: its match in the active catalog plays (else the song by name: MatchService finds its video).
 void playServiceTrack(const svc::Ref& ref) {
     const catmatch::Catalog catalog = activeCatalog();
-    spotify::Api* api = catalog == catmatch::Catalog::Spotify ? source::activeApi() : nullptr;
     toast(tr(L"Bağlantı açılıyor…"));
     async(
         Priority::High, g_life.ref(),
-        [ref, catalog, api, ct = exitToken()] {
+        [ref, catalog, ct = exitToken()] {
             const svc::List l = svc::read(ref, svc::liveFetch(), {}, ct);
             catmatch::Counters c;
-            auto results = catmatch::matchAll(l.songs, catalog, api, c, ct);
+            auto results = catmatch::matchAll(l.songs, catalog, c, ct);
             if (results.empty()) throw svc::Error(svc::Error::NotFound, "no song");
             return results.front();
         },
@@ -808,7 +731,6 @@ void playServiceTrack(const svc::Ref& ref) {
 void openServiceAlbum(const svc::Ref& ref, bool importAlways) {
     if (importAlways) return importService(ref, nullptr);
     const catmatch::Catalog catalog = activeCatalog();
-    spotify::Api* api = catalog == catmatch::Catalog::Spotify ? source::activeApi() : nullptr;
     toast(tr(L"Bağlantı açılıyor…"));
     struct Out {
         std::shared_ptr<svc::List> album;
@@ -816,11 +738,11 @@ void openServiceAlbum(const svc::Ref& ref, bool importAlways) {
     };
     async(
         Priority::High, g_life.ref(),
-        [ref, catalog, api, ct = exitToken()] {
+        [ref, catalog, ct = exitToken()] {
             Out o;
             o.album = std::make_shared<svc::List>(svc::read(ref, svc::liveFetch(), {}, ct));
             try {
-                o.catalogId = catmatch::findAlbum(*o.album, catalog, api, ct);
+                o.catalogId = catmatch::findAlbum(*o.album, catalog, ct);
             } catch (const std::exception& e) {
                 ST_LOG_WARN("transfer", "album lookup failed: {}", e.what());
             }
@@ -878,38 +800,26 @@ void listTracks(What what, const std::string& id, const std::string& name,
             for (const int i : p->order()) tracks.push_back(p->items()[static_cast<size_t>(i)]);
         return use(name.empty() ? toUtf8(tr(L"Çalma sırası")) : name, std::move(tracks));
     }
-    case What::Liked:
-        if (id != sync::kSpotifyLikedId && (id == sync::kLocalLikedId || !source::loggedIn()))
-            return use(name, lib.liked());
-        break;
+    case What::Liked: return use(name, lib.liked());
     case What::Playlist:
-        if (id.rfind("spotify:", 0) != 0 && !source::isYtmId(id)) {
+        if (!source::isYtmId(id)) {
             const auto* tracks = lib.playlistTracks(id);
             return use(name, tracks ? *tracks : std::vector<Track>{});
         }
         break;
     case What::Album: break;
     }
-    // Spotify / YouTube Music lists and albums: fetched in full on a worker.
-    spotify::Api* api = source::activeApi();
-    const bool ytmList = what == What::Playlist && source::isYtmId(id);
-    if (what != What::Album && !ytmList && !api) {
-        toast(tr(L"Spotify'a bağlı değilsin"), true);
-        return;
-    }
-    const std::string uri = what == What::Liked ? std::string(spotify::Api::kLikedSongsUri) : id;
+    // YouTube Music lists and catalog albums: fetched in full on a worker.
+    const bool ytmList = what == What::Playlist;
     toast(tr(L"Liste hazırlanıyor…"));
     async(
         Priority::High, g_life.ref(),
-        [api, uri, what, ytmList, ct = exitToken()] {
+        [uri = id, ytmList, ct = exitToken()] {
             if (ytmList) return ytm::playlistTracks(uri, 5000, ct);
-            if (what == What::Album) {
-                auto album = source::album(api, uri, ct);
-                for (auto& t : album.tracks)
-                    if (t.album.name.empty()) t.album = {album.id, album.name, album.images};
-                return album.tracks;
-            }
-            return spotifyTracks(api, uri, ct);
+            auto album = source::album(uri, ct);
+            for (auto& t : album.tracks)
+                if (t.album.name.empty()) t.album = {album.id, album.name, album.images};
+            return album.tracks;
         },
         [name, use = std::move(use)](Result<std::vector<Track>> r) {
             if (!r) {

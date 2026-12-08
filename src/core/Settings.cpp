@@ -77,8 +77,6 @@ void Settings::load() {
     }
     cornerRadius = std::clamp(cornerRadius, 0, 16);
     read(j, "uiFont", uiFont);
-    read(j, "downloadsDir", downloadsDir);
-    read(j, "downloadMp3Kbps", downloadMp3Kbps);
     read(j, "syncPaused", syncPaused);
     read(j, "syncOnMetered", syncOnMetered);
     read(j, "syncRemoveDropped", syncRemoveDropped);
@@ -103,15 +101,15 @@ void Settings::load() {
     read(j, "altSourceInstance", altSourceInstance);
     read(j, "altSoundCloud", altSoundCloud);
     read(j, "openCatalog", openCatalog);
-    if (openCatalog != "ytmusic") openCatalog = "musicbrainz";
+    if (openCatalog != "musicbrainz") openCatalog = "ytmusic";
+    catalogChosen = j.contains("openCatalog");   // a profile from before the welcome screen asked
+    read(j, "catalogChosen", catalogChosen);
     read(j, "localFolders", localFolders);
     read(j, "localView", localView);
     read(j, "localFolder", localFolder);
-    read(j, "expandedFolders", expandedFolders);
     read(j, "libraryView", libraryView);
     read(j, "librarySort", librarySort);
     read(j, "listSort", listSort);
-    read(j, "friendActivityOpen", friendActivityOpen);
     read(j, "sidebarWidth", sidebarWidth);
     sidebarWidth = std::isfinite(sidebarWidth) ? std::clamp(sidebarWidth, 200.f, 420.f) : 240.f;
     read(j, "sidebarCollapsed", sidebarCollapsed);
@@ -119,9 +117,7 @@ void Settings::load() {
     sidebarMore = std::clamp(sidebarMore, -1, 1);
     read(j, "jamName", jamName);
     read(j, "jamBroker", jamBroker);
-    read(j, "newReleaseNotifications", newReleaseNotifications);
     read(j, "artistEvents", artistEvents);
-    read(j, "concertCities", concertCities);
     read(j, "remoteEnabled", remoteEnabled);
     read(j, "remotePort", remotePort);
     read(j, "remoteAddress", remoteAddress);
@@ -237,8 +233,6 @@ void Settings::save() const {
         {"themeLight", themeLight},
         {"cornerRadius", cornerRadius},
         {"uiFont", uiFont},
-        {"downloadsDir", downloadsDir},
-        {"downloadMp3Kbps", downloadMp3Kbps},
         {"syncPaused", syncPaused},
         {"syncOnMetered", syncOnMetered},
         {"syncRemoveDropped", syncRemoveDropped},
@@ -262,22 +256,19 @@ void Settings::save() const {
         {"altSourceInstance", altSourceInstance},
         {"altSoundCloud", altSoundCloud},
         {"openCatalog", openCatalog},
+        {"catalogChosen", catalogChosen},
         {"localFolders", localFolders},
         {"localView", localView},
         {"localFolder", localFolder},
-        {"expandedFolders", expandedFolders},
         {"libraryView", libraryView},
         {"librarySort", librarySort},
         {"listSort", listSort},
-        {"friendActivityOpen", friendActivityOpen},
         {"sidebarWidth", sidebarWidth},
         {"sidebarCollapsed", sidebarCollapsed},
         {"sidebarMore", sidebarMore},
         {"jamName", jamName},
         {"jamBroker", jamBroker},
-        {"newReleaseNotifications", newReleaseNotifications},
         {"artistEvents", artistEvents},
-        {"concertCities", concertCities},
         {"remoteEnabled", remoteEnabled},
         {"remotePort", remotePort},
         {"remoteAddress", remoteAddress},

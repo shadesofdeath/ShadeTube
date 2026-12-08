@@ -56,7 +56,6 @@ constexpr Action kActions[] = {
     {"go-local", [] { return tr(L"Yerel dosyalar"); }, Category::Navigation, "", 0, "folder"},
     {"go-radio", [] { return tr(L"Radyo"); }, Category::Navigation, "", 0, "radio"},
     {"go-stats", [] { return tr(L"İstatistikler"); }, Category::Navigation, "", 0, "stats"},
-    {"go-new-releases", [] { return tr(L"Yeni çıkanlar"); }, Category::Navigation, "", 0, "sparkle"},
     {"settings", [] { return tr(L"Ayarlar"); }, Category::Navigation, "Ctrl+Comma", 0, "settings"},
     {"import-playlist", [] { return tr(L"Çalma listesi içe aktar"); }, Category::Navigation, "", 0, "list"},
     // "Şarkıyı tanı" (app/Recognize): a global key brings the window up and listens.
@@ -66,7 +65,6 @@ constexpr Action kActions[] = {
     {"toggle-sidebar", [] { return tr(L"Kenar çubuğunu daralt / genişlet"); }, Category::View, "Ctrl+B", 0, "sidebar"},
     {"sidebar-more", [] { return tr(L"Kenar çubuğunda diğer sayfaları göster / gizle"); }, Category::View, "", 0, "chevron-down"},
     {"queue", [] { return tr(L"Çalma sırası paneli"); }, Category::View, "", 0, "queue"},
-    {"friend-activity", [] { return tr(L"Arkadaş etkinliği paneli"); }, Category::View, "Ctrl+Shift+A", 0, "users"},
     {"listen-together", [] { return tr(L"Birlikte dinle paneli"); }, Category::View, "", 0, "users"},
     {"lyrics-fullscreen", [] { return tr(L"Tam ekran şarkı sözleri"); }, Category::View, "Ctrl+Shift+L", 0, "lyrics"},
     {"lyrics-earlier", [] { return tr(L"Sözleri 0,25 sn erken göster"); },

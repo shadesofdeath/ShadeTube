@@ -4,7 +4,6 @@
 #include "app/LocalLibrary.h"
 #include "app/PlaylistTransfer.h"
 #include "app/Shell.h"
-#include "app/Source.h"
 #include "core/I18n.h"
 #include "core/Log.h"
 #include "core/Settings.h"
@@ -155,8 +154,8 @@ public:
             c.popTransform();
             c.popLayer();
         }
-        // Keep ticking while the drag lasts: targets auto-scroll and open folders while the pointer rests on them,
-        // and a release the source never saw (capture lost) ends the drag.
+        // Keep ticking while the drag lasts: targets auto-scroll while the pointer rests near their edges, and a
+        // release the source never saw (capture lost) ends the drag.
         ui::frame::requestNext();
         const double now = ui::frame::realNow();
         if (now - g_drag.lastTick >= 50) {
@@ -338,7 +337,7 @@ private:
         const float s = ctx().window ? ctx().window->scale() : 1.f;
         return {static_cast<float>(p.x) / s, static_cast<float>(p.y) / s};
     }
-    // Not behind a dialog, and not on the Spotify connect screen.
+    // Not behind a dialog, and not on the connect screen (the catalog picker).
     static bool usable() {
         auto* w = ctx().window;
         if (!w || w->hasModal() || !ctx().player) return false;
@@ -355,7 +354,7 @@ private:
 // where it lands. GTK may report the leave before or after the drop: a drop without a running drag starts and ends one
 // at once.
 
-// Not behind a dialog, and not on the Spotify connect screen.
+// Not behind a dialog, and not on the connect screen (the catalog picker).
 bool dropUsable() {
     auto* w = ctx().window;
     if (!w || w->hasModal() || !ctx().player) return false;
@@ -439,9 +438,6 @@ std::vector<catalog::Track> tracksForRow(const Route& row, const std::vector<cat
     dropped::DropRow kind;
     if (row.kind == RouteKind::Liked) {
         kind = dropped::DropRow::Liked;
-    } else if (row.kind == RouteKind::Playlist && source::loggedIn()) {
-        if (!isEditableSpotifyPlaylist(row.id)) return {};
-        kind = dropped::DropRow::SpotifyPlaylist;
     } else if (row.kind == RouteKind::Playlist && ctx().library.playlist(row.id)) {
         kind = dropped::DropRow::LocalPlaylist;
     } else {
@@ -458,8 +454,7 @@ void dropOnRow(const Route& row, const std::vector<catalog::Track>& tracks) {
         toast(n > 0 ? i18n::plural(L"{} şarkı Beğenilen Şarkılar'a eklendi", n) : std::wstring(tr(L"Zaten Beğenilen Şarkılar'da")));
         return;
     }
-    // A Spotify playlist gets every dragged song so the toast can note the ones that aren't on Spotify.
-    addToPlaylistWithToast(row.id, source::loggedIn() ? tracks : take);
+    addToPlaylistWithToast(row.id, take);
 }
 
 void dropOnQueue(int orderIndex, const DragPayload& payload) {

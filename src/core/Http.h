@@ -85,7 +85,7 @@ HttpResponse getLimited(const std::string& url, const Limits& limits, const Canc
 // The network changed (an address, an interface, internet access coming back). Linux: the os layer calls it from
 // GNetworkMonitor's "network-changed"; connections pooled and names resolved on the old network are dropped, so the
 // next requests start fresh instead of waiting for dead sockets. Windows: nothing to do (WinHTTP notices by itself).
-// The Spotify session's retry is separate: spotify::Session::networkChanged(), from the app's NetworkWatch. Any thread.
+// Any thread.
 void networkChanged();
 
 // The app is quitting: the requests of core/Http that only read (GET / HEAD on the shared transport, getLimited) stop

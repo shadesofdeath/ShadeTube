@@ -842,7 +842,7 @@ std::vector<size_t> rank(const std::vector<T>& list, const std::string& text, in
 const std::vector<SourceInfo>& knownSources() {
     static const std::vector<SourceInfo> v{
         {kSourceBetterLyrics, true, true}, {kSourceApple, true, true}, {kSourceLrclib, false, true},
-        {kSourceSpotify, false, true},     {kSourceKugou, true, true}, {kSourceNetease, true, false},
+        {kSourceKugou, true, true},        {kSourceNetease, true, false},
     };
     return v;
 }
