@@ -4,7 +4,7 @@
   var LANGS = [
     ["en", "English"], ["tr", "Türkçe"], ["de", "Deutsch"], ["es", "Español"], ["fr", "Français"],
     ["pt", "Português (BR)"], ["ru", "Русский"], ["uk", "Українська"], ["id", "Bahasa Indonesia"],
-    ["ja", "日本語"], ["ko", "한국어"]
+    ["ja", "日本語"], ["ko", "한국어"], ["zh", "简体中文"]
   ];
   var REPO = "shadesofdeath/ShadeTube";
   var doc = document, root = doc.documentElement;
@@ -31,6 +31,10 @@
   english["c.latest"] = "Latest";
   english["c.count"] = "{n} changes";
   english["c.release"] = "Download";
+  english["hero.ctaMac"] = "Download for Mac";
+  english["hero.ctaLinux"] = "Download for Linux";
+  english["hero.ctaAndroid"] = "Download for Android";
+  english["hero.ctaAll"] = "See all downloads";
   var isChangelog = doc.body.classList.contains("page-changelog");
   var langHooks = [];
   function tr(k) { var t = window.ST_I18N[current] || english; return t[k] || english[k] || ""; }
@@ -53,7 +57,7 @@
       var k = n.getAttribute("data-i18n-ph");
       n.placeholder = t[k] || english[k] || n.placeholder;
     });
-    root.lang = code === "pt" ? "pt-BR" : code;
+    root.lang = code === "pt" ? "pt-BR" : code === "zh" ? "zh-CN" : code;
     current = code;
     langHooks.forEach(function (f) { f(); });
     doc.getElementById("langCode").textContent = code.toUpperCase();
@@ -80,7 +84,8 @@
     if (saved) return saved;
     var prefs = navigator.languages || [navigator.language || "en"];
     for (var i = 0; i < prefs.length; i++) {
-      var two = String(prefs[i]).slice(0, 2).toLowerCase();
+      var tag = String(prefs[i]).toLowerCase(), two = tag.slice(0, 2);
+      if (two === "zh" && /^zh-(tw|hk|mo|hant)/.test(tag)) continue;
       if (LANGS.some(function (l) { return l[0] === two; })) return two;
     }
     return "en";
@@ -167,16 +172,44 @@
     });
   });
 
-  // ---- latest release: a direct download link and the version, when GitHub answers ----
+  // ---- downloads: the visitor's own system first ----
+  // win, mac, linux, android; "ios" has no build yet (the button shows every download instead).
+  function detectOS() {
+    var ua = navigator.userAgent || "";
+    var plat = String((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "");
+    if (/android/i.test(ua)) return "android";
+    if (/iphone|ipad|ipod/i.test(ua) || (/mac/i.test(plat) && navigator.maxTouchPoints > 1)) return "ios";
+    if (/mac/i.test(plat) || /mac os x/i.test(ua)) return "mac";
+    if (/linux|x11|cros/i.test(plat + " " + ua)) return "linux";
+    return "win";
+  }
+  var os = detectOS();
+  // The asset the main buttons fetch on each system (Linux: the card, which offers four packages).
+  var primary = { win: "setup", mac: "dmg", android: "apk" }[os];
+  var ctaKey = { mac: "hero.ctaMac", linux: "hero.ctaLinux", android: "hero.ctaAndroid", ios: "hero.ctaAll" }[os];
+  if (ctaKey) doc.querySelectorAll(".js-cta").forEach(function (n) { n.setAttribute("data-i18n", ctaKey); });
+  if (!primary) doc.querySelectorAll(".js-download").forEach(function (a) { a.href = os === "linux" ? "#dl-linux" : "#install"; });
+  var mine = doc.getElementById("dl-" + os);
+  if (mine) mine.classList.add("mine");
+
+  // ---- latest release: direct download links and the version, when GitHub answers ----
   if (window.fetch && location.protocol !== "file:") {
     fetch("https://api.github.com/repos/" + REPO + "/releases/latest", { headers: { Accept: "application/vnd.github+json" } })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (rel) {
         if (!rel) return;
-        var pick = function (re) { return (rel.assets || []).filter(function (a) { return re.test(a.name); })[0]; };
-        var zip = pick(/win64\.zip$/i), setup = pick(/setup\.exe$/i) || zip;
-        if (setup) doc.querySelectorAll(".js-download").forEach(function (a) { a.href = setup.browser_download_url; });
-        if (zip) doc.querySelectorAll(".js-portable").forEach(function (a) { a.href = zip.browser_download_url; });
+        var find = function (re) { return (rel.assets || []).filter(function (a) { return re.test(a.name); })[0]; };
+        var assets = {
+          setup: find(/setup\.exe$/i), zip: find(/win64\.zip$/i), dmg: find(/arm64\.dmg$/i), apk: find(/android\.apk$/i),
+          flatpak: find(/\.flatpak$/i), appimage: find(/\.appimage$/i),
+          deb24: find(/ubuntu24\.04_amd64\.deb$/i), deb26: find(/ubuntu26\.04_amd64\.deb$/i)
+        };
+        doc.querySelectorAll(".js-asset").forEach(function (a) {
+          var x = assets[a.getAttribute("data-asset")];
+          if (x) a.href = x.browser_download_url;
+        });
+        var main = primary && assets[primary];
+        if (main) doc.querySelectorAll(".js-download").forEach(function (a) { a.href = main.browser_download_url; });
         if (rel.tag_name) doc.querySelectorAll(".js-version").forEach(function (v) { v.textContent = rel.tag_name; });
       })
       .catch(function () {});

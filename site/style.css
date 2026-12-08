@@ -173,6 +173,8 @@ h2.big { font-size: clamp(36px, 5.6vw, 76px); max-width: 16ch; }
 :lang(ja) h1, :lang(ko) h1, :lang(ja) h2, :lang(ko) h2 { letter-spacing: -.02em; line-height: 1.12; font-stretch: 100%; word-break: keep-all; }
 :lang(ja) body, :lang(ja) { --sans: "Bricolage", "Yu Gothic UI", "Hiragino Sans", "Noto Sans JP", sans-serif; }
 :lang(ko) { --sans: "Bricolage", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
+:lang(zh) { --sans: "Bricolage", "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", sans-serif; }
+:lang(zh) h1, :lang(zh) h2 { letter-spacing: 0; line-height: 1.15; font-stretch: 100%; }
 :lang(ru) h1, :lang(uk) h1 { line-height: 1.02; }
 
 @media (max-width: 1000px) {
@@ -355,3 +357,169 @@ body.locked { overflow: hidden; }
 .btn-ic svg { width: 20px; height: 20px; }
 @media (max-width: 1000px) { .news { padding-top: 80px; } }
 @media (max-width: 600px) { .support-in { align-items: stretch; } .support-in > div { flex: none; } }
+/* ---- 0.17: Android screenshots under the news cards ---- */
+.phones { display: flex; justify-content: center; gap: 24px; margin-top: 48px; }
+.shot.phone { width: min(320px, 44vw); border-radius: 28px; border-width: 6px; border-color: var(--overlay); }
+
+/* ---- install: one card per system; the visitor's own comes first ---- */
+.dl-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; max-width: 980px; margin: 48px auto 0; text-align: left; }
+.dl { display: flex; flex-direction: column; gap: 18px; padding: 26px; border: 1px solid var(--line); border-radius: 18px; background: var(--raised); scroll-margin-top: 90px; }
+.dl.mine { order: -1; border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.dl-head { display: flex; align-items: center; gap: 16px; }
+.dl-head h3 { font-size: 22px; letter-spacing: -.02em; }
+.dl-req { font-size: 14px; color: var(--fg3); }
+.dl-btns { display: flex; flex-wrap: wrap; gap: 10px; }
+.dl-btns .btn { height: 44px; padding: 0 20px; font-size: 15px; }
+.dl-note { font-size: 14px; color: var(--fg2); margin-top: auto; }
+@media (max-width: 1000px) { .dl-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .phones { gap: 12px; } .shot.phone { border-radius: 20px; border-width: 4px; } .dl-btns .btn { flex: 1 1 auto; } }
+/* ==== 0.17 design: motion =================================================================================== */
+/* The accent is a registered color, so a swatch click re-tints the whole page smoothly (and the canvas with it). */
+@property --accent { syntax: "<color>"; inherits: true; initial-value: #DDFF47; }
+@property --edge { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+:root { transition: --accent .7s cubic-bezier(.2,.7,.2,1); }
+
+/* film grain over everything, very faint: depth without weight */
+body::after { content: ""; position: fixed; inset: 0; z-index: 300; pointer-events: none; opacity: .045; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+
+/* reading progress under the nav: the page is a song */
+.progress { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; pointer-events: none; }
+.progress i { display: block; height: 100%; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 30%, transparent), var(--accent));
+  transform-origin: 0 50%; transform: scaleX(0); box-shadow: 0 0 12px var(--accent); }
+
+/* GitHub link with its star count */
+.gh .js-stars { font: 600 12.5px var(--mono); letter-spacing: .02em; }
+.gh.has-stars { width: auto; padding: 0 13px 0 10px; gap: 7px; display: inline-flex; border-radius: 99px; border: 1px solid var(--line2); }
+.gh.has-stars .js-stars::before { content: "★ "; color: var(--accent); }
+
+/* hero: the glow breathes, the waves run behind */
+.hero { overflow-x: clip; }
+.hero-glow { animation: glow 14s ease-in-out infinite alternate; }
+@keyframes glow { 0% { transform: translate3d(-3%, 0, 0) scale(1); } 50% { transform: translate3d(2%, 2%, 0) scale(1.08); } 100% { transform: translate3d(4%, -1%, 0) scale(1.02); } }
+.waves { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.eyebrow { backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+
+/* the headline: each line rises out of a blur, the accent line catches the light now and then */
+h1.reveal { opacity: 1; transform: none; }
+h1.reveal > * { opacity: 0; transform: translateY(42%) rotate(1.5deg); filter: blur(12px); transform-origin: 0 100%;
+  transition: opacity 1s cubic-bezier(.2,.8,.2,1), transform 1.1s cubic-bezier(.2,.8,.2,1), filter 1s; }
+h1.reveal.in > * { opacity: 1; transform: none; filter: none; }
+h1.reveal.in > em { transition-delay: .14s; }
+h1 em { background: linear-gradient(100deg, var(--accent) 0 42%, #fff 50%, var(--accent) 58% 100%); background-size: 260% 100%; background-position: 100% 0;
+  -webkit-background-clip: text; background-clip: text; color: transparent; animation: sheen 7s 1.6s ease-in-out infinite; }
+@keyframes sheen { 0% { background-position: 100% 0; } 22%, 100% { background-position: -60% 0; } }
+.lead.reveal, .cta.reveal, .meta.reveal { transition-delay: .2s; }
+.cta.reveal { transition-delay: .3s; }
+
+/* buttons: a sheen sweeps across the primary ones */
+.btn { position: relative; isolation: isolate; overflow: hidden; }
+.btn-primary::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,.55) 50%, transparent 65%); transform: translateX(-120%); }
+.btn-primary:hover::after { transform: translateX(120%); transition: transform .8s cubic-bezier(.2,.7,.2,1); }
+.btn-lg { transition: transform .35s cubic-bezier(.2,.7,.2,1), background .15s, border-color .15s, box-shadow .2s; }
+
+/* the stage: the desktop app in an edge light, the phone in front of it, a now-playing chip */
+.stage { position: relative; margin-top: 64px; animation: stage-in 1.3s .35s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes stage-in { from { opacity: 0; translate: 0 60px; } }
+.stage-in { position: relative; transform: perspective(2200px) rotateX(16deg) scale(.9); transform-origin: 50% 0; will-change: transform; }
+.hero-shot { margin-top: 0; transform: none !important; }
+.edge { position: relative; border-radius: 14px; }
+.edge::before, .edge::after { content: ""; position: absolute; inset: -1px; border-radius: 15px; padding: 1.5px; pointer-events: none; z-index: 2;
+  background: conic-gradient(from var(--edge), transparent 0deg 220deg, color-mix(in srgb, var(--accent) 35%, transparent) 280deg, var(--accent) 330deg, #fff 342deg, transparent 352deg);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+  animation: edge 9s linear infinite; }
+.edge::after { inset: -6px; border-radius: 20px; padding: 6px; filter: blur(16px); opacity: .9; }
+@keyframes edge { to { --edge: 360deg; } }
+.hero-phone { position: absolute; right: -2.5%; bottom: -9%; width: 21%; z-index: 3; border-radius: 30px; border: 7px solid #1c1916;
+  box-shadow: 0 0 0 1px rgba(243,237,228,.14), 0 40px 90px -10px rgba(0,0,0,.9), 0 0 80px -20px color-mix(in srgb, var(--accent) 45%, transparent); }
+.hero-phone img { border-radius: 22px; }
+.np { position: absolute; left: -2%; bottom: 7%; z-index: 3; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; gap: 8px 14px; align-items: center;
+  width: min(330px, 40%); padding: 14px 18px 14px 14px; border-radius: 18px; text-align: left;
+  background: rgba(22,19,17,.72); border: 1px solid var(--line2); backdrop-filter: blur(18px) saturate(1.5); -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  box-shadow: 0 30px 70px -14px rgba(0,0,0,.85); animation: bob 7s ease-in-out infinite; }
+.np-art { grid-row: 1 / 3; display: grid; place-items: center; width: 54px; height: 54px; border-radius: 12px;
+  background: conic-gradient(from 210deg at 30% 30%, var(--accent), #FF7A59, #B79CFF, var(--accent)); }
+.np-art .eq { height: 18px; gap: 3px; } .np-art .eq i { width: 4px; background: var(--on-accent); border-radius: 2px; }
+.np-meta { display: grid; min-width: 0; line-height: 1.25; }
+.np-meta b { font-size: 15px; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np-meta span { font-size: 12.5px; color: var(--fg2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np-wave { width: 100%; height: 14px; overflow: visible; }
+.np-wave path { fill: none; stroke-width: 2; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.np-track { stroke: rgba(243,237,228,.16); }
+.np-fill { stroke: var(--accent); }
+.np-run { animation: np-run 1.4s linear infinite; }
+@keyframes np-run { to { transform: translateX(-20px); } }
+.np-done { transform-origin: 0 0; animation: np-done 26s linear infinite; }
+@keyframes np-done { from { transform: scaleX(.08); } to { transform: scaleX(1); } }
+@keyframes bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -10px; } }
+
+/* ticker */
+.ticker { position: relative; overflow: hidden; margin-top: 110px; padding: 22px 0; border-top: 1px solid var(--line);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
+.ticker + .facts { margin-top: 0; }
+.ticker-track { display: flex; align-items: center; gap: 34px; width: max-content; animation: ticker 60s linear infinite; }
+.ticker:hover .ticker-track { animation-play-state: paused; }
+.ticker span { font-size: clamp(22px, 2.6vw, 34px); font-weight: 700; letter-spacing: -.02em; color: var(--fg3); white-space: nowrap; transition: color .3s; }
+.ticker span:hover { color: var(--fg); }
+.ticker i { width: 10px; height: 10px; flex: none; background: var(--accent); clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); }
+@keyframes ticker { to { transform: translateX(calc(-50% - 17px)); } }
+
+/* facts: big numbers in the accent */
+.fact b { background: linear-gradient(180deg, var(--fg), color-mix(in srgb, var(--fg) 55%, var(--accent))); -webkit-background-clip: text; background-clip: text; color: transparent; font-variant-numeric: tabular-nums; }
+
+/* headings and text arrive out of a blur */
+h2.reveal, .tag.reveal, .lead.reveal, .g-sub.reveal { filter: blur(8px); transition: opacity .9s cubic-bezier(.2,.7,.2,1), transform .9s cubic-bezier(.2,.7,.2,1), filter .9s; }
+h2.reveal.in, .tag.reveal.in, .lead.reveal.in, .g-sub.reveal.in { filter: none; }
+.reveal { transform: translateY(28px); }
+.row.reveal .row-text { transition: transform 1s cubic-bezier(.2,.7,.2,1) .1s, opacity 1s .1s; transform: translateX(-24px); opacity: 0; }
+.row-flip.reveal .row-text { transform: translateX(24px); }
+.tour, .looks { overflow-x: clip; }   /* the rows' text slides in from the side: never wider than the page */
+.row.reveal.in .row-text { transform: none; opacity: 1; }
+.tour .shot, .looks .shot, .together > .wrap > .shot { will-change: transform; transition: box-shadow .4s, border-color .4s; }
+.tour .shot:hover, .looks .shot:hover { border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  box-shadow: 0 0 0 1px rgba(0,0,0,.6), 0 50px 130px -20px rgba(0,0,0,.85), 0 0 160px -30px color-mix(in srgb, var(--accent) 45%, transparent); }
+.ticks li { opacity: 0; transform: translateX(-10px); transition: opacity .6s, transform .6s cubic-bezier(.2,.7,.2,1); }
+.row.in .ticks li { opacity: 1; transform: none; }
+.row.in .ticks li:nth-child(2) { transition-delay: .12s; } .row.in .ticks li:nth-child(3) { transition-delay: .24s; }
+
+/* light that follows the pointer over cards */
+.card, .f, .dl, .privacy-in { position: relative; isolation: isolate; }
+.card::before, .f::before, .dl::before, .privacy-in::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .35s;
+  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--accent) 11%, transparent), transparent 45%); }
+.card:hover::before, .f:hover::before, .dl:hover::before, .privacy-in:hover::before { opacity: 1; }
+.f:hover { background: transparent; }
+.f .ic, .card .ic, .dl .ic { transition: transform .4s cubic-bezier(.2,.7,.2,1), background .3s; }
+.f:hover .ic, .card:hover .ic, .dl:hover .ic { transform: translateY(-3px) rotate(-6deg) scale(1.08); background: color-mix(in srgb, var(--accent) 22%, transparent); }
+
+/* the news phones float, out of step with each other */
+.phones .shot.phone { animation: bob 8s ease-in-out infinite; }
+.phones .shot.phone:nth-child(2) { animation-delay: -4s; margin-top: 46px; }
+
+/* the download card for this system glows */
+.dl.mine { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent), 0 20px 80px -30px color-mix(in srgb, var(--accent) 45%, transparent); }
+
+/* footer: a big wordmark */
+.foot { overflow: hidden; padding-bottom: 0; }
+.foot-mark { margin: 40px 0 -0.18em; text-align: center; font-size: clamp(72px, 19vw, 300px); font-weight: 800; letter-spacing: -.055em; line-height: 1; font-stretch: 85%;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--fg) 16%, transparent), transparent 82%); -webkit-background-clip: text; background-clip: text; color: transparent; user-select: none; }
+
+@media (max-width: 1000px) {
+  .hero-phone { width: 24%; right: -1%; }
+  .np { left: 1%; bottom: -12%; width: min(300px, 56%); }
+  .stage { margin-bottom: 40px; }
+  .ticker { margin-top: 80px; }
+}
+@media (max-width: 600px) {
+  .hero-phone { display: none; }
+  .np { position: relative; left: auto; bottom: auto; margin: 18px auto 0; width: 100%; }
+  .phones .shot.phone:nth-child(2) { margin-top: 26px; }
+  .gh.has-stars { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { transition: none; }
+  .hero-glow, .np, .phones .shot.phone, .np-run, .np-done, .ticker-track, h1 em, .stage { animation: none; }
+  .edge::before, .edge::after { animation: none; --edge: 300deg; }
+  .stage-in { transform: none; }
+  h1.reveal > *, h2.reveal, .tag.reveal, .lead.reveal, .g-sub.reveal, .row.reveal .row-text, .ticks li { opacity: 1; transform: none; filter: none; transition: none; }
+}
