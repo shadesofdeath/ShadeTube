@@ -211,7 +211,7 @@ std::string fromCodePage(std::string_view bytes, unsigned codePage) {
     if (bytes.empty()) return {};
     if (codePage == 0) {   // the ANSI code page Windows has for the UI language
         const std::string_view lang = i18n::current().code;
-        codePage = lang == "tr" ? 1254 : lang == "ru" || lang == "uk" ? 1251 : lang == "ja" ? 932 : lang == "ko" ? 949 : 1252;
+        codePage = lang == "tr" ? 1254 : lang == "ru" || lang == "uk" ? 1251 : lang == "ja" ? 932 : lang == "ko" ? 949 : lang == "zh" ? 936 : 1252;
     }
     if (codePage == 65001) return toUtf8(toWide(bytes));
     std::wstring out;

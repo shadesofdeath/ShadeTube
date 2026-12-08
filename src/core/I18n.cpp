@@ -43,6 +43,7 @@ constexpr Language kLanguages[] = {
     {"id", L"Bahasa Indonesia", L"id-ID"},
     {"ja", L"日本語", L"ja-JP"},
     {"ko", L"한국어", L"ko-KR"},
+    {"zh", L"简体中文", L"zh-CN"},
 };
 
 // CLDR plural categories used by the shipped languages (integers only).
@@ -57,7 +58,7 @@ Cat category(std::string_view code, long long n) {
         return Many;
     }
     if (code == "fr" || code == "pt") return a <= 1 ? One : Other;
-    if (code == "ja" || code == "ko" || code == "id" || code == "tr") return Other;
+    if (code == "ja" || code == "ko" || code == "zh" || code == "id" || code == "tr") return Other;
     return a == 1 ? One : Other;   // en, de, es
 }
 
@@ -201,6 +202,11 @@ constexpr LocaleData kLocaleData[] = {
      {L"1", L"2", L"3", L"4", L"5", L"6", L"7", L"8", L"9", L"10", L"11", L"12"},
      {L"1월", L"2월", L"3월", L"4월", L"5월", L"6월", L"7월", L"8월", L"9월", L"10월", L"11월", L"12월"},
      {L"일요일", L"월요일", L"화요일", L"수요일", L"목요일", L"금요일", L"토요일"},
+     L",", L'.'},
+    {"zh",
+     {L"1月", L"2月", L"3月", L"4月", L"5月", L"6月", L"7月", L"8月", L"9月", L"10月", L"11月", L"12月"},
+     {L"一月", L"二月", L"三月", L"四月", L"五月", L"六月", L"七月", L"八月", L"九月", L"十月", L"十一月", L"十二月"},
+     {L"星期日", L"星期一", L"星期二", L"星期三", L"星期四", L"星期五", L"星期六"},
      L",", L'.'},
 };
 

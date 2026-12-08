@@ -139,8 +139,8 @@ tamamı Direct2D ile çizilir, anında açılır ve hafif kalır.
 - 🛟 **Yedek ses kaynağı** — YouTube çalışmazsa Piped / Invidious sunucuları, sonra SoundCloud (varsayılan olarak kapalı).
 - 🌐 **Proxy** — ShadeTube'un tüm trafiğini bir HTTP ya da SOCKS5 proxy üzerinden gönder (kullanıcı adı ve
   parolayla) ya da sistem proxy'sini yok say; değişiklikler hemen uygulanır, "Bağlantıyı test et" çalışıp çalışmadığını söyler.
-- 🌍 **11 dil** — Türkçe, English, Deutsch, Español, Français, Português (BR), Русский, Українська,
-  Bahasa Indonesia, 日本語, 한국어.
+- 🌍 **12 dil** — Türkçe, English, Deutsch, Español, Français, Português (BR), Русский, Українська,
+  Bahasa Indonesia, 日本語, 한국어, 简体中文.
 - 🎧 **Şarkıyı tanı** — ShadeTube bilgisayarında (bir video, bir oyun) ya da odada çalan şarkıyı birkaç saniye dinler
   ve hangi şarkı olduğunu söyler; bilgisayarından yalnızca bir parmak izi çıkar.
 - ✍️ **Söz araçları** — düz sözleri şarkıya eşlik ederek kendin zamanla (istersen LRCLIB'e gönder), Japonca, Korece ve

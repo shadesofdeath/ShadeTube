@@ -210,6 +210,7 @@ static void testLanguage() {
     CHECK(ab::languageOfCode("fre") == "French" && ab::languageOfCode("fra") == "French");
     CHECK(ab::languageOfCode("xyz").empty() && ab::languageOfCode("").empty());
     CHECK(ab::languageOfUi("de") == "German" && ab::languageOfUi("pt-BR") == "Portuguese" && ab::languageOfUi("tr") == "Turkish");
+    CHECK(ab::languageOfUi("zh") == "Chinese");
     CHECK(ab::languageOfUi("zz").empty());
     CHECK(ab::nativeLanguageName("German") == L"Deutsch" && ab::nativeLanguageName("Klingon") == L"Klingon");
     CHECK(ab::languageNamed("german") && ab::languageNamed("Esperanto") && !ab::languageNamed("Klingon"));

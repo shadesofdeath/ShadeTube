@@ -141,8 +141,8 @@ the whole UI is drawn with Direct2D, so it starts instantly and stays light.
 - 🛟 **Backup audio source** — Piped / Invidious servers, then SoundCloud, when YouTube itself fails (off by default).
 - 🌐 **Proxy** — send all of ShadeTube's traffic through an HTTP or SOCKS5 proxy (with a user name and password),
   or ignore the system proxy; changes apply at once and "Test connection" tells you if it works.
-- 🌍 **11 languages** — Türkçe, English, Deutsch, Español, Français, Português (BR), Русский, Українська,
-  Bahasa Indonesia, 日本語, 한국어.
+- 🌍 **12 languages** — Türkçe, English, Deutsch, Español, Français, Português (BR), Русский, Українська,
+  Bahasa Indonesia, 日本語, 한국어, 简体中文.
 - 🎧 **Recognize a song** — ShadeTube listens for a few seconds to what plays on this PC (a video, a game) or in
   the room and tells you the song; only a fingerprint leaves your computer.
 - ✍️ **Lyrics tools** — time plain lyrics yourself by tapping along (and send them to LRCLIB if you like), read

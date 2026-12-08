@@ -82,7 +82,7 @@ std::string enc(const std::string& s) { return http::urlEncode(s); }
 std::string artistLookupPath(const std::string& id) { return "artist/" + id + "?inc=tags+url-rels"; }
 
 // The Wikipedias whose article titles are kept from a Wikidata entity (the UI languages).
-constexpr const char* kWikis[] = {"tr", "en", "de", "es", "fr", "pt", "ru", "uk", "id", "ja", "ko"};
+constexpr const char* kWikis[] = {"tr", "en", "de", "es", "fr", "pt", "ru", "uk", "id", "ja", "ko", "zh"};
 
 // Fetches a Wikidata entity (~100 KB, never stored itself) and caches what is used of it: the P18 photo's file name
 // and the article titles of kWikis.

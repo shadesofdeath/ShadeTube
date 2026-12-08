@@ -77,7 +77,7 @@ bool nowPlayingOpen() {
 static std::string appleStorefront() {
     static const std::pair<const char*, const char*> kMap[] = {{"tr", "tr"}, {"de", "de"}, {"es", "es"}, {"fr", "fr"},
                                                                {"pt", "br"}, {"ru", "ru"}, {"uk", "ua"}, {"id", "id"},
-                                                               {"ja", "jp"}, {"ko", "kr"}};
+                                                               {"ja", "jp"}, {"ko", "kr"}, {"zh", "cn"}};
     const std::string_view code = i18n::code();
     for (const auto& [lang, country] : kMap)
         if (code == lang) return country;
@@ -229,7 +229,9 @@ bool anyTranslatable(const lyrics::Lyrics& l) {
 
 std::string lyricsTranslationTarget() {
     const std::string& to = Settings::get().lyricsTranslateTo;
-    return to.empty() ? std::string(i18n::code()) : to;
+    if (!to.empty()) return to;
+    // The UI's Chinese is Simplified: the menu's zh-CN, so that Simplified lyrics count as already in it.
+    return std::string_view(i18n::code()) == "zh" ? std::string("zh-CN") : std::string(i18n::code());
 }
 
 std::wstring lyricsTranslationLanguageName(const std::string& code) {

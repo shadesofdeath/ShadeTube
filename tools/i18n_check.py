@@ -17,11 +17,11 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'src')
 I18N = os.path.join(ROOT, 'assets', 'i18n')
-LANGS = ['en', 'de', 'es', 'fr', 'pt', 'ru', 'uk', 'id', 'ja', 'ko']
+LANGS = ['en', 'de', 'es', 'fr', 'pt', 'ru', 'uk', 'id', 'ja', 'ko', 'zh']
 PLURAL_FORMS = {
     'en': ['one', 'other'], 'de': ['one', 'other'], 'es': ['one', 'other'], 'fr': ['one', 'other'],
     'pt': ['one', 'other'], 'ru': ['one', 'few', 'many'], 'uk': ['one', 'few', 'many'],
-    'id': ['other'], 'ja': ['other'], 'ko': ['other'],
+    'id': ['other'], 'ja': ['other'], 'ko': ['other'], 'zh': ['other'],
 }
 
 LIT = r'L"((?:[^"\\]|\\.)*)"'

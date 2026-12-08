@@ -4,7 +4,7 @@
 //               its "part of" chain (one lookup, two lookups, a loop, a failed lookup), an artist's own "country"
 //               first; the search hit picked for a name (votes, a lone exact name, namesakes without votes); mapCode
 //   asset       world.bin / countries.tsv load from the embedded assets (as the app reads them), every country has a
-//               non-empty shape (or is a point country), codes are unique, every country has a name in all 11 UI
+//               non-empty shape (or is a point country), codes are unique, every country has a name in all 12 UI
 //               languages, the files stay small; damaged files are refused
 //   projection  Equal Earth's known values, hit testing at known places (Ankara, Erzurum, Paris, New York, Tokyo,
 //               Buenos Aires, Johannesburg / Maseru: a country in a hole of another, Malta: a point country) and in
@@ -210,7 +210,7 @@ static void testAsset() {
     const auto& names = wm::CountryNames::embedded();
     CHECK(names.size() >= codes.size());
     for (const auto& [code, n] : codes)
-        for (const char* lang : {"tr", "en", "de", "es", "fr", "pt", "ru", "uk", "id", "ja", "ko"}) {
+        for (const char* lang : {"tr", "en", "de", "es", "fr", "pt", "ru", "uk", "id", "ja", "ko", "zh"}) {
             const std::wstring name = names.name(code, lang);
             if (name.empty()) std::printf("  no %s name for %s\n", lang, code.c_str());
             CHECK(!name.empty());
@@ -218,6 +218,7 @@ static void testAsset() {
     CHECK(names.name("TR", "tr") == L"Türkiye");
     CHECK(names.name("DE", "de") == L"Deutschland");
     CHECK(names.name("JP", "ja") == L"日本");
+    CHECK(names.name("CN", "zh") == L"中国" && names.name("HK", "zh") == L"香港");   // CLDR's, and short
     CHECK(names.name("CN", "tr") == L"Çin");          // the short name, not the formal one
     CHECK(names.name("TR", "xx") == L"Turkey");       // unknown language: English
     CHECK(names.name("ZZ", "tr").empty());

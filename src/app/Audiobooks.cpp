@@ -168,7 +168,7 @@ constexpr Language kLanguages[] = {
     {"Japanese", "日本語", "ja", {"jpn", ""}},
     {"Greek", "Ελληνικά", "", {"ell", "gre"}},
     {"Polish", "Polski", "", {"pol", ""}},
-    {"Chinese", "中文", "", {"zho", "chi"}},
+    {"Chinese", "中文", "zh", {"zho", "chi"}},
     {"Hebrew", "עברית", "", {"heb", ""}},
     {"Latin", "Latina", "", {"lat", ""}},
     {"Finnish", "Suomi", "", {"fin", ""}},

@@ -4,6 +4,11 @@ All notable changes to ShadeTube, newest first.
 
 ## Unreleased
 
+- **New: Simplified Chinese (简体中文).** The whole interface, dates and the world map's country names (#54). It is
+  picked on its own when Windows is in Chinese, or in **Settings → Appearance → Language**.
+- **Fixed: a proxy server typed into the two fields wasn't saved** (#55). A host in the first field and a port in the
+  second were refused since 0.13.0; only `host:port` in the first field worked. They are saved now, and the fields
+  apply when you leave them, not only with Enter or *Test connection*.
 - **New: learning recommendations.** A small model learns on your PC from how you listen: the songs you play to the
   end, skip, like and block, the songs you play together and at what time of day. Smart shuffle, endless playback,
   radio and stations order their songs by it, so the ones that fit you and what you're playing now come first, with

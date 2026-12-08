@@ -16,15 +16,17 @@ nvkelso/natural-earth-vector repository (geojson/ne_110m_admin_0_countries.geojs
                                      per ring: uv point count, then sv lon, sv lat of the first point and the
                                                differences to the previous point for the others
                       Rings are closed implicitly; holes are drawn by the even-odd rule.
-  maps/countries.tsv  the countries' names in the UI languages (Natural Earth's NAME_XX, a few shortened below):
-                      code, then tr en de es fr pt ru uk id ja ko, tab-separated, UTF-8, a header line first.
+  maps/countries.tsv  the countries' names in the UI languages (Natural Earth's NAME_XX, a few shortened below;
+                      Chinese from CLDR, see cldr_name()): code, then tr en de es fr pt ru uk id ja ko zh,
+                      tab-separated, UTF-8, a header line first.
 """
+import ctypes
 import json
 import os
 import sys
 
 UNITS = 100   # per degree: 0.01 deg (~1 km), far below what 1:110m resolves
-LANGS = ['tr', 'en', 'de', 'es', 'fr', 'pt', 'ru', 'uk', 'id', 'ja', 'ko']
+LANGS = ['tr', 'en', 'de', 'es', 'fr', 'pt', 'ru', 'uk', 'id', 'ja', 'ko', 'zh']
 SKIP = {'AQ'}  # Antarctica: no artists, and a band of white across the bottom of the map
 
 # Common short names where Natural Earth gives the formal one (only the languages listed change).
@@ -41,7 +43,28 @@ SHORT = {
     'MK': {'id': 'Makedonia Utara'},
     'FM': {'en': 'Micronesia'},
     'CD': {'en': 'DR Congo'},
+    'EH': {'zh': '西撒哈拉'},
+    'HK': {'zh': '香港'},
+    'MO': {'zh': '澳门'},
+    'PS': {'zh': '巴勒斯坦'},
 }
+# Natural Earth's NAME_ZH is mostly the formal name (中华人民共和国...): Chinese comes from CLDR's zh-CN territory names
+# instead, read from the ICU Windows has (icu.dll), NAME_ZH where that is missing (other systems, or no CLDR name).
+CLDR = {'zh': b'zh_CN'}
+
+
+def cldr_name(lang, code):
+    if lang not in CLDR or not code or os.name != 'nt':
+        return ''
+    try:
+        f = ctypes.CDLL('icu.dll').uloc_getDisplayCountry
+    except OSError:
+        return ''
+    f.restype = ctypes.c_int32
+    f.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_wchar_p, ctypes.c_int32, ctypes.POINTER(ctypes.c_int)]
+    buf, err = ctypes.create_unicode_buffer(128), ctypes.c_int(0)
+    f(('und_' + code).encode('ascii'), CLDR[lang], buf, 128, ctypes.byref(err))
+    return buf.value if err.value <= 0 and buf.value != code else ''
 
 
 def uv(n, out):
@@ -85,7 +108,8 @@ def code_of(props):
 
 
 def names_of(props, code):
-    names = {lang: (props.get('NAME_' + lang.upper()) or props.get('NAME') or '').strip() for lang in LANGS}
+    names = {lang: (cldr_name(lang, code) or props.get('NAME_' + lang.upper()) or props.get('NAME') or '').strip()
+             for lang in LANGS}
     names.update(SHORT.get(code, {}))
     return names
 

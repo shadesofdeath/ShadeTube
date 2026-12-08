@@ -994,12 +994,12 @@ an allocation (Linux: `write(2)` from that buffer, async-signal-safe), so the le
 
 - `core/I18n`: the **Turkish source text is the key**. `tr(L"Ayarlar")` returns the text from
   `assets/i18n/<code>.json` for the UI language, or the key itself (Turkish has no file; missing texts are logged
-  once). Languages: tr, en, de, es, fr, pt (Brazil), ru, uk, id, ja, ko.
+  once). Languages: tr, en, de, es, fr, pt (Brazil), ru, uk, id, ja, ko, zh (Simplified, #54).
 - The language is fixed per process (`Settings.language`; empty = Windows' display language if supported, else
   English); a change applies after a restart (the *Restart* button relaunches with `--restart-after <pid>`).
 - Values go through `{}` placeholders, never concatenation: `i18n::format(tr(L"{} şarkı"), {count})`. Counts use
   `plural(L"{} şarkı", n)`, whose translation may be an object of CLDR forms: `one`/`other` (en, de, es, fr, pt),
-  `one`/`few`/`many` (ru, uk), only `other` (id, ja, ko); every form keeps the key's number of `{}`.
+  `one`/`few`/`many` (ru, uk), only `other` (id, ja, ko, zh); every form keeps the key's number of `{}`.
 - Dates, digit grouping (`monthAbbrev()`, `number()`) and `toUpperTr` casing follow the UI locale via Windows.
 - `tools/i18n_check.py`:
 
@@ -5439,7 +5439,7 @@ pass their offline tests on Linux; Windows builds exactly as before.
   the shared code goes through portable helpers instead of Win32. Text: `core/Utf` (`isAlnum`, `toLowerSimple`,
   `equalsIgnoreCase`, `compareText` with numbers in order, `sortKey`, `fromCodePage`, `fromUtf16`). Dates:
   `core/I18n` (`dayAbbrev`, `monthDayPattern`, `formatDate` with Windows' date pictures, `longDate`; Linux carries the
-  11 languages' month and day names, matching Windows' output). Stores: `safefile::replace` / `move`. Dev switches
+  12 languages' month and day names, matching Windows' output). Stores: `safefile::replace` / `move`. Dev switches
   and timers: `app/WinCompat_linux.h` (ui's). File dialogs: `ui/FileDialog` (save dialogs start in the XDG Music /
   Documents / Downloads folders as the Windows ones start in the known folders); the clipboard: `ui/Clipboard`
   (pasting is asynchronous on Linux). The library's sort order (`LibrarySort`, in the UI's locale): ICU's collator
@@ -6346,8 +6346,8 @@ there in that period, and per country a panel to discover its music. `app/WorldM
   color), again or the sea clears. Keyboard: ← / → step through the countries with plays, Enter selects, Esc clears.
   Under the map the readout (top country, or the selected one) with the Az / Çok legend, and a note: "Ülkesi bilinen
   sanatçılar: n / m" and how many are still being looked up.
-- **Names**: `assets/maps/countries.tsv` (35 KB): Natural Earth's `NAME_XX` in the 11 UI languages (a few formal names
-  shortened in the tool: Çin...), in the app's UI language (`i18n::code()`); English when a cell is empty.
+- **Names**: `assets/maps/countries.tsv` (38 KB): Natural Earth's `NAME_XX` in the 12 UI languages (a few formal names
+  shortened in the tool: Çin...; Chinese is CLDR's zh-CN names, as Natural Earth's are the formal ones), in the app's UI language (`i18n::code()`); English when a cell is empty.
 - **Listening per country**: `ListenStats::artistListening` (a period like `summarize`, or a local calendar year)
   credits each play's time and stream to its track's **first** artist only, so the countries add up to the period's
   total; the play in progress counts provisionally, a private session's plays never exist. `worldmap::aggregate`
@@ -6395,7 +6395,7 @@ there in that period, and per country a panel to discover its music. `app/WorldM
 - **Tests**: `worldmap_test` (5.2; offline, Windows and Linux): area → country on real answers (London's chain,
   Erzurum's subdivision) and synthetic chains (three steps, too far, a loop, a failed lookup), the search hit picked
   (Coldplay, Tarkan, votes, namesakes), `mapCode`; the embedded files (every country a shape or a point, unique codes,
-  a name in all 11 languages, damaged files refused, < 150 KB); Equal Earth's known values and equal area; hit tests
+  a name in all 12 languages, damaged files refused, < 150 KB); Equal Earth's known values and equal area; hit tests
   (Ankara and Erzurum → TR, Paris, New York, Lesotho inside South Africa, Malta only as a point, three oceans → none);
   aggregation for 7 / 30 days / all time / a local year with first-artist credit, unknown and pending artists, a code
   off the map and the current play; the store's keys, namesakes, freshness, JSON and file round trip; the charts of
