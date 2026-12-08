@@ -47,7 +47,7 @@ void Settings::load() {
     accentMode = static_cast<AccentMode>(std::clamp(accentI, 0, 2));
     read(j, "normalizeVolume", normalizeVolume);
     read(j, "loudnessTarget", loudnessTarget);
-    loudnessTarget = std::clamp(loudnessTarget, -23, -8);
+    loudnessTarget = std::clamp(loudnessTarget, -23, -7);
     read(j, "preloadNext", preloadNext);
     read(j, "fixedAccent", fixedAccent);
     // Theme: "theme" string; older files only have the bool "lightTheme" (migrated, then no longer written).

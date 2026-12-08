@@ -29,7 +29,7 @@ struct Settings {
     RepeatMode repeat = RepeatMode::Off;
     AudioQuality quality = AudioQuality::High;
     bool normalizeVolume = true;
-    int loudnessTarget = -14;            // LUFS the normalisation aims at: -19 quiet, -14 normal, -11 loud
+    int loudnessTarget = -14;            // LUFS the normalisation aims at: -19 quiet, -14 normal, -11 loud, -7 very loud
     bool preloadNext = true;
     // Equalizer (audio engine DSP): 10 peaking bands 31 Hz .. 16 kHz in dB, a preamp, and the preset they came from
     // ("custom" once edited). eqGains is empty or exactly 10 values.

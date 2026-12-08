@@ -2,6 +2,14 @@
 
 All notable changes to ShadeTube, newest first.
 
+## Unreleased
+
+- **New: a Very loud volume level.** **Settings → Audio → Volume level** has a fourth choice, Very loud (-7 LUFS),
+  next to Quiet (-19), Normal (-14) and Loud (-11). Like Loud it boosts quiet songs by up to 8 dB; it squeezes the
+  dynamics of quiet or very dynamic songs, and the limiter keeps their peaks clean. By
+  [@Zcross091](https://github.com/Zcross091) ([#50](https://github.com/shadesofdeath/ShadeTube/pull/50),
+  [#49](https://github.com/shadesofdeath/ShadeTube/issues/49)).
+
 ## 0.17.0 — 2026-12-08
 
 - **New: ShadeTube for Android** (arm64, Android 10 or newer): `ShadeTube-0.17.0-android.apk` on the releases page.

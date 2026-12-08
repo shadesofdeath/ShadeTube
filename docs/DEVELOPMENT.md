@@ -562,14 +562,14 @@ gets `src/<module>/CMakeLists.txt`, links only what it uses and is added to this
 
 **Sound settings** (*Ayarlar › Ses*, `app/AudioSettings.cpp`; applied by `Player::applyAudioSettings()` or per track):
 
-- **Loudness normalisation** (`Settings.normalizeVolume`, target `loudnessTarget` -19 / -14 / -11 LUFS): YouTube
+- **Loudness normalisation** (`Settings.normalizeVolume`, target `loudnessTarget` -19 / -14 / -11 / -7 LUFS): YouTube
   reports each stream's `loudnessDb` against its -14 LUFS reference (YoutubeExplode parses it per format, with
   `playerConfig.audioConfig` as the fallback), so a stream gets `target + 14 - loudnessDb` dB. Local files and
   downloads use their ReplayGain track gain (`audio/ReplayGain`: ID3v2 TXXX, FLAC Vorbis comments, MP4 freeform atoms,
   read by the decode thread before the decoder opens; Ogg files: `REPLAYGAIN_TRACK_GAIN`, or Opus' `R128_TRACK_GAIN` + 5 dB,
   from the comments the built-in decoder reads) plus `target + 18`; no tag = no gain. MP3 downloads carry the
   stream's loudness as a `REPLAYGAIN_TRACK_GAIN` TXXX frame (`-4 - loudnessDb`), so they play at the same level.
-  Without the peak levels, boosts are capped at +4 dB (+8 dB at the loud target); cuts go down to -20 dB.
+  Without the peak levels, boosts are capped at +4 dB (+8 dB at the loud / very loud targets); cuts go down to -20 dB.
 - **Limiter** (`audio/Limiter`): the whole device block goes through a look-ahead peak limiter (-0.3 dBFS ceiling,
   5 ms look-ahead: the needed gain is min-filtered and averaged over the window, ~150 ms release) instead of hard
   clipping, so EQ boosts, normalisation boosts and hot masters are turned down without overshoot or clicks. Its delay
