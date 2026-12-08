@@ -65,7 +65,7 @@ struct TrackMatcherOptions {
     std::size_t maxResolveAttempts = 3;
 };
 
-/// Finds the YouTube video that corresponds to a catalog track (the "Spotube" approach):
+/// Finds the YouTube video that corresponds to a catalog track:
 /// search YouTube, then rank results by title/artist similarity, duration difference,
 /// channel type (official "Artist - Topic" / VEVO uploads) and unwanted variants
 /// (live, cover, remix, sped up, 1 hour loop, ...) that are not part of the requested track.
