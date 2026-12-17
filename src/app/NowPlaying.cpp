@@ -421,6 +421,12 @@ void NowPlayingView::buildToolbar() {
     share_ = add<Button>(ButtonKind::Icon, L"", "share");
     share_->setTooltip(tr(L"Sözleri paylaş"));
     share_->onClick = [this] { openLyricsShare(lyrics_, active_, translation_); };
+    // "Yanlış sözler mi?" / .LRC file picker directly on toolbar.
+    pickerBtn_ = add<Button>(ButtonKind::Icon, L"", "search");
+    pickerBtn_->setTooltip(tr(L"Yanlış sözler mi?"));
+    pickerBtn_->onClick = [this] {
+        if (const auto* t = ctx().player ? ctx().player->current() : nullptr) showLyricsPicker(*t, lyrics_.lrclibId);
+    };
     // Plain lyrics: time them by tapping along (app/LyricsSync).
     syncLyrics_ = add<Button>(ButtonKind::Chip, tr(L"Senkronla"));
     syncLyrics_->setTooltip(tr(L"Sözleri şarkıyla birlikte kendin zamanla (söz senkronlayıcı)"));
@@ -436,6 +442,11 @@ void NowPlayingView::buildToolbar() {
     // An episode's transcript reads like lyrics but has no offset, translation, sharing or full-screen view.
     auto synced = [this] { return state_ == LyricsState::Synced && kind() != Kind::Episode; };
     auto hasText = [this] { return (state_ == LyricsState::Synced || state_ == LyricsState::Plain) && kind() != Kind::Episode; };
+    auto canPick = [this] {
+        return kind() == Kind::Song && Settings::get().lyricsEnabled &&
+               (state_ == LyricsState::Synced || state_ == LyricsState::Plain || state_ == LyricsState::Instrumental ||
+                state_ == LyricsState::Missing);
+    };
     toolbar_ = {
         {prevChapter_, Tab::Chapters, nullptr, 2},
         {nextChapter_, Tab::Chapters, nullptr, 0},
@@ -445,6 +456,7 @@ void NowPlayingView::buildToolbar() {
         {earlier_, Tab::Lyrics, synced, 2},
         {offset_, Tab::Lyrics, synced, 2},
         {later_, Tab::Lyrics, synced, 12},
+        {pickerBtn_, Tab::Lyrics, canPick, 6},
         {fullscreen_, Tab::Lyrics, hasText, 6},
 #ifdef __ANDROID__   // ponytail: its PNG / image copy need a file picker and an image clipboard; an Android share sheet would do
         {share_, Tab::Lyrics, [] { return false; }, 0},
@@ -488,8 +500,11 @@ void NowPlayingView::deactivate() {
     shapes_.clear();
     shapes_.shrink_to_fit();
     big_.clear();
+    blur_.clear();
     motion_.reset(0);
     active_ = -2;
+    manualClear_.snap(0);
+    interludeActive_ = false;
     translation_.clear();
     romanization_.clear();
     trans_.clear();
@@ -1021,16 +1036,20 @@ void NowPlayingView::fetchLyrics() {
                       words_[i] = lyricsview::wordRanges(l.words, end);
                       bgWords_[i] = lyricsview::wordRanges(l.bg, std::max(end, l.bg.empty() ? 0 : l.bg.back().endMs));
                   }
-                  aligns_[i] = lyricsview::voiceAlign(l.voice, duet, gfx::TextAlign::Leading, gfx::TextAlign::Leading);
+                  const std::wstring lineW = l.text.empty() ? L"♪" : toWide(l.text);
+                  const gfx::TextAlign defAlign =
+                      lyricsview::isRtlText(lineW) ? gfx::TextAlign::Trailing : gfx::TextAlign::Leading;
+                  aligns_[i] = lyricsview::voiceAlign(l.voice, duet, defAlign, defAlign);
                   bg[i] = toWide(l.bgText);
                   wrap.align = aligns_[i];
-                  lines_.emplace_back(l.text.empty() ? L"♪" : toWide(l.text), inactive, wrap);
+                  lines_.emplace_back(lineW, inactive, wrap);
               }
               if (std::any_of(bg.begin(), bg.end(), [](const std::wstring& s) { return !s.empty(); }))
                   bg_.set(bg, wide_ ? kBgVocalStyle : kBgVocalStyle.withSize(17), aligns_);
               shapes_.assign(lines_.size(), {});
               lineH_.assign(lines_.size(), -1.f);
               big_.clear();
+              blur_.reset(lines_.size());
               motion_.reset(lines_.size());
               // Offered when the lyrics are in another language / script (found out off the UI thread; onChange
               // follows).
@@ -1064,27 +1083,25 @@ float NowPlayingView::subHeight(int i, float width) {
 }
 
 double NowPlayingView::lyricsFrameMs() {
-    // A line sung word by word fills at ~60 fps (Hareketi azalt: at its next word). Otherwise nothing moves once the
-    // emphasis and the scroll have settled: 20 fps while they move, then a wake for the next line (or word) to start.
+    // Run at native display refresh rate while words sweep, lines transition, or scroll moves.
     const int pos = lyricsClockMs(trackId_) + 150;   // the lookahead updateActive uses
+    const double refresh = ui::frame::refreshMs();
     const bool words = active_ >= 0 && active_ < static_cast<int>(words_.size()) && !words_[active_].empty();
-    if (words && lyricsview::singing(words_[active_], pos)) {
-        const double refresh = ui::frame::refreshMs();
-        // A frame each time the edge has moved ~4 DIPs (a quarter of its soft edge, half the font size: no visible
-        // step), at most one per display refresh: smooth on any display, and only as many frames as the singing needs
-        // (a held note, a pause between words: none until the next word starts).
-        constexpr double kStepDip = 4;
-        if (!ui::motion::reduced() && fillSpeed_ > 0) return std::clamp(kStepDip / fillSpeed_, refresh, 50.0);
+    if (!ui::motion::reduced()) {
+        if ((words && lyricsview::singing(words_[active_], pos)) || (!words && active_ >= 0) ||
+            interludeActive_ || motion_.moving() || scroll_.moving() || manualClear_.running()) {
+            return refresh;
+        }
+    } else if (words && lyricsview::singing(words_[active_], pos)) {
         const int next = lyricsview::nextWordStart(words_[active_], pos);
         return next < 0 ? 50 : std::clamp(static_cast<double>(next - pos), refresh, 50.0);
     }
-    if (motion_.moving() || scroll_.moving()) return 50;
     double wait = 1000;
     if (const size_t next = static_cast<size_t>(std::max(active_ + 1, 0)); next < lyrics_.lines.size())
         wait = std::min(wait, static_cast<double>(lyrics_.lines[next].timeMs - pos));
     if (words)
         if (const int w = lyricsview::nextWordStart(words_[active_], pos); w >= 0) wait = std::min(wait, static_cast<double>(w - pos));
-    return std::clamp(wait, 16.0, 1000.0);
+    return std::clamp(wait, refresh, 1000.0);
 }
 
 NowPlayingView::Big* NowPlayingView::bigFor(int line) {
@@ -1248,6 +1265,31 @@ void NowPlayingView::paintLyrics(Canvas& c, const Rect& r) {
     const int pos = lyricsClockMs(trackId_);   // on the song's timeline, offset applied
     const bool synced = state_ == LyricsState::Synced;
     active_ = synced ? lyrics::activeLine(lyrics_, pos + 150) : -1;   // 150 ms lookahead feels in sync
+    fillSpeed_ = 0;
+    interludeActive_ = false;
+    const bool manualHold = ui::frame::realNow() < manualUntil_;
+    if (manualHold && manualClear_.target() < 1.f) manualClear_.to(1.f, ui::motion::fast, ui::Ease::Decelerate);
+    else if (!manualHold && manualClear_.target() > 0.f) manualClear_.to(0.f, 360.0, ui::Ease::Standard);
+    const float manualClear = manualClear_.value();
+
+    // Detect >= 5s instrumental gap after active line's vocal end (word times or line.endMs).
+    int gapAfterStart = -1, gapAfterEnd = -1;
+    if (synced && active_ >= 0 && active_ + 1 < static_cast<int>(lyrics_.lines.size())) {
+        const auto& curL = lyrics_.lines[static_cast<size_t>(active_)];
+        const int nextStart = lyrics_.lines[static_cast<size_t>(active_ + 1)].timeMs;
+        int vocalEnd = -1;
+        if (static_cast<size_t>(active_) < words_.size() && !words_[static_cast<size_t>(active_)].empty())
+            vocalEnd = words_[static_cast<size_t>(active_)].back().t1;
+        else if (curL.endMs > curL.timeMs)
+            vocalEnd = curL.endMs;
+        if (vocalEnd >= 0 && nextStart - vocalEnd >= 5000 && pos + 150 >= vocalEnd + 150 && pos + 150 < nextStart) {
+            gapAfterStart = vocalEnd;
+            gapAfterEnd = nextStart;
+        }
+    }
+    const bool introInterlude = synced && active_ < 0 && !lyrics_.lines.empty() && lyrics_.lines[0].timeMs >= 5000 &&
+                                pos + 150 < lyrics_.lines[0].timeMs;
+
     // The sung line grows into the bigger, bolder style and brightens, the one before eases back (app/LyricsRender);
     // freshly loaded lyrics start settled.
     static constexpr lyricsview::Dim kDim{0.38f, 0.26f, 0.65f};
@@ -1288,8 +1330,9 @@ void NowPlayingView::paintLyrics(Canvas& c, const Rect& r) {
             activeTop = targetY;
             activeH = th;
         }
-        y += hh + gap;
-        targetY += th + gap;
+        const float extraGap = (i == active_ && gapAfterStart >= 0) ? 28.f : 0.f;
+        y += hh + gap + extraGap;
+        targetY += th + gap + extraGap;
     }
     const float total = y;
     const float lo = -area.h * 0.5f, hi = std::max(0.f, total - area.h * 0.5f);
@@ -1314,7 +1357,6 @@ void NowPlayingView::paintLyrics(Canvas& c, const Rect& r) {
         Rect lr = lineRects_[i].offset(0, area.y - off);
         lineRects_[i] = lr;
         if (lr.bottom() < area.y || lr.y > area.bottom()) {
-            lines_[i].reset();   // scrolled away: drop its layout and shape (no-op when it has none)
             shapes_[i].reset();
             trans_.release(li);
             roman_.release(li);
@@ -1326,33 +1368,73 @@ void NowPlayingView::paintLyrics(Canvas& c, const Rect& r) {
         const float edgeA = smooth((lr.cy() - area.y) / edge) * smooth((area.bottom() - lr.cy()) / edge);
         colr = colr.mulAlpha(fade * (0.15f + 0.85f * edgeA));
         const float e = synced ? motion_.emphasis(li) : 0.f;
+        const gfx::TextAlign align = li < aligns_.size() ? aligns_[li] : gfx::TextAlign::Leading;
+        const bool isCueDot = synced && li < lyrics_.lines.size() && lyrics_.lines[li].text.empty();
+        if (isCueDot) {
+            const int endMs = lyricsview::lineEnd(lyrics_.lines[li],
+                                                  li + 1 < lyrics_.lines.size() ? lyrics_.lines[li + 1].timeMs : -1);
+            const float prog = i == active_ && endMs > lyrics_.lines[li].timeMs
+                                   ? std::clamp(static_cast<float>(pos + 150 - lyrics_.lines[li].timeMs) /
+                                                    static_cast<float>(endMs - lyrics_.lines[li].timeMs),
+                                                0.f, 1.f)
+                                   : (i < active_ ? 1.f : 0.f);
+            if (i == active_) interludeActive_ = true;
+            const Color dotActive = Color::lerp(colr, accent().base.mulAlpha(fade), e);
+            lyricsview::drawInterludeDots(c, {lr.x, lr.y, area.w, mainH(i, e)}, align, ui::frame::now(), prog, dotActive,
+                                          colr.mulAlpha(i == active_ ? 0.85f : 0.6f), ui::motion::reduced() || i != active_);
+            continue;
+        }
         Big* big = e > 0.001f ? bigFor(i) : nullptr;
         // A duet's second voice grows from the right edge.
-        const float ax = lyricsview::anchorX(li < aligns_.size() ? aligns_[li] : gfx::TextAlign::Leading, area.w);
-        // Word-by-word lyrics: the sung line brightens word by word, smoothly through the word being sung (Hareketi
-        // azalt: a whole word at once); a line handing over is all sung, one coming back after a seek none of it.
+        const float ax = lyricsview::anchorX(align, area.w);
+        // Word-by-word lyrics fill word by word; line-timed synced lyrics glide gently across the active line.
         const bool wordTimed = synced && li < words_.size() && !words_[li].empty();
-        auto wordFill = [&](gfx::Text& t, gfx::TextShape& shape, const lyricsview::Place& at, const Color& cl) {
+        const bool lineSwept = synced && !wordTimed && !ui::motion::reduced() && e > 0.01f && i == active_;
+        auto measureSweepFrac = [&](int atPos) {
+            const auto& line = lyrics_.lines[li];
+            int dur = 4500;
+            if (line.endMs > line.timeMs) dur = std::max(250, line.endMs - line.timeMs);
+            else if (li + 1 < lyrics_.lines.size())
+                dur = std::clamp(lyrics_.lines[li + 1].timeMs - line.timeMs, 1200, 10000);
+            return std::clamp(static_cast<float>(atPos - line.timeMs) / static_cast<float>(dur), 0.f, 1.f);
+        };
+        auto karaokeFill = [&](gfx::Text& t, gfx::TextShape& shape, const lyricsview::Place& at, const Color& cl) {
             if (i == active_) {
                 const auto len = static_cast<uint32_t>(t.text().size());
-                lyricsview::fillRows(t.layout(area.w), len, words_[li], pos + 150, ui::motion::reduced(), fill_);
-                // How fast the edge moves (lyricsFrameMs: a frame per few DIPs of it): where it is 20 ms on.
-                lyricsview::fillRows(t.layout(area.w), len, words_[li], pos + 170, ui::motion::reduced(), fillLater_);
+                const bool rtl = lyricsview::isRtlText(t.text());
+                gfx::TextLayout* layout = t.layout(area.w);
+                if (wordTimed) {
+                    lyricsview::fillRows(layout, len, words_[li], pos + 150, ui::motion::reduced(), fill_, rtl);
+                    lyricsview::fillRows(layout, len, words_[li], pos + 170, ui::motion::reduced(), fillLater_, rtl);
+                } else {
+                    lyricsview::sweepRows(layout, len, measureSweepFrac(pos + 150), fill_, rtl);
+                    lyricsview::sweepRows(layout, len, measureSweepFrac(pos + 170), fillLater_, rtl);
+                }
                 float moved = 0;
                 for (size_t row = 0; row < std::min(fill_.size(), fillLater_.size()); ++row) {
                     const float a = fill_[row], b = fillLater_[row];
                     const bool aIn = a > -1e8f && a < 1e8f, bIn = b > -1e8f && b < 1e8f;
-                    if (aIn && bIn) moved += b - a;
-                    else if (aIn != bIn) moved += 20;   // a row starts or ends: as if fast
+                    if (aIn && bIn) moved += std::abs(b - a);
+                    else if (aIn != bIn) moved += 20;
                 }
                 fillSpeed_ = std::max(0.f, moved) / 20.f;
             } else {
                 fill_.assign(64, i < active_ ? 1e9f : -1e9f);
             }
-            lyricsview::drawFill(c, t, shape, area.w, at, fill_, cl, cl.mulAlpha(kUnsungAlpha), t.style().size * 0.5f);
+            const float unsung = wordTimed ? kUnsungAlpha : 0.62f;
+            lyricsview::drawFill(c, t, shape, area.w, at, fill_, cl, cl.mulAlpha(unsung), t.style().size * 0.55f);
         };
         if (!big) {
-            lyricsview::draw(c, lines_[i], shapes_[i], area.w, {{lr.x, lr.y}, 1.f, {ax, 0}}, colr, ratio);
+            const float hoverClear = i == hoverLine_ ? 1.f : (hoverLine_ >= 0 && std::abs(i - hoverLine_) == 1 ? 0.45f : 0.f);
+            const float sigma = synced ? lyricsview::progressiveBlurSigma(i, active_, e, std::max(manualClear, hoverClear),
+                                                                        ui::motion::reduced())
+                                       : 0.f;
+            const float sharp = sigma >= 0.35f
+                                    ? blur_.draw(c, li, lines_[i], area.w, {lr.x, lr.y}, sigma, col.fgPrimary, colr.a)
+                                    : 1.f;
+            if (sharp > 0.01f) {
+                lyricsview::draw(c, lines_[i], shapes_[i], area.w, {{lr.x, lr.y}, 1.f, {ax, 0}}, colr.mulAlpha(sharp), ratio);
+            }
         } else {
             // Alphas such that where both cover a pixel it gets colr's.
             float k = 1, w = 0;
@@ -1361,10 +1443,10 @@ void NowPlayingView::paintLyrics(Canvas& c, const Rect& r) {
             const float a0 = a1 < 0.999f ? colr.a * (1.f - w) / (1.f - a1) : 0.f;
             const lyricsview::Place atSmall{{lr.x, lr.y}, k, {ax, 0}}, atLarge{{lr.x, lr.y}, k / ratio, {ax, 0}};
             if (a0 > 0.002f) {
-                if (wordTimed) wordFill(lines_[i], shapes_[i], atSmall, colr.withAlpha(a0));
+                if (wordTimed || lineSwept) karaokeFill(lines_[i], shapes_[i], atSmall, colr.withAlpha(a0));
                 else lyricsview::draw(c, lines_[i], shapes_[i], area.w, atSmall, colr.withAlpha(a0), ratio);
             }
-            if (wordTimed) wordFill(big->text, big->shape, atLarge, colr.withAlpha(a1));
+            if (wordTimed || lineSwept) karaokeFill(big->text, big->shape, atLarge, colr.withAlpha(a1));
             else lyricsview::draw(c, big->text, big->shape, area.w, atLarge, colr.withAlpha(a1));
         }
         float sy = lr.y + mainH(i, e);
@@ -1375,7 +1457,8 @@ void NowPlayingView::paintLyrics(Canvas& c, const Rect& r) {
             const Color bgc = colr.mulAlpha(0.62f);
             if (wordTimed && e > 0.001f && li < bgWords_.size() && !bgWords_[li].empty()) {
                 if (i == active_)
-                    lyricsview::fillRows(bg_.layout(li, area.w), bg_.length(li), bgWords_[li], pos + 150, ui::motion::reduced(), fill_);
+                    lyricsview::fillRows(bg_.layout(li, area.w), bg_.length(li), bgWords_[li], pos + 150, ui::motion::reduced(), fill_,
+                                         lyricsview::isRtlText(lines_[i].text()));
                 else
                     fill_.assign(64, i < active_ ? 1e9f : -1e9f);
                 bg_.drawFill(c, li, area.w, at, fill_, bgc, bgc.mulAlpha(kUnsungAlpha), 10);
@@ -1391,7 +1474,31 @@ void NowPlayingView::paintLyrics(Canvas& c, const Rect& r) {
             roman_.draw(c, li, area.w, {{lr.x, sy}}, colr.mulAlpha(0.72f));
             sy += roman_.height(li, area.w);
         }
-        if (trans_.has(li)) trans_.draw(c, li, area.w, {{lr.x, sy + kTranslationGap}}, colr.mulAlpha(0.62f));
+        if (trans_.has(li)) {
+            sy += kTranslationGap;
+            trans_.draw(c, li, area.w, {{lr.x, sy}}, colr.mulAlpha(0.62f));
+            sy += trans_.height(li, area.w);
+        }
+        if (i == active_ && gapAfterStart >= 0 && gapAfterEnd > gapAfterStart) {
+            interludeActive_ = true;
+            const float prog = std::clamp(static_cast<float>(pos + 150 - gapAfterStart) /
+                                              static_cast<float>(gapAfterEnd - gapAfterStart),
+                                          0.f, 1.f);
+            const gfx::TextAlign da = aligns_.empty() ? gfx::TextAlign::Leading : aligns_[li];
+            lyricsview::drawInterludeDots(c, {lr.x, sy + 10.f, area.w, 22.f}, da, ui::frame::now(), prog,
+                                          accent().base.mulAlpha(fade), col.fgPrimary.mulAlpha(fade * 0.55f),
+                                          ui::motion::reduced());
+        }
+    }
+    if (introInterlude && !lineRects_.empty() && lineRects_[0].y - area.y >= 16.f) {
+        interludeActive_ = true;
+        const float prog = std::clamp(static_cast<float>(std::max(0, pos + 150)) /
+                                          static_cast<float>(lyrics_.lines[0].timeMs),
+                                      0.f, 1.f);
+        const gfx::TextAlign da = aligns_.empty() ? gfx::TextAlign::Leading : aligns_[0];
+        lyricsview::drawInterludeDots(c, {area.x, lineRects_[0].y - 36.f, area.w, 22.f}, da, ui::frame::now(), prog,
+                                      accent().base.mulAlpha(fade), col.fgPrimary.mulAlpha(fade * 0.55f),
+                                      ui::motion::reduced());
     }
     c.popClip();
 }
@@ -2081,12 +2188,6 @@ void NowPlayingView::paint(Canvas& c) {
     c.pushTransform(gfx::Matrix::Translation(r.x, r.y));
     for (auto& child : children()) {
         if (!child->visible() || !child->rect().intersects(c.clip())) continue;   // as Widget::paintChildren
-        if (child.get() == queue_ && tabIn_.value() < 0.999f) {
-            c.pushOpacity(tabIn_.value());
-            child->paint(c);
-            c.popLayer();
-            continue;
-        }
         child->paint(c);
     }
     c.popTransform();
@@ -2119,13 +2220,18 @@ void NowPlayingView::paint(Canvas& c) {
         if (shownTab_ == Tab::Lyrics && state_ == LyricsState::Synced) next = std::min(next, lyricsFrameMs());
         if (driftMs > 0) next = std::min(next, driftMs);
         if (auto* w = window()) {
-            if (driftMs > 0) {   // the backdrop moves: whole frames
-                // the flowing wave alone: paced by presentation (~30 fps at any refresh rate)
-                if (next == ui::kWaveFrameMs) w->invalidateAfterShown(next);
-                else w->invalidateAfter(next);
+            const double ms = ui::frame::alignToRefresh(next);
+            if (driftMs > 0) {
+                if (next < driftMs && shownTab_ == Tab::Lyrics && state_ == LyricsState::Synced) {
+                    w->invalidateAfter(driftMs);
+                    w->invalidateAfterShown(ms, toWindow(contentRect_.offset(r.x, r.y)));
+                } else if (next == ui::kWaveFrameMs) {
+                    w->invalidateAfterShown(next);
+                } else {
+                    w->invalidateAfter(next);
+                }
             } else {   // a still backdrop: only the lyrics, the wave and the times change (Linux, Android: just those)
                 // (whole refresh periods: even frames on 90 / 120 Hz too)
-                const double ms = ui::frame::alignToRefresh(next);
                 for (const Rect& a : {contentRect_, seek_->rect().inset(-6, -8), elapsedRect_, totalRect_})
                     if (!a.empty()) w->invalidateAfterShown(ms, toWindow(a.offset(r.x, r.y)));
             }

@@ -101,9 +101,11 @@ int lineEnd(const lyrics::Line& line, int next);
 // sung, its whole width once it ends, held through the pauses between words; `steps` (Hareketi azalt): a word fills at
 // once when it starts. Returns false (and `fill` empty) when the layout can't be measured.
 bool fillRows(gfx::TextLayout* layout, uint32_t len, std::span<const TimedRange> words, int posMs, bool steps,
-              std::vector<float>& fill);
+              std::vector<float>& fill, bool rtl = false);
 // The same for a sweep of the whole text: `frac` (0..1) of its width.
-bool sweepRows(gfx::TextLayout* layout, uint32_t len, float frac, std::vector<float>& fill);
+bool sweepRows(gfx::TextLayout* layout, uint32_t len, float frac, std::vector<float>& fill, bool rtl = false);
+// True when the text's primary direction is right-to-left (Arabic, Hebrew, etc.).
+bool isRtlText(std::wstring_view text);
 // When the fill next changes at a step (Hareketi azalt): the next word start after `posMs`; -1 = none.
 int nextWordStart(std::span<const TimedRange> words, int posMs);
 // The line is being sung word by word at `posMs`: from its first word's start to its last word's end.
@@ -141,6 +143,34 @@ private:
     std::vector<gfx::TextShape> shape_;
     std::vector<float> h_;
     float hw_ = -1;
+};
+
+// Draws 3 pulsing interlude dots (• • •) for >= 5 s instrumental gaps or empty cue lines.
+void drawInterludeDots(Canvas& c, const gfx::Rect& slot, gfx::TextAlign align, double clockMs, float progress,
+                       const Color& activeColor, const Color& restColor, bool reducedMotion);
+
+// Target Gaussian blur sigma (DIPs) by distance from active line, attenuated during transitions
+// and cleared toward 0 when hovered or manually scrolled (`clearAmount` in 0..1).
+float progressiveBlurSigma(int line, int active, float emphasis, float clearAmount, bool reducedMotion);
+
+// Per-line blurred-text bitmap cache (GPU CoreImage CIGaussianBlur on macOS 26), released as lines scroll off screen.
+class BlurredLines {
+public:
+    void reset(size_t count);
+    void release(size_t i);
+    void clear();
+    // Draws the cached blurred layer for line `i` and returns the remaining sharp text alpha multiplier in [0, 1].
+    float draw(Canvas& c, size_t i, gfx::Text& text, float width, const Point& origin, float sigmaDip,
+               const Color& inkColor, float alpha, float drawScale = 1.f, float anchorX = 0.f);
+
+private:
+    struct Entry {
+        gfx::BitmapPtr bmp;
+        float pad = 0, dipW = 0, dipH = 0;
+        float sigma = 0, width = 0, scale = 0;
+        uint64_t themeGen = 0;
+    };
+    std::vector<Entry> entries_;
 };
 
 // Pixel grid: `v` rounded / ceiled to whole device pixels of `c` (resting lines land on the grid: crisp baselines).

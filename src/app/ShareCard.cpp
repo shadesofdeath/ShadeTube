@@ -24,8 +24,11 @@
 #include "ui/Clipboard.h"
 #include "ui/FileDialog.h"
 #include "ui/Platform.h"
-
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+#include "app/MacHelpers.h"
+#else
 #include <glib.h>
+#endif
 
 #include <filesystem>
 #include <fstream>
@@ -197,7 +200,11 @@ std::wstring askSavePath(const std::wstring& name) {
     ui::filedialog::Options o;
     o.title = tr(L"Görseli kaydet");
     o.fileName = name + L".png";
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+    if (const std::wstring pictures = mac::userSpecialDir(mac::SpecialDir::Pictures); !pictures.empty()) o.folder = pictures;
+#else
     if (const char* pictures = g_get_user_special_dir(G_USER_DIRECTORY_PICTURES)) o.folder = pictures;
+#endif
     o.filters = {{tr(L"PNG görseli"), {L"*.png"}}};
     o.defaultExtension = L"png";
     return ui::filedialog::save(ctx().window, o).wstring();

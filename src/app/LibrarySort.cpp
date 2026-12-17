@@ -8,6 +8,8 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#elif defined(__APPLE__) && defined(ST_NATIVE_MAC)
+#include "app/MacHelpers.h"
 #else
 #include <unicode/ucol.h>   // ICU (WebKitGTK's own dependency): collation in a given locale
 
@@ -26,7 +28,7 @@ constexpr int kMaxDepth = 32;   // folder nesting followed (the rootlist nests f
 
 bool startsWith(std::string_view s, std::string_view prefix) { return s.size() >= prefix.size() && s.substr(0, prefix.size()) == prefix; }
 
-#ifndef _WIN32
+#if !defined(_WIN32) && !(defined(__APPLE__) && defined(ST_NATIVE_MAC))
 // Linux: ICU's collator for `locale` ("tr-TR"; "" = the user's), weighted as LINGUISTIC_IGNORECASE |
 // SORT_DIGITSASNUMBERS: accents count, case doesn't, digits as numbers. "" when ICU can't make a key.
 std::string icuKey(const std::wstring& s, const std::wstring& locale) {
@@ -78,7 +80,10 @@ std::string icuKey(const std::wstring& s, const std::wstring& locale) {
 // CompareStringEx. Falls back to the folded text when Windows can't make one.
 std::string collationKey(const std::wstring& s, const std::wstring& locale) {
     if (s.empty()) return {};
-#ifndef _WIN32
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+    if (std::string key = mac::collationKey(s, toUtf8(locale)); !key.empty()) return key;
+    return sortKey(s);   // core/Utf: the process locale's collation
+#elif !defined(_WIN32)
     if (std::string key = icuKey(s, locale); !key.empty()) return key;
     return sortKey(s);   // core/Utf: the process locale's collation
 #else

@@ -354,10 +354,23 @@ bool JamPanel::onWheel(float dy, float dx, const ui::MouseEvent& e) { return scr
 void JamPanel::paint(Canvas& c) {
     const Rect r = rect();
     const auto& col = colors();
-    c.fillRect(r, col.bgBase.withAlpha(0.35f));
-    c.vline(r.x, r.y, r.bottom(), col.hairSubtle);
+    auto* win = window();
+    const bool glassCard = win && win->nativeGlass() && !gfx::metrics::compact();
+    const bool fgPass = win && win->glassRenderPass() == ui::Window::GlassRenderPass::Foreground;
+    if (glassCard) {
+        if (!fgPass) {
+            c.shadow(r, 18.f, 18, 4, col.shadowCard);
+            c.fillRounded(r, 18.f, col.bgElevated.withAlpha(0.94f));
+            c.strokeRounded(r.inset(0.5f), 18.f, col.hairStrong);
+        }
+        c.pushRoundedClip(r, 18.f);
+    } else {
+        c.fillRect(r, col.bgBase.withAlpha(0.35f));
+        c.vline(r.x, r.y, r.bottom(), col.hairSubtle);
+    }
     c.text(title_, {r.x + kPadX, r.y + 20, r.w - kPadX * 2 - 40, 36}, col.fgPrimary, gfx::VAlign::Center);
     paintChildren(c);
+    if (glassCard) c.popLayer();
     // The status / sync lines read the session live.
     if (together::active())
         if (auto* w = window()) w->invalidateAfter(1000);

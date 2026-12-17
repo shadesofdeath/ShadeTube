@@ -35,6 +35,8 @@ public:
     // Page transitions (app/PageTransition): the cover in this page's header, in window DIPs, also while the page is
     // still loading (where it will be, not ready). The cover of a card that opened the page flies there. False: none.
     virtual bool coverSlot(SharedCover&) { return false; }
+    virtual bool wantsTitleScrim() const { return false; }
+    float leftInset = 0;   // translucent sidebar width when page content bleeds underneath it
 };
 
 class Router {

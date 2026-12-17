@@ -6,6 +6,8 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <bcrypt.h>
+#elif defined(__APPLE__) && defined(ST_NATIVE_MAC)
+#include <CommonCrypto/CommonDigest.h>
 #else
 #include <glib.h>   // SHA-256 (GChecksum)
 #endif
@@ -301,7 +303,18 @@ std::vector<SponsorBlock::Segment> SponsorBlock::normalize(std::vector<Segment> 
 }
 
 std::string SponsorBlock::sha256Hex(std::string_view data) {
-#ifndef _WIN32
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+    unsigned char digest[CC_SHA256_DIGEST_LENGTH]{};
+    CC_SHA256(data.data(), static_cast<CC_LONG>(data.size()), digest);
+    static constexpr char hex[] = "0123456789abcdef";
+    std::string out;
+    out.reserve(sizeof(digest) * 2);
+    for (unsigned char b : digest) {
+        out += hex[b >> 4];
+        out += hex[b & 0xF];
+    }
+    return out;
+#elif !defined(_WIN32)
     gchar* hexDigest = g_compute_checksum_for_data(G_CHECKSUM_SHA256, reinterpret_cast<const guchar*>(data.data()), data.size());
     if (!hexDigest) throw std::runtime_error("SHA-256 (GLib) failed");
     std::string out(hexDigest);   // lower-case hex, like the CNG branch

@@ -5,10 +5,17 @@
 // SetTimer runs on the UI thread's GLib main context (the window loop): a repeating timer until KillTimer, as on
 // Windows; the callback gets the id SetTimer returned.
 #ifndef _WIN32
+#include "core/Dispatcher.h"
 #include "core/Utf.h"
 #include "ui/Platform.h"
 
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+#include <memory>
+#include <mutex>
+#include <unordered_map>
+#else
 #include <glib.h>
+#endif
 
 #include <chrono>
 #include <cstdint>
@@ -73,6 +80,56 @@ inline int localtime_s(std::tm* out, const std::time_t* t) { return localtime_r(
 inline void Sleep(DWORD ms) { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
 
 // An `existing` timer id is replaced (Windows: the same timer gets the new period).
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+struct STMacTimerTable {
+    std::mutex mutex;
+    std::unordered_map<UINT_PTR, std::shared_ptr<bool>> active;
+    UINT_PTR nextId = 1;
+};
+inline STMacTimerTable& stMacTimerTable() {
+    static STMacTimerTable table;
+    return table;
+}
+inline void stMacTimerSchedule(UINT_PTR id, std::chrono::milliseconds period, TIMERPROC fn, std::shared_ptr<bool> token) {
+    st::Dispatcher::postDelayed(period, [id, period, fn, token = std::move(token)]() mutable {
+        if (!*token) return;
+        if (fn) fn(nullptr, 0x0113 /* WM_TIMER */, id, 0);
+        if (!*token) return;
+        stMacTimerSchedule(id, period, fn, std::move(token));
+    });
+}
+inline UINT_PTR SetTimer(HWND, UINT_PTR existing, UINT ms, TIMERPROC fn) {
+    auto& table = stMacTimerTable();
+    const auto period = std::chrono::milliseconds(ms < 1 ? 1u : ms);
+    auto token = std::make_shared<bool>(true);
+    UINT_PTR id = 0;
+    {
+        std::lock_guard lock(table.mutex);
+        if (existing) {
+            if (auto it = table.active.find(existing); it != table.active.end()) {
+                *it->second = false;
+                table.active.erase(it);
+            }
+        }
+        id = table.nextId++;
+        if (id == 0) id = table.nextId++;
+        table.active.emplace(id, token);
+    }
+    stMacTimerSchedule(id, period, fn, std::move(token));
+    return id;
+}
+
+inline bool KillTimer(HWND, UINT_PTR id) {
+    if (!id) return false;
+    auto& table = stMacTimerTable();
+    std::lock_guard lock(table.mutex);
+    const auto it = table.active.find(id);
+    if (it == table.active.end()) return false;
+    *it->second = false;
+    table.active.erase(it);
+    return true;
+}
+#else
 inline UINT_PTR SetTimer(HWND, UINT_PTR existing, UINT ms, TIMERPROC fn) {
     if (existing)
         if (GSource* old = g_main_context_find_source_by_id(nullptr, static_cast<guint>(existing))) g_source_destroy(old);
@@ -99,4 +156,5 @@ inline bool KillTimer(HWND, UINT_PTR id) {
     g_source_destroy(s);
     return true;
 }
+#endif
 #endif

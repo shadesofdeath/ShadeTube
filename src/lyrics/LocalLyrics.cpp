@@ -5,8 +5,11 @@
 #include "core/Log.h"
 #include "core/Utf.h"
 
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(ST_NATIVE_MAC)
 #include <glib.h>
+#endif
+#if defined(ST_NATIVE_MAC)
+#include <CoreFoundation/CoreFoundation.h>
 #endif
 #ifdef _WIN32
 #include <windows.h>
@@ -252,8 +255,32 @@ std::string decodeText(const std::string& bytes) {
     std::wstring w(static_cast<size_t>(std::max(0, len)), L'\0');
     if (len > 0) MultiByteToWideChar(CP_ACP, 0, bytes.data(), static_cast<int>(n), w.data(), len);
     return toUtf8(w);
+#elif defined(ST_NATIVE_MAC)
+    if (CFStringRef utf8 = CFStringCreateWithBytes(kCFAllocatorDefault, p, static_cast<CFIndex>(n), kCFStringEncodingUTF8, false)) {
+        CFRelease(utf8);
+        return bytes;
+    }
+    bool turkish = false;
+    if (CFArrayRef langs = CFLocaleCopyPreferredLanguages()) {
+        if (CFArrayGetCount(langs) > 0) {
+            if (CFStringRef first = static_cast<CFStringRef>(CFArrayGetValueAtIndex(langs, 0))) {
+                turkish = CFStringHasPrefix(first, CFSTR("tr"));
+            }
+        }
+        CFRelease(langs);
+    }
+    const CFStringEncoding enc = turkish ? static_cast<CFStringEncoding>(kCFStringEncodingWindowsLatin5)
+                                         : static_cast<CFStringEncoding>(kCFStringEncodingWindowsLatin1);
+    CFStringRef s = CFStringCreateWithBytes(kCFAllocatorDefault, p, static_cast<CFIndex>(n), enc, false);
+    if (!s) return {};
+    const CFIndex maxLen = CFStringGetMaximumSizeForEncoding(CFStringGetLength(s), kCFStringEncodingUTF8) + 1;
+    std::string out(static_cast<size_t>(std::max<CFIndex>(maxLen, 1)), '\0');
+    const bool ok = CFStringGetCString(s, out.data(), maxLen, kCFStringEncodingUTF8);
+    CFRelease(s);
+    if (!ok) return {};
+    out.resize(std::strlen(out.c_str()));
+    return out;
 #else
-    if (g_utf8_validate(bytes.data(), static_cast<gssize>(n), nullptr)) return bytes;
     // Not UTF-8: an older (Windows) tool's ANSI file. Linux has no ANSI code page: Windows-1254 under a Turkish
     // locale, Windows-1252 otherwise.
     const char* const* langs = g_get_language_names();

@@ -916,18 +916,22 @@ SearchPage::SearchPage(std::string initial) {
 }
 
 float SearchPage::headerBottom() const {
-    const float boxBottom = 28 + metrics::searchH;
+    const float headerTop = leftInset > 0.f ? metrics::titleBarH + 8.f : 28.f;
+    const float boxBottom = headerTop + metrics::searchH;
     return tabs_ && tabs_->visible() ? tabs_->rect().bottom() + 12 : boxBottom + 12;
 }
 
 void SearchPage::layout() {
     const Rect r = rect();
-    const float x = metrics::pageX, w = std::max(0.f, r.w - metrics::pageX * 2);
+    scroll_->leftInset = leftInset;
+    col_->setLeftInset(leftInset);
+    const float headerTop = leftInset > 0.f ? metrics::titleBarH + 8.f : 28.f;
+    const float x = leftInset + metrics::pageX, w = std::max(0.f, r.w - leftInset - metrics::pageX * 2);
     const float bw = metrics::searchH;   // the recognize button: a circle as tall as the box, 12 to its right
     const float boxW = std::max(0.f, std::min(720.f, w - bw - 12));
-    box_->setRect({x, 28, boxW, metrics::searchH});
-    recognize_->setRect({x + boxW + 12, 28, bw, metrics::searchH});
-    if (tabs_) tabs_->setRect({x, 28 + metrics::searchH + 16, w, tabs_->preferredHeight(w)});
+    box_->setRect({x, headerTop, boxW, metrics::searchH});
+    recognize_->setRect({x + boxW + 12, headerTop, bw, metrics::searchH});
+    if (tabs_) tabs_->setRect({x, headerTop + metrics::searchH + 16, w, tabs_->preferredHeight(w)});
     const float top = headerBottom();
     scroll_->setRect({0, top, r.w, std::max(0.f, r.h - top)});
 }
@@ -937,10 +941,10 @@ void SearchPage::paint(Canvas& c) {
     const Rect r = rect();
     const float y = r.y + headerBottom() - 1;
     // A hairline under the header once results scroll under it; the loading line runs along it.
-    if (scroll_->scrollY() > 0.5f) c.hline(r.x, r.right(), y, colors().hairDefault);
+    if (scroll_->scrollY() > 0.5f) c.hline(r.x + leftInset, r.right(), y, colors().hairDefault);
     if (loading_) {
         const double now = ui::frame::now();
-        const float x0 = r.x + metrics::pageX, w = std::max(0.f, r.w - 2 * metrics::pageX);
+        const float x0 = r.x + leftInset + metrics::pageX, w = std::max(0.f, r.w - leftInset - 2 * metrics::pageX);
         if (ui::motion::micro() && !ui::motion::reduced()) {
             // Indeterminate: a 30 % segment sweeping across in 1.2 s, fading in after a short wait (fast answers
             // never flash it).

@@ -15,7 +15,9 @@
 
 #include <string_view>
 
-#ifndef _WIN32
+#ifdef ST_NATIVE_MAC
+typedef struct CGContext* CGContextRef;
+#elif !defined(_WIN32)
 typedef struct _cairo cairo_t;
 #endif
 #ifdef ST_SKIA
@@ -26,7 +28,12 @@ namespace st::gfx {
 
 class Icons {
 public:
-#ifndef _WIN32
+#ifdef ST_NATIVE_MAC
+    static void draw(CGContextRef ctx, std::string_view name, const Rect& r, const Color& color, float scale);
+    static void drawColored(CGContextRef ctx, std::string_view name, const Rect& r, float scale, float opacity = 1.f);
+    static void drawRecolored(CGContextRef ctx, std::string_view name, const Rect& r, float scale, const Color& key,
+                              const Color& color);
+#elif !defined(_WIN32)
     // `cr` draws in DIPs scaled by `scale` (the Canvas's state); the masks are placed on whole device pixels.
     static void draw(cairo_t* cr, std::string_view name, const Rect& r, const Color& color, float scale);
     static void drawColored(cairo_t* cr, std::string_view name, const Rect& r, float scale, float opacity = 1.f);

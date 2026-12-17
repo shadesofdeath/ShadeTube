@@ -11,6 +11,11 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <winhttp.h>
+#elif defined(__APPLE__) && defined(ST_NATIVE_MAC)
+#include "app/MacHelpers.h"
+#include "app/WinCompat_linux.h"
+
+#include <cstring>
 #else
 // Linux: the media transport over libcurl (core/Http prepareCurl: the shared pool and the proxy); Sleep / DWORD.
 #include "app/WinCompat_linux.h"
@@ -1397,6 +1402,43 @@ size_t readSome(Response& r, char* buf, size_t n) {
     DWORD got = 0;
     if (!WinHttpReadData(r.req, buf, static_cast<DWORD>(std::min<size_t>(available, n)), &got)) throw winHttpError("read");
     return got;
+}
+#elif defined(__APPLE__) && defined(ST_NATIVE_MAC)
+struct Response {
+    std::unique_ptr<mac::PodcastStream> req;
+    int status = 0;
+    std::string finalUrl;
+    std::string contentType;        // lower case, without parameters
+    int64_t contentLength = -1;     // -1 = unknown
+    int64_t rangeTotal = -1;        // "Content-Range: bytes a-b/total" (-1 = none / unknown)
+};
+
+std::string mediaType(std::wstring raw) {
+    std::string t = asciiLower(toUtf8(raw));
+    if (const size_t semi = t.find(';'); semi != std::string::npos) t.resize(semi);
+    return trim(t);
+}
+
+Response openGet(const std::string& userAgent, const std::string& firstUrl, const std::wstring& headers,
+                 const std::function<bool(const std::string&)>& allow) {
+    auto stream = std::make_unique<mac::PodcastStream>();
+    const auto info = stream->open(userAgent, firstUrl, headers, http::kMaxRedirects, allow);
+    if (!info.ok) throw PodcastError(info.error.empty() ? "receive failed" : info.error);
+    Response r;
+    r.req = std::move(stream);
+    r.status = info.status;
+    r.finalUrl = info.finalUrl;
+    r.contentType = mediaType(toWide(info.contentType));
+    r.contentLength = info.contentLength;
+    r.rangeTotal = info.rangeTotal;
+    return r;
+}
+
+size_t readSome(Response& r, char* buf, size_t n) {
+    std::string err;
+    const int got = r.req->readSome(buf, n, err);
+    if (got < 0) throw PodcastError(err.empty() ? "read failed" : err);
+    return static_cast<size_t>(got);
 }
 #else
 // Linux: one GET through libcurl with WinHTTP's contract above. A curl multi handle drives the transfer so the body can

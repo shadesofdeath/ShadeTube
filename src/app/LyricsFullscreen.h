@@ -72,6 +72,7 @@ private:
     std::vector<float> lineH_;           // measured heights (-1 = not yet) for width lineHW_
     float lineHW_ = -1;
     lyricsview::LineMotion motion_;      // each line easing into / out of being sung
+    lyricsview::BlurredLines blur_;      // CoreImage Gaussian blur cache for non-active lines
     std::vector<float> fill_, bgFill_;   // sweepRows' scratch, the background vocals' fill
     // Per line: its words for the fill (empty = timed per line), its background vocals' words, its side in a duet.
     std::vector<std::vector<lyricsview::TimedRange>> words_, bgWords_;
@@ -87,7 +88,9 @@ private:
     int hoverLine_ = -1;
     ui::SmoothScroll scroll_;            // follows the active line; the wheel takes over for 3 s (manualUntil_)
     ui::Anim open_, controls_, exit_;
+    ui::Anim manualClear_{0.f};          // 0 -> 1 clears blur while manual scrolling
     bool closing_ = false;
+    bool interludeActive_ = false;
     double manualUntil_ = 0;
     double lastMove_ = 0;
     Rect lyricsArea_{};

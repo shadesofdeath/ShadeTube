@@ -5,8 +5,11 @@
 #include "core/Utf.h"
 
 #include <nlohmann/json.hpp>
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(ST_NATIVE_MAC)
 #include <glib.h>
+#endif
+#if defined(ST_NATIVE_MAC)
+#include <CoreFoundation/CoreFoundation.h>
 #endif
 #ifdef _WIN32
 #include <windows.h>
@@ -358,6 +361,14 @@ wchar_t lowerCyr(wchar_t c) {
     wchar_t buf[2] = {c, 0};
     CharLowerBuffW(buf, 1);
     return buf[0];
+#elif defined(ST_NATIVE_MAC)
+    UniChar uc = static_cast<UniChar>(c);
+    CFMutableStringRef s = CFStringCreateMutable(kCFAllocatorDefault, 1);
+    CFStringAppendCharacters(s, &uc, 1);
+    CFStringLowercase(s, nullptr);
+    const UniChar out = CFStringGetLength(s) > 0 ? CFStringGetCharacterAtIndex(s, 0) : uc;
+    CFRelease(s);
+    return static_cast<wchar_t>(out);
 #else
     return static_cast<wchar_t>(g_unichar_tolower(static_cast<gunichar>(c)));
 #endif

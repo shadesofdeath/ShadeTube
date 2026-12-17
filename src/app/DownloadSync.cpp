@@ -22,6 +22,8 @@
 #include <winrt/base.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Networking.Connectivity.h>
+#elif defined(__APPLE__) && defined(ST_NATIVE_MAC)
+#include "app/MacHelpers.h"
 #else
 #include <gio/gio.h>   // GNetworkMonitor: metered networks
 #endif
@@ -148,7 +150,9 @@ void save() {
 // limit). Unknown (no profile, API failure) = not metered. Linux: GNetworkMonitor's network-metered (NetworkManager's
 // metered flag, guessed or set by the user; the portal in a Flatpak); false where the monitor can't tell.
 bool queryMetered() {
-#ifndef _WIN32
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+    return mac::queryMetered();
+#elif !defined(_WIN32)
     GNetworkMonitor* monitor = g_network_monitor_get_default();
     return monitor && g_network_monitor_get_network_metered(monitor);
 #else

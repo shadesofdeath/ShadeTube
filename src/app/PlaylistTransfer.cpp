@@ -37,8 +37,11 @@
 #else
 #include "app/WinCompat_linux.h"
 #include "ui/FileDialog.h"
-
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+#include "app/MacHelpers.h"
+#else
 #include <glib.h>   // g_get_user_special_dir
+#endif
 #endif
 
 #include <algorithm>
@@ -145,7 +148,11 @@ bool askSaveFile(const std::string& name, fs::path& file, pio::Format& format) {
                 o.filters.push_back({names[i], {L"*" + toWide(pio::extension(kFormats[i]))}});
     o.defaultExtension = toWide(pio::extension(last)).substr(1);
     if (!lastFolder.empty()) o.folder = lastFolder;
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+    else if (const std::wstring music = mac::userSpecialDir(mac::SpecialDir::Music); !music.empty()) o.folder = music;
+#else
     else if (const char* music = g_get_user_special_dir(G_USER_DIRECTORY_MUSIC)) o.folder = music;
+#endif
     file = ui::filedialog::save(ctx().window, o);
     if (file.empty()) return false;
     lastFolder = file.parent_path();

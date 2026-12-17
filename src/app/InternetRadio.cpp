@@ -13,6 +13,11 @@
 #include <ws2tcpip.h>
 #include <windows.h>
 #include <winhttp.h>
+#elif defined(__APPLE__) && defined(ST_NATIVE_MAC)
+#include "app/MacHelpers.h"
+#include <cwctype>
+#include <netdb.h>
+#include <sys/socket.h>
 #else
 // Linux: libcurl for radio-browser.info (core/Http prepareCurl: the shared pool and the proxy), POSIX name lookups,
 // GLib's Unicode case.
@@ -374,7 +379,9 @@ bool isStationId(std::string_view id) { return id.size() > kIdPrefix.size() && i
 
 std::string uuidOf(std::string_view id) { return isStationId(id) ? std::string(id.substr(kIdPrefix.size())) : std::string(); }
 
-#ifndef _WIN32
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+std::string isoCountryName(const std::string& code) { return mac::countryName(code); }
+#elif !defined(_WIN32)
 // Linux: the country's name from iso-codes (/usr/share/iso-codes/json/iso_3166-1.json: the common name when it has
 // one), translated by its gettext catalog into the desktop's language, as Windows' GEO_FRIENDLYNAME is in its display
 // language. "" when iso-codes is not installed (the station's English name then).
@@ -431,6 +438,11 @@ std::wstring genreLabel(std::string_view tag) {
     // Tags are mostly English / Spanish: capitalized without the Turkish casing rules ("information" -> "Information").
 #ifdef _WIN32
     if (!w.empty()) LCMapStringEx(LOCALE_NAME_INVARIANT, LCMAP_UPPERCASE, w.data(), 1, w.data(), 1, nullptr, nullptr, 0);
+#elif defined(__APPLE__) && defined(ST_NATIVE_MAC)
+    if (!w.empty()) {
+        if (w[0] >= L'a' && w[0] <= L'z') w[0] = static_cast<wchar_t>(w[0] - L'a' + L'A');
+        else if (w[0] > 0x7F) w[0] = static_cast<wchar_t>(std::towupper(static_cast<wint_t>(w[0])));
+    }
 #else
     if (!w.empty()) w[0] = static_cast<wchar_t>(g_unichar_toupper(static_cast<gunichar>(w[0])));
 #endif
@@ -611,6 +623,23 @@ std::string perform(const std::string& url, const std::string& userAgent, Clock:
         body.append(buf, got);
     }
     return body;
+}
+#elif defined(__APPLE__) && defined(ST_NATIVE_MAC)
+std::string perform(const std::string& url, const std::string& userAgent, Clock::time_point deadline, const CancellationToken& ct) {
+    ct.throwIfCancellationRequested();
+    if (Clock::now() >= deadline) throw Unreachable("timed out (connect)");
+    if (url.rfind("http://", 0) != 0 && url.rfind("https://", 0) != 0) throw RadioError("invalid URL");
+    const auto res = mac::radioHttpGet(url, userAgent, kMaxBody, http::kMaxRedirects, deadline,
+                                       [&ct] { return ct.isCancellationRequested(); });
+    switch (res.status) {
+    case mac::RadioHttpResult::Status::Ok: return res.body;
+    case mac::RadioHttpResult::Status::Canceled:
+        ct.throwIfCancellationRequested();
+        throw Unreachable("cancelled");
+    case mac::RadioHttpResult::Status::Unreachable: throw Unreachable(res.message);
+    case mac::RadioHttpResult::Status::Error: throw RadioError(res.message);
+    }
+    throw Unreachable("radio request failed");
 }
 #else
 // Linux: one GET through libcurl with WinHTTP's contract above: the whole request within `deadline` (at most 60 s),

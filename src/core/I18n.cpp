@@ -6,6 +6,12 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#elif defined(ST_NATIVE_MAC)
+#include <CoreFoundation/CoreFoundation.h>
+
+#include <cstdio>
+#include <cstdlib>
+#include <cwchar>
 #else
 #include <glib.h>
 
@@ -114,6 +120,27 @@ std::wstring localeString(LCTYPE type) {
     const int n = GetLocaleInfoEx(localeName(), type, buf, 128);
     return n > 1 ? std::wstring(buf, static_cast<size_t>(n - 1)) : std::wstring();
 }
+#elif defined(ST_NATIVE_MAC)
+const Language* fromWindows() {
+    if (CFArrayRef langs = CFLocaleCopyPreferredLanguages()) {
+        const CFIndex count = CFArrayGetCount(langs);
+        for (CFIndex i = 0; i < count; ++i) {
+            auto s = static_cast<CFStringRef>(CFArrayGetValueAtIndex(langs, i));
+            char buf[64]{};
+            if (s && CFStringGetCString(s, buf, sizeof buf, kCFStringEncodingUTF8)) {
+                std::string code;
+                for (const char* c = buf; *c && *c != '_' && *c != '.' && *c != '@' && *c != '-'; ++c)
+                    code += static_cast<char>(std::tolower(static_cast<unsigned char>(*c)));
+                if (const Language* l = byCode(code)) {
+                    CFRelease(langs);
+                    return l;
+                }
+            }
+        }
+        CFRelease(langs);
+    }
+    return byCode("en");
+}
 #else
 // The session's language (GLib reads $LANGUAGE, $LC_ALL, $LC_MESSAGES, $LANG: "pt_BR.UTF-8" -> "pt"), else English.
 const Language* fromWindows() {
@@ -126,7 +153,9 @@ const Language* fromWindows() {
     }
     return byCode("en");
 }
+#endif
 
+#ifndef _WIN32
 // Locale data exactly as Windows gives it for our UI locales (checked with `coreport_test locale` on Windows; month
 // abbreviations without their trailing dot). Linux
 // systems often have only C.UTF-8 / en_US installed, so the data travels with the app instead of coming from glibc.

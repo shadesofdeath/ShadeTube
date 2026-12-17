@@ -10,6 +10,8 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#elif defined(__APPLE__) && defined(ST_NATIVE_MAC)
+#include <CoreFoundation/CoreFoundation.h>
 #else
 #include <glib.h>
 #endif
@@ -18,6 +20,7 @@
 #include <atomic>
 #include <charconv>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <exception>
 #include <fstream>
@@ -95,6 +98,22 @@ int64_t zoneOffset(const DYNAMIC_TIME_ZONE_INFORMATION& zone, int64_t unixUtc) {
     const int64_t l = static_cast<int64_t>((static_cast<uint64_t>(lf.dwHighDateTime) << 32) | lf.dwLowDateTime);
     return l / 10'000'000LL - 11'644'473'600LL - unixUtc;
 }
+#elif defined(__APPLE__) && defined(ST_NATIVE_MAC)
+struct CfZone {
+    CFTimeZoneRef tz = nullptr;
+    explicit CfZone(CFTimeZoneRef z) : tz(z) {}
+    CfZone(const CfZone&) = delete;
+    CfZone& operator=(const CfZone&) = delete;
+    ~CfZone() {
+        if (tz) CFRelease(tz);
+    }
+};
+
+int64_t zoneOffset(CFTimeZoneRef zone, int64_t unixUtc) {
+    if (!zone) return 0;
+    const CFAbsoluteTime at = static_cast<CFAbsoluteTime>(unixUtc) - kCFAbsoluteTimeIntervalSince1970;
+    return static_cast<int64_t>(std::llround(CFTimeZoneGetSecondsFromGMT(zone, at)));
+}
 #else
 // Offset (seconds) of the zone at a UTC instant, through the system's tz database (historic DST rules).
 int64_t zoneOffset(GTimeZone* zone, int64_t unixUtc) {
@@ -159,6 +178,39 @@ LocalClock timeZoneClock(const std::wstring& windowsZoneName) {
     for (DWORD i = 0; EnumDynamicTimeZoneInformation(i, &zone) == ERROR_SUCCESS; ++i)
         if (windowsZoneName == zone.TimeZoneKeyName) return makeClock([zone](int64_t utc) { return zoneOffset(zone, utc); });
     return systemLocalClock();
+}
+#elif defined(__APPLE__) && defined(ST_NATIVE_MAC)
+LocalClock systemLocalClock() {
+    auto zone = std::make_shared<CfZone>(CFTimeZoneCopyDefault());
+    return makeClock([zone](int64_t utc) { return zoneOffset(zone->tz, utc); });
+}
+
+LocalClock timeZoneClock(const std::wstring& windowsZoneName) {
+    static constexpr std::pair<const wchar_t*, const char*> kNames[] = {
+        {L"UTC", "UTC"},
+        {L"W. Europe Standard Time", "Europe/Berlin"},
+        {L"Turkey Standard Time", "Europe/Istanbul"},
+        {L"GMT Standard Time", "Europe/London"},
+        {L"Romance Standard Time", "Europe/Paris"},
+        {L"Russian Standard Time", "Europe/Moscow"},
+        {L"FLE Standard Time", "Europe/Kiev"},
+        {L"Eastern Standard Time", "America/New_York"},
+        {L"Central Standard Time", "America/Chicago"},
+        {L"Pacific Standard Time", "America/Los_Angeles"},
+        {L"E. South America Standard Time", "America/Sao_Paulo"},
+        {L"Tokyo Standard Time", "Asia/Tokyo"},
+        {L"Korea Standard Time", "Asia/Seoul"},
+        {L"SE Asia Standard Time", "Asia/Jakarta"},
+    };
+    std::string id = toUtf8(windowsZoneName);
+    for (const auto& [win, tz] : kNames)
+        if (windowsZoneName == win) id = tz;
+    CFStringRef name = CFStringCreateWithCString(kCFAllocatorDefault, id.c_str(), kCFStringEncodingUTF8);
+    CFTimeZoneRef tz = name ? CFTimeZoneCreateWithName(kCFAllocatorDefault, name, true) : nullptr;
+    if (name) CFRelease(name);
+    if (!tz) return systemLocalClock();
+    auto zone = std::make_shared<CfZone>(tz);
+    return makeClock([zone](int64_t utc) { return zoneOffset(zone->tz, utc); });
 }
 #else
 LocalClock systemLocalClock() {

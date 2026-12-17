@@ -97,10 +97,28 @@ bool Window::hasModal() const {
     return std::any_of(overlays_.begin(), overlays_.end(), [](const auto& e) { return e.modal; });
 }
 
-void Window::invalidate() { dirty_ = true; }
+void Window::invalidate() {
+    dirty_ = true;
+    dirtyBackdrop_ = true;
+    dirtyForeground_ = true;
+}
+
+void Window::invalidateForeground() {
+    dirty_ = true;
+    dirtyForeground_ = true;
+}
 
 void Window::invalidateFrom(const Widget* source, const Widget* top) {
     dirty_ = true;
+    if (top != root_.get()) {
+        dirtyForeground_ = true;
+    } else if (source && source != root_.get() && isBackdropWidget) {
+        if (isBackdropWidget(source)) dirtyBackdrop_ = true;
+        else dirtyForeground_ = true;
+    } else {
+        dirtyBackdrop_ = true;
+        dirtyForeground_ = true;
+    }
     if (!source || !top || top != root_.get()) return;
     // Where the source is, with room for what widgets paint around themselves (hover shadows, glows).
     constexpr float kSpill = 24;
@@ -183,7 +201,7 @@ void addDirtyArea(std::vector<Rect>& areas, const Rect& r) {
 
 void Window::scheduleLayout() {
     layoutDirty_ = true;
-    dirty_ = true;
+    invalidate();
 }
 
 void Window::setFocus(Widget* w) {

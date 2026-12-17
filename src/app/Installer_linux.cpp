@@ -13,6 +13,10 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#ifdef __APPLE__
+#include <crt_externs.h>
+#endif
+
 #include <cstdlib>
 #include <cwctype>
 #include <fstream>
@@ -93,6 +97,20 @@ void launchAfterExit(const fs::path& exe, std::wstring args) {
 bool launch(const fs::path& exe, const std::wstring& args) { return spawnDetached(exe, splitArgs(args)); }
 
 bool hasArg(std::wstring_view flag) {
+#ifdef __APPLE__
+    const int argc = *_NSGetArgc();
+    char** argv = *_NSGetArgv();
+    for (int idx = 1; idx < argc; ++idx) {
+        if (!argv[idx]) continue;
+        const std::wstring arg = toWide(argv[idx]);
+        if (arg.size() == flag.size()) {
+            bool same = true;
+            for (size_t i = 0; i < arg.size() && same; ++i) same = std::towlower(arg[i]) == std::towlower(flag[i]);
+            if (same) return true;
+        }
+    }
+    return false;
+#else
     std::ifstream in("/proc/self/cmdline", std::ios::binary);
     const std::string all((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     size_t start = all.find('\0');   // argv[0] is the exe
@@ -107,6 +125,7 @@ bool hasArg(std::wstring_view flag) {
         start = end;
     }
     return false;
+#endif
 }
 
 // The data folder is never deleted from the app on Linux (no uninstall), so no other instance can be in its way.

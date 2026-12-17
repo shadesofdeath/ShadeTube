@@ -6,9 +6,14 @@
 #include "ui/Layout.h"
 #include "ui/TextBox.h"
 #include "ui/Window.h"
+#ifdef ST_NATIVE_MAC
+#include "ui/MacGlassChrome.h"
+#include "ui/NativeMenu.h"
+#endif
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <unordered_map>
 
 namespace st::ui {
@@ -122,7 +127,42 @@ struct Menu::Panel {
     float placedAt = -1;           // the scroll offset the tooltip zones were placed for
 };
 
-Menu* Menu::open(Window* window, Point anchor, std::vector<MenuItem> items, bool filterable) {
+#ifdef ST_NATIVE_MAC
+namespace {
+std::vector<nativemenu::Item> toNativeMenuItems(const std::vector<MenuItem>& items, int depth = 0) {
+    std::vector<nativemenu::Item> out;
+    out.reserve(items.size());
+    int nextId = 1;
+    for (const MenuItem& mi : items) {
+        if (mi.separator) {
+            out.push_back(nativemenu::Item{});
+            continue;
+        }
+        nativemenu::Item ni;
+        ni.id = nextId++;
+        ni.label = mi.label;
+        ni.icon = mi.icon;
+        ni.shortcutHint = mi.shortcut;
+        ni.tooltip = mi.tooltip;
+        ni.enabled = mi.enabled;
+        ni.destructive = mi.destructive;
+        ni.checkable = mi.checked;
+        ni.checked = mi.checked;
+        ni.action = mi.action;
+        if (mi.submenu && depth < 4) {
+            if (ni.label.size() >= 3 && ni.label.ends_with(L"...")) ni.label.resize(ni.label.size() - 3);
+            else if (!ni.label.empty() && ni.label.back() == L'\u2026') ni.label.pop_back();
+            ni.submenu = toNativeMenuItems(mi.submenu(), depth + 1);
+            ni.action = nullptr;
+        }
+        out.push_back(std::move(ni));
+    }
+    return out;
+}
+} // namespace
+#endif
+
+Menu* Menu::openCustom(Window* window, Point anchor, std::vector<MenuItem> items, bool filterable) {
     if (!window || items.empty()) return nullptr;
     auto* menu = static_cast<Menu*>(window->pushOverlay(std::make_unique<Menu>(std::move(items), anchor, filterable), true));
     // Opened from the keyboard (Enter on a focused button, menu key): highlight the first item so Enter works right
@@ -130,6 +170,17 @@ Menu* Menu::open(Window* window, Point anchor, std::vector<MenuItem> items, bool
     // overlay's first tab stop focus after its layout).
     if (window->focusVisible()) menu->moveHot(1, true);
     return menu;
+}
+
+Menu* Menu::open(Window* window, Point anchor, std::vector<MenuItem> items, bool filterable) {
+    if (!window || items.empty()) return nullptr;
+#ifdef ST_NATIVE_MAC
+    if (!filterable && window->nativeWindow() && window->isShown() && !std::getenv("SHADETUBE_OVERLAY_DEMO")) {
+        nativemenu::popup(window, anchor, toNativeMenuItems(items), nullptr);
+        return nullptr;
+    }
+#endif
+    return openCustom(window, anchor, std::move(items), filterable);
 }
 
 Menu::Menu(std::vector<MenuItem> items, Point anchor, bool filterable) : anchor_(anchor) {
@@ -915,7 +966,8 @@ void Toasts::update() {
             alpha *= 1 - k;
         }
         t.alpha = alpha;
-        const float bottom = r.bottom() - bottomInset - t.lift.value() + dy;
+        const float glassLift = 0.f;
+        const float bottom = r.bottom() - (bottomInset + glassLift) - t.lift.value() + dy;
         t.rect = {std::round(r.cx() - w * 0.5f), bottom - t.h, w, t.h};
     }
 }
@@ -1016,6 +1068,15 @@ Dialog* Dialog::open(Window* window, std::wstring title, std::wstring body, floa
 
 void Dialog::confirm(Window* window, std::wstring title, std::wstring body, std::wstring okLabel,
                      std::function<void()> onOk, bool destructive) {
+#ifdef ST_NATIVE_MAC
+    if (window && window->nativeWindow() && window->isShown() && !std::getenv("SHADETUBE_OVERLAY_DEMO")) {
+        mac::showConfirmSheet(window->nativeWindow(), title, body, okLabel, tr(L"Vazgeç"), destructive,
+                              [onOk = std::move(onOk)](bool accepted) {
+                                  if (accepted && onOk) onOk();
+                              });
+        return;
+    }
+#endif
     auto* d = open(window, std::move(title), std::move(body));
     if (!d) return;
     d->addButton(tr(L"Vazgeç"), ButtonKind::Ghost, {});

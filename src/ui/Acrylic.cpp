@@ -10,7 +10,15 @@
 #include <cmath>
 #include <vector>
 
-#ifndef _WIN32
+#ifdef ST_NATIVE_MAC
+#include "gfx/Blur.h"
+#include "gfx/ImageDecode.h"
+#include "ui/Platform.h"
+
+#include <CoreGraphics/CoreGraphics.h>
+#include <cstdlib>
+#include <cstring>
+#elif !defined(_WIN32)
 #include "gfx/Blur.h"
 #include "gfx/ImageDecode.h"
 #include "ui/Platform.h"
@@ -219,7 +227,7 @@ void fillRounded(ID2D1DeviceContext5* dc, const Rect& r, float radius, ID2D1Brus
     if (radius <= 0.01f) dc->FillRectangle(r.d2d(), brush);
     else dc->FillRoundedRectangle(D2D1::RoundedRect(r.d2d(), radius, radius), brush);
 }
-#else
+#elif !defined(ST_NATIVE_MAC)
 // A rounded rectangle path in the canvas' user space (DIPs).
 void roundedPath(cairo_t* cr, const Rect& r, float radius) {
     const double rad = std::min<double>(radius, std::min(r.w, r.h) * 0.5);
@@ -385,7 +393,95 @@ void Acrylic::capture(Canvas& c, Window& w, const Rect& area, Color surface) {
     }
     const float s = c.scale();
     if (!needsCapture(w, area, surface, s)) return;
-#ifndef _WIN32
+#ifdef ST_NATIVE_MAC
+    captureMac(c, w, area, surface);
+}
+
+void Acrylic::captureMac(Canvas& c, Window& w, const Rect& area, Color surface) {
+    const float s = c.scale();
+    CGContextRef cg = c.cg();
+    if (!cg) return release();
+    const int tw = static_cast<int>(CGBitmapContextGetWidth(cg));
+    const int th = static_cast<int>(CGBitmapContextGetHeight(cg));
+    const int tstride = static_cast<int>(CGBitmapContextGetBytesPerRow(cg));
+    const uint8_t* tpx = static_cast<const uint8_t*>(CGBitmapContextGetData(cg));
+    if (!tpx || tw <= 0 || th <= 0 || tstride < tw * 4 || CGBitmapContextGetBitsPerPixel(cg) != 32) return release();
+    const float l = std::max(0.f, std::floor((area.x - kMarginDip) * s));
+    const float t = std::max(0.f, std::floor((area.y - kMarginDip) * s));
+    const float r = std::min(static_cast<float>(tw), std::ceil((area.right() + kMarginDip) * s));
+    const float b = std::min(static_cast<float>(th), std::ceil((area.bottom() + kMarginDip) * s));
+    if (r - l < 2 || b - t < 2) return release();
+    const int sw = static_cast<int>(r - l), sh = static_cast<int>(b - t);
+    const int x0 = static_cast<int>(l), y0 = static_cast<int>(t);
+
+    const uint8_t* bpx = nullptr;
+    int bw = 0, bh = 0, bstride = 0;
+    const bool useBackdrop =
+        (w.glassRenderPass() == Window::GlassRenderPass::Foreground) &&
+        w.backdropPixels(bpx, bw, bh, bstride) && bpx && bw == tw && bh == th && bstride >= bw * 4;
+    auto sampleAt = [&](int pxX, int pxY, int ch) -> int {
+        const uint8_t* fp = tpx + static_cast<size_t>(pxY) * tstride + static_cast<size_t>(pxX) * 4;
+        if (!useBackdrop || fp[3] == 255) return fp[ch];
+        const uint8_t* bp = bpx + static_cast<size_t>(pxY) * bstride + static_cast<size_t>(pxX) * 4;
+        if (fp[3] == 0) return bp[ch];
+        const int invA = 255 - fp[3];
+        return fp[ch] + (bp[ch] * invA + 127) / 255;
+    };
+
+    const int ow = std::max(1, (sw + 1) / 2), oh = std::max(1, (sh + 1) / 2);
+    std::vector<uint8_t> px(static_cast<size_t>(ow) * oh * 4);
+    for (int y = 0; y < oh; ++y) {
+        const int ya = y0 + std::min(sh - 1, y * 2), yb = y0 + std::min(sh - 1, y * 2 + 1);
+        uint8_t* dst = px.data() + static_cast<size_t>(y) * ow * 4;
+        for (int x = 0; x < ow; ++x) {
+            const int xa = x0 + std::min(sw - 1, x * 2), xb = x0 + std::min(sw - 1, x * 2 + 1);
+            for (int k = 0; k < 4; ++k) {
+                const int sum = sampleAt(xa, ya, k) + sampleAt(xb, ya, k) + sampleAt(xa, yb, k) + sampleAt(xb, yb, k);
+                dst[x * 4 + k] = static_cast<uint8_t>((sum + 2) / 4);
+            }
+        }
+    }
+    const float kx = static_cast<float>(ow) / static_cast<float>(sw);
+    gfx::blurBGRA(px.data(), ow, oh, ow * 4, kBlurDip / 3.f * s * kx);
+    {
+        const Recipe k = recipe();
+        const float lw[3] = {0.2126f, 0.7152f, 0.0722f};
+        const float ls = lw[0] * surface.r + lw[1] * surface.g + lw[2] * surface.b;
+        for (size_t i = 0; i < px.size(); i += 4) {
+            const float a = px[i + 3] / 255.f;
+            if (a <= 0) continue;
+            const float rr = px[i + 2] / 255.f / a, gg = px[i + 1] / 255.f / a, bb = px[i] / 255.f / a;
+            const float L = lw[0] * rr + lw[1] * gg + lw[2] * bb;
+            const float base = ls + k.luma * (L - ls);
+            auto out = [&](float ch) {
+                const float v = std::clamp(base + k.chroma * (ch - L), 0.f, 1.f);
+                return static_cast<uint8_t>(std::lround(v * a * 255.f));
+            };
+            px[i + 2] = out(rr);
+            px[i + 1] = out(gg);
+            px[i] = out(bb);
+        }
+    }
+    gfx::BitmapPtr out = gfx::createBitmap(px.data(), ow, oh, ow * 4);
+    if (!out) {
+        failed("material bitmap");
+        return release();
+    }
+    release();
+    g_noise.addUser();
+    bitmap_ = out;
+    area_ = {l / s, t / s, sw / s, sh / s};
+    surface_ = surface;
+    scale_ = s;
+    device_ = gfx::Device::get().generation();
+    theme_ = gfx::Theme::get().generation();
+    content_ = seen_ = w.contentGeneration();
+    capturedAt_ = frame::realNow();
+    bytes_ = static_cast<size_t>(ow) * oh * 4;
+    g_bytes += bytes_;
+    ++g_captures;
+    g_noise.get();
+#elif !defined(_WIN32)
     captureCairo(c, w, area, surface);
 }
 
@@ -580,7 +676,21 @@ void Acrylic::captureCairo(Canvas& c, Window& w, const Rect& area, Color surface
 
 void Acrylic::paint(Canvas& c, const Rect& r, float radius, Color surface) const {
     if (r.empty()) return;
-#ifndef _WIN32
+#ifdef ST_NATIVE_MAC
+    if (!bitmap_) {
+        c.fillRounded(r, radius, surface);
+        return;
+    }
+    // Opaque underneath: a translucent window must not show through the menu.
+    c.fillRounded(r, radius, gfx::colors().bgBase);
+    c.pushRoundedClip(r, radius);
+    c.drawBitmap(bitmap_.Get(), area_, 1.f, gfx::Interp::Linear);
+    c.fillRounded(r, radius, surface.withAlpha(tintAlpha()));
+    if (auto* noise = g_noise.get()) {
+        c.fillTiled(r, noise, noiseOpacity());
+    }
+    c.popLayer();
+#elif !defined(_WIN32)
     if (!bitmap_) {
         c.fillRounded(r, radius, surface);
         return;

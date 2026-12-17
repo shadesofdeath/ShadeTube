@@ -978,7 +978,7 @@ void showPicker(ui::Window* window, gfx::Point anchor) {
     if (!window) return;
     if (!g.scanning && (g.scannedAt == 0 || tickMs() - g.scannedAt > 30'000)) scan();
     if (g.picker) g.picker->close();
-    g.picker = ui::Menu::open(window, anchor, pickerItems());
+    g.picker = ui::Menu::openCustom(window, anchor, pickerItems());
     if (g.picker) {
         ui::Menu* self = g.picker;
         g.picker->onClosed = [self] {

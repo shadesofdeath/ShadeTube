@@ -141,6 +141,7 @@ public:
 private:
     // Cover, title and artist of the current track (or of the outgoing one during a track change).
     void paintInfo(Canvas& c, bool outgoing);
+    void layoutCapsule();
     void layoutCompact();
 
     ui::Slider* seek_;
@@ -292,6 +293,7 @@ private:
 class PageHost : public ui::Widget {
 public:
     PageHost() { clipsChildren = true; hitTestVisible = false; }
+    float leftInset = 0;
     void show(std::unique_ptr<Page> page);
     Page* page() const { return page_; }
     void layout() override;
@@ -339,6 +341,8 @@ public:
 
 private:
     void layoutCompact();   // the phone layout (gfx::metrics::compact())
+    void paintBackdrop(Canvas& c);
+    void syncGlassSlots();
     TitleBar* titleBar_;
     BottomNav* bottomNav_ = nullptr;
     Sidebar* sidebar_;

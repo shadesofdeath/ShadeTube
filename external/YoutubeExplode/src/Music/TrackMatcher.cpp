@@ -12,6 +12,8 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#elif defined(__APPLE__)
+#include <CoreFoundation/CoreFoundation.h>
 #else
 #include <glib.h>
 #endif
@@ -147,6 +149,151 @@ std::string foldText(std::string_view s) {
         }
     }
     return narrow(text);
+}
+
+#elif defined(__APPLE__)
+
+std::u32string decodeUtf8Lossy(std::string_view s) {
+    std::u32string out;
+    out.reserve(s.size());
+    std::size_t i = 0;
+    while (i < s.size()) {
+        const unsigned char c0 = static_cast<unsigned char>(s[i]);
+        if (c0 < 0x80) {
+            out.push_back(c0);
+            ++i;
+            continue;
+        }
+        char32_t cp = 0;
+        std::size_t need = 0;
+        char32_t minCp = 0;
+        if ((c0 & 0xE0) == 0xC0) { cp = c0 & 0x1F; need = 2; minCp = 0x80; }
+        else if ((c0 & 0xF0) == 0xE0) { cp = c0 & 0x0F; need = 3; minCp = 0x800; }
+        else if ((c0 & 0xF8) == 0xF0) { cp = c0 & 0x07; need = 4; minCp = 0x10000; }
+        else { out.push_back(0xFFFD); ++i; continue; }
+
+        if (i + need > s.size()) { out.push_back(0xFFFD); ++i; continue; }
+        bool ok = true;
+        for (std::size_t k = 1; k < need; ++k) {
+            const unsigned char ck = static_cast<unsigned char>(s[i + k]);
+            if ((ck & 0xC0) != 0x80) { ok = false; break; }
+            cp = (cp << 6) | (ck & 0x3F);
+        }
+        if (!ok || cp < minCp || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) {
+            out.push_back(0xFFFD);
+            ++i;
+            continue;
+        }
+        out.push_back(cp);
+        i += need;
+    }
+    return out;
+}
+
+std::string encodeUtf8(const std::u32string& u) {
+    std::string out;
+    out.reserve(u.size() * 2);
+    for (char32_t cp : u) {
+        if (cp < 0x80) {
+            out.push_back(static_cast<char>(cp));
+        } else if (cp < 0x800) {
+            out.push_back(static_cast<char>(0xC0 | (cp >> 6)));
+            out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+        } else if (cp < 0x10000) {
+            out.push_back(static_cast<char>(0xE0 | (cp >> 12)));
+            out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+            out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+        } else {
+            out.push_back(static_cast<char>(0xF0 | (cp >> 18)));
+            out.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3F)));
+            out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+            out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+        }
+    }
+    return out;
+}
+
+std::u32string cfTransformU32(const std::u32string& in, CFStringNormalizationForm form, bool lower) {
+    if (in.empty()) return {};
+    std::vector<UniChar> u16;
+    u16.reserve(in.size() * 2);
+    for (char32_t cp : in) {
+        if (cp <= 0xFFFF) {
+            u16.push_back(static_cast<UniChar>(cp));
+        } else {
+            cp -= 0x10000;
+            u16.push_back(static_cast<UniChar>(0xD800 + (cp >> 10)));
+            u16.push_back(static_cast<UniChar>(0xDC00 + (cp & 0x3FF)));
+        }
+    }
+    CFMutableStringRef mut = CFStringCreateMutable(kCFAllocatorDefault, 0);
+    CFStringAppendCharacters(mut, u16.data(), static_cast<CFIndex>(u16.size()));
+    if (lower) {
+        CFStringLowercase(mut, nullptr);
+    } else {
+        CFStringNormalize(mut, form);
+    }
+    const CFIndex outLen = CFStringGetLength(mut);
+    std::vector<UniChar> out16(static_cast<std::size_t>(outLen));
+    if (outLen > 0) {
+        CFStringGetCharacters(mut, CFRangeMake(0, outLen), out16.data());
+    }
+    CFRelease(mut);
+
+    std::u32string out;
+    out.reserve(out16.size());
+    for (std::size_t i = 0; i < out16.size(); ++i) {
+        const UniChar hi = out16[i];
+        if (hi >= 0xD800 && hi <= 0xDBFF && i + 1 < out16.size()) {
+            const UniChar lo = out16[i + 1];
+            if (lo >= 0xDC00 && lo <= 0xDFFF) {
+                out.push_back(0x10000 + ((static_cast<char32_t>(hi - 0xD800) << 10) | (lo - 0xDC00)));
+                ++i;
+                continue;
+            }
+        }
+        out.push_back(hi);
+    }
+    return out;
+}
+
+bool wordChar(char32_t c) {
+    const UTF32Char uc = static_cast<UTF32Char>(c);
+    const bool ok = CFCharacterSetIsLongCharacterMember(CFCharacterSetGetPredefined(kCFCharacterSetAlphaNumeric), uc) ||
+                    CFCharacterSetIsLongCharacterMember(CFCharacterSetGetPredefined(kCFCharacterSetNonBase), uc);
+    if (!ok) return false;
+    return !CFCharacterSetIsLongCharacterMember(CFCharacterSetGetPredefined(kCFCharacterSetPunctuation), uc) &&
+           !CFCharacterSetIsLongCharacterMember(CFCharacterSetGetPredefined(kCFCharacterSetSymbol), uc) &&
+           !CFCharacterSetIsLongCharacterMember(CFCharacterSetGetPredefined(kCFCharacterSetWhitespaceAndNewline), uc) &&
+           !CFCharacterSetIsLongCharacterMember(CFCharacterSetGetPredefined(kCFCharacterSetControl), uc);
+}
+
+std::string foldText(std::string_view s) {
+    if (std::all_of(s.begin(), s.end(), [](char c) { return static_cast<unsigned char>(c) < 0x80; }))
+        return std::string(s);
+    std::u32string wide = decodeUtf8Lossy(s);
+    for (char32_t& c : wide)
+        if (c == 0x2122 || c == 0x2120)
+            c = U' ';
+    const std::u32string decomposed = cfTransformU32(wide, kCFStringNormalizationFormKD, false);
+    std::u32string bare;
+    bare.reserve(decomposed.size());
+    for (const char32_t c : decomposed) {
+        if (c <= 0xFFFF && diacritic(static_cast<wchar_t>(c)))
+            continue;
+        if (const wchar_t* spelled = c <= 0xFFFF ? spelledOut(static_cast<wchar_t>(c)) : nullptr) {
+            for (const wchar_t* p = spelled; *p; ++p)
+                bare += static_cast<char32_t>(*p);
+        } else {
+            bare.push_back(c);
+        }
+    }
+    bare = cfTransformU32(bare, kCFStringNormalizationFormD, true);
+    std::u32string text = cfTransformU32(bare, kCFStringNormalizationFormC, false);
+    for (char32_t& c : text)
+        if (c <= 0xFFFF && !wordChar(c))
+            c = U' ';
+    return encodeUtf8(text);
 }
 
 #else

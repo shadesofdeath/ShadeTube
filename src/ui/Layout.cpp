@@ -30,7 +30,7 @@ float Column::spaceBefore(Widget* w) const {
 
 void Column::layout() {
     const Rect r = rect();
-    const float w = r.w - padX_ * 2;
+    const float w = std::max(0.f, r.w - padX_ * 2 - padLeftExtra_);
     float y = padTop_;
     bool first = true;
     for (auto& child : children()) {
@@ -39,14 +39,14 @@ void Column::layout() {
         if (!first) y += extra >= 0 ? extra : gap_;
         else if (extra > 0) y += extra;
         const float h = child->preferredHeight(w);
-        child->setRect({padX_, y, w, h});
+        child->setRect({padX_ + padLeftExtra_, y, w, h});
         y += h;
         first = false;
     }
 }
 
 float Column::preferredHeight(float width) {
-    const float w = width - padX_ * 2;
+    const float w = std::max(0.f, width - padX_ * 2 - padLeftExtra_);
     float y = padTop_;
     bool first = true;
     for (auto& child : children()) {

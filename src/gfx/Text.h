@@ -14,7 +14,12 @@
 #include <string_view>
 #include <vector>
 
-#ifndef _WIN32
+#ifdef ST_NATIVE_MAC
+typedef struct CGContext* CGContextRef;
+typedef const struct __CTFont* CTFontRef;
+typedef const struct __CTLine* CTLineRef;
+typedef const struct __CTTypesetter* CTTypesetterRef;
+#elif !defined(_WIN32)
 typedef struct _PangoLayout PangoLayout;
 #endif
 
@@ -28,6 +33,87 @@ using TextLayout = IDWriteTextLayout4;
 using TextMetrics = DWRITE_TEXT_METRICS;
 using LineMetrics = DWRITE_LINE_METRICS;
 using HitTestMetrics = DWRITE_HIT_TEST_METRICS;
+#elif defined(ST_NATIVE_MAC)
+struct TextMetrics {
+    float left = 0, top = 0, width = 0, widthIncludingTrailingWhitespace = 0, height = 0, layoutWidth = 0, layoutHeight = 0;
+    uint32_t maxBidiReorderingDepth = 1, lineCount = 0;
+};
+struct LineMetrics {
+    uint32_t length = 0, trailingWhitespaceLength = 0, newlineLength = 0;
+    float height = 0, baseline = 0;
+    bool isTrimmed = false;
+};
+struct HitTestMetrics {
+    uint32_t textPosition = 0, length = 0;
+    float left = 0, top = 0, width = 0, height = 0;
+    uint32_t bidiLevel = 0;
+    bool isText = false, isTrimmed = false;
+};
+class TextLayout : public RefCounted {
+public:
+    struct Params {
+        float maxWidth = 0, maxHeight = 0;
+        float lineHeight = 0, baseline = 0;
+        int maxLines = 0;
+        int align = 0;
+        bool wrap = false, trims = false;
+    };
+    TextLayout(std::wstring_view text, const std::wstring& family, float size, float weight, float opsz,
+               float tracking, const Params& params);
+    float GetMaxWidth() const { return p_.maxWidth; }
+    float GetMaxHeight() const { return p_.maxHeight; }
+    void SetMaxWidth(float w);
+    int u16Index(uint32_t pos) const;
+    uint32_t position(int u16Idx) const;
+    uint32_t length() const { return static_cast<uint32_t>(offsets_.size() - 1); }
+    const std::wstring& text() const { return text_; }
+    float lineHeight() const { return p_.lineHeight; }
+    float baseline() const { return p_.baseline; }
+    void emphasize(uint32_t pos, uint32_t len, float weight, const Color& color);
+    bool hasEmphasis() const { return !emphasis_.empty(); }
+
+    struct Line {
+        CTLineRef ctLine = nullptr;
+        float x = 0;
+        float width = 0;
+        float visible = 0;
+        uint32_t start = 0, end = 0;
+        uint32_t newline = 0, trailingSpace = 0;
+        bool trimmed = false;
+    };
+    const std::vector<Line>& lines() const;
+    void draw(CGContextRef ctx, float x, float y, const Color& color, bool snapLines) const;
+    void drawGradient(CGContextRef ctx, float x, float y, float gx0, float gx1, const Color& a, const Color& b) const;
+
+private:
+    struct Emphasis {
+        uint32_t pos, len;
+        float weight;
+        Color color;
+    };
+    ~TextLayout() override;
+    void rebuildTypesetter();
+    void applyWidth();
+    void clearLines() const;
+    float advanceU16(const std::u16string& s) const;
+
+    std::wstring family_;
+    float size_ = 14.f, weight_ = 400.f, opsz_ = 0.f, tracking_ = 0.f;
+    CTFontRef baseFont_ = nullptr;
+    CTTypesetterRef typesetter_ = nullptr;
+    std::wstring text_;
+    std::u16string source_;
+    std::vector<int> sourceOffsets_;
+    std::u16string display_;
+    std::vector<int> offsets_;
+    std::vector<bool> trimmed_;
+    std::vector<Emphasis> emphasis_;
+    bool modified_ = false;
+    Params p_;
+    mutable float ellipsisW_ = -1.f;
+    mutable std::vector<Line> lines_;
+    mutable bool linesValid_ = false;
+};
 #else
 struct TextMetrics {
     float left = 0, top = 0, width = 0, widthIncludingTrailingWhitespace = 0, height = 0, layoutWidth = 0, layoutHeight = 0;

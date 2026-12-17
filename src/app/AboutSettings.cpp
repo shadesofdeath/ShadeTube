@@ -17,7 +17,11 @@
 #include "ui/Window.h"
 
 #ifndef _WIN32
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+#include "app/MacHelpers.h"
+#else
 #include <gio/gio.h>   // g_application_quit
+#endif
 #endif
 
 #include <cstdio>
@@ -105,6 +109,8 @@ void quitApp() {
     if (const auto quit = ctx().quitApp) quit();
 #ifdef _WIN32
     else PostQuitMessage(0);
+#elif defined(__APPLE__) && defined(ST_NATIVE_MAC)
+    else mac::quitCocoaApp();
 #else
     else if (GApplication* app = g_application_get_default()) g_application_quit(app);
 #endif
@@ -486,6 +492,8 @@ void buildUpdateRow(ui::Column* c) {
 #elif defined(__ANDROID__)
         desc += asset ? tr(L"İndirilen dosya doğrulanır; ardından Android güncellemeyi onaylamanı ister.")
                       : tr(L"Bu sürümde Android paketi yok.");
+#elif defined(__APPLE__)
+        desc += tr(L"macOS'ta yeni sürümü sürüm sayfasından indirip Uygulamalar klasörüne kopyalayabilirsin.");
 #else
         desc += tr(L"Linux'ta güncellemeyi paket yöneticin, Flathub ya da sürüm sayfasındaki yeni AppImage yapar.");
 #endif
@@ -603,6 +611,10 @@ void buildAboutSection(ui::Column* c, const std::function<void()>& rebuild) {
 #elif defined(__ANDROID__)
     c->add<SettingRow>(L"ShadeTube " + toWide(version),
                        tr(L"C++ ile yazılmış yerel Android uygulaması. Katalog: MusicBrainz, Cover Art Archive, ListenBrainz ve "
+                          L"Wikimedia Commons (açık veri). Ses: YouTube (YoutubeExplode C++). Sözler: LRCLIB."));
+#elif defined(__APPLE__)
+    c->add<SettingRow>(L"ShadeTube " + toWide(version),
+                       tr(L"C++ ve AppKit ile yazılmış yerel macOS uygulaması. Katalog: MusicBrainz, Cover Art Archive, ListenBrainz ve "
                           L"Wikimedia Commons (açık veri). Ses: YouTube (YoutubeExplode C++). Sözler: LRCLIB."));
 #else
     c->add<SettingRow>(L"ShadeTube " + toWide(version),

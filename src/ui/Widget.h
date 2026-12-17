@@ -160,7 +160,9 @@ public:
 
 private:
     friend class Window;
-#ifndef _WIN32
+#ifdef ST_NATIVE_MAC
+    friend struct WindowMacAccess;
+#elif !defined(_WIN32)
     friend struct WindowGtkAccess;   // the GTK window's input handlers (Window_gtk.cpp)
 #endif
     Widget* parent_ = nullptr;

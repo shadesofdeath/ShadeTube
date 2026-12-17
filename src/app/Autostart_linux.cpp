@@ -21,7 +21,9 @@
 #include "core/Paths.h"
 #include "core/Utf.h"
 
+#if !(defined(__APPLE__) && defined(ST_NATIVE_MAC))
 #include <gio/gio.h>
+#endif
 
 #include <cstdlib>
 #include <cwctype>
@@ -169,6 +171,10 @@ std::string unquoteExec(const std::string& exec) {
 std::filesystem::path portalMarker() { return paths::appData() / "autostart-portal"; }
 
 void requestBackground(bool enable, const std::filesystem::path& exe) {
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+    (void)enable;
+    (void)exe;
+#else
     GDBusConnection* bus = g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, nullptr);
     if (!bus) return;
     GVariantBuilder opts;
@@ -194,6 +200,7 @@ void requestBackground(bool enable, const std::filesystem::path& exe) {
                            nullptr);
     g_object_unref(bus);
     ST_LOG_INFO(kTag, "Background portal: autostart {}", enable ? "on" : "off");
+#endif
 }
 
 } // namespace

@@ -631,20 +631,69 @@ void PageTabs::paint(Canvas& c) {
 // ---------------------------------------------------------------------------------------------------
 // ScrollPage
 
+namespace {
+float scrollPageTopPad(const ui::Widget* w) {
+#ifdef ST_NATIVE_MAC
+    return (!gfx::metrics::compact() && (!w || !w->window() || w->window()->nativeGlass()))
+               ? gfx::metrics::titleBarH + 20.f
+               : gfx::metrics::pageTop;
+#else
+    (void)w;
+    return gfx::metrics::pageTop;
+#endif
+}
+
+float scrollPageBottomPad(const ui::Widget* w) {
+#ifdef ST_NATIVE_MAC
+    return (!gfx::metrics::compact() && (!w || !w->window() || w->window()->nativeGlass())) ? 104.f : 48.f;
+#else
+    (void)w;
+    return 48.f;
+#endif
+}
+
+float scrollCollapseOffset(const ui::Widget* w) {
+#ifdef ST_NATIVE_MAC
+    return (!gfx::metrics::compact() && w && w->window() && w->window()->nativeGlass()) ? gfx::metrics::titleBarH : 0.f;
+#else
+    (void)w;
+    return 0.f;
+#endif
+}
+} // namespace
+
 ScrollPage::ScrollPage() {
     scroll_ = add<ui::ScrollView>();
-    col_ = scroll_->setContent<ui::Column>(gfx::metrics::sectionGap, gfx::metrics::pageX, gfx::metrics::pageTop, 48.f);
+    col_ = scroll_->setContent<ui::Column>(gfx::metrics::sectionGap, gfx::metrics::pageX, scrollPageTopPad(this),
+                                           scrollPageBottomPad(this));
+    scroll_->onScroll = [this](float) { syncTitleScrim(); };
+}
+
+bool ScrollPage::wantsTitleScrim() const {
+    return (!collapse_ || !collapse_->active()) && scroll_->scrollY() > 0.5f;
+}
+
+void ScrollPage::syncTitleScrim() {
+    const bool scrim = wantsTitleScrim();
+    if (scrim != lastScrim_) {
+        lastScrim_ = scrim;
+        if (auto* w = window()) w->invalidateForeground();
+    }
 }
 
 ui::Column* ScrollPage::resetContent(float gap) {
     if (collapse_) collapse_->detach();   // the header goes with the old content
-    col_ = scroll_->setContent<ui::Column>(gap, gfx::metrics::pageX, gfx::metrics::pageTop, 48.f);
+    col_ = scroll_->setContent<ui::Column>(gap, gfx::metrics::pageX, scrollPageTopPad(this), scrollPageBottomPad(this));
+    syncTitleScrim();
     return col_;
 }
 
 void ScrollPage::layout() {
+    scroll_->leftInset = leftInset;
+    col_->setLeftInset(leftInset);
     scroll_->setRect({0, 0, rect().w, rect().h});
-    if (collapse_) collapse_->setRect({0, 0, rect().w, collapse::kBarH + TrackTable::kHeaderH});
+    if (collapse_) collapse_->setRect({leftInset, 0, std::max(0.f, rect().w - leftInset), scrollCollapseOffset(this) + collapse::kBarH + TrackTable::kHeaderH});
+    else scroll_->topInset = scrollCollapseOffset(this);
 }
 
 void ScrollPage::enableCollapse() {
@@ -697,6 +746,7 @@ void ScrollPage::contentReady() {
         }
     }
     applyPendingScroll();
+    syncTitleScrim();
 }
 
 void ScrollPage::applyPendingScroll() {
@@ -741,7 +791,7 @@ bool ScrollPage::loadingCoverSlot(SharedCover& out) const {
     if (!col_ || col_->children().empty() || !dynamic_cast<SkeletonBlock*>(col_->children().front().get())) return false;
     // The header is the content's first row: its 232 DIP cover at the column's padding.
     const Rect cw = col_->toWindow(col_->rect());
-    out.rect = {cw.x + gfx::metrics::pageX, cw.y + gfx::metrics::pageTop, 232, 232};
+    out.rect = {cw.x + gfx::metrics::pageX, cw.y + scrollPageTopPad(this), 232, 232};
     out.radius = 2;
     out.ready = false;
     out.owner = nullptr;

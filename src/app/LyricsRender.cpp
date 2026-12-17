@@ -1,7 +1,11 @@
 #include "app/LyricsRender.h"
 
+#ifdef ST_NATIVE_MAC
+#include "app/LyricsBlur_mac.h"
+#endif
 #include "core/Utf.h"
 #include "gfx/Device.h"
+#include "gfx/Theme.h"
 
 #include <algorithm>
 #include <cmath>
@@ -225,11 +229,16 @@ void drawFill(Canvas& c, gfx::Text& text, gfx::TextShape& shape, float width, co
     }
 #else
     (void)s;
+    const bool rtl = isRtlText(text.text());
     auto brushFor = [&](size_t row) {
         const float f = row < fill.size() ? fill[row] : -1e9f;
         Ink ink{f > 0 ? sung : rest};
-        if (f <= 1e8f && f >= -1e8f) ink = {sung, true, f - feather * 0.5f, f + feather * 0.5f, sung, rest};
-        else ink.color = f > 1e8f ? sung : rest;
+        if (f <= 1e8f && f >= -1e8f) {
+            ink = rtl ? Ink{sung, true, f + feather * 0.5f, f - feather * 0.5f, sung, rest}
+                      : Ink{sung, true, f - feather * 0.5f, f + feather * 0.5f, sung, rest};
+        } else {
+            ink.color = f > 1e8f ? sung : rest;
+        }
         return ink;
     };
 #endif
@@ -267,7 +276,7 @@ float widthOf(const std::vector<gfx::HitTestMetrics>& boxes) {
 
 // `sweep` DIPs of the text's boxes (one per visual row, in reading order) -> each row's fill x.
 bool rowsFromSweep(gfx::TextLayout* layout, const std::vector<gfx::HitTestMetrics>& boxes, float sweep,
-                   std::vector<float>& fill) {
+                   std::vector<float>& fill, bool rtl) {
     fill.clear();
     const auto metrics = gfx::lineMetrics(layout);
     const size_t rows = metrics.size();
@@ -279,8 +288,13 @@ bool rowsFromSweep(gfx::TextLayout* layout, const std::vector<gfx::HitTestMetric
         size_t row = 0;
         for (; row + 1 < rows && top + metrics[row].height * 0.5f < b.top; ++row) top += metrics[row].height;
         const float cover = std::clamp(sweep - acc, 0.f, b.width);
-        if (cover >= b.width - 0.01f) fill[row] = std::max(fill[row], 1e9f);
-        else if (cover > 0) fill[row] = std::max(fill[row], b.left + cover);
+        if (cover >= b.width - 0.01f) {
+            fill[row] = 1e9f;
+        } else if (cover > 0) {
+            const float edge = rtl ? (b.left + b.width - cover) : (b.left + cover);
+            if (fill[row] < -1e8f) fill[row] = edge;
+            else if (fill[row] < 1e8f) fill[row] = rtl ? std::min(fill[row], edge) : std::max(fill[row], edge);
+        }
         acc += b.width;
     }
     return true;
@@ -314,30 +328,47 @@ int lineEnd(const lyrics::Line& line, int next) {
 }
 
 bool fillRows(gfx::TextLayout* layout, uint32_t len, std::span<const TimedRange> words, int posMs, bool steps,
-              std::vector<float>& fill) {
+              std::vector<float>& fill, bool rtl) {
     fill.clear();
     if (!layout || len == 0) return false;
     const auto boxes = rangeBoxes(layout, 0, len);
     if (boxes.empty()) return false;
-    float sweep = 0;
+    const TimedRange* curW = nullptr;
     for (const auto& w : words) {
         if (posMs < w.t0 || w.start >= len) break;
-        const uint32_t wl = std::min(w.len, len - w.start);
-        const float before = widthOf(rangeBoxes(layout, 0, w.start));
-        const float own = widthOf(rangeBoxes(layout, w.start, wl));
+        curW = &w;
+    }
+    float sweep = 0;
+    if (curW) {
+        const uint32_t wl = std::min(curW->len, len - curW->start);
+        const float before = widthOf(rangeBoxes(layout, 0, curW->start));
+        const float own = widthOf(rangeBoxes(layout, curW->start, wl));
         float frac = 1.f;
-        if (!steps && w.t1 > w.t0) frac = std::clamp(static_cast<float>(posMs - w.t0) / static_cast<float>(w.t1 - w.t0), 0.f, 1.f);
+        if (!steps && curW->t1 > curW->t0) {
+            frac = std::clamp(static_cast<float>(posMs - curW->t0) / static_cast<float>(curW->t1 - curW->t0), 0.f, 1.f);
+        }
         sweep = before + frac * own;
     }
-    return rowsFromSweep(layout, boxes, sweep, fill);
+    return rowsFromSweep(layout, boxes, sweep, fill, rtl);
 }
 
-bool sweepRows(gfx::TextLayout* layout, uint32_t len, float frac, std::vector<float>& fill) {
+bool sweepRows(gfx::TextLayout* layout, uint32_t len, float frac, std::vector<float>& fill, bool rtl) {
     fill.clear();
     if (!layout || len == 0) return false;
     const auto boxes = rangeBoxes(layout, 0, len);
     if (boxes.empty()) return false;
-    return rowsFromSweep(layout, boxes, widthOf(boxes) * std::clamp(frac, 0.f, 1.f), fill);
+    return rowsFromSweep(layout, boxes, widthOf(boxes) * std::clamp(frac, 0.f, 1.f), fill, rtl);
+}
+
+bool isRtlText(std::wstring_view text) {
+    for (wchar_t ch : text) {
+        const uint32_t c = static_cast<uint32_t>(ch);
+        if ((c >= 0x0590 && c <= 0x08FF) || (c >= 0xFB1D && c <= 0xFDFF) || (c >= 0xFE70 && c <= 0xFEFF))
+            return true;
+        if ((c >= L'A' && c <= L'Z') || (c >= L'a' && c <= L'z') || (c >= 0x00C0 && c <= 0x024F))
+            return false;
+    }
+    return false;
 }
 
 int nextWordStart(std::span<const TimedRange> words, int posMs) {
@@ -429,6 +460,96 @@ void SubLines::release(size_t i) {
     if (i >= text_.size()) return;
     text_[i].reset();
     shape_[i].reset();
+}
+
+void drawInterludeDots(Canvas& c, const gfx::Rect& slot, gfx::TextAlign align, double clockMs, float progress,
+                       const Color& activeColor, const Color& restColor, bool reducedMotion) {
+    if (slot.empty() || std::max(activeColor.a, restColor.a) <= 0.001f) return;
+    const float dotR = std::clamp(slot.h * 0.22f, 4.2f, 6.2f);
+    const float step = dotR * 3.1f;
+    float startX = slot.x + dotR;
+    if (align == gfx::TextAlign::Center) startX = slot.cx() - step;
+    else if (align == gfx::TextAlign::Trailing) startX = slot.right() - dotR - step * 2.f;
+    const float cy = slot.cy();
+    const float prog = std::clamp(progress, 0.f, 1.f);
+    for (int k = 0; k < 3; ++k) {
+        const float dotFill = std::clamp(prog * 3.f - static_cast<float>(k), 0.f, 1.f);
+        const float wave = reducedMotion
+                               ? 0.5f
+                               : 0.5f + 0.5f * std::sin(static_cast<float>(clockMs * 0.0036) - static_cast<float>(k) * 0.9f);
+        const float r = dotR * (reducedMotion ? 1.f : (0.78f + 0.34f * wave));
+        const Color base = restColor.mulAlpha(reducedMotion ? 0.55f : (0.42f + 0.38f * wave));
+        c.fillCircle({startX + step * static_cast<float>(k), cy}, r, Color::lerp(base, activeColor, dotFill));
+    }
+}
+
+float progressiveBlurSigma(int line, int active, float emphasis, float clearAmount, bool reducedMotion) {
+    if (reducedMotion || active < 0 || line == active) return 0.f;
+    const int d = std::abs(line - active);
+    const float base = d == 1 ? 0.9f : d == 2 ? 1.85f : 2.8f;
+    const float s = base * (1.f - std::clamp(emphasis * 1.4f, 0.f, 1.f)) * (1.f - std::clamp(clearAmount, 0.f, 1.f));
+    if (s < 0.35f) return 0.f;
+    return std::round(s * 2.f) * 0.5f;
+}
+
+void BlurredLines::reset(size_t count) {
+    entries_.assign(count, {});
+}
+
+void BlurredLines::release(size_t i) {
+    if (i < entries_.size()) entries_[i] = {};
+}
+
+void BlurredLines::clear() {
+    entries_.clear();
+    entries_.shrink_to_fit();
+}
+
+float BlurredLines::draw(Canvas& c, size_t i, gfx::Text& text, float width, const Point& origin, float sigmaDip,
+                         const Color& inkColor, float alpha, float drawScale, float anchorX) {
+#ifdef ST_NATIVE_MAC
+    if (i >= entries_.size() || sigmaDip < 0.35f || alpha <= 0.001f || width <= 0.f || text.empty()) return 1.f;
+    constexpr float kCacheSigma = 2.5f;
+    static double blurFrame = -1;
+    static int blurBuilds = 0;
+    if (ui::frame::now() != blurFrame) {
+        blurFrame = ui::frame::now();
+        blurBuilds = 0;
+    }
+    const float scale = c.scale();
+    const uint64_t themeGen = gfx::Theme::get().generation();
+    auto& e = entries_[i];
+    const bool valid = e.bmp && std::abs(e.width - width) < 0.5f &&
+                       std::abs(e.scale - scale) < 0.01f && e.themeGen == themeGen;
+    if (!valid) {
+        if (blurBuilds >= 4) {
+            ui::frame::requestNext();
+            return 1.f;
+        }
+        gfx::TextLayout* layout = text.layout(width);
+        if (!layout) return 1.f;
+        mac::BlurredLine bl;
+        if (!mac::renderBlurredLine(layout, width, kCacheSigma, scale, inkColor, bl)) return 1.f;
+        ++blurBuilds;
+        e.bmp = std::move(bl.bmp);
+        e.pad = bl.padDip;
+        e.dipW = bl.dipW;
+        e.dipH = bl.dipH;
+        e.sigma = kCacheSigma;
+        e.width = width;
+        e.scale = scale;
+        e.themeGen = themeGen;
+    }
+    const float mix = std::clamp(sigmaDip / kCacheSigma, 0.f, 1.f);
+    const float ox = origin.x + anchorX * (1.f - drawScale) - e.pad * drawScale;
+    const float oy = origin.y - e.pad * drawScale;
+    c.drawBitmap(e.bmp.Get(), {ox, oy, e.dipW * drawScale, e.dipH * drawScale}, alpha * mix, gfx::Interp::Linear);
+    return 1.f - mix;
+#else
+    (void)c, (void)i, (void)text, (void)width, (void)origin, (void)sigmaDip, (void)inkColor, (void)alpha,
+        (void)drawScale, (void)anchorX;
+    return 1.f;
+#endif
 }
 
 float snap(const Canvas& c, float v) {

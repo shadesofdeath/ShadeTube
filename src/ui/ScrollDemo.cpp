@@ -14,12 +14,13 @@
 //   touch   a precision-touchpad swipe down (small deltas every 8 ms + Windows-style inertia), then one up
 //   keys    PageDown, PageDown, End, Home, Down x 8 (key repeat)
 //   end     80 fast notches down (into the end), then 80 up (into the top)
+#include "core/Dispatcher.h"
 #include "core/Log.h"
 #include "core/Utf.h"
 #include "ui/Layout.h"
 #include "ui/Window.h"
 
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(ST_NATIVE_MAC)
 #include <glib.h>
 #endif
 
@@ -187,6 +188,41 @@ void play(HWND hwnd, LPARAM screenLp, std::vector<Event> events) {
     }
     if (timer) CloseHandle(timer);
 }
+#elif defined(ST_NATIVE_MAC)
+struct Player {
+    Window* window;
+    Point at;
+    std::vector<Event> events;
+    size_t next = 0;
+    double start = 0;
+};
+
+void playDue(Player* p) {
+    const auto& all = Window::all();
+    if (std::find(all.begin(), all.end(), p->window) == all.end()) {   // the window went away
+        delete p;
+        return;
+    }
+    const double elapsed = frame::realNow() - p->start;
+    while (p->next < p->events.size() && p->events[p->next].at <= elapsed + 0.5) {
+        const Event& e = p->events[p->next++];
+        if (e.kind == Event::Wheel) {
+            p->window->simulateWheel(p->at, static_cast<float>(e.value) / kNotch);
+        } else if (e.kind == Event::KeyDown) {
+            KeyEvent k;
+            k.vk = static_cast<UINT>(e.value);
+            k.repeat = e.repeat;
+            p->window->simulateKey(k);
+        }
+    }
+    if (p->next >= p->events.size()) {
+        delete p;
+        return;
+    }
+    const double wait = p->events[p->next].at - (frame::realNow() - p->start);
+    const auto delayMs = static_cast<int64_t>(std::max(0.0, std::floor(wait)));
+    Dispatcher::postDelayed(std::chrono::milliseconds(delayMs), [p]() { playDue(p); });
+}
 #else
 // Delivers the events at their times on the UI thread: a GLib timeout to the next one (ms accuracy; an event due while
 // a frame is being drawn waits for it, as a device's would in GTK's queue).
@@ -286,6 +322,11 @@ void startScript() {
         KillTimer(nullptr, id2);
         logSummary();
     });
+#elif defined(ST_NATIVE_MAC)
+    auto* p = new Player{&win, at, std::move(ev)};
+    p->start = frame::realNow();
+    Dispatcher::post([p]() { playDue(p); });
+    Dispatcher::postDelayed(std::chrono::milliseconds(static_cast<int64_t>(t + 1500)), []() { logSummary(); });
 #else
     auto* p = new Player{&win, at, std::move(ev)};
     p->start = frame::realNow();
@@ -317,6 +358,8 @@ void startScrollDemo(Window& w) {
         KillTimer(nullptr, id);
         startScript();
     });
+#elif defined(ST_NATIVE_MAC)
+    Dispatcher::postDelayed(std::chrono::milliseconds(2500), []() { startScript(); });
 #else
     g_timeout_add(2500, [](gpointer) -> gboolean {
         startScript();
