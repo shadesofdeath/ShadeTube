@@ -21,7 +21,11 @@
 
 #include <ifaddrs.h>
 #include <net/if.h>
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+#include <Security/SecRandom.h>
+#else
 #include <openssl/rand.h>
+#endif
 #endif
 
 #include <algorithm>
@@ -219,6 +223,8 @@ std::string randomToken() {
     uint8_t b[16] = {};
 #ifdef _WIN32
     BCryptGenRandom(nullptr, b, sizeof b, BCRYPT_USE_SYSTEM_PREFERRED_RNG);
+#elif defined(__APPLE__) && defined(ST_NATIVE_MAC)
+    (void)SecRandomCopyBytes(kSecRandomDefault, sizeof b, b);
 #else
     RAND_bytes(b, sizeof b);
 #endif

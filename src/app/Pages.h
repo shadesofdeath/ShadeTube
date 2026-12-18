@@ -20,6 +20,7 @@ public:
     void paint(Canvas& c) override;
     float scrollOffset() const override;
     void restoreScroll(float y) override;
+    bool wantsTitleScrim() const override;
 
 protected:
     // A page whose header collapses into a compact bar as it scrolls (app/CollapsingHeader): call once in the
@@ -52,7 +53,9 @@ protected:
 
 private:
     void applyPendingScroll();
+    void syncTitleScrim();
     bool devScrolled_ = false;   // SHADETUBE_HEADER_SCROLL applied (dev)
+    bool lastScrim_ = false;
 };
 
 std::unique_ptr<Page> createPage(const Route& route);

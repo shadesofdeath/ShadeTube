@@ -22,6 +22,9 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#elif defined(ST_NATIVE_MAC)
+#include <Network/Network.h>
+#include <dispatch/dispatch.h>
 #else
 #include <gio/gio.h>
 #endif
@@ -193,6 +196,9 @@ struct ImageCache::Impl {
 #ifdef _WIN32
     UINT_PTR retryTimer = 0;   // repaints when the earliest failure that may pass is due
     HANDLE connectivity = nullptr;   // NotifyNetworkConnectivityHintChange
+#elif defined(ST_NATIVE_MAC)
+    uint64_t retryTimer = 0;
+    nw_path_monitor_t monitor = nullptr;
 #else
     unsigned retryTimer = 0;   // GLib source id
     gulong connectivity = 0;   // GNetworkMonitor::network-changed
@@ -249,6 +255,34 @@ struct ImageCache::Impl {
         if (auto notify = lib ? reinterpret_cast<Notify>(GetProcAddress(lib, "NotifyNetworkConnectivityHintChange")) : nullptr)
             if (notify(&Impl::connectivityChanged, this, TRUE, &connectivity) != NO_ERROR) connectivity = nullptr;
     }
+#elif defined(ST_NATIVE_MAC)
+    ~Impl() {
+        if (retryTimer) {
+            Dispatcher::cancelDelayed(retryTimer);
+            retryTimer = 0;
+        }
+        if (monitor) {
+            nw_path_monitor_cancel(monitor);
+#if !__has_feature(objc_arc)
+            nw_release(monitor);
+#endif
+            monitor = nullptr;
+        }
+    }
+    void watchConnectivity() {
+        monitor = nw_path_monitor_create();
+        if (!monitor) return;
+        nw_path_monitor_set_queue(monitor, dispatch_get_main_queue());
+        nw_path_monitor_set_update_handler(monitor, ^(nw_path_t path) {
+            const int level = nw_path_get_status(path) == nw_path_status_satisfied ? 3 : 1;
+            const int before = connectivityLevel.exchange(level);
+            if (level == 3 && before != 3 && before != -1) {
+                ST_LOG_INFO("images", "connection back: failed covers are tried again");
+                Dispatcher::post([] { ImageCache::get().retryFailed(); });
+            }
+        });
+        nw_path_monitor_start(monitor);
+    }
 #else
     // The connection coming back: GIO's network monitor (NetworkManager / netlink) on the main context.
     static void networkChanged(GNetworkMonitor* monitor, gboolean available, gpointer context) {
@@ -291,6 +325,18 @@ struct ImageCache::Impl {
         if (retryTimer && retryTimerAt <= at) return;
         if (retryTimer) KillTimer(nullptr, retryTimer);
         retryTimer = SetTimer(nullptr, 0, static_cast<UINT>(std::min<uint64_t>(delay + 50, 0x7FFFFFFF)), &Impl::retryTick);
+        retryTimerAt = at;
+    }
+#elif defined(ST_NATIVE_MAC)
+    void wakeIn(uint64_t delay) {
+        const uint64_t at = tickMs() + delay;
+        if (retryTimer && retryTimerAt <= at) return;
+        if (retryTimer) Dispatcher::cancelDelayed(retryTimer);
+        const auto ms = static_cast<int64_t>(std::min<uint64_t>(delay + 50, 0x7FFFFFFF));
+        retryTimer = Dispatcher::postDelayed(std::chrono::milliseconds(ms), [] {
+            ImageCache::get().impl().retryTimer = 0;
+            if (auto& cb = ImageCache::get().onLoaded) cb();
+        });
         retryTimerAt = at;
     }
 #else
@@ -406,6 +452,9 @@ struct ImageCache::Impl {
                     }
                     e.bitmap = createBitmap(decoded->pixels.data(), static_cast<int>(decoded->width),
                                             static_cast<int>(decoded->height), static_cast<int>(decoded->stride));
+#ifdef ST_NATIVE_MAC
+                    if (e.bitmap && decoded->opaque) e.bitmap->setOpaque(true);
+#endif
                     if (!e.bitmap) {
                         fail(e, false);
                         finishAccent(url, decoded->accent, true);

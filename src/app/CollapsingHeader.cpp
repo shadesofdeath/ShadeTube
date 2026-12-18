@@ -25,6 +25,15 @@ void showIf(ui::Widget* w, bool on) {
     if (w->visible() != on) w->setVisible(on);
 }
 
+float titleBarOffset(const ui::Widget* w) {
+#ifdef ST_NATIVE_MAC
+    return (!gfx::metrics::compact() && w && w->window() && w->window()->nativeGlass()) ? gfx::metrics::titleBarH : 0.f;
+#else
+    (void)w;
+    return 0.f;
+#endif
+}
+
 } // namespace
 
 // ---------------------------------------------------------------------------------------------------
@@ -142,12 +151,26 @@ void HeroHeader::paint(Canvas& c) {
     }
     const auto& f = bar_->frame();
     const float y0 = bar_->pageToLocalY(*this, f.maskTop), y1 = bar_->pageToLocalY(*this, f.maskBottom);
-    if (y0 >= r.bottom() + 8) return;   // all of it is under the bar
-    const bool fade = y1 > r.y - 8;
-    if (fade) c.pushFade({r.x - 8, r.y - 8, r.w + 16, r.h + 16}, {0, y0}, {0, y1}, 0.f, 1.f);
-    paintContent(c);
-    paintChildren(c);
-    if (fade) c.popLayer();
+    const float boxTop = r.y - 8, boxBot = r.bottom() + 8;
+    if (y0 >= boxBot) return;   // all of it is under the bar
+    if (y1 <= boxTop) {
+        paintContent(c);
+        paintChildren(c);
+        return;
+    }
+    const float fadeTop = std::max(boxTop, y0), fadeBot = std::min(boxBot, y1);
+    if (fadeBot > fadeTop) {
+        c.pushFade({r.x - 8, fadeTop, r.w + 16, fadeBot - fadeTop}, {0, y0}, {0, y1}, 0.f, 1.f);
+        paintContent(c);
+        paintChildren(c);
+        c.popLayer();
+    }
+    if (boxBot > fadeBot) {
+        c.pushClip({r.x - 8, fadeBot, r.w + 16, boxBot - fadeBot});
+        paintContent(c);
+        paintChildren(c);
+        c.popClip();
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -166,9 +189,15 @@ void HeaderCover::paint(Canvas& c) {
     const Rect slot = h->coverSlot();
     if (slot.empty()) {   // the artist's avatar, fading in with the bar
         if (f.avatar <= 0.01f) return;
-        c.pushOpacity(f.avatar);
-        h->drawAvatar(c, r);
-        c.popLayer();
+        if (f.avatar < 0.999f) {
+            c.pushClip({r.x - 2, r.y - 2, r.w + 4, r.h + 4});
+            c.pushOpacity(f.avatar);
+            h->drawAvatar(c, r);
+            c.popLayer();
+            c.popClip();
+        } else {
+            h->drawAvatar(c, r);
+        }
         return;
     }
     // Page transition: 0 while a cover flies here / from here (the flight draws it), rising as it lands.
@@ -247,7 +276,7 @@ void CollapseBar::attach(HeroHeader* header, ui::Widget* dock, TrackTable* colum
     showIf(cover_, false);
     showIf(play_, false);
     showIf(shuffle_, false);
-    if (scroll_) scroll_->topInset = 0;
+    if (scroll_) scroll_->topInset = titleBarOffset(this);
     invalidate();
 }
 
@@ -267,35 +296,42 @@ void CollapseBar::update() {
     }
     const float s = scroll_->scrollY();   // this frame's offset (the smooth-scroll engine advances to the frame time)
     const Rect page = pageRect();
-    const Rect origin = toWindow({0, 0, 0, 0});   // the page's content origin, window DIPs
-    // A widget's rect in page coordinates at scroll offset 0.
+    const Rect origin = toWindow({rect().x, rect().y, 0, 0});   // this bar's origin in window DIPs
+    // A widget's rect in bar coordinates at scroll offset 0.
     auto atRest = [&](const ui::Widget& w) {
         const Rect win = w.toWindow(w.rect());
         return Rect{win.x - origin.x, win.y - origin.y + s, win.w, win.h};
     };
     const Rect hr = atRest(*header_);
+    const float barOffset = titleBarOffset(this);
     collapse::Spec sp;
-    sp.width = page.w;
+    sp.width = rect().w > 0 ? rect().w : page.w;
     sp.left = hr.x;
     const Rect slot = header_->coverSlot();
-    if (!slot.empty()) sp.cover = slot.offset(hr.x, hr.y);
-    sp.title = header_->titleBox().offset(hr.x, hr.y);
+    if (!slot.empty()) sp.cover = slot.offset(hr.x, hr.y - barOffset);
+    sp.title = header_->titleBox().offset(hr.x, hr.y - barOffset);
     sp.titleScale = std::min(1.f, type::title.size / std::max(1.f, header_->titleSize()));
-    sp.contentTop = hr.y + header_->contentTop();
-    sp.dockY = dock_ ? atRest(*dock_).y : hr.bottom() + 28;
+    sp.contentTop = hr.y + header_->contentTop() - barOffset;
+    sp.dockY = (dock_ ? atRest(*dock_).y : hr.bottom() + 28) - barOffset;
     sp.columnHeaderH = columns_ && columns_->headerHeight() > 0 ? TrackTable::kHeaderH : 0.f;
-    sp.backdropH = header_->backdropHeight();
+    sp.backdropH = std::max(0.f, header_->backdropHeight() - barOffset);
     spec_ = sp;
     frame_ = collapse::compute(sp, s);
+    frame_.cover.y += barOffset;
+    frame_.titleAnchor.y += barOffset;
+    frame_.maskTop += barOffset;
+    frame_.maskBottom += barOffset;
+    frame_.barBottom += barOffset;
+    frame_.backdropBottom += barOffset;
     valid_ = true;
-    scroll_->topInset = frame_.inset;
+    scroll_->topInset = barOffset + frame_.inset;
 
     // The cover (or the artist's avatar slot).
     cover_->setRect(frame_.cover);
     showIf(cover_, !slot.empty() || frame_.avatar > 0.01f);
     // Play / shuffle at the bar's right end; Tab stops and clickable once they are more than half in.
-    const Rect playR{hr.right() - kBarCover, kBarCoverY, kBarCover, kBarCover};
-    const Rect shuffleR{playR.x - 12 - kBarCover, kBarCoverY, kBarCover, kBarCover};
+    const Rect playR{hr.right() - kBarCover, barOffset + kBarCoverY, kBarCover, kBarCover};
+    const Rect shuffleR{playR.x - 12 - kBarCover, barOffset + kBarCoverY, kBarCover, kBarCover};
     play_->setRect(playR);
     shuffle_->setRect(shuffleR);
     const bool hasShuffle = header_->shuffle_ && header_->shuffle_->visible();
@@ -323,7 +359,17 @@ bool CollapseBar::coverSlot(SharedCover& out) {
 void CollapseBar::paintBackdrop(Canvas& c) {
     update();
     if (!valid_) return;
-    header_->paintBackdrop(c, pageRect(), frame_);
+    const Rect page = pageRect();
+    if (frame_.docked && frame_.barBottom > 0.f) {
+        const float cutY = page.y + frame_.barBottom;
+        const float remH = std::max(0.f, page.bottom() - cutY);
+        if (remH <= 0.f) return;
+        c.pushClip({page.x, cutY, page.w, remH});
+        header_->paintBackdrop(c, page, frame_);
+        c.popClip();
+        return;
+    }
+    header_->paintBackdrop(c, page, frame_);
 }
 
 void CollapseBar::paintTitle(Canvas& c) {
@@ -353,16 +399,17 @@ void CollapseBar::paintTitle(Canvas& c) {
         bigA = 1.f - collapse::smoothstep(mix * 2.f);
         compactA = collapse::smoothstep(mix * 2.f - 1.f);
     }
+    const float bx = rect().x, by = rect().y;   // spec_ / frame_ are in the bar's own space
     c.pushTransform(gfx::Matrix::Translation(-tb.x, -cy) * gfx::Matrix::Scale(k, k) *
-                    gfx::Matrix::Translation(a.x, a.y));
+                    gfx::Matrix::Translation(a.x + bx, a.y + by));
     if (compactA > 0.001f) c.text(compact, {tb.x, cy - sz.h * 0.5f, w, sz.h}, fg.mulAlpha(compactA));
     if (bigA > 0.001f) c.text(big, tb, fg.mulAlpha(bigA));
     c.popTransform();
     if (bigA >= compactA) {
         const float inkW = std::min(tb.w, std::ceil(big.measure(tb.w).w));
-        titleHit_ = {a.x, a.y - tb.h * k * 0.5f, inkW * k, tb.h * k};
+        titleHit_ = {a.x + bx, a.y + by - tb.h * k * 0.5f, inkW * k, tb.h * k};
     } else {
-        titleHit_ = {a.x, a.y - sz.h * k * 0.5f, std::min(w, std::ceil(sz.w)) * k, sz.h * k};
+        titleHit_ = {a.x + bx, a.y + by - sz.h * k * 0.5f, std::min(w, std::ceil(sz.w)) * k, sz.h * k};
     }
 }
 
@@ -370,6 +417,7 @@ void CollapseBar::paint(Canvas& c) {
     if (!valid_ || !header_) return;
     const auto& f = frame_;
     const Rect page = pageRect();
+    const float barOffset = titleBarOffset(this);
     if (f.docked) {
         // The list scrolls under the bar: its surface (replacing the pixels under Mica) with the backdrop's tint.
         const Rect bar{page.x, page.y, page.w, f.barBottom};
@@ -378,9 +426,9 @@ void CollapseBar::paint(Canvas& c) {
         header_->paintBarTint(c, page, f);
         c.popClip();
         if (columns_ && spec_.columnHeaderH > 0)
-            columns_->paintHeader(c, {page.x + spec_.left, page.y + kBarH, page.w - spec_.left * 2, TrackTable::kHeaderH});
+            columns_->paintHeader(c, {rect().x + spec_.left, page.y + barOffset + kBarH, std::max(0.f, rect().w - spec_.left * 2), TrackTable::kHeaderH});
         else if (f.hairline > 0.001f)
-            c.hline(page.x, page.right(), page.y + kBarH - 1, colors().hairDefault.mulAlpha(f.hairline));
+            c.hline(page.x, page.right(), page.y + barOffset + kBarH - 1, colors().hairDefault.mulAlpha(f.hairline));
     }
     const Rect r = rect();
     c.pushTransform(gfx::Matrix::Translation(r.x, r.y));
@@ -389,10 +437,25 @@ void CollapseBar::paint(Canvas& c) {
     paintTitle(c);
     if (f.buttons > 0.01f && header_->play_) {
         c.pushTransform(gfx::Matrix::Translation(r.x, r.y));
-        c.pushOpacity(f.buttons);
-        if (header_->shuffle_ && header_->shuffle_->visible()) shuffle_->paint(c);
-        play_->paint(c);
-        c.popLayer();
+        const bool hasShuffle = header_->shuffle_ && header_->shuffle_->visible();
+        if (f.buttons < 0.999f) {
+            Rect btnClip = play_->rect();
+            if (hasShuffle) {
+                const Rect sr = shuffle_->rect();
+                const float x0 = std::min(btnClip.x, sr.x), y0 = std::min(btnClip.y, sr.y);
+                const float x1 = std::max(btnClip.right(), sr.right()), y1 = std::max(btnClip.bottom(), sr.bottom());
+                btnClip = {x0, y0, x1 - x0, y1 - y0};
+            }
+            c.pushClip({btnClip.x - 2, btnClip.y - 2, btnClip.w + 4, btnClip.h + 4});
+            c.pushOpacity(f.buttons);
+            if (hasShuffle) shuffle_->paint(c);
+            play_->paint(c);
+            c.popLayer();
+            c.popClip();
+        } else {
+            if (hasShuffle) shuffle_->paint(c);
+            play_->paint(c);
+        }
         c.popTransform();
     }
 }
@@ -450,8 +513,9 @@ LPCWSTR CollapseBar::cursor() const { return titleHover_ || (columns_ && columns
 
 bool CollapseBar::inColumns(gfx::Point p) const {
     if (!columns_ || !valid_ || !frame_.docked || spec_.columnHeaderH <= 0) return false;
+    const float barOffset = titleBarOffset(this);
     const float y = p.y - pageRect().y;
-    return y >= kBarH && y < kBarH + TrackTable::kHeaderH;
+    return y >= barOffset + kBarH && y < barOffset + kBarH + TrackTable::kHeaderH;
 }
 
 HeaderCover* findHeaderCover(ui::Widget* page) {

@@ -42,8 +42,11 @@
 #else
 #include "app/WinCompat_linux.h"
 #include "ui/FileDialog.h"
-
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+#include "app/MacHelpers.h"
+#else
 #include <glib.h>   // g_get_user_special_dir
+#endif
 #endif
 
 #include <algorithm>
@@ -818,8 +821,13 @@ std::vector<std::filesystem::path> pickFiles(const std::wstring& title, const st
     }
     o.filters = {std::move(kindFilter), {tr(L"Tüm dosyalar"), {L"*"}}};
     static bool first = true;
-    if (first)
+    if (first) {
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+        if (const std::wstring downloads = mac::userSpecialDir(mac::SpecialDir::Downloads); !downloads.empty()) o.folder = downloads;
+#else
         if (const char* downloads = g_get_user_special_dir(G_USER_DIRECTORY_DOWNLOAD)) o.folder = downloads;
+#endif
+    }
     files = ui::filedialog::open(ctx().window, o, true);
     if (!files.empty()) first = false;
     return files;

@@ -3313,5 +3313,7 @@
   "Ayarlar, kitaplık, indirilen şarkılar ve önbellek de silindi.": "As configurações, a biblioteca, as músicas baixadas e o cache também foram removidos.",
   "Arama, albümler ve sanatçıların kaynağı": "Fonte da busca, dos álbuns e dos artistas",
   "Spotify girişi artık yok.": "O login com o Spotify não existe mais.",
-  "Beğendiğin şarkıları ve çalma listelerini kitaplığında topla: hepsi bu cihazda kalır.": "Reúna suas músicas curtidas e playlists na sua biblioteca: tudo fica neste aparelho."
+  "Beğendiğin şarkıları ve çalma listelerini kitaplığında topla: hepsi bu cihazda kalır.": "Reúna suas músicas curtidas e playlists na sua biblioteca: tudo fica neste aparelho.",
+  "C++ ve AppKit ile yazılmış yerel macOS uygulaması. Katalog: MusicBrainz, Cover Art Archive, ListenBrainz ve Wikimedia Commons (açık veri). Ses: YouTube (YoutubeExplode C++). Sözler: LRCLIB.": "Aplicativo nativo para macOS escrito em C++ e AppKit. Catálogo: MusicBrainz, Cover Art Archive, ListenBrainz e Wikimedia Commons (dados abertos). Áudio: YouTube (YoutubeExplode C++). Letras: LRCLIB.",
+  "macOS'ta yeni sürümü sürüm sayfasından indirip Uygulamalar klasörüne kopyalayabilirsin.": "No macOS, baixe a nova versão na página de lançamentos e copie-a para a pasta Aplicativos."
 }

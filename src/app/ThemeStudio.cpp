@@ -27,8 +27,11 @@
 #else
 #include "app/WinCompat_linux.h"
 #include "ui/FileDialog.h"
-
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+#include "app/MacHelpers.h"
+#else
 #include <glib.h>   // g_get_user_special_dir
+#endif
 #endif
 
 #include <cctype>
@@ -483,7 +486,11 @@ void exportTheme(const std::string& id) {
         o.fileName = safeFileName(toWide(copy.name));
         o.filters = {{tr(L"ShadeTube teması (JSON)"), {L"*.json"}}};
         o.defaultExtension = L"json";
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+        if (const std::wstring docs = mac::userSpecialDir(mac::SpecialDir::Documents); !docs.empty()) o.folder = docs;
+#else
         if (const char* docs = g_get_user_special_dir(G_USER_DIRECTORY_DOCUMENTS)) o.folder = docs;
+#endif
         const std::filesystem::path file = ui::filedialog::save(ctx().window, o);
         if (file.empty()) return;
 #else

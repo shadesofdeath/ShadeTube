@@ -17,6 +17,11 @@ public:
         hitTestVisible = false;
     }
     void setPadding(float x, float top, float bottom) { padX_ = x; padTop_ = top; padBottom_ = bottom; requestLayout(); }
+    void setLeftInset(float left) {
+        if (padLeftExtra_ == left) return;
+        padLeftExtra_ = left;
+        requestLayout();
+    }
     void setGap(float g) { gap_ = g; requestLayout(); }
     // Extra space before a particular child.
     void setSpacingBefore(Widget* child, float space);
@@ -24,7 +29,7 @@ public:
     float preferredHeight(float width) override;
 
 private:
-    float gap_, padX_, padTop_, padBottom_;
+    float gap_, padX_, padTop_, padBottom_, padLeftExtra_ = 0;
     std::vector<std::pair<Widget*, float>> spacing_;
     float spaceBefore(Widget* w) const;
 };
@@ -108,6 +113,7 @@ public:
     // Content height changed (e.g. more rows loaded): re-measure without resetting the offset.
     void contentChanged() { requestLayout(); }
     float topInset = 0;     // area covered by a sticky header (scrollbar starts below it)
+    float leftInset = 0;    // area covered by a translucent sidebar on the left (content bleeds under it)
     bool barAlways = false; // the scrollbar stays visible at rest (a short list in a dialog: shows there is more)
     float notchDip = 120;   // one wheel notch at Windows' default 3 lines (a line: notchDip / 3)
 

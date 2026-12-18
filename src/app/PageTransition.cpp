@@ -210,12 +210,32 @@ SharedCover likedCover(const ui::Widget& owner, const Rect& local, float radius)
 // ---------------------------------------------------------------------------------------------------
 // PageTransition
 
+#ifdef ST_NATIVE_MAC
+namespace {
+
+struct OutSnapshot {
+    const ui::Widget* owner = nullptr;
+    gfx::BitmapPtr bmp;
+    float w = 0, h = 0, scale = 0;
+};
+OutSnapshot g_outSnap;
+
+void clearOutSnap(const ui::Widget* owner) {
+    if (!owner || g_outSnap.owner == owner) g_outSnap = {};
+}
+
+} // namespace
+#endif
+
 PageTransition::PageTransition() {
     g_current = this;
     scheduleNavDemo();
 }
 
 PageTransition::~PageTransition() {
+#ifdef ST_NATIVE_MAC
+    clearOutSnap(out_.get());
+#endif
     if (g_current == this) g_current = nullptr;
 }
 
@@ -233,6 +253,9 @@ bool PageTransition::coverIncoming() const {
 
 void PageTransition::dropOutgoing(ui::Widget& host) {
     if (!out_) return;
+#ifdef ST_NATIVE_MAC
+    clearOutSnap(out_.get());
+#endif
     // Destroyed before the next frame (the page may still be inside an event of its own, e.g. the click that left it).
     if (auto* w = host.window()) w->deferDelete(std::move(out_));
     else out_.reset();
@@ -361,7 +384,32 @@ void PageTransition::paint(gfx::Canvas& c, ui::Widget& host, Page* incoming) {
         c.pushClip(hr);
         if (out_) {
             const ui::PageLayer l = motion_.outgoing(now);
+#ifdef ST_NATIVE_MAC
+            const float alpha = l.alpha * outAlpha_;
+            if (alpha > 0.004f) {
+                if (g_outSnap.owner != out_.get() || std::abs(g_outSnap.w - hr.w) > 0.5f ||
+                    std::abs(g_outSnap.h - hr.h) > 0.5f || std::abs(g_outSnap.scale - s) > 0.01f) {
+                    const int pw = std::max(1, static_cast<int>(std::lround(hr.w * s)));
+                    const int ph = std::max(1, static_cast<int>(std::lround(hr.h * s)));
+                    gfx::Offscreen off(pw, ph, s);
+                    if (gfx::Canvas* oc = off.begin()) {
+                        out_->paint(*oc);
+                        if (off.end()) {
+                            g_outSnap = {out_.get(), off.bitmap(), hr.w, hr.h, s};
+                        }
+                    }
+                }
+                if (g_outSnap.owner == out_.get() && g_outSnap.bmp) {
+                    const float dx = std::round(l.dx * s) / s;
+                    const float dy = std::round(l.dy * s) / s;
+                    c.drawBitmap(g_outSnap.bmp.Get(), {hr.x + dx, hr.y + dy, hr.w, hr.h}, alpha, gfx::Interp::Nearest);
+                } else {
+                    paintPage(*out_, l, alpha);
+                }
+            }
+#else
             paintPage(*out_, l, l.alpha * outAlpha_);
+#endif
         }
         if (incoming) {
             const ui::PageLayer l = motion_.incoming(now);
@@ -370,7 +418,15 @@ void PageTransition::paint(gfx::Canvas& c, ui::Widget& host, Page* incoming) {
                 host.paintChildren(c);
                 c.pushClip(hr);
             } else {
+#ifdef ST_NATIVE_MAC
+                if (l.alpha > 0.004f) {
+                    c.pushTransform(gfx::Matrix::Translation(hr.x + std::round(l.dx * s) / s, hr.y + std::round(l.dy * s) / s));
+                    incoming->paint(c);
+                    c.popTransform();
+                }
+#else
                 paintPage(*incoming, l, l.alpha);
+#endif
             }
         }
         c.popClip();

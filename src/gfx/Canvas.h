@@ -16,7 +16,9 @@
 #include <utility>
 #include <vector>
 
-#ifndef _WIN32
+#ifdef ST_NATIVE_MAC
+typedef struct CGContext* CGContextRef;
+#elif !defined(_WIN32)
 typedef struct _cairo cairo_t;
 #endif
 #ifdef ST_SKIA
@@ -74,6 +76,9 @@ public:
     // The canvas' shared solid brush set to `c` (valid until the next call that sets a color): for drawing straight on
     // dc() (gfx::TextShape).
     ID2D1SolidColorBrush* solid(const Color& c) { return brush(c); }
+#elif defined(ST_NATIVE_MAC)
+    Canvas(CGContextRef cg, float scale, Size size);
+    CGContextRef cg() const { return cg_; }
 #elif defined(ST_SKIA)
     // `canvas` draws in pixels; the canvas applies `scale` (pixels per DIP) itself. `size` = the target's size in DIPs.
     Canvas(SkCanvas* canvas, float scale, Size size);
@@ -212,7 +217,13 @@ private:
 #else
     void applyMatrix();
     void popLayerNow();
-#ifdef ST_SKIA
+#ifdef ST_NATIVE_MAC
+    void setSource(const Color& c);
+    void drawLayout(TextLayout* layout, float x, float y, bool snapLines = false);
+    CGContextRef cg_;
+    float baseCTM_[6]{};
+    std::vector<Matrix> clipMatrices_;
+#elif defined(ST_SKIA)
     // `paint` colors the glyphs (a run with a color of its own keeps the paint's shader, if any, and alpha).
     void drawLayout(TextLayout* layout, float x, float y, bool snapLines, const SkPaint& paint);
     SkCanvas* sk_;
@@ -230,9 +241,15 @@ private:
         Point from, to;
         float opacityFrom, opacityTo;
         Matrix at;                     // the transform the layer was pushed under (its fade points' space)
+#ifdef ST_NATIVE_MAC
+        CGContextRef prevCg = nullptr;
+        float prevBaseCTM[6]{};
+        int offX = 0, offY = 0, offW = 0, offH = 0;
+        std::unique_ptr<std::vector<uint8_t>> offBuf;
+#endif
     };
     std::vector<Layer> layers_;
-    std::vector<uint8_t> saves_;       // cairo's save stack in push order: 0 an axis clip, 1 a layer
+    std::vector<uint8_t> saves_;       // cairo/CG save stack in push order: 0 an axis clip, 1 a layer
 #endif
     float scale_;
     struct ClipEntry {

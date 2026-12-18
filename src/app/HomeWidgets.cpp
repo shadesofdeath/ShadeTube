@@ -547,6 +547,7 @@ public:
     }
     float cardW = kMinCard;
     float viewW = 0;   // the page's content width
+    float leftBleed = Shelf::kBleed;
 
     float contentW() const {
         int n = 0;
@@ -559,7 +560,7 @@ public:
 
     void layout() override {
         const Rect r = rect();
-        float x = Shelf::kBleed;
+        float x = leftBleed;
         const float h = std::max(0.f, r.h - Shelf::kPadTop - Shelf::kPadBottom);
         for (auto& ch : children()) {
             if (!ch->visible()) continue;
@@ -587,9 +588,9 @@ public:
     void revealRect(const Rect& r) override {
         if (maxScroll() <= 0) return;
         const float t = offset_.target();
-        const float left = t + Shelf::kBleed, right = left + viewW;
+        const float left = t + leftBleed, right = left + viewW;
         if (r.x >= left - 0.5f && r.right() <= right + 0.5f) return;
-        glideTo(r.x < left ? r.x - Shelf::kBleed : r.right() - Shelf::kBleed - viewW);
+        glideTo(r.x < left ? r.x - leftBleed : r.right() - leftBleed - viewW);
     }
 
     // Sideways input only: a horizontal wheel / touchpad swipe, or Shift + wheel. Plain wheel scrolls the page.
@@ -613,18 +614,36 @@ public:
         wasMoving_ = moving;
         const Rect r = rect();
         const float m = maxScroll();
-        // Fade out into the gutters where there is more (only the gutter: cards inside the page stay whole).
-        int layers = 0;
-        if (x > 0.5f) {
-            c.pushFade(r, {r.x + 2, 0}, {r.x + Shelf::kBleed, 0}, 0.f, 1.f);
-            ++layers;
+        // Fade out only the narrow edge gutters into offscreen layers so interior cards paint directly without full-shelf buffers.
+        const bool leftFade = x > 0.5f;
+        const bool rightFade = x < m - 0.5f;
+        if (!leftFade && !rightFade) {
+            paintChildren(c);
+            return;
         }
-        if (x < m - 0.5f) {
-            c.pushFade(r, {r.right() - 2, 0}, {r.right() - Shelf::kBleed, 0}, 0.f, 1.f);
-            ++layers;
+        const float midL = leftFade ? std::min(r.right(), std::round(r.x + Shelf::kBleed)) : r.x;
+        const float midR = rightFade ? std::max(midL, std::round(r.right() - Shelf::kBleed)) : r.right();
+        if (midR > midL) {
+            c.pushClip({midL, r.y, midR - midL, r.h});
+            paintChildren(c);
+            c.popClip();
         }
-        paintChildren(c);
-        while (layers-- > 0) c.popLayer();
+        if (leftFade && midL > r.x) {
+            const Rect strip{r.x, r.y, midL - r.x, r.h};
+            c.pushClip(strip);
+            c.pushFade(strip, {r.x + 2, 0}, {midL, 0}, 0.f, 1.f);
+            paintChildren(c);
+            c.popLayer();
+            c.popClip();
+        }
+        if (rightFade && r.right() > midR) {
+            const Rect strip{midR, r.y, r.right() - midR, r.h};
+            c.pushClip(strip);
+            c.pushFade(strip, {r.right() - 2, 0}, {midR, 0}, 0.f, 1.f);
+            paintChildren(c);
+            c.popLayer();
+            c.popClip();
+        }
     }
 
 private:
@@ -703,9 +722,18 @@ float Shelf::preferredHeight(float width) {
 
 void Shelf::layout() {
     const Rect r = rect();
+    float leftInset = 0.f;
+    for (ui::Widget* p = parent(); p; p = p->parent()) {
+        if (auto* sv = dynamic_cast<ui::ScrollView*>(p)) {
+            leftInset = sv->leftInset;
+            break;
+        }
+    }
+    const float leftBleed = kBleed + leftInset;
     track_->cardW = cardWidth(r.w);
     track_->viewW = r.w;
-    track_->setRect({-kBleed, 0, r.w + 2 * kBleed, r.h});
+    track_->leftBleed = leftBleed;
+    track_->setRect({-leftBleed, 0, r.w + leftBleed + kBleed, r.h});
     track_->layout();   // the card width can change at the same track size (density)
     // The arrows sit on the page's edges, centered on the artwork.
     constexpr float s = 36;

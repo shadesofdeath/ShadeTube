@@ -21,15 +21,17 @@
 #include <initguid.h>
 #include <propkey.h>
 #else
-// Linux: tags through audio/TagWriter's reader (MP3 / FLAC / MP4, the formats the tag editor writes) and the Ogg
-// reader; the duration of every file, and the tags of the other formats (WAV, WMA, ADTS AAC), from FFmpeg's demuxer.
 #include "audio/TagWriter.h"
 
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+#include "app/MacHelpers.h"
+#else
 extern "C" {
 #include <libavformat/avformat.h>
 #include <libavutil/dict.h>
 }
 #include <glib.h>
+#endif
 
 #include <dirent.h>
 #include <fcntl.h>
@@ -422,7 +424,33 @@ constexpr wchar_t kSep = L'/';
 // Linux names are bytes: the walk keeps those that are valid UTF-8 (checked before they become wide strings), which
 // the UTF-8 model can hold. A wide path from elsewhere (a folder picker, the settings) always can.
 bool validUtf16(std::wstring_view) { return true; }
-bool validName(const char* name) { return g_utf8_validate(name, -1, nullptr) != FALSE; }
+bool validName(const char* name) {
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+    if (!name) return false;
+    const auto* p = reinterpret_cast<const unsigned char*>(name);
+    while (*p) {
+        const unsigned char c = *p;
+        if (c < 0x80) { ++p; continue; }
+        int extra = 0;
+        uint32_t cp = 0;
+        if ((c & 0xE0) == 0xC0 && c >= 0xC2) { extra = 1; cp = c & 0x1F; }
+        else if ((c & 0xF0) == 0xE0) { extra = 2; cp = c & 0x0F; }
+        else if ((c & 0xF8) == 0xF0 && c <= 0xF4) { extra = 3; cp = c & 0x07; }
+        else return false;
+        for (int k = 1; k <= extra; ++k) {
+            const unsigned char d = p[k];
+            if ((d & 0xC0) != 0x80) return false;
+            cp = (cp << 6) | (d & 0x3F);
+        }
+        if ((extra == 2 && (cp < 0x800 || (cp >= 0xD800 && cp <= 0xDFFF))) ||
+            (extra == 3 && (cp < 0x10000 || cp > 0x10FFFF))) return false;
+        p += extra + 1;
+    }
+    return true;
+#else
+    return g_utf8_validate(name, -1, nullptr) != FALSE;
+#endif
+}
 
 // Last write time as FILETIME ticks (100 ns since 1601), what Entry::mtime holds on Windows: toTrack's "added" date
 // and the index read the same on both systems.
@@ -577,15 +605,32 @@ int64_t unixNow() {
 }
 
 #ifndef _WIN32
-// What FFmpeg's demuxer knows of a file from its headers: the duration, and the tags / attached picture of formats our
-// own reader doesn't parse (WAV LIST INFO, WMA, ADTS AAC ID3). find_stream_info (which reads frames) only runs when the
-// headers give no duration (an MP3 without a Xing header: estimated from the bit rate).
 struct Probe {
     int durationMs = 0;
     std::string title, artist, albumArtist, album, genre, disc, track, date;
     std::string picture;
 };
 
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+bool probeFile(const std::string& file, bool withPicture, Probe& out) {
+    mac::AudioProbe p;
+    if (!mac::probeAudioFile(file, withPicture, p)) return false;
+    out.durationMs = p.durationMs;
+    out.title = std::move(p.title);
+    out.artist = std::move(p.artist);
+    out.albumArtist = std::move(p.albumArtist);
+    out.album = std::move(p.album);
+    out.genre = std::move(p.genre);
+    out.disc = std::move(p.disc);
+    out.track = std::move(p.track);
+    out.date = std::move(p.date);
+    out.picture = std::move(p.picture);
+    return true;
+}
+#else
+// What FFmpeg's demuxer knows of a file from its headers: the duration, and the tags / attached picture of formats our
+// own reader doesn't parse (WAV LIST INFO, WMA, ADTS AAC ID3). find_stream_info (which reads frames) only runs when the
+// headers give no duration (an MP3 without a Xing header: estimated from the bit rate).
 bool probeFile(const std::string& file, bool withPicture, Probe& out) {
     AVFormatContext* fmt = nullptr;
     if (avformat_open_input(&fmt, file.c_str(), nullptr, nullptr) < 0) return false;
@@ -629,6 +674,7 @@ bool probeFile(const std::string& file, bool withPicture, Probe& out) {
     avformat_close_input(&fmt);
     return true;
 }
+#endif
 #endif
 
 } // namespace

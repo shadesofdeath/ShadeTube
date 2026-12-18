@@ -3597,5 +3597,7 @@
   "Ayarlar, kitaplık, indirilen şarkılar ve önbellek de silindi.": "Налаштування, бібліотеку, завантажені треки й кеш теж видалено.",
   "Arama, albümler ve sanatçıların kaynağı": "Джерело пошуку, альбомів і виконавців",
   "Spotify girişi artık yok.": "Входу через Spotify більше немає.",
-  "Beğendiğin şarkıları ve çalma listelerini kitaplığında topla: hepsi bu cihazda kalır.": "Збирай улюблені треки й плейлисти в бібліотеці: усе залишається на цьому пристрої."
+  "Beğendiğin şarkıları ve çalma listelerini kitaplığında topla: hepsi bu cihazda kalır.": "Збирай улюблені треки й плейлисти в бібліотеці: усе залишається на цьому пристрої.",
+  "C++ ve AppKit ile yazılmış yerel macOS uygulaması. Katalog: MusicBrainz, Cover Art Archive, ListenBrainz ve Wikimedia Commons (açık veri). Ses: YouTube (YoutubeExplode C++). Sözler: LRCLIB.": "Нативний застосунок для macOS на C++ і AppKit. Каталог: MusicBrainz, Cover Art Archive, ListenBrainz і Wikimedia Commons (відкриті дані). Аудіо: YouTube (YoutubeExplode C++). Тексти: LRCLIB.",
+  "macOS'ta yeni sürümü sürüm sayfasından indirip Uygulamalar klasörüne kopyalayabilirsin.": "У macOS завантажте нову версію зі сторінки релізів і скопіюйте її до папки «Програми»."
 }

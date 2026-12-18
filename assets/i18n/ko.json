@@ -2962,5 +2962,7 @@
   "Ayarlar, kitaplık, indirilen şarkılar ve önbellek de silindi.": "설정, 라이브러리, 다운로드한 곡, 캐시도 삭제했어요.",
   "Arama, albümler ve sanatçıların kaynağı": "검색, 앨범, 아티스트의 출처",
   "Spotify girişi artık yok.": "Spotify 로그인은 더 이상 지원되지 않아요.",
-  "Beğendiğin şarkıları ve çalma listelerini kitaplığında topla: hepsi bu cihazda kalır.": "좋아요 표시한 곡과 플레이리스트를 라이브러리에 모아 보세요. 모두 이 기기에 저장돼요."
+  "Beğendiğin şarkıları ve çalma listelerini kitaplığında topla: hepsi bu cihazda kalır.": "좋아요 표시한 곡과 플레이리스트를 라이브러리에 모아 보세요. 모두 이 기기에 저장돼요.",
+  "C++ ve AppKit ile yazılmış yerel macOS uygulaması. Katalog: MusicBrainz, Cover Art Archive, ListenBrainz ve Wikimedia Commons (açık veri). Ses: YouTube (YoutubeExplode C++). Sözler: LRCLIB.": "C++와 AppKit으로 작성된 네이티브 macOS 앱. 카탈로그: MusicBrainz, Cover Art Archive, ListenBrainz, Wikimedia Commons(오픈 데이터). 오디오: YouTube(YoutubeExplode C++). 가사: LRCLIB.",
+  "macOS'ta yeni sürümü sürüm sayfasından indirip Uygulamalar klasörüne kopyalayabilirsin.": "macOS에서는 릴리스 페이지에서 새 버전을 다운로드하여 응용 프로그램 폴더에 복사하세요."
 }

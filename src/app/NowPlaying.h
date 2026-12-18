@@ -128,6 +128,7 @@ private:
     ui::Button *translate_, *earlier_, *offset_, *later_, *fullscreen_;
     ui::Button* romanize_;               // "Romanizasyon" (app/LyricsRomanization)
     ui::Button* share_;                  // "Sözleri paylaş" (app/LyricsShare)
+    ui::Button* pickerBtn_ = nullptr;    // "Yanlış sözler mi?" / .LRC file picker (app/LyricsPicker)
     ui::Button* syncLyrics_ = nullptr;   // "Senkronla": time plain lyrics by hand (app/LyricsSync)
     // The toolbar on the right of the tab row, in this order (the first is leftmost). An entry belongs to one tab (or
     // to every tab: tab = nullopt) and shows while `shown` says so. Features add theirs in buildToolbar().
@@ -209,9 +210,12 @@ private:
     std::vector<Big> big_;
     Big* bigFor(int line);               // created on demand
     lyricsview::LineMotion motion_;
+    lyricsview::BlurredLines blur_;      // CoreImage Gaussian blur cache for non-active lines (macOS 26)
     int active_ = -2;
     ui::SmoothScroll scroll_;            // follows the active line; the wheel takes over for 3 s (manualUntil_)
     double manualUntil_ = 0;
+    ui::Anim manualClear_{0.f};          // 0 -> 1 smoothly clears blur while manual scrolling
+    bool interludeActive_ = false;       // pulsing • • • interlude active (>= 5s gap or instrumental cue)
     std::vector<Rect> lineRects_;        // last painted (for hit testing)
     int hoverLine_ = -1;
     gfx::Text liveNow_;                  // internet radio: the song on air in the heard-titles list

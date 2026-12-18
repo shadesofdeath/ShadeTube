@@ -12,6 +12,8 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <winhttp.h>
+#elif defined(ST_NATIVE_MAC)
+#include "youtube/AltSourceMac.h"
 #else
 #include <curl/curl.h>
 #endif
@@ -71,7 +73,7 @@ constexpr size_t kMaxJson = 4u << 20;                       // decompressed API 
 constexpr size_t kMaxErrorBody = 16u << 10;                 // only the error text is used
 constexpr size_t kProbeBytes = 16;
 
-constexpr wchar_t kUserAgent[] =
+[[maybe_unused]] constexpr wchar_t kUserAgent[] =
     L"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0 Safari/537.36 "
     L"ShadeTube/0.1";
 
@@ -207,6 +209,41 @@ Response perform(const Request& rq, const CT& ct) {
         resp.body.append(buf, got);
     }
     return resp;   // closing the handles aborts whatever the server still wanted to send
+}
+
+#elif defined(ST_NATIVE_MAC)
+Response perform(const Request& rq, const CT& ct) {
+    detail::MacRequest mr;
+    mr.method = toUtf8(rq.method);
+    mr.url = rq.url;
+    mr.headers = toUtf8(rq.headers);
+    mr.deadline = rq.deadline;
+    mr.maxBody = rq.maxBody;
+    mr.maxErrorBody = kMaxErrorBody;
+    mr.truncate = rq.truncate;
+    mr.followRedirects = rq.followRedirects;
+    mr.decompress = rq.decompress;
+
+    const detail::MacResult res = detail::macPerform(mr, ct);
+    ct.throwIfCancellationRequested();
+    switch (res.outcome) {
+    case detail::MacResult::Outcome::Ok: {
+        Response resp;
+        resp.status = res.status;
+        resp.body = std::move(res.body);
+        resp.contentRange = std::move(res.contentRange);
+        resp.contentLength = res.contentLength;
+        return resp;
+    }
+    case detail::MacResult::Outcome::Canceled:
+        throw yte::Exceptions::OperationCanceledException();
+    case detail::MacResult::Outcome::InvalidUrl:
+    case detail::MacResult::Outcome::Error:
+        throw AltSourceError(res.errorMessage);
+    case detail::MacResult::Outcome::Unreachable:
+        throw Unreachable(res.errorMessage);
+    }
+    throw Unreachable("unknown error");
 }
 
 #else // Linux: libcurl (core/Http's share and proxy), the same deadline, caps and redirect choice.

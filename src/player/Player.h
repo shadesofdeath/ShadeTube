@@ -408,7 +408,9 @@ private:
     std::string lastError_;
     std::shared_ptr<YoutubeExplode::CancellationTokenSource> resolveCts_;
     std::shared_ptr<YoutubeExplode::CancellationTokenSource> prefetchCts_;
+#ifdef _WIN32
     uintptr_t timer_ = 0;                // Windows: the prefetch check's SetTimer id
+#endif
     bool live_ = false;                 // current item plays through liveStreamFor (internet radio)
     bool direct_ = false;               // current item plays through directStreamFor (podcast episode)
     std::wstring liveTitle_;            // ICY StreamTitle of the current live item

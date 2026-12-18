@@ -1,8 +1,10 @@
 # Build output and packages
 /build/
+/build-mac/
 /dist/
 /out/
 CMakeUserPresets.json
+.DS_Store
 
 # IDEs
 .vs/

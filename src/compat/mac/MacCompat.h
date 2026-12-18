@@ -36,6 +36,9 @@ inline void explicit_bzero(void* p, size_t n) { if (p && n) memset_s(p, n, 0, n)
 #ifndef SOCK_CLOEXEC
 #define SOCK_CLOEXEC 0x10000000
 #endif
+#ifndef MSG_NOSIGNAL
+#define MSG_NOSIGNAL 0
+#endif
 inline int st_mac_sockflags(int fd, int flags) {
     if (fd < 0) return fd;
     if (flags & SOCK_NONBLOCK) fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);

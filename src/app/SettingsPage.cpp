@@ -34,7 +34,9 @@
 #else
 #include "app/WinCompat_linux.h"
 
+#if !(defined(__APPLE__) && defined(ST_NATIVE_MAC))
 #include <glib.h>   // g_get_user_special_dir: the Music folder the download texts name
+#endif
 #endif
 
 #include <algorithm>

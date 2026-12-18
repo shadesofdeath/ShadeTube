@@ -104,7 +104,9 @@ private:
     std::vector<VideoDecoder::Frame> queue_;
     std::vector<FrameTime> times_;
     VideoFormat format_;
+#ifdef _WIN32
     uint64_t generation_ = 0;
+#endif
     bool lost_ = false;
 
 #ifdef _WIN32

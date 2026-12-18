@@ -12,9 +12,14 @@
 #else
 #include "core/Secret.h"
 
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+#include <CommonCrypto/CommonDigest.h>
+#include <Security/SecRandom.h>
+#else
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
 #include <openssl/rand.h>
+#endif
 #endif
 
 #include <algorithm>
@@ -87,12 +92,20 @@ std::string unprotect(std::string enc) {
     return std::move(*plain);
 }
 
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+void secureZero(void* p, size_t n) { explicit_bzero(p, n); }
+bool fillRandom(uint8_t* p, size_t n) { return SecRandomCopyBytes(kSecRandomDefault, n, p) == errSecSuccess; }
+void sha256(std::string_view data, uint8_t (&digest)[32]) {
+    CC_SHA256(data.data(), static_cast<CC_LONG>(data.size()), digest);
+}
+#else
 void secureZero(void* p, size_t n) { OPENSSL_cleanse(p, n); }
 bool fillRandom(uint8_t* p, size_t n) { return RAND_bytes(p, static_cast<int>(n)) == 1; }
 void sha256(std::string_view data, uint8_t (&digest)[32]) {
     unsigned int n = 0;
     EVP_Digest(data.data(), data.size(), digest, &n, EVP_sha256(), nullptr);
 }
+#endif
 #endif
 
 void wipe(std::string& s) {

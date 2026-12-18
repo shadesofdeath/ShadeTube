@@ -7,8 +7,13 @@
 #include <windows.h>
 #include <bcrypt.h>
 #else
+#if defined(ST_NATIVE_MAC)
+#include <CoreFoundation/CoreFoundation.h>
+#include <CommonCrypto/CommonDigest.h>
+#else
 #include <glib.h>
 #include <openssl/evp.h>
+#endif
 
 #include <cerrno>
 #include <fcntl.h>
@@ -135,6 +140,58 @@ std::string toLatin1(const std::string& utf8) {
     const int n = WideCharToMultiByte(28591, 0, w.data(), static_cast<int>(w.size()), nullptr, 0, nullptr, nullptr);
     std::string out(static_cast<size_t>(std::max(n, 0)), '\0');
     if (n > 0) WideCharToMultiByte(28591, 0, w.data(), static_cast<int>(w.size()), out.data(), n, nullptr, nullptr);
+    return out;
+#elif defined(ST_NATIVE_MAC)
+    std::string out;
+    for (const wchar_t c : w) {
+        const uint32_t u = static_cast<uint32_t>(c);
+        if (u < 0x100) {
+            out.push_back(static_cast<char>(static_cast<uint8_t>(u)));
+            continue;
+        }
+        if (u == 0x0131) {
+            out.push_back('i');
+            continue;
+        }
+        if (u == 0x2018 || u == 0x2019) {
+            out.push_back('\'');
+            continue;
+        }
+        if (u == 0x201C || u == 0x201D) {
+            out.push_back('"');
+            continue;
+        }
+        if (u == 0x2013 || u == 0x2014) {
+            out.push_back('-');
+            continue;
+        }
+        if (u == 0x2026) {
+            out += "...";
+            continue;
+        }
+        const std::string one = toUtf8(std::wstring_view(&c, 1));
+        CFStringRef cf = CFStringCreateWithBytes(kCFAllocatorDefault, reinterpret_cast<const UInt8*>(one.data()),
+                                                 static_cast<CFIndex>(one.size()), kCFStringEncodingUTF8, false);
+        if (!cf) {
+            out.push_back('?');
+            continue;
+        }
+        CFMutableStringRef mut = CFStringCreateMutableCopy(kCFAllocatorDefault, 0, cf);
+        CFRelease(cf);
+        if (!mut) {
+            out.push_back('?');
+            continue;
+        }
+        CFStringTransform(mut, nullptr, kCFStringTransformToLatin, false);
+        CFStringTransform(mut, nullptr, kCFStringTransformStripCombiningMarks, false);
+        char buf[64] = {};
+        if (CFStringGetCString(mut, buf, sizeof buf, kCFStringEncodingISOLatin1) && buf[0]) {
+            out += buf;
+        } else {
+            out.push_back('?');
+        }
+        CFRelease(mut);
+    }
     return out;
 #else
     // Latin-1 as it is; anything else transliterated (GLib: "ş" -> "s", "“" -> '"'), "?" when there is no fit.
@@ -436,6 +493,31 @@ private:
     gid_t gid_ = 0;
 };
 
+#if defined(ST_NATIVE_MAC)
+class Sha256 {
+public:
+    Sha256() { CC_SHA256_Init(&ctx_); }
+    Sha256(const Sha256&) = delete;
+    Sha256& operator=(const Sha256&) = delete;
+    void add(const uint8_t* p, size_t n) {
+        if (n > 0) CC_SHA256_Update(&ctx_, p, static_cast<CC_LONG>(n));
+    }
+    std::string hex() {
+        uint8_t d[CC_SHA256_DIGEST_LENGTH]{};
+        CC_SHA256_Final(d, &ctx_);
+        static const char* digits = "0123456789abcdef";
+        std::string s;
+        for (uint8_t b : d) {
+            s += digits[b >> 4];
+            s += digits[b & 15];
+        }
+        return s;
+    }
+
+private:
+    CC_SHA256_CTX ctx_{};
+};
+#else
 class Sha256 {
 public:
     Sha256() : ctx_(EVP_MD_CTX_new()) {
@@ -463,6 +545,7 @@ public:
 private:
     EVP_MD_CTX* ctx_ = nullptr;
 };
+#endif
 #endif
 
 using Ranges = std::vector<std::pair<uint64_t, uint64_t>>;   // [from, to) in file order

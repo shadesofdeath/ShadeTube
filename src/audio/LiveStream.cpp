@@ -6,6 +6,8 @@
 
 #ifdef _WIN32
 #include <bcrypt.h>
+#elif defined(ST_NATIVE_MAC)
+#include <CommonCrypto/CommonCryptor.h>
 #else
 extern "C" {
 #include <libavutil/aes.h>
@@ -46,7 +48,15 @@ bool looksLikeFmp4(const std::string& d) {
 // AES-128-CBC with PKCS#7 padding (HLS METHOD=AES-128), in place.
 bool aes128Decrypt(std::string& data, const std::string& key, std::array<uint8_t, 16> iv) {
     if (key.size() != 16 || data.empty() || data.size() % 16 != 0) return false;
-#ifndef _WIN32
+#if defined(ST_NATIVE_MAC)
+    size_t outLen = 0;
+    const CCCryptorStatus st = CCCrypt(kCCDecrypt, kCCAlgorithmAES128, kCCOptionPKCS7Padding,
+                                       key.data(), kCCKeySizeAES128, iv.data(),
+                                       data.data(), data.size(), data.data(), data.size(), &outLen);
+    if (st != kCCSuccess) return false;
+    data.resize(outLen);
+    return true;
+#elif !defined(_WIN32)
     // FFmpeg's AES (libavutil, already linked for the decoders).
     AVAES* aes = av_aes_alloc();
     if (!aes) return false;

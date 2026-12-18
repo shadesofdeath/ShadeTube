@@ -1,5 +1,8 @@
 #include "app/CoverBackdrop.h"
 
+#ifdef ST_NATIVE_MAC
+#include "app/MacMeshBackdrop.h"
+#endif
 #include "core/Settings.h"
 #include "gfx/ImageCache.h"
 #include "gfx/Theme.h"
@@ -15,7 +18,11 @@ namespace st::app {
 
 namespace {
 
+#ifdef ST_NATIVE_MAC
+constexpr float kDipPerTexel = 6;
+#else
 constexpr float kDipPerTexel = 10;
+#endif
 constexpr double kFadeMs = 1200;      // a new cover's colors cross-fade in
 constexpr double kFadeStepMs = 30;    // field updates during the cross-fade (~33 fps)
 
@@ -154,7 +161,13 @@ double CoverBackdrop::paint(Canvas& c, const Rect& r, const catalog::Track* t, b
             texH_ = th;
             texels_.assign(static_cast<size_t>(tw) * th, 0);
         }
-        cover::renderField(texels_.data(), texW_, texH_, cover::mix(from_, to_, mix_.value()), driftT_);
+        const cover::Fitted mixed = cover::mix(from_, to_, mix_.value());
+#ifdef ST_NATIVE_MAC
+        if (!mac::renderMeshBackdrop(texels_.data(), texW_, texH_, mixed, driftT_, Settings::get().grain))
+            cover::renderField(texels_.data(), texW_, texH_, mixed, driftT_);
+#else
+        cover::renderField(texels_.data(), texW_, texH_, mixed, driftT_);
+#endif
         const auto* texels = reinterpret_cast<const uint8_t*>(texels_.data());
         if (resized) {
             field_ = gfx::createBitmap(texels, texW_, texH_, texW_ * 4);

@@ -1,24 +1,22 @@
-// RFC 6455 client on Linux (see WebSocketClient_linux.h).
 #include "app/WebSocketClient_linux.h"
 
 #include "app/NetStream_linux.h"
 #include "core/Proxy.h"
 
-#include <openssl/evp.h>
-#include <openssl/rand.h>
+#include <CommonCrypto/CommonDigest.h>
+#include <Security/SecRandom.h>
 
 #include <algorithm>
 #include <cctype>
 #include <chrono>
 #include <cstring>
 #include <mutex>
-#include <unistd.h>
 
 namespace st::app::net {
 
 namespace {
 
-constexpr size_t kMaxFrame = 16u << 20;   // nothing MQTT sends us comes near (the client's own packet cap is smaller)
+constexpr size_t kMaxFrame = 16u << 20;
 constexpr char kGuid[] = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
 int64_t nowMs() {
@@ -26,9 +24,21 @@ int64_t nowMs() {
 }
 
 std::string base64(const uint8_t* data, size_t n) {
-    std::string out(4 * ((n + 2) / 3) + 1, '\0');
-    const int len = EVP_EncodeBlock(reinterpret_cast<unsigned char*>(out.data()), data, static_cast<int>(n));
-    out.resize(len > 0 ? static_cast<size_t>(len) : 0);
+    static constexpr char kTbl[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string out;
+    out.reserve(((n + 2) / 3) * 4);
+    for (size_t i = 0; i < n; i += 3) {
+        const uint32_t b0 = data[i];
+        const bool has1 = i + 1 < n;
+        const bool has2 = i + 2 < n;
+        const uint32_t b1 = has1 ? data[i + 1] : 0;
+        const uint32_t b2 = has2 ? data[i + 2] : 0;
+        const uint32_t v = (b0 << 16) | (b1 << 8) | b2;
+        out.push_back(kTbl[(v >> 18) & 63]);
+        out.push_back(kTbl[(v >> 12) & 63]);
+        out.push_back(has1 ? kTbl[(v >> 6) & 63] : '=');
+        out.push_back(has2 ? kTbl[v & 63] : '=');
+    }
     return out;
 }
 
@@ -43,14 +53,23 @@ std::string trim(const std::string& s) {
     return s.substr(b, s.find_last_not_of(" \t") - b + 1);
 }
 
+std::array<uint8_t, 20> sha1Bytes(const std::string& in) {
+    std::array<uint8_t, 20> digest{};
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+    CC_SHA1(in.data(), static_cast<CC_LONG>(in.size()), digest.data());
+#pragma clang diagnostic pop
+    return digest;
+}
+
 } // namespace
 
 struct WebSocketClient::Impl {
-    std::mutex m;                       // stream (creation / abort)
+    std::mutex m;
     std::shared_ptr<Stream> stream;
-    std::atomic<bool> cancel{false};    // proxy::openConnection's cancel flag; abort()
-    std::vector<uint8_t> in;            // received, not yet parsed
-    std::atomic<bool> closeSent{false};   // our close frame went out (receive thread or close())
+    std::atomic<bool> cancel{false};
+    std::vector<uint8_t> in;
+    std::atomic<bool> closeSent{false};
 
     std::shared_ptr<Stream> current() {
         std::lock_guard lk(m);
@@ -74,7 +93,7 @@ struct WebSocketClient::Impl {
             for (int i = 7; i >= 0; --i) f.push_back(static_cast<uint8_t>(static_cast<uint64_t>(n) >> (8 * i)));
         }
         uint8_t mask[4];
-        if (RAND_bytes(mask, sizeof mask) != 1) return false;
+        if (SecRandomCopyBytes(kSecRandomDefault, sizeof mask, mask) != errSecSuccess) return false;
         f.insert(f.end(), mask, mask + 4);
         const size_t start = f.size();
         f.insert(f.end(), data, data + n);
@@ -105,7 +124,7 @@ bool WebSocketClient::connect(const std::string& host, uint16_t port, bool secur
     if (secure && !s->startTls(host, true, remaining(), error)) return false;
 
     uint8_t nonce[16];
-    if (RAND_bytes(nonce, sizeof nonce) != 1) {
+    if (SecRandomCopyBytes(kSecRandomDefault, sizeof nonce, nonce) != errSecSuccess) {
         error = "no randomness";
         return false;
     }
@@ -141,7 +160,6 @@ bool WebSocketClient::connect(const std::string& host, uint16_t port, bool secur
             return false;
         }
     }
-    // What follows the header already belongs to the frames.
     im.in.assign(head.begin() + static_cast<std::ptrdiff_t>(end + 4), head.end());
     head.resize(end);
     const size_t eol = head.find("\r\n");
@@ -164,11 +182,8 @@ bool WebSocketClient::connect(const std::string& host, uint16_t port, bool secur
         if (name == "sec-websocket-accept") accept = trim(line.substr(colon + 1));
         else if (name == "upgrade") upgrade = lower(trim(line.substr(colon + 1)));
     }
-    const std::string expectIn = key + kGuid;
-    uint8_t digest[20];
-    unsigned int dn = 0;
-    EVP_Digest(expectIn.data(), expectIn.size(), digest, &dn, EVP_sha1(), nullptr);
-    if (upgrade != "websocket" || accept != base64(digest, sizeof digest)) {
+    const auto digest = sha1Bytes(key + kGuid);
+    if (upgrade != "websocket" || accept != base64(digest.data(), digest.size())) {
         error = "not a WebSocket upgrade (accept key)";
         return false;
     }
@@ -187,21 +202,20 @@ WebSocketClient::Result WebSocketClient::receive(std::vector<uint8_t>& out, int 
     const int64_t deadline = nowMs() + timeoutMs;
     bool got = false;
     for (;;) {
-        // Complete frames in the buffer first.
         while (im.in.size() >= 2) {
             const uint8_t b0 = im.in[0], b1 = im.in[1];
             const uint8_t opcode = b0 & 0x0F;
-            const bool masked = b1 & 0x80;
+            const bool masked = (b1 & 0x80) != 0;
             uint64_t len = b1 & 0x7F;
             size_t pos = 2;
             if (len == 126) {
                 if (im.in.size() < 4) break;
-                len = static_cast<uint64_t>(im.in[2]) << 8 | im.in[3];
+                len = (static_cast<uint64_t>(im.in[2]) << 8) | im.in[3];
                 pos = 4;
             } else if (len == 127) {
                 if (im.in.size() < 10) break;
                 len = 0;
-                for (int i = 0; i < 8; ++i) len = len << 8 | im.in[2 + i];
+                for (int i = 0; i < 8; ++i) len = (len << 8) | im.in[2 + i];
                 pos = 10;
             }
             if (b0 & 0x70) {
@@ -213,7 +227,7 @@ WebSocketClient::Result WebSocketClient::receive(std::vector<uint8_t>& out, int 
                 return Result::Error;
             }
             uint8_t mask[4] = {};
-            if (masked) {   // a server must not mask; accepted anyway
+            if (masked) {
                 if (im.in.size() < pos + 4) break;
                 std::memcpy(mask, im.in.data() + pos, 4);
                 pos += 4;
@@ -222,24 +236,30 @@ WebSocketClient::Result WebSocketClient::receive(std::vector<uint8_t>& out, int 
             std::vector<uint8_t> payload(im.in.begin() + static_cast<std::ptrdiff_t>(pos),
                                          im.in.begin() + static_cast<std::ptrdiff_t>(pos + len));
             im.in.erase(im.in.begin(), im.in.begin() + static_cast<std::ptrdiff_t>(pos + len));
-            if (masked)
+            if (masked) {
                 for (size_t i = 0; i < payload.size(); ++i) payload[i] ^= mask[i & 3];
+            }
             switch (opcode) {
-            case 0x0:   // continuation
-            case 0x1:   // text
-            case 0x2:   // binary
+            case 0x0:
+            case 0x1:
+            case 0x2:
                 out.insert(out.end(), payload.begin(), payload.end());
                 got = true;
                 break;
-            case 0x8:   // close: answer it (once) and report
+            case 0x8:
                 if (!im.closeSent.exchange(true)) {
                     im.sendFrame(0x8, payload.data(), std::min<size_t>(payload.size(), 2));
                 }
                 why = "closed by the server";
                 return got ? Result::Data : Result::Closed;
-            case 0x9: im.sendFrame(0xA, payload.data(), std::min<size_t>(payload.size(), 125)); break;   // ping -> pong
-            case 0xA: break;                                                                              // pong
-            default: why = "unknown opcode"; return Result::Error;
+            case 0x9:
+                im.sendFrame(0xA, payload.data(), std::min<size_t>(payload.size(), 125));
+                break;
+            case 0xA:
+                break;
+            default:
+                why = "unknown opcode";
+                return Result::Error;
             }
         }
         if (got) return Result::Data;
@@ -259,7 +279,7 @@ WebSocketClient::Result WebSocketClient::receive(std::vector<uint8_t>& out, int 
 void WebSocketClient::close() {
     auto& im = *impl_;
     if (im.closeSent.exchange(true)) return;
-    const uint8_t code[2] = {0x03, 0xE8};   // 1000 normal closure
+    const uint8_t code[2] = {0x03, 0xE8};
     im.sendFrame(0x8, code, sizeof code);
 }
 

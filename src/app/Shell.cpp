@@ -56,6 +56,18 @@ using ui::ButtonKind;
 namespace type = gfx::type;
 namespace metrics = gfx::metrics;
 
+namespace {
+constexpr float kGlassSideRadius = 0.f;
+constexpr float kGlassPanelRadius = 18.f;
+constexpr float kGlassPlayerH = 68.f;
+constexpr float kGlassPlayerMarginBottom = 16.f;
+constexpr float kGlassPlayerRadius = 34.f;
+
+gfx::Color glassTintColor() {
+    return gfx::Color{0.f, 0.f, 0.f, 0.f};
+}
+} // namespace
+
 // ===================================================================================================
 // TitleBar
 
@@ -121,12 +133,14 @@ void TitleBar::layout() {
     close_->setRect({r.w - 8 - 40, 6, 40, 28});
     max_->setRect({r.w - 8 - 80, 6, 40, 28});
     min_->setRect({r.w - 8 - 120, 6, 40, 28});
+    const bool glass = ctx().window && ctx().window->nativeGlass();
+    auto* shell = dynamic_cast<Shell*>(parent());
+    const float sideW = (glass && !compact && !nowPlaying_ && shell && !shell->connectMode()) ? shell->sidebarWidth() : 0.f;
     back_->setVisible(!compact && !nowPlaying_);
     forward_->setVisible(!compact && !nowPlaying_);
-    back_->setRect({lead + 130, 8, 24, 24});
-    forward_->setRect({lead + 156, 8, 24, 24});
     collapse_->setRect({lead + 8, 4, collapse_->naturalWidth(), 32});
     auto* chip = static_cast<accounts::AccountChip*>(account_);
+    auto* priv = static_cast<PrivateSessionChip*>(private_);
     if (compact) {
         // The mark (Now Playing: "Küçült") and the catalog chip, up to the caption buttons.
         const float x = lead + 132, maxW = std::max(0.f, r.w - x - caption - 12);
@@ -134,11 +148,23 @@ void TitleBar::layout() {
         private_->setRect({});
         return;
     }
+    if (sideW > 0.f) {
+        const float contentX = std::max(sideW + 16.f, lead + 16.f);
+        back_->setRect({contentX, 8, 24, 24});
+        forward_->setRect({contentX + 26.f, 8, 24, 24});
+        const float chipX = contentX + 58.f;
+        const float maxW = std::max(0.f, r.w - caption - 16.f - chipX);
+        account_->setRect({chipX, 6, std::min(chip->naturalWidth(), maxW), 28});
+        const float px = account_->rect().right() + 8.f, pw = priv->naturalWidth();
+        private_->setRect({px, 8, px + pw <= chipX + maxW ? pw : 0.f, 24});
+        return;
+    }
+    back_->setRect({lead + 130, 8, 24, 24});
+    forward_->setRect({lead + 156, 8, 24, 24});
     // Where the source tag was painted (x 196), up to the caption buttons.
     const float maxW = std::max(0.f, r.w - caption - 16 - 188 - lead);
     account_->setRect({lead + 188, 6, std::min(chip->naturalWidth(), maxW), 28});
     // Gizli oturum: right after the catalog chip while there is room for it.
-    auto* priv = static_cast<PrivateSessionChip*>(private_);
     const float px = account_->rect().right() + 8, pw = priv->naturalWidth();
     private_->setRect({px, 8, px + pw <= lead + 188 + maxW ? pw : 0.f, 24});
 }
@@ -151,11 +177,33 @@ void TitleBar::paint(Canvas& c) {
     forward_->setEnabled(ctx().router && ctx().router->canForward());
     private_->setVisible(!nowPlaying_ && PrivateSessionChip::visibleNow() && private_->rect().w > 0);
     const float lead = ctx().window ? ctx().window->leadingCaptionWidth() : 0.f;   // macOS: the traffic lights
+    const bool glass = ctx().window && ctx().window->nativeGlass();
+    auto* shell = dynamic_cast<Shell*>(parent());
+    const float sideW = (glass && !metrics::compact() && !nowPlaying_ && shell && !shell->connectMode()) ? shell->sidebarWidth() : 0.f;
+    const Page* page = (glass && !nowPlaying_ && ctx().router && ctx().router->currentPage)
+                           ? ctx().router->currentPage()
+                           : nullptr;
+    if (page && page->wantsTitleScrim()) {
+        const float scrimLeft = sideW > 0.f ? sideW : 0.f;
+        const float scrimH = r.h + 10.f;
+        c.fillLinearGradient({scrimLeft, r.y, std::max(0.f, r.w - scrimLeft), scrimH},
+                             {scrimLeft, r.y}, {scrimLeft, r.y + scrimH},
+                             col.bgBase.withAlpha(0.72f), col.bgBase.withAlpha(0.f));
+    }
     if (!nowPlaying_) {
-        // The mark in the accent (it follows the playing song's cover, cross-fading with the rest of the UI).
-        c.iconRecolored("logo/logo-mark", {r.x + lead + 16, r.y + 11, 18, 18}, Color::rgb(winshell::kLogoAccent), accent().base);
-        c.text(L"ShadeTube", type::body.withSize(13).withWeight(700), {r.x + lead + 42, r.y, 90, r.h}, col.fgPrimary,
-               gfx::TextAlign::Leading, gfx::VAlign::Center);
+        if (sideW > 0.f) {
+            if (sideW >= 196.f) {
+                c.iconRecolored("logo/logo-mark", {r.x + lead + 10, r.y + 11, 18, 18}, Color::rgb(winshell::kLogoAccent), accent().base);
+                c.text(L"ShadeTube", type::body.withSize(13).withWeight(700),
+                       {r.x + lead + 34, r.y, std::max(0.f, sideW - lead - 44.f), r.h}, col.fgPrimary, gfx::TextAlign::Leading,
+                       gfx::VAlign::Center);
+            }
+        } else {
+            // The mark in the accent (it follows the playing song's cover, cross-fading with the rest of the UI).
+            c.iconRecolored("logo/logo-mark", {r.x + lead + 16, r.y + 11, 18, 18}, Color::rgb(winshell::kLogoAccent), accent().base);
+            c.text(L"ShadeTube", type::body.withSize(13).withWeight(700), {r.x + lead + 42, r.y, 90, r.h}, col.fgPrimary,
+                   gfx::TextAlign::Leading, gfx::VAlign::Center);
+        }
         // The catalog tag ("AÇIK KATALOG · <NAME>") is the catalog chip, a child (app/Accounts).
     } else {
         std::wstring label = tr(L"ŞİMDİ ÇALIYOR");
@@ -834,8 +882,9 @@ void Sidebar::layout() {
     struct Metrics {
         float top, rowH, gap, groupH, label, labelC, bottom, settingsPad;
     };
-    static constexpr Metrics kNormal{24, metrics::navItemH, 2, 36, 50, 28, 16 + metrics::navItemH + 8, 16};
-    static constexpr Metrics kTight{12, 32, 0, 28, 34, 19, 10 + 32 + 6, 10};
+    const bool glassShell = window() && window()->nativeGlass() && !metrics::compact();
+    const Metrics kNormal{glassShell ? 52.f : 24.f, metrics::navItemH, 2, 36, 50, 28, 16 + metrics::navItemH + 8, 16};
+    const Metrics kTight{glassShell ? 44.f : 12.f, 32, 0, 28, 34, 19, 10 + 32 + 6, 10};
     // The list needs its rows, but no more than `rows` of them for the budget.
     const float listAll = listCol_->preferredHeight(listW);
     const float rowH = compact_ ? SidebarRow::kTileH : metrics::playlistItemH;
@@ -881,6 +930,9 @@ void Sidebar::layout() {
 void Sidebar::paint(Canvas& c) {
     const Rect r = rect();
     const auto& col = colors();
+    auto* win = window();
+    const bool glassShell = win && win->nativeGlass() && !metrics::compact();
+    const bool fgPass = win && win->glassRenderPass() == ui::Window::GlassRenderPass::Foreground;
     // The group folding / unfolding moves everything below it: lay out every frame, and once more when it settles
     // (the folded entries leave the Tab order then).
     if (moreAnim_.running()) {
@@ -889,6 +941,9 @@ void Sidebar::paint(Canvas& c) {
     } else if (moreSettling_) {
         moreSettling_ = false;
         requestLayout();
+    }
+    if (glassShell && !fgPass) {
+        c.fillRect(r, col.bgElevated.withAlpha(0.94f));
     }
     c.vline(r.right() - 1, r.y, r.bottom(), col.hairSubtle);
     const float show = labelOpacity();
@@ -1248,6 +1303,10 @@ void PlayerBar::layout() {
         layoutCompact();
         return;
     }
+    if (window() && window()->nativeGlass()) {
+        layoutCapsule();
+        return;
+    }
     for (Widget* w : std::initializer_list<Widget*>{shuffle_, prev_, repeat_, lyrics_, queue_, mini_, expand_, sleep_, knob_, cast_})
         w->setVisible(true);
     const float cy = kBarMidY;
@@ -1397,6 +1456,129 @@ void PlayerBar::layout() {
     }
 }
 
+// Floating Liquid Glass capsule (68 DIP): compact centered transport & seek, left art/info, and responsive right controls.
+void PlayerBar::layoutCapsule() {
+    const Rect r = rect();
+    const float cy = r.h * 0.5f;
+    const float cx = std::round(r.w * 0.5f);
+    for (Widget* w : std::initializer_list<Widget*>{shuffle_, prev_, play_, next_, repeat_, seek_}) w->setVisible(true);
+
+    // Center column: transport (y = 23) + wave seek row (y = 52).
+    const float colW = std::clamp(std::round(r.w * 0.36f), 196.f, 300.f);
+    const float colX = cx - std::round(colW * 0.5f);
+    const float colRight = colX + colW;
+    constexpr float kCapsuleTransportY = 23.f;
+    constexpr float kCapsuleSeekY = 52.f;
+    constexpr float kCapsuleTimeW = 38.f;
+    constexpr float kCapsuleTimeGap = 8.f;
+    {
+        constexpr float gap = 6.f;
+        float x = cx - std::round((30.f * 4.f + 34.f + gap * 4.f) * 0.5f);
+        for (Widget* w : std::initializer_list<Widget*>{shuffle_, prev_, play_, next_, repeat_}) {
+            const float s = (w == play_) ? 34.f : 30.f;
+            w->setRect({x, std::round(kCapsuleTransportY - s * 0.5f), s, s});
+            x += s + gap;
+        }
+    }
+    elapsedRect_ = {colX, kCapsuleSeekY - 10.f, kCapsuleTimeW, 20.f};
+    totalRect_ = {colRight - kCapsuleTimeW, kCapsuleSeekY - 10.f, kCapsuleTimeW, 20.f};
+    const float waveX = colX + kCapsuleTimeW + kCapsuleTimeGap;
+    seek_->setRect({waveX, kCapsuleSeekY - 8.f, std::max(40.f, colRight - kCapsuleTimeW - kCapsuleTimeGap - waveX), 16.f});
+
+    // Left: compact 44x44 art + title/artist + heart strictly bounded before center column.
+    artRect_ = {16.f, std::round(cy - 22.f), 44.f, 44.f};
+    const float textX = artRect_.right() + 10.f;
+    const auto* cur = ctx().player ? ctx().player->current() : nullptr;
+    const bool wantHeart = !nowPlaying_ && cur && (radio::isStationId(cur->id) || ctx().library.canLike(cur->id));
+    const float leftLimit = colX - 12.f;
+    const float maxW = std::max(36.f, leftLimit - textX - (wantHeart ? 30.f : 0.f));
+    const float tw = std::min(maxW, std::ceil(title_.measure().w));
+    const float infoW = std::max(36.f, std::min(leftLimit - textX, std::max(tw, std::ceil(artist_.measure().w))));
+    infoRect_ = {textX, std::round(cy - 20.f), infoW, 40.f};
+    shown_.titleW = tw + 2.f;
+    float heartX = textX + tw + 4.f;
+    heartSliding_ = swap_.running() && heartFrom_ >= 0;
+    if (heartSliding_) heartX = ui::lerp(heartFrom_, heartX, swap_.progress());
+    heart_->setRect({heartX, std::round(cy - 14.f), 28.f, 28.f});
+    heart_->setVisible(wantHeart && heartX + 28.f <= colX - 4.f);
+    castLabel_->setVisible(false);
+
+    // Right: essential controls placed first right-to-left; optional badges/controls hide cleanly if room runs out.
+    float rx = r.w - 14.f;
+    const float minX = colRight + 10.f;
+    auto tryPlace = [&](Widget* w, float width, float height, float gapAfter) -> bool {
+        if (!w || rx - width < minX) {
+            if (w) w->setVisible(false);
+            return false;
+        }
+        rx -= width;
+        w->setVisible(true);
+        w->setRect({rx, std::round(cy - height * 0.5f), width, height});
+        rx -= gapAfter;
+        return true;
+    };
+    tryPlace(expand_, 28.f, 28.f, 4.f);
+#ifndef __ANDROID__
+    tryPlace(knob_, 32.f, 32.f, 6.f);
+#else
+    knob_->setVisible(false);
+#endif
+    tryPlace(queue_, 28.f, 28.f, 4.f);
+    tryPlace(lyrics_, 28.f, 28.f, 4.f);
+#ifndef __ANDROID__
+    tryPlace(cast_, 28.f, 28.f, 4.f);
+    tryPlace(mini_, 28.f, 28.f, 4.f);
+    if (videomode::offered()) tryPlace(video_, 28.f, 28.f, 4.f);
+    else video_->setVisible(false);
+#else
+    cast_->setVisible(false);
+    mini_->setVisible(false);
+    video_->setVisible(false);
+#endif
+    tryPlace(sleep_, 28.f, 28.f, 4.f);
+    if (!nowPlaying_) tryPlace(viz_, 28.f, 28.f, 4.f);
+    else viz_->setVisible(false);
+
+    const float sp = ctx().player ? ctx().player->speed() : 1.f;
+    const bool episode = cur && catalog::isPodcastId(cur->id);
+    if (cur && !live_ && (episode || std::fabs(sp - 1.f) > 0.01f)) {
+        const float sw = std::max(38.f, std::ceil(speed_->naturalWidth()));
+        tryPlace(speed_, sw, 28.f, 4.f);
+    } else {
+        speed_->setVisible(false);
+    }
+    {
+        const float pillW = std::min(220.f, std::ceil(jamLabel_->naturalWidth()));
+        if (together::active() && rx - pillW >= minX) {
+            jam_->setVisible(false);
+            tryPlace(jamLabel_, pillW, 28.f, 4.f);
+        } else {
+            jamLabel_->setVisible(false);
+            tryPlace(jam_, 28.f, 28.f, 4.f);
+        }
+    }
+    qualityCompact_ = false;
+    if (qualityWanted_) {
+        auto* tag = static_cast<QualityTag*>(qualityTag_);
+        const float twBadge = std::ceil(tag->tagWidth());
+        const float qw = std::max(40.f, std::ceil(quality_->naturalWidth()));
+        if (rx - qw - 6.f - twBadge >= minX) {
+            tryPlace(quality_, qw, 28.f, 0.f);
+            tryPlace(tag, twBadge, badge::kH, 4.f);
+        } else if (rx - twBadge >= minX) {
+            quality_->setVisible(false);
+            qualityCompact_ = true;
+            tryPlace(tag, twBadge, badge::kH, 4.f);
+        } else {
+            quality_->setVisible(false);
+            tag->setVisible(false);
+        }
+    } else {
+        quality_->setVisible(false);
+        qualityTag_->setVisible(false);
+    }
+}
+
 // The compact (phone) bar, one row under a thin seek line: cover, title / artist (a tap opens Now Playing, which has
 // every other control), play / pause and next.
 void PlayerBar::layoutCompact() {
@@ -1481,23 +1663,30 @@ void PlayerBar::paintInfo(Canvas& c, bool outgoing) {
     const Shown& s = outgoing ? old_ : shown_;
     gfx::Text& title = outgoing ? oldTitle_ : title_;
     gfx::Text& artist = outgoing ? oldArtist_ : artist_;
+    auto* win = window();
+    const bool glassCapsule = win && win->nativeGlass() && !metrics::compact();
     const bool group = layer.alpha < 0.999f;
     if (group) c.pushOpacity(layer.alpha);
     c.pushTransform(gfx::Matrix::Translation(0, layer.dy));
-    c.shadow(artRect_, gfx::radii().art, 40, 0, accent().glow);   // playerThumbGlow
+    c.shadow(artRect_, gfx::radii().art, glassCapsule ? 12 : 40, glassCapsule ? 2 : 0, accent().glow);   // playerThumbGlow
     if (s.live) drawStationArt(c, s.images, artRect_, gfx::radii().art);
     else if (outgoing) drawArtwork(c, s.images, artRect_, gfx::radii().art);
     else art_.draw(c, s.images, artRect_, gfx::radii().art);   // a cover still loading fades in over the placeholder
-    c.text(title, {infoRect_.x, infoRect_.y + 1, s.titleW, 20}, col.fgPrimary, gfx::VAlign::Center);
-    c.text(artist, {infoRect_.x, infoRect_.y + 21, metrics::compact() ? infoRect_.w : 320.f, 18}, infoHover_ && !outgoing ? col.fgPrimary : col.fgSecondary,
-           gfx::VAlign::Center);
-    float bx = infoRect_.x + std::min(320.f, std::ceil(artist.measure().w)) + 8;
-    if (s.recommended)   // smart shuffle / "Geliştir"
+    const gfx::Color titleCol = glassCapsule ? gfx::Color{1.f, 1.f, 1.f, 1.f} : col.fgPrimary;
+    const gfx::Color artistCol = glassCapsule
+                                     ? (infoHover_ && !outgoing ? gfx::Color{1.f, 1.f, 1.f, 1.f} : gfx::Color{1.f, 1.f, 1.f, 0.92f})
+                                     : (infoHover_ && !outgoing ? col.fgPrimary : col.fgSecondary);
+    c.text(title, {infoRect_.x, infoRect_.y + 1, s.titleW, 20}, titleCol, gfx::VAlign::Center);
+    const float artistMaxW = (metrics::compact() || glassCapsule) ? infoRect_.w : 320.f;
+    c.text(artist, {infoRect_.x, infoRect_.y + 21, artistMaxW, 18}, artistCol, gfx::VAlign::Center);
+    float bx = infoRect_.x + std::min(artistMaxW, std::ceil(artist.measure().w)) + 8;
+    if (s.recommended && bx + smartshuffle::badgeWidth() <= infoRect_.x + artistMaxW)   // smart shuffle / "Geliştir"
         bx += smartshuffle::drawBadge(c, bx, infoRect_.y + 30) + badge::kGap;
     // An AutoMix transition into this song is playing (audio/AutoMix): its name, the feature's in every language.
     if (!outgoing && ctx().player && ctx().player->automixing()) {
         static gfx::Text& mix = *new gfx::Text(L"AUTOMIX", type::monoBadge);   // never freed: static exit
-        badge::draw(c, bx, infoRect_.y + 30, mix, badge::Tone::Accent, "shuffle");
+        if (bx + badge::width(mix) <= infoRect_.x + artistMaxW)
+            badge::draw(c, bx, infoRect_.y + 30, mix, badge::Tone::Accent, "shuffle");
     }
     c.popTransform();
     if (group) c.popLayer();
@@ -1515,8 +1704,20 @@ void PlayerBar::paint(Canvas& c) {
     }
     // The queue button is lit while its panel is open.
     if (auto* shell = dynamic_cast<Shell*>(parent())) queue_->setActive(shell->queueOpen() && !nowPlaying_);
-    c.fillSurface(r);   // bg.base (Mica: its translucent tint)
-    c.hline(r.x, r.right(), r.y, col.hairSubtle);   // the bar's top edge
+    auto* win = window();
+    const bool glassCapsule = win && win->nativeGlass() && !metrics::compact();
+    const bool fgPass = win && win->glassRenderPass() == ui::Window::GlassRenderPass::Foreground;
+    if (glassCapsule) {
+        const float rad = std::min(kGlassPlayerRadius, r.h * 0.5f);
+        if (!fgPass) {
+            c.shadow(r, rad, 24, 6, col.shadowCard);
+            c.fillRounded(r, rad, col.bgElevated.withAlpha(0.94f));
+            c.strokeRounded(r.inset(0.5f), rad, col.hairStrong);
+        }
+    } else {
+        c.fillSurface(r);   // bg.base (Mica: its translucent tint)
+        c.hline(r.x, r.right(), r.y, col.hairSubtle);   // the bar's top edge
+    }
     c.pushTransform(gfx::Matrix::Translation(r.x, r.y));
 
     const auto* t = p ? p->current() : nullptr;
@@ -1531,7 +1732,7 @@ void PlayerBar::paint(Canvas& c) {
         // Spectrum strip instead of track info (hi-fi cue from the Now Playing mock).
         float bands[48] = {};
         const bool live = p && p->spectrum(bands, 48);
-        const float x0 = 28, baseY = kBarMidY + 6;
+        const float x0 = 28, baseY = glassCapsule ? (r.h * 0.5f + 6.f) : (kBarMidY + 6.f);
         stripRect_ = {x0 - 6, baseY - 22, 48 * 2.5f + 12, 28};
         for (int i = 0; i < 48; ++i) {
             const float v = live ? bands[i] : 0.f;
@@ -1552,8 +1753,10 @@ void PlayerBar::paint(Canvas& c) {
     } else {
         elapsed_.setText(ui::formatDuration(seek_->dragging() ? static_cast<int64_t>(seek_->value() * dur) : pos));
         total_.setText(ui::formatDuration(dur));
-        c.text(elapsed_, elapsedRect_, col.fgSecondary, gfx::VAlign::Center);
-        c.text(total_, totalRect_, col.fgTertiary, gfx::VAlign::Center);
+        const gfx::Color elapsedCol = glassCapsule ? gfx::Color{1.f, 1.f, 1.f, 1.f} : col.fgSecondary;
+        const gfx::Color totalCol = glassCapsule ? gfx::Color{1.f, 1.f, 1.f, 0.92f} : col.fgTertiary;
+        c.text(elapsed_, elapsedRect_, elapsedCol, gfx::VAlign::Center);
+        c.text(total_, totalRect_, totalCol, gfx::VAlign::Center);
     }
     c.popTransform();
     paintChildren(c);
@@ -2022,11 +2225,23 @@ void QueuePanel::paint(Canvas& c) {
               p->queueGeneration() != secGen_ || sections_.rowH != queueRowH()))
         rebuildSections();   // the queue changed before sync() ran (or the density did)
     scroll_.setBounds(0, maxScroll());   // the queue changed / the panel resized: the offset follows the new end
+    auto* win = window();
+    const bool glassCard = !embedded_ && win && win->nativeGlass() && !metrics::compact();
+    const bool fgPass = win && win->glassRenderPass() == ui::Window::GlassRenderPass::Foreground;
     if (!embedded_) {
-        c.fillRect(r, col.bgBase.withAlpha(0.35f));
-        c.vline(r.x, r.y, r.bottom(), col.hairSubtle);
+        if (glassCard) {
+            if (!fgPass) {
+                c.shadow(r, kGlassPanelRadius, 18, 4, col.shadowCard);
+                c.fillRounded(r, kGlassPanelRadius, col.bgElevated.withAlpha(0.94f));
+                c.strokeRounded(r.inset(0.5f), kGlassPanelRadius, col.hairStrong);
+            }
+        } else {
+            c.fillRect(r, col.bgBase.withAlpha(0.35f));
+            c.vline(r.x, r.y, r.bottom(), col.hairSubtle);
+        }
     }
-    c.pushClip(r);
+    if (glassCard) c.pushRoundedClip(r, kGlassPanelRadius);
+    else c.pushClip(r);
     c.pushTransform(gfx::Matrix::Translation(r.x, r.y));
     if (!embedded_) {
         const float tw = std::ceil(title_.measure().w);
@@ -2035,7 +2250,8 @@ void QueuePanel::paint(Canvas& c) {
     if (!p || p->currentOrderIndex() < 0) {   // the empty state is the child panel
         if (dropAt_ >= 0) c.strokeRounded({8, 8, r.w - 16, r.h - 16}, gfx::radii().surface, acc.base, 2);   // songs dragged in play here
         c.popTransform();
-        c.popClip();
+        if (glassCard) c.popLayer();
+        else c.popClip();
         paintChildren(c);
         return;
     }
@@ -2181,7 +2397,8 @@ void QueuePanel::paint(Canvas& c) {
         drawRow(dragFrom_, {0, lifted.y, r.w, h}, false, 0);
     }
     c.popTransform();
-    c.popClip();
+    if (glassCard) c.popLayer();
+    else c.popClip();
     paintChildren(c);
 }
 
@@ -2191,6 +2408,7 @@ void QueuePanel::paint(Canvas& c) {
 void PageHost::show(std::unique_ptr<Page> page) {
     Page* old = page_;
     page_ = static_cast<Page*>(adopt(std::move(page)));
+    if (page_) page_->leftInset = leftInset;
     // Takes the old page out of the tree (and keeps it while it fades out), or drops it at once without transitions.
     transition_.begin(*this, old, page_, ctx().router ? ctx().router->lastChange() : Router::Change{});
     requestLayout();
@@ -2198,7 +2416,10 @@ void PageHost::show(std::unique_ptr<Page> page) {
 }
 
 void PageHost::layout() {
-    if (page_) page_->setRect({0, 0, rect().w, rect().h});
+    if (page_) {
+        page_->leftInset = leftInset;
+        page_->setRect({0, 0, rect().w, rect().h});
+    }
 }
 
 void PageHost::paint(Canvas& c) {
@@ -2324,14 +2545,14 @@ void Shell::saveSidebar() {
 // Shell
 
 Shell::Shell() {
-    titleBar_ = add<TitleBar>();
-    sidebar_ = add<Sidebar>();
     pageHost_ = add<PageHost>();
-    edge_ = add<SidebarEdge>(*this);
+    sidebar_ = add<Sidebar>();
     queue_ = add<QueuePanel>();
     queue_->setVisible(false);
     jam_ = add<JamPanel>();
     jam_->setVisible(false);
+    titleBar_ = add<TitleBar>();
+    edge_ = add<SidebarEdge>(*this);
     playerBar_ = add<PlayerBar>();
     bottomNav_ = add<BottomNav>();
     bottomNav_->setVisible(false);
@@ -2395,17 +2616,29 @@ void Shell::setJamOpen(bool on) {
 void Shell::paintSidePanel(Canvas& c, ui::Widget* panel, float t, bool leaving) {
     const float a = std::clamp(t, 0.f, 1.f);
     if (a <= 0.001f) return;
+    auto* w = window();
+    const bool fgOnly = w && w->glassRenderPass() == ui::Window::GlassRenderPass::Foreground;
     // In: from 16 DIP right of its place; out: drifting 8 DIP right. The value is already eased (Anim).
     const float dx = leaving ? (1 - a) * 8 : (1 - a) * 16;
     c.pushOpacity(a);
     c.pushTransform(gfx::Matrix::Translation(dx, 0));
-    if (leaving) c.fillSurface(panel->rect());   // the page took its place: the panel covers it while it fades
+    if (leaving && !fgOnly) c.fillSurface(panel->rect());   // the page took its place: the panel covers it while it fades
     panel->paint(c);
     c.popTransform();
     c.popLayer();
 }
 
 void Shell::layout() {
+    if (auto* w = window(); w && !w->onPaintBackdrop) {
+        w->onPaintBackdrop = [this](Canvas& c) { paintBackdrop(c); };
+        w->isBackdropWidget = [this](const ui::Widget* src) {
+            for (const ui::Widget* p = src; p; p = p->parent()) {
+                if (p == pageHost_ || p == connect_) return true;
+                if (p == this) return false;
+            }
+            return false;
+        };
+    }
     const Rect r = rect();
     // The phone layout below 600 DIPs. A switch rebuilds the page (pages take their margins when they are built).
     if (const bool compact = r.w < 600; compact != metrics::compact()) {
@@ -2418,37 +2651,69 @@ void Shell::layout() {
     // loop: Now Playing on a phone laid the window out every frame).
     if (metrics::compact() && !connectMode_) {
         layoutCompact();
+        syncGlassSlots();
         return;
     }
     bottomNav_->setVisible(false);
+    const bool glass = window() && window()->nativeGlass();
     const float top = metrics::titleBarH, bottom = r.h - metrics::playerBarH;
-    titleBar_->setRect({0, 0, r.w, top});
     if (connectMode_) {
         connect_->setRect({0, top, r.w, r.h - top});
         connect_->setVisible(true);
         for (Widget* w : std::initializer_list<Widget*>{sidebar_, pageHost_, edge_, playerBar_, queue_, jam_, nowPlayingView_})
             w->setVisible(false);
+        titleBar_->setRect({0, 0, r.w, top});
+        titleBar_->layout();
+        syncGlassSlots();
         return;
     }
     connect_->setVisible(false);
     // Connect mode hid it (logout -> login again); Now Playing covers it once it is fully open.
     playerBar_->setVisible(!nowPlaying_ || npAnim_.running());
-    playerBar_->setRect({0, bottom, r.w, metrics::playerBarH});
     // Right side: the queue or "Birlikte dinle", one at a time.
     const bool jam = jamOpen_ && !nowPlaying_;
     const bool queue = queueOpen_ && !nowPlaying_ && !jam;
-    const float q = queue || jam ? metrics::queueW : 0;
-    // Sidebar: the chosen width (no wider than the page allows), or the rail; in between while it collapses / expands.
-    sideMaxW_ = std::max(kSideMin, std::min(kSideMax, r.w - q - kPageMin));
-    const float rail = railAnim_;
-    const float sw = std::round(ui::lerp(std::min(sideW_, sideMaxW_), kRailW, rail));
-    sidebar_->setRailProgress(rail);
-    sidebar_->setRect({0, top, sw, bottom - top});
-    pageHost_->setRect({sw, top, r.w - sw - q, bottom - top});
-    edge_->setRect({sw - 3, top, 6, bottom - top});
-    queue_->setRect({r.w - metrics::queueW, top, metrics::queueW, bottom - top});
+    if (glass) {
+        const float playerH = kGlassPlayerH;
+        const float playerY = r.h - kGlassPlayerMarginBottom - playerH;
+        const float q = queue || jam ? (metrics::queueW + 12.f) : 0.f;
+        sideMaxW_ = std::max(kSideMin, std::min(kSideMax, r.w - q - kPageMin));
+        const float rail = railAnim_;
+        const float sw = std::round(ui::lerp(std::min(sideW_, sideMaxW_), kRailW, rail));
+        sidebar_->setRailProgress(rail);
+        sidebar_->setRect({0.f, 0.f, sw, r.h});
+        const float contentW = std::max(0.f, r.w - sw - q);
+        pageHost_->leftInset = sw;
+        pageHost_->setRect({0.f, 0.f, std::max(0.f, r.w - q), r.h});
+        edge_->setRect({sw - 3.f, 0.f, 6.f, r.h});
+        const float pillLeft = nowPlaying_ ? 0.f : sw;
+        const float pillAreaW = nowPlaying_ ? r.w : contentW;
+        const float pillW = std::clamp(pillAreaW - 48.f, std::min(pillAreaW, 480.f), 800.f);
+        const float playerX = pillLeft + std::round((pillAreaW - pillW) * 0.5f);
+        playerBar_->setRect({playerX, playerY, std::max(0.f, pillW), playerH});
+        const float panelY = top + 4.f;
+        const float panelH = std::max(0.f, r.h - 12.f - panelY);
+        queue_->setRect({r.w - 12.f - metrics::queueW, panelY, metrics::queueW, panelH});
+        jam_->setRect({r.w - 12.f - metrics::queueW, panelY, metrics::queueW, panelH});
+        titleBar_->setRect({0, 0, r.w, top});
+        titleBar_->layout();
+    } else {
+        titleBar_->setRect({0, 0, r.w, top});
+        playerBar_->setRect({0, bottom, r.w, metrics::playerBarH});
+        const float q = queue || jam ? metrics::queueW : 0;
+        // Sidebar: the chosen width (no wider than the page allows), or the rail; in between while it collapses / expands.
+        sideMaxW_ = std::max(kSideMin, std::min(kSideMax, r.w - q - kPageMin));
+        const float rail = railAnim_;
+        const float sw = std::round(ui::lerp(std::min(sideW_, sideMaxW_), kRailW, rail));
+        sidebar_->setRailProgress(rail);
+        sidebar_->setRect({0, top, sw, bottom - top});
+        pageHost_->leftInset = 0.f;
+        pageHost_->setRect({sw, top, r.w - sw - q, bottom - top});
+        edge_->setRect({sw - 3, top, 6, bottom - top});
+        queue_->setRect({r.w - metrics::queueW, top, metrics::queueW, bottom - top});
+        jam_->setRect({r.w - metrics::queueW, top, metrics::queueW, bottom - top});
+    }
     queue_->setVisible(queue);
-    jam_->setRect({r.w - metrics::queueW, top, metrics::queueW, bottom - top});
     jam_->setVisible(jam);
     // Open / close motion of the side panels (see Shell.h). Not when Now Playing takes the window (its cross-fade covers
     // them) or comes back from it.
@@ -2473,6 +2738,7 @@ void Shell::layout() {
     sidebar_->setVisible(!nowPlaying_);
     pageHost_->setVisible(!nowPlaying_);
     edge_->setVisible(!nowPlaying_);
+    syncGlassSlots();
 }
 
 // ---- BottomNav ---------------------------------------------------------------------------------------------------------
@@ -2580,6 +2846,7 @@ void Shell::layoutCompact() {
     playerBar_->setVisible(playing && (!nowPlaying_ || npAnim_.running()));
     playerBar_->setRect({0, barY, r.w, PlayerBar::kCompactH});
     bottomNav_->setRect({0, navY, r.w, BottomNav::kHeight});
+    pageHost_->leftInset = 0.f;
     pageHost_->setRect({0, top, r.w, barY - top});
     // The side panels take the whole page area, one at a time, over the page.
     const bool jam = jamOpen_ && !nowPlaying_;
@@ -2597,12 +2864,81 @@ void Shell::layoutCompact() {
     bottomNav_->setVisible(!nowPlaying_);
 }
 
-void Shell::paint(Canvas& c) {
-    if (connectMode_) {
+void Shell::paintBackdrop(Canvas& c) {
+    if (auto* w = window(); !w || w->glassRenderPass() != ui::Window::GlassRenderPass::Backdrop) {
         c.fillSurface(rect());
+    }
+    if (connectMode_) {
         connect_->paint(c);
+        return;
+    }
+    if (pageHost_->visible() && npAnim_.value() <= 0.999f) {
+        pageHost_->paint(c);
+    }
+}
+
+void Shell::syncGlassSlots() {
+    auto* w = window();
+    if (!w || !w->nativeGlass()) return;
+#ifdef ST_NATIVE_MAC
+    const bool showShell = !connectMode_ && !metrics::compact();
+    const float np = npAnim_;
+    const bool allowChromeGlass = showShell && (!nowPlaying_ || np < 0.999f);
+    const gfx::Color tint = glassTintColor();
+
+    ui::mac::GlassSlotSpec sideSpec;
+    sideSpec.frame = sidebar_->rect();
+    sideSpec.cornerRadius = kGlassSideRadius;
+    sideSpec.style = ui::mac::GlassStyle::Regular;
+    sideSpec.tint = tint;
+    sideSpec.visible = allowChromeGlass && sidebar_->visible() && sideSpec.frame.w > 1.f;
+    w->setGlassSlot(ui::mac::GlassSlot::Sidebar, sideSpec);
+
+    ui::mac::GlassSlotSpec barSpec;
+    barSpec.frame = playerBar_->rect();
+    barSpec.cornerRadius = std::min(kGlassPlayerRadius, barSpec.frame.h * 0.5f);
+    barSpec.style = ui::mac::GlassStyle::Regular;
+    barSpec.tint = tint;
+    barSpec.visible = allowChromeGlass && playerBar_->visible() && barSpec.frame.w > 1.f;
+    w->setGlassSlot(ui::mac::GlassSlot::PlayerBar, barSpec);
+
+    ui::mac::GlassSlotSpec panelSpec;
+    ui::Widget* activePanel = (sideShown_ && sideShown_->visible()) ? sideShown_ : nullptr;
+    if (!activePanel && sideLeaving_ && sideOut_.running() && sideOut_.value() > 0.25f) {
+        activePanel = sideLeaving_;
+    }
+    if (activePanel) {
+        float dx = 0.f;
+        if (activePanel == sideShown_ && sideIn_.running()) {
+            dx = (1.f - sideIn_.value()) * 16.f;
+        } else if (activePanel == sideLeaving_) {
+            dx = (1.f - sideOut_.value()) * 8.f;
+        }
+        panelSpec.frame = activePanel->rect().offset(dx, 0.f);
+        panelSpec.cornerRadius = kGlassPanelRadius;
+        panelSpec.style = ui::mac::GlassStyle::Regular;
+        panelSpec.tint = tint;
+        panelSpec.visible = allowChromeGlass && panelSpec.frame.w > 1.f;
+    }
+    w->setGlassSlot(ui::mac::GlassSlot::Popover, panelSpec);
+    w->setGlassSlot(ui::mac::GlassSlot::TopChrome, ui::mac::GlassSlotSpec{});
+#endif
+}
+
+void Shell::paint(Canvas& c) {
+    auto* win = window();
+    if (win && !win->onPaintBackdrop) {
+        win->onPaintBackdrop = [this](Canvas& bc) { paintBackdrop(bc); };
+    }
+    const bool fgOnly = win && win->glassRenderPass() == ui::Window::GlassRenderPass::Foreground;
+    if (connectMode_) {
+        if (!fgOnly) {
+            c.fillSurface(rect());
+            connect_->paint(c);
+        }
         titleBar_->paint(c);
-        if (auto* w = window()) edgeLight_.paint(c, *w);
+        if (win) edgeLight_.paint(c, *win);
+        syncGlassSlots();
         return;
     }
     if (railAnim_.running()) requestLayout();   // the sidebar collapsing / expanding: lay out the next frame too
@@ -2613,6 +2949,7 @@ void Shell::paint(Canvas& c) {
         sidebar_->setVisible(!metrics::compact());
         pageHost_->setVisible(true);
     }
+    syncGlassSlots();
     // Now Playing spans the window: the title bar goes over it (after it), not under it.
     const bool npShown = nowPlayingView_->visible() && t > 0.001f;
     if (sideLeaving_ && (!sideOut_.running() || sideLeaving_->visible())) sideLeaving_ = nullptr;
@@ -2621,6 +2958,7 @@ void Shell::paint(Canvas& c) {
             if (child.get() == sideLeaving_) paintSidePanel(c, sideLeaving_, sideOut_, true);   // closed, fading out
             continue;
         }
+        if (fgOnly && child.get() == pageHost_) continue;   // painted in the macOS glass backdrop layer
         if (child.get() == titleBar_ && npShown) continue;
         if (child.get() == sideShown_ && sideIn_.running() && t <= 0.999f) {
             paintSidePanel(c, sideShown_, sideIn_, false);
@@ -2647,7 +2985,7 @@ void Shell::paint(Canvas& c) {
         child->paint(c);
     }
     // Kenar ışığı: the light round the window's edge, over everything of the tree (app/EdgeLightUi).
-    if (auto* w = window()) edgeLight_.paint(c, *w);
+    if (win) edgeLight_.paint(c, *win);
     // Closed and faded out: release the view's bitmaps, lyrics and layouts. Not keyed on visible(): layout() already
     // hid the view earlier in this frame. Paint returns early in connect mode, so an interrupted fade-out is cleaned
     // up on the first normal frame after it.

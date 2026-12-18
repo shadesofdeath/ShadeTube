@@ -2,7 +2,10 @@
 
 #include "ui/Platform.h"
 
-#ifndef _WIN32
+#if defined(ST_NATIVE_MAC)
+#include <CoreFoundation/CoreFoundation.h>
+#include <vector>
+#elif !defined(_WIN32)
 #include <glib.h>
 #include <pango/pango.h>
 #include <vector>
@@ -47,7 +50,7 @@ const Icu& icu() {
     static const Icu api = [] {
         Icu a;
 #ifndef _WIN32
-        return a;   // Linux: no ICU is loaded; Pango's segmentation answers instead (pangoStops below)
+        return a;   // Linux/macOS: no ICU DLL is loaded; OS segmentation answers instead (pangoStops below)
 #else
         HMODULE m = LoadLibraryExW(L"icu.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
         if (!m) return a;
@@ -90,7 +93,50 @@ UBreakIterator* iteratorFor(std::wstring_view s) {
     return status > 0 ? nullptr : it.bi;
 }
 
-#ifndef _WIN32
+#if defined(ST_NATIVE_MAC)
+// ---- macOS: CoreFoundation UAX #29 grapheme cluster boundaries ----------------------------------------------------
+const std::vector<char>* pangoStops(std::wstring_view s) {
+    if (!g_useIcu || s.empty() || s.size() > 0x7FFFFFF) return nullptr;
+    thread_local std::wstring text;
+    thread_local std::vector<char> stops;
+    if (text == s && stops.size() == s.size() + 1) return &stops;
+    std::vector<UniChar> utf16;
+    std::vector<size_t> u16To32;
+    utf16.reserve(s.size());
+    u16To32.reserve(s.size() + 1);
+    for (size_t k = 0; k < s.size(); ++k) {
+        uint32_t c = static_cast<uint32_t>(s[k]);
+        if (c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF)) c = 0xFFFD;
+        if (c <= 0xFFFF) {
+            utf16.push_back(static_cast<UniChar>(c));
+            u16To32.push_back(k);
+        } else {
+            c -= 0x10000;
+            utf16.push_back(static_cast<UniChar>(0xD800 | (c >> 10)));
+            u16To32.push_back(k);
+            utf16.push_back(static_cast<UniChar>(0xDC00 | (c & 0x3FF)));
+            u16To32.push_back(k);
+        }
+    }
+    stops.assign(s.size() + 1, 0);
+    if (CFStringRef str = CFStringCreateWithCharactersNoCopy(
+            kCFAllocatorDefault, utf16.data(), static_cast<CFIndex>(utf16.size()), kCFAllocatorNull)) {
+        const CFIndex n16 = CFStringGetLength(str);
+        CFIndex idx = 0;
+        while (idx < n16) {
+            const CFRange r = CFStringGetRangeOfComposedCharactersAtIndex(str, idx);
+            if (r.location >= 0 && static_cast<size_t>(r.location) < u16To32.size())
+                stops[u16To32[static_cast<size_t>(r.location)]] = 1;
+            const CFIndex next = r.location + (r.length > 0 ? r.length : 1);
+            idx = next > idx ? next : idx + 1;
+        }
+        CFRelease(str);
+    }
+    stops[0] = stops[s.size()] = 1;
+    text.assign(s);
+    return &stops;
+}
+#elif !defined(_WIN32)
 // ---- Linux: Pango's cursor positions (GLib's UAX #29 grapheme rules) in place of ICU's iterator -----------------------
 // wchar_t holds a code point here, so a string index is a code point index: Pango's attribute per character maps
 // straight onto it. stops[i] = a caret may stand before s[i] (stops[size] = the end).
@@ -151,6 +197,9 @@ bool combiningMark(char32_t c) {
     const wchar_t w = static_cast<wchar_t>(c);
     WORD type = 0;
     return GetStringTypeW(CT_CTYPE3, &w, 1, &type) && (type & (C3_NONSPACING | C3_VOWELMARK)) != 0;
+#elif defined(ST_NATIVE_MAC)
+    static const CFCharacterSetRef nonBase = CFCharacterSetGetPredefined(kCFCharacterSetNonBase);
+    return CFCharacterSetIsLongCharacterMember(nonBase, static_cast<UTF32Char>(c)) != FALSE;
 #else
     return g_unichar_ismark(static_cast<gunichar>(c)) != FALSE;
 #endif
@@ -233,7 +282,7 @@ void useIcu(bool on) { g_useIcu = on; }
 #ifdef _WIN32
 bool icuAvailable() { return icu().ok; }
 #else
-bool icuAvailable() { return true; }   // Pango's segmentation (the "ICU" path of useIcu)
+bool icuAvailable() { return true; }   // OS segmentation (the "ICU" path of useIcu)
 #endif
 
 size_t nextStop(std::wstring_view s, size_t i) {

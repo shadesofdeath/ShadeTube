@@ -29,12 +29,17 @@
 #include "core/Settings.h"
 #include "core/Utf.h"
 
-#ifdef __APPLE__
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+#include "app/Instance.h"
+#include "app/MacHelpers.h"
+#include "app/MacNotify.h"
+#elif defined(__APPLE__)
 #include "app/Instance.h"
 #include "app/MacNotify.h"
-#endif
-
 #include <gtk/gtk.h>
+#else
+#include <gtk/gtk.h>
+#endif
 
 #include <algorithm>
 #include <deque>
@@ -55,8 +60,13 @@ constexpr const char* kId = "song";
 struct State {
     std::string pendingId;
     double pendingAt = 0;
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+    uint64_t timer = 0;
+    uint64_t expiry = 0;                 // withdraws the notification when the song would have ended
+#else
     guint timer = 0;
     guint expiry = 0;                 // withdraws the notification when the song would have ended
+#endif
     std::deque<double> changes;
     double mediaControlAt = -1e12;
     std::string lastJudged;
@@ -73,6 +83,9 @@ State& state() {
 std::string keyOf(const catalog::Track& t) { return t.id.empty() ? "name:" + t.name : t.id; }
 
 bool appInView() {
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+    return mac::appInView();
+#else
     GListModel* list = gtk_window_get_toplevels();
     const guint n = list ? g_list_model_get_n_items(list) : 0;
     bool inView = false;
@@ -91,11 +104,16 @@ bool appInView() {
         g_object_unref(w);
     }
     return inView;
+#endif
 }
 
 void withdraw() {
     auto& s = state();
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+    if (s.expiry) Dispatcher::cancelDelayed(s.expiry);
+#else
     if (s.expiry) g_source_remove(s.expiry);
+#endif
     s.expiry = 0;
     if (s.shown) {
 #ifdef __APPLE__
@@ -200,12 +218,20 @@ void present(const catalog::Track& t, const fs::path& image) {
     // Gone when the song would have ended (at least a minute, at most 15).
     const int64_t duration = ctx().player->durationMs() > 0 ? ctx().player->durationMs() : t.durationMs;
     const int64_t left = std::clamp<int64_t>((duration - ctx().player->positionMs()) / 1000, 60, 900);
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+    if (s.expiry) Dispatcher::cancelDelayed(s.expiry);
+    s.expiry = Dispatcher::postDelayed(std::chrono::seconds(left), [] {
+        state().expiry = 0;
+        withdraw();
+    });
+#else
     if (s.expiry) g_source_remove(s.expiry);
     s.expiry = g_timeout_add_seconds(static_cast<guint>(left), [](gpointer) -> gboolean {
         state().expiry = 0;
         withdraw();
         return G_SOURCE_REMOVE;
     }, nullptr);
+#endif
     ST_LOG_INFO(kTag, "notified{}{}", image.empty() ? "" : " with the cover", likeButton ? ", like button" : "");
 }
 
@@ -238,12 +264,12 @@ void notify(const catalog::Track& t) {
         });
 }
 
-gboolean onTimer(gpointer) {
+void fireTimer() {
     auto& s = state();
     s.timer = 0;
     auto* p = ctx().player;
     const auto* cur = p ? p->current() : nullptr;
-    if (!cur || keyOf(*cur) != s.pendingId) return G_SOURCE_REMOVE;
+    if (!cur || keyOf(*cur) != s.pendingId) return;
     const double now = static_cast<double>(steadyMs());
     while (!s.changes.empty() && s.changes.front() < now - kStormWindowMs) s.changes.pop_front();
     Input in;
@@ -259,11 +285,17 @@ gboolean onTimer(gpointer) {
     in.busy = false;
     const Verdict v = decide(in);
     s.lastJudged = s.pendingId;
-    if (v == Verdict::Off) return G_SOURCE_REMOVE;
+    if (v == Verdict::Off) return;
     ST_LOG_INFO(kTag, "song changed: {}", name(v));
     if (v == Verdict::Show) notify(*cur);
+}
+
+#if !(defined(__APPLE__) && defined(ST_NATIVE_MAC))
+gboolean onTimer(gpointer) {
+    fireTimer();
     return G_SOURCE_REMOVE;
 }
+#endif
 
 void onTrackChanged(const catalog::Track& t) {
     auto& s = state();
@@ -273,8 +305,13 @@ void onTrackChanged(const catalog::Track& t) {
     if (!Settings::get().songNotifications) return;
     s.pendingId = keyOf(t);
     s.pendingAt = now;
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+    if (s.timer) Dispatcher::cancelDelayed(s.timer);
+    s.timer = Dispatcher::postDelayed(std::chrono::milliseconds(kDebounceMs), [] { fireTimer(); });
+#else
     if (s.timer) g_source_remove(s.timer);
     s.timer = g_timeout_add(kDebounceMs, &onTimer, nullptr);
+#endif
 }
 
 } // namespace
@@ -294,7 +331,11 @@ void initSongNotifications() {
     // Exit: the song's notification goes (its buttons would have no one to talk to).
     ctx().persistHooks.push_back([] {
         auto& s = songnotify::state();
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+        if (s.timer) Dispatcher::cancelDelayed(s.timer);
+#else
         if (s.timer) g_source_remove(s.timer);
+#endif
         s.timer = 0;
         songnotify::withdraw();
     });

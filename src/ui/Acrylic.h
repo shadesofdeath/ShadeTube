@@ -71,7 +71,9 @@ public:
 
 private:
     bool needsCapture(Window& w, const Rect& area, Color surface, float scale);
-#ifndef _WIN32
+#ifdef ST_NATIVE_MAC
+    void captureMac(Canvas& c, Window& w, const Rect& area, Color surface);
+#elif !defined(_WIN32)
     void captureCairo(Canvas& c, Window& w, const Rect& area, Color surface);
 #endif
 #ifdef _WIN32

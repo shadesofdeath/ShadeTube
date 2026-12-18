@@ -1,14 +1,12 @@
+// macOS graphics device lifecycle: CoreGraphics / Metal draw without a swap-chain loss model;
+// releaseHooks still drop cached bitmaps, icon masks, and blurred backdrops on idle release.
 #include "gfx/Device.h"
 
 #include "core/Log.h"
 
-#include <malloc.h>
+#include <malloc/malloc.h>
 
 namespace st::gfx {
-
-// Linux draws with cairo's image backend on the CPU: there is no device to create, lose or recreate. What stays is the
-// release hooks: when the window has been hidden for a while (App's idle release) the holders of baked pictures
-// (artwork, icon masks, blurred backdrops) drop them as on Windows, and the heap goes back to the system.
 
 Device& Device::get() {
     static Device instance;
@@ -23,7 +21,7 @@ void Device::release() {
     ST_LOG_INFO("gfx", "baked pictures released (idle)");
 }
 
-void Device::trim() { malloc_trim(0); }
+void Device::trim() { malloc_zone_pressure_relief(nullptr, 0); }
 
 int Device::addReleaseHook(std::function<void()> hook) {
     releaseHooks_.emplace_back(++nextHook_, std::move(hook));

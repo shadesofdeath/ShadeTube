@@ -19,7 +19,11 @@
 // Linux: GLib's MD5, core/Secret for what DPAPI does.
 #include "core/Secret.h"
 
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+#include <CommonCrypto/CommonDigest.h>
+#else
 #include <glib.h>
+#endif
 
 #include <cstring>
 #endif
@@ -280,7 +284,21 @@ ScrobbleTrack scrobbleTrackFrom(const catalog::Track& t) {
 namespace scrobble {
 
 std::string md5Hex(std::string_view bytes) {
-#ifndef _WIN32
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+    unsigned char digest[CC_MD5_DIGEST_LENGTH]{};
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+    CC_MD5(bytes.data(), static_cast<CC_LONG>(bytes.size()), digest);
+#pragma clang diagnostic pop
+    static constexpr char hex[] = "0123456789abcdef";
+    std::string out;
+    out.reserve(sizeof(digest) * 2);
+    for (unsigned char b : digest) {
+        out += hex[b >> 4];
+        out += hex[b & 0xF];
+    }
+    return out;
+#elif !defined(_WIN32)
     gchar* hexDigest = g_compute_checksum_for_data(G_CHECKSUM_MD5, reinterpret_cast<const guchar*>(bytes.data()), bytes.size());
     if (!hexDigest) throw std::runtime_error("MD5 computation failed");
     std::string out(hexDigest);   // lower-case hex, like the CNG branch

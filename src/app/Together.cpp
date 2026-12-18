@@ -31,6 +31,14 @@
 #include <windows.h>
 #define SECURITY_WIN32
 #include <security.h>
+#elif defined(__APPLE__) && defined(ST_NATIVE_MAC)
+#include "app/MacHelpers.h"
+
+#include <chrono>
+#include <cstdlib>
+#include <cstring>
+#include <cwchar>
+#include <thread>
 #else
 // Linux: the user's name from GLib (the passwd entry's full name), the session tick on Dispatcher::postDelayed.
 #include <glib.h>
@@ -207,6 +215,8 @@ fs::path guestFile() { return paths::appData() / L"jam-guest.dat"; }
 void wipe(void* p, size_t n) {
 #ifdef _WIN32
     SecureZeroMemory(p, n);
+#elif defined(__APPLE__) && defined(ST_NATIVE_MAC)
+    explicit_bzero(p, n);
 #else
     OPENSSL_cleanse(p, n);
 #endif
@@ -275,11 +285,15 @@ std::string windowsFirstName() {
         if (GetUserNameW(buf, &m) && m > 1) name.assign(buf, m - 1);
     }
 #else
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+    name = mac::userRealName();
+#else
     // Linux: the account's full name (GLib: the passwd entry's GECOS field; "Unknown" when there is none), else the
     // login name.
     if (const char* real = g_get_real_name(); real && *real && std::string_view(real) != "Unknown") name = toWide(real);
     if (name.empty())
         if (const char* login = g_get_user_name(); login && *login) name = toWide(login);
+#endif
 #endif
     // "Berkay AY" -> "Berkay"; "AY, Berkay" (directory form) -> "Berkay".
     if (const size_t comma = name.find(L','); comma != std::wstring::npos) name = name.substr(comma + 1);

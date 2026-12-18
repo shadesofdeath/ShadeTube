@@ -16,6 +16,43 @@
 namespace st::gfx {
 using Bitmap = ID2D1Bitmap1;
 }
+#elif defined(ST_NATIVE_MAC)
+#include <memory>
+typedef struct CGImage* CGImageRef;
+
+namespace st::gfx {
+
+class Bitmap : public RefCounted {
+public:
+    Bitmap(int width, int height, int stride, const uint8_t* bgra);
+    struct SizeF {
+        float width = 0, height = 0;
+    };
+    struct SizeU {
+        uint32_t width = 0, height = 0;
+    };
+    SizeF GetSize() const { return {static_cast<float>(w_), static_cast<float>(h_)}; }
+    SizeU GetPixelSize() const { return {static_cast<uint32_t>(w_), static_cast<uint32_t>(h_)}; }
+    uint8_t* data();
+    const uint8_t* data() const { return pixels_ ? pixels_->data() : nullptr; }
+    int stride() const { return stride_; }
+    void markDirty();
+    void setOpaque(bool opaque);
+    bool opaque() const { return opaque_; }
+    uint32_t generation() const { return generation_; }
+    CGImageRef cgImage();
+    static inline void (*destroyed)(Bitmap*) = nullptr;
+
+private:
+    ~Bitmap() override;
+    std::shared_ptr<std::vector<uint8_t>> pixels_;
+    int w_ = 0, h_ = 0, stride_ = 0;
+    uint32_t generation_ = 0;
+    bool opaque_ = false;
+    CGImageRef image_ = nullptr;
+};
+
+} // namespace st::gfx
 #else
 typedef struct _cairo_surface cairo_surface_t;
 

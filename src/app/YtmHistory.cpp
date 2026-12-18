@@ -16,6 +16,8 @@
 #include <windows.h>
 // <windows.h> first
 #include <bcrypt.h>
+#elif defined(__APPLE__) && defined(ST_NATIVE_MAC)
+#include <CommonCrypto/CommonDigest.h>
 #else
 #include <glib.h>
 #endif
@@ -345,7 +347,21 @@ bool refreshCookies(Cookies& jar, const std::vector<std::string>& setCookieHeade
 }
 
 std::string sha1Hex(std::string_view bytes) {
-#ifndef _WIN32
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+    unsigned char digest[CC_SHA1_DIGEST_LENGTH]{};
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+    CC_SHA1(bytes.data(), static_cast<CC_LONG>(bytes.size()), digest);
+#pragma clang diagnostic pop
+    static constexpr char kHex[] = "0123456789abcdef";
+    std::string hex;
+    hex.reserve(sizeof(digest) * 2);
+    for (unsigned char b : digest) {
+        hex += kHex[b >> 4];
+        hex += kHex[b & 0xF];
+    }
+    return hex;
+#elif !defined(_WIN32)
     gchar* hexDigest = g_compute_checksum_for_data(G_CHECKSUM_SHA1, reinterpret_cast<const guchar*>(bytes.data()), bytes.size());
     if (!hexDigest) throw std::runtime_error("SHA-1 computation failed");
     std::string out(hexDigest);   // lower-case hex

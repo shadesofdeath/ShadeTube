@@ -7,6 +7,9 @@
 #include <windows.h>
 #include <wincodec.h>
 #include <wrl/client.h>
+#elif defined(__APPLE__) && defined(ST_NATIVE_MAC)
+#include <CoreGraphics/CoreGraphics.h>
+#include <ImageIO/ImageIO.h>
 #else
 #include <gdk-pixbuf/gdk-pixbuf.h>   // GTK's image loader (JPEG, PNG, GIF, BMP; WebP with its loader installed)
 #endif
@@ -255,6 +258,135 @@ Cover squareJpeg(const uint8_t* data, size_t size, int maxSide, size_t maxBytes)
         if (side <= 64) return {};
     }
 }
+#elif defined(__APPLE__) && defined(ST_NATIVE_MAC)
+namespace {
+
+template <class T>
+struct CfRef {
+    T p = nullptr;
+    CfRef() = default;
+    explicit CfRef(T v) : p(v) {}
+    ~CfRef() {
+        if (p) CFRelease(p);
+    }
+    CfRef(const CfRef&) = delete;
+    CfRef& operator=(const CfRef&) = delete;
+    CfRef(CfRef&& o) noexcept : p(o.p) { o.p = nullptr; }
+    CfRef& operator=(CfRef&& o) noexcept {
+        if (this != &o) {
+            if (p) CFRelease(p);
+            p = o.p;
+            o.p = nullptr;
+        }
+        return *this;
+    }
+    explicit operator bool() const { return p != nullptr; }
+};
+
+CGColorSpaceRef srgbSpace() {
+    static CGColorSpaceRef cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    return cs;
+}
+
+CfRef<CGImageRef> decodeImage(const uint8_t* data, size_t size, bool upright) {
+    if (!data || size == 0 || size > 0x7FFFFFFFu) return {};
+    CfRef<CFDataRef> cfData(CFDataCreateWithBytesNoCopy(
+        kCFAllocatorDefault, data, static_cast<CFIndex>(size), kCFAllocatorNull));
+    if (!cfData) return {};
+    CfRef<CGImageSourceRef> src(CGImageSourceCreateWithData(cfData.p, nullptr));
+    if (!src || CGImageSourceGetCount(src.p) == 0) return {};
+
+    if (!upright) {
+        return CfRef<CGImageRef>(CGImageSourceCreateImageAtIndex(src.p, 0, nullptr));
+    }
+
+    int64_t rawW = 0, rawH = 0;
+    if (CfRef<CFDictionaryRef> props{CGImageSourceCopyPropertiesAtIndex(src.p, 0, nullptr)}) {
+        if (auto n = static_cast<CFNumberRef>(CFDictionaryGetValue(props.p, kCGImagePropertyPixelWidth)))
+            CFNumberGetValue(n, kCFNumberSInt64Type, &rawW);
+        if (auto n = static_cast<CFNumberRef>(CFDictionaryGetValue(props.p, kCGImagePropertyPixelHeight)))
+            CFNumberGetValue(n, kCFNumberSInt64Type, &rawH);
+    }
+    const int64_t maxDim = std::max<int64_t>({rawW, rawH, 1});
+    CfRef<CFNumberRef> maxNum(CFNumberCreate(kCFAllocatorDefault, kCFNumberSInt64Type, &maxDim));
+    const void* keys[] = {
+        kCGImageSourceCreateThumbnailFromImageAlways,
+        kCGImageSourceCreateThumbnailWithTransform,
+        kCGImageSourceShouldCacheImmediately,
+        kCGImageSourceThumbnailMaxPixelSize,
+    };
+    const void* vals[] = {
+        kCFBooleanTrue,
+        kCFBooleanTrue,
+        kCFBooleanTrue,
+        maxNum.p,
+    };
+    CfRef<CFDictionaryRef> opts(CFDictionaryCreate(
+        kCFAllocatorDefault, keys, vals, (rawW > 0 && rawH > 0) ? 4 : 3,
+        &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks));
+    CfRef<CGImageRef> img(CGImageSourceCreateThumbnailAtIndex(src.p, 0, opts.p));
+    if (!img) img = CfRef<CGImageRef>(CGImageSourceCreateImageAtIndex(src.p, 0, nullptr));
+    return img;
+}
+
+CfRef<CGImageRef> squareImage(CGImageRef cropped, size_t side) {
+    const size_t out = std::max<size_t>(side, 1);
+    const CGBitmapInfo info = static_cast<CGBitmapInfo>(kCGBitmapByteOrder32Big) |
+                              static_cast<CGBitmapInfo>(kCGImageAlphaPremultipliedLast);
+    CfRef<CGContextRef> ctx(CGBitmapContextCreate(nullptr, out, out, 8, out * 4, srgbSpace(), info));
+    if (!ctx) return {};
+    const CGRect bounds = CGRectMake(0, 0, static_cast<CGFloat>(out), static_cast<CGFloat>(out));
+    CGContextSetRGBFillColor(ctx.p, 0, 0, 0, 1);
+    CGContextFillRect(ctx.p, bounds);
+    CGContextSetInterpolationQuality(ctx.p, kCGInterpolationHigh);
+    CGContextDrawImage(ctx.p, bounds, cropped);
+    return CfRef<CGImageRef>(CGBitmapContextCreateImage(ctx.p));
+}
+
+std::vector<uint8_t> encodeJpeg(CGImageRef img, float quality) {
+    CfRef<CFMutableDataRef> buf(CFDataCreateMutable(kCFAllocatorDefault, 0));
+    if (!buf) return {};
+    CfRef<CGImageDestinationRef> dst(CGImageDestinationCreateWithData(buf.p, CFSTR("public.jpeg"), 1, nullptr));
+    if (!dst) return {};
+    CfRef<CFNumberRef> qNum(CFNumberCreate(kCFAllocatorDefault, kCFNumberFloatType, &quality));
+    const void* key = kCGImageDestinationLossyCompressionQuality;
+    const void* val = qNum.p;
+    CfRef<CFDictionaryRef> opts(CFDictionaryCreate(
+        kCFAllocatorDefault, &key, &val, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks));
+    CGImageDestinationAddImage(dst.p, img, opts.p);
+    if (!CGImageDestinationFinalize(dst.p)) return {};
+    const CFIndex len = CFDataGetLength(buf.p);
+    const UInt8* ptr = CFDataGetBytePtr(buf.p);
+    if (!ptr || len <= 0) return {};
+    return std::vector<uint8_t>(ptr, ptr + len);
+}
+
+} // namespace
+
+Cover squareJpeg(const uint8_t* data, size_t size, int maxSide, size_t maxBytes) {
+    const auto img = decodeImage(data, size, true);
+    if (!img) return {};
+    const size_t w = CGImageGetWidth(img.p);
+    const size_t h = CGImageGetHeight(img.p);
+    if (w == 0 || h == 0) return {};
+    const size_t s = std::min(w, h);
+    const CGRect cropRect = CGRectMake(
+        static_cast<CGFloat>((w - s) / 2), static_cast<CGFloat>((h - s) / 2),
+        static_cast<CGFloat>(s), static_cast<CGFloat>(s));
+    const CfRef<CGImageRef> cropped(CGImageCreateWithImageInRect(img.p, cropRect));
+    if (!cropped) return {};
+    for (int side = std::max(maxSide, 1);; side = side * 4 / 5) {
+        const size_t out = std::min(s, static_cast<size_t>(std::max(side, 1)));
+        const auto sq = squareImage(cropped.p, out);
+        if (!sq) return {};
+        for (const float q : {0.9f, 0.82f, 0.74f, 0.65f, 0.55f}) {
+            auto jpeg = encodeJpeg(sq.p, q);
+            if (jpeg.empty()) return {};
+            if (jpeg.size() <= maxBytes) return {std::move(jpeg), static_cast<int>(out)};
+        }
+        if (side <= 64) return {};
+    }
+}
 #else
 namespace {
 
@@ -351,7 +483,11 @@ Cover squareJpeg(const fs::path& file, int maxSide, size_t maxBytes) {
 }
 
 std::pair<int, int> imageSize(const uint8_t* data, size_t size) {
-#ifndef _WIN32
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+    const auto img = decodeImage(data, size, false);   // the stored frame's size, as WIC's GetSize
+    if (!img) return {0, 0};
+    return {static_cast<int>(CGImageGetWidth(img.p)), static_cast<int>(CGImageGetHeight(img.p))};
+#elif !defined(_WIN32)
     GdkPixbuf* pb = decode(data, size, false);   // the stored frame's size, as WIC's GetSize
     if (!pb) return {0, 0};
     const std::pair<int, int> wh{gdk_pixbuf_get_width(pb), gdk_pixbuf_get_height(pb)};

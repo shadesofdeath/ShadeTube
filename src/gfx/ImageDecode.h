@@ -15,6 +15,7 @@ struct Decoded {
     std::vector<uint8_t> pixels;
     uint32_t width = 0, height = 0, stride = 0;
     std::optional<Color> accent;
+    bool opaque = false;
 };
 
 // Throws std::runtime_error when the bytes are not a picture it can read, or one larger than `maxPixels`.

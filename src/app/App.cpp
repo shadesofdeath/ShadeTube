@@ -5,8 +5,12 @@
 #ifndef _WIN32
 #include "app/WinCompat_linux.h"   // the Win32 names of the dev switches (GetEnvironmentVariableW...)
 
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+#include "app/MacHelpers.h"
+#else
 #include <gio/gio.h>
 #include <gtk/gtk.h>   // Android: src/core/android/gtk/gtk.h
+#endif
 #ifdef __ANDROID__
 #include "core/Android.h"
 #endif
@@ -113,6 +117,8 @@ bool systemUsesLightTheme() {
                                     L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &value, &size);
     return st != ERROR_SUCCESS || value != 0;   // no value: Windows' default app mode is light
 }
+#elif defined(__APPLE__) && defined(ST_NATIVE_MAC)
+bool systemUsesLightTheme() { return mac::systemUsesLightTheme(); }
 #else
 namespace {
 // The desktop's interface settings (GNOME and the desktops that follow its schema): null when not installed.
@@ -481,6 +487,15 @@ App::App(LaunchOptions options) : options_(std::move(options)) {
             }
         }
     };
+#elif defined(__APPLE__) && defined(ST_NATIVE_MAC)
+    mac::installSystemObservers(
+        [this] {
+            if (themeMode() == ThemeMode::System) applyTheme();
+        },
+        [] {
+            ui::motion::refreshSystemAnimations();
+            if (ctx().window) ctx().window->invalidate();
+        });
 #else
     // The desktop's animations switched (gtk-enable-animations): the seek wave and the micro-interactions follow at once.
     if (GtkSettings* gs = gtk_settings_get_default())
@@ -711,6 +726,8 @@ App::~App() {
     windowIcon_.reset();   // the class icon back while the window still exists
     winshell::clearWindowIdentity(window_->hwnd());
     RemovePropW(window_->hwnd(), kExitingProp);
+#elif defined(__APPLE__) && defined(ST_NATIVE_MAC)
+    mac::removeSystemObservers();
 #else
     if (GSettings* s = interfaceSettings()) g_signal_handlers_disconnect_by_data(s, this);
     if (GtkSettings* gs = gtk_settings_get_default()) g_signal_handlers_disconnect_by_data(gs, this);
@@ -1428,6 +1445,9 @@ void App::quit() {
     running_ = false;
 #ifndef _WIN32
     instance::beginExit();   // a launch from now on starts a new ShadeTube (after this one) instead of forwarding to it
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+    mac::wakeEventLoop();
+#endif
 #endif
 }
 
@@ -1647,11 +1667,15 @@ int App::run() {
             DispatchMessageW(&msg);
         }
 #else
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+        mac::pumpAppEvents(0.0, false);
+#else
         // GLib's main context runs everything: GTK input, ui::Window's frame pump (each window that needs a frame is
         // drawn at its frame clock's tick), Dispatcher posts and timers. Whatever is ready (bounded: sources that are
         // always ready must not starve the app's clock), then the app's own clock.
         for (int i = 0; i < 64 && g_main_context_iteration(nullptr, FALSE); ++i) {
         }
+#endif
 #endif
         if (!running_) break;
         const double now = ui::frame::realNow();
@@ -1748,6 +1772,10 @@ int App::run() {
         if (options_.screenshotAfterMs > 0 && !shot) wake = std::min(wake, start + options_.screenshotAfterMs);
         if (!themeSwitched) wake = std::min(wake, start + options_.themeSwitchAtMs);
         if (!toasted) wake = std::min(wake, start + options_.toastAtMs);
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+        const double timeoutMs = std::clamp(wake - ui::frame::realNow(), 0.0, 60000.0);
+        mac::pumpAppEvents(timeoutMs, true);
+#else
         const auto timeout = static_cast<guint>(std::clamp(std::ceil(wake - ui::frame::realNow()), 0.0, 60000.0));
         GSource* timer = g_timeout_source_new(timeout);
         g_source_set_callback(timer, [](gpointer) -> gboolean { return G_SOURCE_REMOVE; }, nullptr, nullptr);
@@ -1755,6 +1783,7 @@ int App::run() {
         g_main_context_iteration(nullptr, TRUE);
         g_source_destroy(timer);
         g_source_unref(timer);
+#endif
 #endif
     }
     housekeeping();

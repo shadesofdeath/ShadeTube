@@ -12,6 +12,9 @@
 #include "ui/Anim.h"
 #include "ui/HoldGesture.h"
 #include "ui/Widget.h"
+#ifdef ST_NATIVE_MAC
+#include "ui/MacGlassChrome.h"
+#endif
 
 #include <cstdint>
 #include <functional>
@@ -75,6 +78,10 @@ public:
 
 #ifdef _WIN32
     HWND hwnd() const { return hwnd_; }
+#elif defined(ST_NATIVE_MAC)
+    // The NSWindow (NSWindow*), for native dialogs and platform integration.
+    void* nativeWindow() const;
+    void* gtkWindow() const { return nativeWindow(); }
 #else
     // The GtkWindow (GtkWindow*), for native dialogs' parent and the platform glue.
     void* gtkWindow() const;
@@ -112,6 +119,19 @@ public:
 #else
     float leadingCaptionWidth() const { return 0.f; }
 #endif
+    // Two-pass macOS 26 Liquid Glass split:
+    //   Composite: single-pass software composite (headless/screenshots or non-glass windows)
+    //   Backdrop:  scrollable content behind floating glass (painted into backdrop layer)
+    //   Foreground: floating chrome UI, wave, EdgeLight, and overlays (painted with transparent background)
+    enum class GlassRenderPass { Composite, Backdrop, Foreground };
+    GlassRenderPass glassRenderPass() const { return glassPass_; }
+    bool nativeGlass() const { return nativeGlass_; }
+    std::function<void(Canvas&)> onPaintBackdrop;
+    std::function<bool(const Widget*)> isBackdropWidget;
+#ifdef ST_NATIVE_MAC
+    void setGlassSlot(mac::GlassSlot slot, const mac::GlassSlotSpec& spec);
+    bool backdropPixels(const uint8_t*& pixels, int& width, int& height, int& stride) const;
+#endif
     enum class BackdropAvailability { Available, NeedsWindows11, TransparencyOff, HighContrast };
     static BackdropAvailability backdropAvailability();
 
@@ -124,6 +144,7 @@ public:
     bool hasModal() const;
 
     void invalidate();
+    void invalidateForeground();
     // Widget::invalidate(): `source` asked, `top` is its root (the tree or an overlay). A repaint asked for from the
     // tree is also recorded as a content change where the source is (contentGeneration()).
     void invalidateFrom(const Widget* source, const Widget* top);
@@ -383,6 +404,13 @@ private:
 #ifdef _WIN32
     HWND hwnd_ = nullptr;
     std::unique_ptr<gfx::WindowTarget> target_;
+#elif defined(ST_NATIVE_MAC)
+    struct Mac;
+    std::unique_ptr<Mac> mac_;
+    float scale_ = 1.f;                // pixels per DIP (the backing scale times the zoom)
+    double areaWakeAt_ = 1e300;        // invalidateAfterShown(ms, area): when, and the areas (addDirtyArea)
+    std::vector<Rect> wakeAreas_;
+    friend struct WindowMacAccess;
 #else
     struct Gtk;                        // the GTK widgets, the frame image, input state (Window_gtk.cpp; Android: the
                                        // frame image, touch state, Window_android.cpp)
@@ -414,6 +442,8 @@ private:
     float widthDip_ = 0, heightDip_ = 0;
     float zoom_ = 1.f;
     bool dirty_ = true;
+    bool dirtyBackdrop_ = true;
+    bool dirtyForeground_ = true;
     bool layoutDirty_ = true;
     bool animating_ = false;
     bool active_ = true;
@@ -428,6 +458,8 @@ private:
 #ifdef __APPLE__
     bool macTrafficLights_ = false; // leadingCaptionWidth()
 #endif
+    GlassRenderPass glassPass_ = GlassRenderPass::Composite;
+    bool nativeGlass_ = false;
     bool savedMaximized_ = false;
 #ifdef _WIN32
     LONG savedStyle_ = 0;

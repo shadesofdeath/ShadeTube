@@ -27,8 +27,11 @@
 #include <wrl/client.h>
 #else
 #include "ui/FileDialog.h"
-
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+#include "app/MacHelpers.h"
+#else
 #include <glib.h>
+#endif
 #endif
 
 #include <algorithm>
@@ -57,7 +60,11 @@ bool pickLocalFolder() {
     ui::filedialog::Options o;
     o.title = tr(L"Müzik klasörü seç");
     o.acceptLabel = tr(L"Klasörü ekle");
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+    if (const std::wstring music = mac::userSpecialDir(mac::SpecialDir::Music); !music.empty()) o.folder = music;
+#else
     if (const char* music = g_get_user_special_dir(G_USER_DIRECTORY_MUSIC)) o.folder = music;
+#endif
     const std::filesystem::path chosen = ui::filedialog::folder(ctx().window, o);
     if (chosen.empty()) return false;
     const std::wstring folder = chosen.wstring();

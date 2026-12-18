@@ -1,9 +1,11 @@
-// Linux: the UI thread runs GLib's default main context (see Dispatcher.h for the contract).
+// macOS: the UI thread runs the Cocoa/CoreFoundation main run loop and GCD main queue.
 #include "core/Dispatcher.h"
 
 #include "core/Log.h"
 
-#include <glib.h>
+#import <Foundation/Foundation.h>
+#include <dispatch/dispatch.h>
+#include <pthread.h>
 
 #include <algorithm>
 #include <atomic>
@@ -15,6 +17,7 @@
 namespace st {
 
 namespace {
+
 std::atomic<std::thread::id> g_uiThread{};
 std::atomic<bool> g_down{false};
 std::mutex g_mutex;
@@ -35,7 +38,7 @@ void runSafely(std::function<void()>& fn, const char* what) {
     }
 }
 
-gboolean drain(gpointer) {
+void drain() {
     std::vector<std::function<void()>> batch;
     {
         std::lock_guard lock(g_mutex);
@@ -43,36 +46,27 @@ gboolean drain(gpointer) {
         batch.swap(g_queue);
     }
     for (auto& fn : batch) runSafely(fn, "dispatched callback");
-    return G_SOURCE_REMOVE;
-}
-
-gboolean fireTimer(gpointer data) {
-    const auto id = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(data));
-    std::function<void()> fn;
-    {
-        std::lock_guard lock(g_timerMutex);
-        const auto it = g_timers.find(id);
-        if (it == g_timers.end()) return G_SOURCE_REMOVE;   // cancelled
-        fn = std::move(it->second);
-        g_timers.erase(it);
-    }
-    runSafely(fn, "timer callback");
-    return G_SOURCE_REMOVE;
 }
 
 void wake() {
-    // One idle source drains the whole queue (coalesced, as the Windows message). The default context is thread-safe to
-    // attach to; it runs once the UI thread's loop (GTK's, or pump()) iterates.
-    if (!g_signaled.exchange(true)) g_idle_add_full(G_PRIORITY_DEFAULT, &drain, nullptr, nullptr);
+    if (!g_signaled.exchange(true)) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            drain();
+        });
+    }
 }
+
 } // namespace
 
 void Dispatcher::init() {
     g_uiThread = std::this_thread::get_id();
     g_down = false;
-    // Work posted before init() (none in the app; tests may) runs once the loop does.
     std::lock_guard lock(g_mutex);
-    if (!g_queue.empty() && !g_signaled.exchange(true)) g_idle_add_full(G_PRIORITY_DEFAULT, &drain, nullptr, nullptr);
+    if (!g_queue.empty() && !g_signaled.exchange(true)) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            drain();
+        });
+    }
 }
 
 void Dispatcher::shutdown() {
@@ -85,10 +79,12 @@ void Dispatcher::shutdown() {
     g_queue.clear();
 }
 
-bool Dispatcher::isUiThread() { return std::this_thread::get_id() == g_uiThread.load(); }
+bool Dispatcher::isUiThread() {
+    return pthread_main_np() != 0 || std::this_thread::get_id() == g_uiThread.load();
+}
 
 void Dispatcher::post(std::function<void()> fn) {
-    if (g_down) return;   // as on Windows: after shutdown() nothing runs any more
+    if (g_down) return;
     {
         std::lock_guard lock(g_mutex);
         g_queue.push_back(std::move(fn));
@@ -103,33 +99,40 @@ uint64_t Dispatcher::postDelayed(std::chrono::milliseconds delay, std::function<
         std::lock_guard lock(g_timerMutex);
         g_timers.emplace(id, std::move(fn));
     }
-    const auto ms = static_cast<guint>(std::clamp<long long>(delay.count(), 0, G_MAXUINT));
-    g_timeout_add_full(G_PRIORITY_DEFAULT, ms, &fireTimer, reinterpret_cast<gpointer>(static_cast<uintptr_t>(id)), nullptr);
+    const int64_t ns = std::max<int64_t>(0, delay.count()) * NSEC_PER_MSEC;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, ns), dispatch_get_main_queue(), ^{
+        if (g_down) return;
+        std::function<void()> cb;
+        {
+            std::lock_guard lock(g_timerMutex);
+            const auto it = g_timers.find(id);
+            if (it == g_timers.end()) return;
+            cb = std::move(it->second);
+            g_timers.erase(it);
+        }
+        runSafely(cb, "timer callback");
+    });
     return id;
 }
 
 void Dispatcher::cancelDelayed(uint64_t id) {
     if (!id) return;
     std::lock_guard lock(g_timerMutex);
-    g_timers.erase(id);   // the GLib source still fires once and finds nothing
+    g_timers.erase(id);
 }
 
 bool Dispatcher::pump(std::chrono::milliseconds timeout, const std::function<bool()>& until) {
     const auto end = std::chrono::steady_clock::now() + timeout;
-    GMainContext* ctx = g_main_context_default();
     for (;;) {
-        while (g_main_context_iteration(ctx, FALSE)) {
+        drain();
+        while (CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.0, true) == kCFRunLoopRunHandledSource) {
+            drain();
         }
         if (until && until()) return true;
         const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(end - std::chrono::steady_clock::now()).count();
         if (left <= 0) return false;
-        // Block until a source is ready or at most 10 ms (a short timer wakes the blocking iteration).
-        GSource* tick = g_timeout_source_new(static_cast<guint>(std::min<long long>(left, 10)));
-        g_source_set_callback(tick, [](gpointer) -> gboolean { return G_SOURCE_REMOVE; }, nullptr, nullptr);
-        g_source_attach(tick, ctx);
-        g_main_context_iteration(ctx, TRUE);
-        g_source_destroy(tick);
-        g_source_unref(tick);
+        const double step = std::min<double>(static_cast<double>(left) / 1000.0, 0.01);
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode, step, true);
     }
 }
 

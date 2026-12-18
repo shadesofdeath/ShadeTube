@@ -6,8 +6,11 @@
 #include "core/Utf.h"
 
 #include <nlohmann/json.hpp>
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(ST_NATIVE_MAC)
 #include <glib.h>
+#endif
+#if defined(ST_NATIVE_MAC)
+#include <CoreFoundation/CoreFoundation.h>
 #endif
 #ifdef _WIN32
 #include <windows.h>
@@ -171,6 +174,47 @@ constexpr Stopwords kStopwords[] = {
 // The Latin-script language with clearly the most of its short words in `text` ("" when none stands out).
 std::string latinByWords(const std::wstring& text) {
     std::vector<std::string> words;
+#if defined(ST_NATIVE_MAC)
+    std::wstring word;
+    auto flush = [&] {
+        if (!word.empty()) {
+            std::vector<UniChar> u16;
+            u16.reserve(word.size() * 2);
+            for (wchar_t wc : word) {
+                char32_t cp = static_cast<char32_t>(wc);
+                if (cp <= 0xFFFF) u16.push_back(static_cast<UniChar>(cp));
+                else {
+                    cp -= 0x10000;
+                    u16.push_back(static_cast<UniChar>(0xD800 + (cp >> 10)));
+                    u16.push_back(static_cast<UniChar>(0xDC00 + (cp & 0x3FF)));
+                }
+            }
+            CFMutableStringRef mut = CFStringCreateMutable(kCFAllocatorDefault, 0);
+            CFStringAppendCharacters(mut, u16.data(), static_cast<CFIndex>(u16.size()));
+            CFStringLowercase(mut, nullptr);
+            CFStringNormalize(mut, kCFStringNormalizationFormC);
+            const CFIndex maxLen = CFStringGetMaximumSizeForEncoding(CFStringGetLength(mut), kCFStringEncodingUTF8) + 1;
+            std::string utf8(static_cast<size_t>(std::max<CFIndex>(maxLen, 1)), '\0');
+            if (CFStringGetCString(mut, utf8.data(), maxLen, kCFStringEncodingUTF8)) {
+                utf8.resize(std::strlen(utf8.c_str()));
+                if (!utf8.empty()) words.push_back(std::move(utf8));
+            }
+            CFRelease(mut);
+            word.clear();
+        }
+    };
+    const CFCharacterSetRef alphaSet = CFCharacterSetGetPredefined(kCFCharacterSetLetter);
+    const CFCharacterSetRef markSet = CFCharacterSetGetPredefined(kCFCharacterSetNonBase);
+    for (const wchar_t c : text) {
+        const UTF32Char uc = static_cast<UTF32Char>(c);
+        if (CFCharacterSetIsLongCharacterMember(alphaSet, uc) || CFCharacterSetIsLongCharacterMember(markSet, uc)) {
+            word.push_back(c);
+        } else {
+            flush();
+        }
+    }
+    flush();
+#else
     std::string word;
     auto flush = [&] {
         if (!word.empty()) words.push_back(std::move(word));
@@ -192,6 +236,7 @@ std::string latinByWords(const std::wstring& text) {
             g_free(n);
         }
     }
+#endif
     std::string best, second;
     size_t bestHits = 0, secondHits = 0;
     for (const auto& [lang, list] : kStopwords) {
@@ -310,12 +355,17 @@ const std::vector<std::string>* ownTranslation(const Lyrics& l, const std::strin
 bool translatable(std::string_view line) {
     const std::wstring w = toWide(trim(line));
     if (w.empty()) return false;
-#ifndef _WIN32
-    return std::any_of(w.begin(), w.end(), [](wchar_t c) { return g_unichar_isalpha(static_cast<gunichar>(c)) != 0; });
-#else
+#if defined(_WIN32)
     std::vector<WORD> types(w.size());
     if (!GetStringTypeW(CT_CTYPE1, w.c_str(), static_cast<int>(w.size()), types.data())) return true;
     return std::any_of(types.begin(), types.end(), [](WORD t) { return (t & C1_ALPHA) != 0; });
+#elif defined(ST_NATIVE_MAC)
+    const CFCharacterSetRef alphaSet = CFCharacterSetGetPredefined(kCFCharacterSetLetter);
+    return std::any_of(w.begin(), w.end(), [alphaSet](wchar_t c) {
+        return CFCharacterSetIsLongCharacterMember(alphaSet, static_cast<UTF32Char>(c));
+    });
+#else
+    return std::any_of(w.begin(), w.end(), [](wchar_t c) { return g_unichar_isalpha(static_cast<gunichar>(c)) != 0; });
 #endif
 }
 

@@ -74,6 +74,8 @@ public:
     static constexpr int kFilterAt = 10;
     // Opens a menu at `anchor` (window DIPs). Returns immediately; the menu closes itself.
     static Menu* open(Window* window, Point anchor, std::vector<MenuItem> items, bool filterable = false);
+    // Always opens the in-window custom menu widget (used by filterable menus and live-updating pickers).
+    static Menu* openCustom(Window* window, Point anchor, std::vector<MenuItem> items, bool filterable = false);
 
     Menu(std::vector<MenuItem> items, Point anchor, bool filterable = false);
     ~Menu() override;

@@ -18,12 +18,19 @@ class Window;
 namespace nativemenu {
 
 struct Item {
-    int id = 0;               // > 0; 0: a separator
+    int id = 0;               // > 0 (or action set); 0 without action/submenu: a separator
     std::wstring label;
-    std::string accel;        // a GTK accelerator shown at the right ("<Control>1"); empty: none
+    std::string accel;        // a key accelerator shown at the right ("<Control>1"); empty: none
     bool checkable = false;   // a check box (checked: ticked)
     bool radio = false;       // a radio dot instead (checked: the group's pick)
     bool checked = false;
+    std::string icon;         // SVG icon name from gfx::Icons; empty: none
+    std::wstring shortcutHint;// right-hand or muted display note when not expressed as accel
+    std::wstring tooltip;     // hover tooltip (also for disabled items)
+    bool enabled = true;
+    bool destructive = false;
+    std::function<void()> action;
+    std::vector<Item> submenu;
 };
 
 // Pops up the menu at `anchor` (window DIPs); it may extend past the window. Returns at once; `chosen` runs later with

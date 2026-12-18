@@ -19,6 +19,10 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <bcrypt.h>
+#elif defined(__APPLE__) && defined(ST_NATIVE_MAC)
+#include <CommonCrypto/CommonDigest.h>
+#include <cstdlib>
+#include <cwctype>
 #else
 #include <glib.h>
 #include <cstdlib>
@@ -473,7 +477,29 @@ void download(const std::string& url, const fs::path& out, const ProgressFn& pro
     if (file.fail()) fail(tr(L"İndirilen dosya diske yazılamadı."));
 }
 
-#ifndef _WIN32
+#if defined(__APPLE__) && defined(ST_NATIVE_MAC)
+std::string sha256File(const fs::path& file) {
+    std::ifstream f(file, std::ios::binary);
+    if (!f) fail(i18n::format(tr(L"{} okunamadı."), {file.filename().wstring()}));
+    CC_SHA256_CTX ctx{};
+    CC_SHA256_Init(&ctx);
+    std::vector<char> buf(1 << 16);
+    while (f) {
+        f.read(buf.data(), static_cast<std::streamsize>(buf.size()));
+        if (const auto n = f.gcount(); n > 0) CC_SHA256_Update(&ctx, buf.data(), static_cast<CC_LONG>(n));
+    }
+    unsigned char digest[CC_SHA256_DIGEST_LENGTH]{};
+    CC_SHA256_Final(digest, &ctx);
+    static constexpr char kHex[] = "0123456789abcdef";
+    std::string hex;
+    hex.reserve(sizeof(digest) * 2);
+    for (unsigned char b : digest) {
+        hex += kHex[b >> 4];
+        hex += kHex[b & 0xF];
+    }
+    return hex;
+}
+#elif !defined(_WIN32)
 std::string sha256File(const fs::path& file) {
     std::ifstream f(file, std::ios::binary);
     if (!f) fail(i18n::format(tr(L"{} okunamadı."), {file.filename().wstring()}));
