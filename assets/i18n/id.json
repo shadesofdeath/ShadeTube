@@ -2962,5 +2962,7 @@
   "Ayarlar, kitaplık, indirilen şarkılar ve önbellek de silindi.": "Setelan, koleksi, lagu yang diunduh, dan cache juga sudah dihapus.",
   "Arama, albümler ve sanatçıların kaynağı": "Sumber pencarian, album, dan artis",
   "Spotify girişi artık yok.": "Masuk dengan Spotify sudah tidak tersedia.",
-  "Beğendiğin şarkıları ve çalma listelerini kitaplığında topla: hepsi bu cihazda kalır.": "Kumpulkan lagu yang kamu sukai dan playlist di koleksimu: semuanya tetap di perangkat ini."
+  "Beğendiğin şarkıları ve çalma listelerini kitaplığında topla: hepsi bu cihazda kalır.": "Kumpulkan lagu yang kamu sukai dan playlist di koleksimu: semuanya tetap di perangkat ini.",
+  "C++ ve AppKit ile yazılmış yerel macOS uygulaması. Katalog: MusicBrainz, Cover Art Archive, ListenBrainz ve Wikimedia Commons (açık veri). Ses: YouTube (YoutubeExplode C++). Sözler: LRCLIB.": "Aplikasi macOS native yang ditulis dengan C++ dan AppKit. Katalog: MusicBrainz, Cover Art Archive, ListenBrainz, dan Wikimedia Commons (data terbuka). Audio: YouTube (YoutubeExplode C++). Lirik: LRCLIB.",
+  "macOS'ta yeni sürümü sürüm sayfasından indirip Uygulamalar klasörüne kopyalayabilirsin.": "Di macOS, unduh versi baru dari halaman rilis dan salin ke folder Aplikasi."
 }

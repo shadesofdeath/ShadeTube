@@ -3166,5 +3166,7 @@
   "Ayarlar, kitaplık, indirilen şarkılar ve önbellek de silindi.": "设置、音乐库、已下载的歌曲和缓存也已移除。",
   "Arama, albümler ve sanatçıların kaynağı": "搜索、专辑和艺人的来源",
   "Spotify girişi artık yok.": "已不再支持 Spotify 登录。",
-  "Beğendiğin şarkıları ve çalma listelerini kitaplığında topla: hepsi bu cihazda kalır.": "把点赞的歌曲和歌单收进你的音乐库：一切都保存在这台设备上。"
+  "Beğendiğin şarkıları ve çalma listelerini kitaplığında topla: hepsi bu cihazda kalır.": "把点赞的歌曲和歌单收进你的音乐库：一切都保存在这台设备上。",
+  "C++ ve AppKit ile yazılmış yerel macOS uygulaması. Katalog: MusicBrainz, Cover Art Archive, ListenBrainz ve Wikimedia Commons (açık veri). Ses: YouTube (YoutubeExplode C++). Sözler: LRCLIB.": "使用 C++ 和 AppKit 编写的原生 macOS 应用。目录：MusicBrainz、Cover Art Archive、ListenBrainz 和 Wikimedia Commons（开放数据）。音频：YouTube（YoutubeExplode C++）。歌词：LRCLIB。",
+  "macOS'ta yeni sürümü sürüm sayfasından indirip Uygulamalar klasörüne kopyalayabilirsin.": "在 macOS 上，可从发布页面下载新版本并将其复制到“应用程序”文件夹。"
 }
