@@ -1177,19 +1177,22 @@ def _(g):
 
 @icon("settings")
 def _(g):
-    # A dial with eight ticks (the hi-fi knob of the design language).
-    cx, cy, r = g.circle(12, 12, 3)
-    r1, r2 = g.U(6.5), g.U(9.5)
+    # A classic eight-tooth cog (gear) with a circular center hole.
+    cx, cy, _ = g.circle(12, 12, 3)
+    r_in, r_out = g.U(6.7), g.U(9.3)
+    half_base = math.radians(11.0)
+    half_tip = math.radians(7.5)
+    pts = []
     for k in range(8):
         a = math.radians(k * 45)
-        if k % 2 == 0:
-            dx, dy = round(math.cos(a)), round(math.sin(a))
-            p0 = (cx + dx * rnd(r1), cy + dy * rnd(r1))
-            p1 = (cx + dx * rnd(r2), cy + dy * rnd(r2))
-        else:
-            p0 = (cx + math.cos(a) * r1, cy + math.sin(a) * r1)
-            p1 = (cx + math.cos(a) * r2, cy + math.sin(a) * r2)
-        g.pline(p0, p1)
+        for ang, rad in (
+            (a - half_base, r_in),
+            (a - half_tip, r_out),
+            (a + half_tip, r_out),
+            (a + half_base, r_in),
+        ):
+            pts.append((cx + math.cos(ang) * rad, cy + math.sin(ang) * rad))
+    g.pline(*pts, close=True, r=g.U(0.6))
 
 
 @icon("share")

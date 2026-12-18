@@ -456,14 +456,17 @@ struct Fmp4ConvInput {
     bool provided = false;
 };
 
+constexpr OSStatus kNeedMoreData = 'more';
+
 OSStatus fmp4InputProc(AudioConverterRef, UInt32* ioNumberDataPackets, AudioBufferList* ioData,
                        AudioStreamPacketDescription** outDataPacketDescription, void* inUserData) {
     auto* st = static_cast<Fmp4ConvInput*>(inUserData);
     if (st->provided || st->packet.empty()) {
+        // Returning noErr with 0 packets signals permanent EOF to AudioConverter and stalls all subsequent packets.
         *ioNumberDataPackets = 0;
         ioData->mBuffers[0].mData = nullptr;
         ioData->mBuffers[0].mDataByteSize = 0;
-        return noErr;
+        return kNeedMoreData;
     }
     st->provided = true;
     *ioNumberDataPackets = 1;
@@ -925,7 +928,7 @@ Decoder::Status Decoder::read(std::vector<float>& out, int64_t& timestampHns, bo
             abl.mBuffers[0].mData = f.tmpPcm.data();
             UInt32 ioPackets = wantFrames;
             const OSStatus os = AudioConverterFillComplexBuffer(f.fmp4Conv, fmp4InputProc, &in, &ioPackets, &abl, nullptr);
-            if (os != noErr && ioPackets == 0) {
+            if (os != noErr && os != kNeedMoreData && ioPackets == 0) {
                 hr = E_FAIL;
                 return Status::Error;
             }
