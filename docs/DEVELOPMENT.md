@@ -6126,9 +6126,16 @@ Yüksek plays.
   by the whole-player solver. Any failure (session refused: `loggedOut`, unplayable, the cipher unsolved) falls back to
   the anonymous clients; `onSignedInFallback` says why (logged as `Max: the signed-in manifest of … fell back`), and a
   refused session is shown on the badge. The request goes through `ClientContext::postJsonPrivate`: its Set-Cookie
-  answers never join the anonymous cookie jar. Measured (December 2026, player 05692067): no PO token needed, every
-  byte range of 141 / 774 answers 206. Of the other clients only `WEB_REMIX` returns Premium formats (WEB / MWEB stop
-  at 251, TVHTML5 / TVHTML5_SIMPLY / VISIONOS refuse a signed-in request): `premiumprobe_test` lists them.
+  answers never join the anonymous cookie jar. Measured (December 2026, player 05692067) with a Premium
+  account: no PO token needed, every byte range of 141 / 774 answers 206. **Without Premium** YouTube wants a PO token
+  for `WEB_REMIX` URLs (yt-dlp's client table) and answers 403 (issue #68). Of the other clients only `WEB_REMIX`
+  returns Premium formats (WEB / MWEB stop at 251, TVHTML5 / TVHTML5_SIMPLY / VISIONOS refuse a signed-in request):
+  `premiumprobe_test` lists them.
+- **A refused URL** (`MatchService::signedInRefused`): when the URL check refuses a `WEB_REMIX` URL, the same video is
+  resolved again at once without the session (`PremiumSession::Anonymous`), before a new YouTube session or the other
+  address family; audio, video and soundtrack streams alike. After 3 refusals in a row the session isn't used for 30
+  minutes or until it changes (`PremiumSession::paused`): Maksimum then plays what Yüksek plays, the badge says the
+  account has no Premium (unless it has shown some), and `premiumActive()` is false, so nothing is learnt about a song.
 - **The cipher** (`youtube/JsEngine`, QuickJS-ng 0.18.0 vendored in `external/quickjs-ng`, MIT): `QuickJsEngine`
   behind `IJsEngine`. `IJsEngine::evaluate(setup, expression)` (new; the default concatenates) lets it keep the
   player's context and run only a manifest's challenges while the player stays the same: about 0.8 s for the first

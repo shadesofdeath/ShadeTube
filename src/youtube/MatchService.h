@@ -171,7 +171,8 @@ public:
     // Max quality (youtube/PremiumSession): while it is active, manifests are asked with the signed-in session and
     // streams are cached apart from the anonymous ones. App owns the session object (the client's options call it).
     void setPremium(std::shared_ptr<PremiumSession> premium) { premium_ = std::move(premium); }
-    bool premiumActive() const { return premium_ && premium_->active(); }
+    // False too while the session is paused (YouTube refuses its stream URLs): then Max is asked and cached as High is.
+    bool premiumActive() const { return premium_ && premium_->active() && !premium_->paused(); }
     // Maksimum's check (app/MaxCheck): whether `track` has YouTube Premium's audio, asked like a play (resolve(): the
     // match is kept, the stream cached for a play soon after; no audio is fetched). nullopt when it cannot tell: Max is
     // not active, the signed-in manifest fell back to the anonymous one, a backup server answered. Throws like resolve().
@@ -229,6 +230,10 @@ private:
     // Starts a new YouTube session unless one started after `failedAt` (that one is new enough) or in the last 20 s.
     // True when the session is newer than `failedAt`, i.e. resolving again is worth it.
     bool renewYoutubeSession(std::chrono::system_clock::time_point failedAt, const std::string& why);
+    // A stream URL of the signed-in manifest (Maksimum) was refused / plays: noted in the session. signedInRefused()
+    // is false for any other URL; true = resolve the video again without the session (PremiumSession::Anonymous).
+    bool signedInRefused(const std::string& url, const std::string& why);
+    void notePlays(const std::string& url, int status);
     Resolved soundCloud(const catalog::Track& track, const CT& ct);
     // `generation`: the AltSource configuration the stream was fetched under.
     StreamInfo altStream(const std::string& videoId, bool allowWebm, bool lowQuality, const CT& ct, uint64_t& generation);

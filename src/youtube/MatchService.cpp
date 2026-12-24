@@ -19,6 +19,7 @@
 #include <exception>
 #include <filesystem>
 #include <fstream>
+#include <utility>
 
 namespace st::youtube {
 
@@ -203,6 +204,9 @@ std::string clientOf(const std::string& url) {
     p += 3;
     return url.substr(p, url.find('&', p) - p);
 }
+
+// The client of the signed-in manifest (Maksimum); the anonymous clients are never it.
+bool signedInUrl(const std::string& url) { return clientOf(url) == "WEB_REMIX"; }
 
 bool refused(int status) { return status == 403 || status == 404 || status == 410; }
 
@@ -449,18 +453,35 @@ bool MatchService::renewYoutubeSession(std::chrono::system_clock::time_point fai
     return true;
 }
 
+bool MatchService::signedInRefused(const std::string& url, const std::string& why) {
+    if (!premium_ || !signedInUrl(url)) return false;
+    ST_LOG_WARN("youtube", "Max: {}: asked again without the session", why);
+    if (premium_->noteUrlRefused())
+        ST_LOG_WARN("youtube", "Max: YouTube refused {} signed-in stream URLs in a row (an account without YouTube Premium?): "
+                               "the session isn't used for {} minutes",
+                    PremiumSession::kPauseAfterRefusals, PremiumSession::kRefusalPause.count());
+    return true;
+}
+
+void MatchService::notePlays(const std::string& url, int status) {
+    if (premium_ && status > 0 && signedInUrl(url)) premium_->noteUrlPlayed();   // 0: could not tell
+}
+
 StreamInfo MatchService::youtubeStream(const std::string& videoId, bool allowWebm, bool lowQuality, const CT& ct,
                                        const std::string* smallestOf) {
+    std::optional<PremiumSession::Anonymous> anonymous;   // set once the signed-in URL was refused
+    bool renewed = false;                                 // a new YouTube session is tried once
 #ifndef _WIN32
     FamilySwitch family;
 #endif
-    for (int attempt = 0;; ++attempt) {
+    for (;;) {
         StreamInfo info = pickYoutubeStream(videoId, allowWebm, lowQuality, ct, smallestOf);
         const int status = urlCheck_ ? urlCheck_(info.url, info.contentLength) : probeYoutubeUrl(info.url, info.contentLength, ct);
         if (!refused(status)) {
 #ifndef _WIN32
             family.keep("stream", videoId);
 #endif
+            notePlays(info.url, status);
             ST_LOG_INFO("youtube", "stream {} served by youtube ({}): {} {} {} kbps, itag {}, loudness {}", videoId, clientOf(info.url),
                         info.mimeType, info.codec, info.bitrateKbps, info.itag,
                         info.loudnessDb ? std::format("{:+.1f} dB", *info.loudnessDb) : std::string("unknown"));
@@ -468,7 +489,12 @@ StreamInfo MatchService::youtubeStream(const std::string& videoId, bool allowWeb
         }
         const std::string why = std::format("YouTube refused the stream URL of {} (HTTP {}, itag {}, client {})", videoId, status,
                                             info.itag, clientOf(info.url));
-        if (attempt == 0 && renewYoutubeSession(info.fetched, why)) continue;
+        // A new session or address family doesn't change the account: the anonymous clients first.
+        if (!anonymous && signedInRefused(info.url, why)) {
+            anonymous.emplace();
+            continue;
+        }
+        if (!std::exchange(renewed, true) && renewYoutubeSession(info.fetched, why)) continue;
 #ifndef _WIN32
         if (family.start(info.url)) continue;
         if (family.active()) {
@@ -551,7 +577,9 @@ VideoStreamInfo MatchService::videoStream(const std::string& videoId, int maxRow
 #ifndef _WIN32
     FamilySwitch family;
 #endif
-    for (int attempt = 0;; ++attempt) {
+    std::optional<PremiumSession::Anonymous> anonymous;   // as youtubeStream()
+    bool renewed = false;
+    for (;;) {
         const auto started = std::chrono::system_clock::now();
         const auto manifest = manifestOverFamilies(client_, videoId, ct);
         std::vector<VideoCandidate> candidates;
@@ -595,6 +623,7 @@ VideoStreamInfo MatchService::videoStream(const std::string& videoId, int maxRow
 #ifndef _WIN32
             family.keep("video stream", videoId);
 #endif
+            notePlays(info.url, status);
             ST_LOG_INFO("youtube", "video stream {}: itag {} {} {}x{}@{} {} kbps (average {} kbps){}", videoId, info.itag,
                         info.codec, info.width, info.height, info.fps, info.bitrateKbps, averageKbps(*pick, durationSec),
                         info.staticImage ? ", a still picture" : "");
@@ -604,7 +633,11 @@ VideoStreamInfo MatchService::videoStream(const std::string& videoId, int maxRow
             return info;
         }
         const std::string why = std::format("YouTube refused the video stream URL of {} (HTTP {}, itag {})", videoId, status, info.itag);
-        if (attempt == 0 && renewYoutubeSession(info.fetched, why)) continue;
+        if (!anonymous && signedInRefused(info.url, why)) {
+            anonymous.emplace();
+            continue;
+        }
+        if (!std::exchange(renewed, true) && renewYoutubeSession(info.fetched, why)) continue;
 #ifndef _WIN32
         if (family.start(info.url)) continue;
         if (family.active()) {

@@ -139,6 +139,135 @@ TEST(SoundCloud_picks_uploads_written_without_diacritics) {
     CHECK(sc::pick(medley, track("Sezen Aksu", "Yalnızlık Senfonisi", 307000), ranker) == nullptr);
 }
 
+// ---- Maksimum's signed-in session (issue #68) -----------------------------------------------------------------------
+// A fake YouTube Music: a request with the session's cookie gets WEB_REMIX URLs (itag 774 too with Premium), any other
+// one the anonymous VISIONOS ones. Without Premium googlevideo refuses the WEB_REMIX URLs (they'd need a PO token).
+namespace {
+
+class FakeYoutubeMusic final : public yte::Http::IHttpClient {
+public:
+    std::atomic<bool> premium{false};
+    std::atomic<int> signedIn{0}, anonymous{0};
+
+    yte::Http::HttpResponse send(const yte::Http::HttpRequest& r, const yte::CancellationToken&) override {
+        if (r.url.find("/sw.js_data") != std::string::npos)
+            return {200, {}, R"()]}'[[null,null,[[[null,null,null,null,null,null,null,null,null,null,null,null,null,"VISITOR123"]]]]])"};
+        if (r.url.find("/iframe_api") != std::string::npos)
+            return {200, {}, R"(var scriptUrl = 'https:\/\/www.youtube.com\/s\/player\/abcdef12\/www-widgetapi.vflset\/www-widgetapi.js';)"};
+        if (r.url.find("/s/player/abcdef12/player_ias.vflset/en_US/base.js") != std::string::npos) return {200, {}, kSyntheticPlayer};
+        if (r.url.find("/youtubei/v1/player") == std::string::npos) return {404, {}, "not found"};
+        const bool session = r.header("Cookie").value_or("").find("SID=test") != std::string::npos;
+        ++(session ? signedIn : anonymous);
+        const std::string client = session ? "WEB_REMIX" : "VISIONOS";
+        auto audio = [&](int itag, int bitrate) {
+            return R"({"itag":)" + std::to_string(itag) + R"(,"url":"https://rr1.googlevideo.com/videoplayback?itag=)" + std::to_string(itag) +
+                   "&c=" + client + R"(","mimeType":"audio/webm; codecs=\"opus\"","bitrate":)" + std::to_string(bitrate) +
+                   R"(,"contentLength":"3500000","audioSampleRate":"48000","audioChannels":2})";
+        };
+        const std::string video = R"({"itag":247,"url":"https://rr1.googlevideo.com/videoplayback?itag=247&c=)" + client +
+                                  R"(","mimeType":"video/webm; codecs=\"vp9\"","bitrate":1500000,"contentLength":"9000000","width":1280,"height":720,"fps":25,"qualityLabel":"720p"})";
+        std::string formats = audio(251, 160000) + "," + video;
+        if (session && premium) formats += "," + audio(774, 270000);
+        return {200, {}, R"({"playabilityStatus":{"status":"OK"},"videoDetails":{"videoId":"dQw4w9WgXcQ","title":"Test Song","lengthSeconds":"213","channelId":"UCuAXFkgsw1L7xaCfnd5JJOw","author":"Test Artist","shortDescription":"","viewCount":"1","thumbnail":{"thumbnails":[]}},"streamingData":{"adaptiveFormats":[)" +
+                             formats + "]}}"};
+    }
+};
+
+struct MaxService {
+    std::shared_ptr<FakeYoutubeMusic> youtube = std::make_shared<FakeYoutubeMusic>();
+    std::shared_ptr<PremiumSession> premium = std::make_shared<PremiumSession>();
+    std::unique_ptr<MatchService> service;
+
+    MaxService() {
+        yte::YoutubeClientOptions o;
+        o.httpClient = youtube;
+        o.signedInHeaders = [p = premium](const std::string& origin) { return p->headers(origin); };
+        o.onSignedInFallback = [p = premium](const std::string&, const std::string& why) { p->noteFallback(why); };
+        service = std::make_unique<MatchService>(yte::YoutubeClient(o));
+        service->setPremium(premium);
+        service->setAltSource("off", "");
+        service->setUrlCheck([y = youtube](const std::string& url, int64_t) {
+            return url.find("c=WEB_REMIX") != std::string::npos && !y->premium ? 403 : 206;
+        });
+        signIn();
+    }
+    void signIn() {
+        premium->set([](const std::string&) { return PremiumSession::Headers{{"Cookie", "SID=test"}}; });
+    }
+};
+
+bool from(const std::string& url, const char* client) { return url.find(std::string("c=") + client) != std::string::npos; }
+
+} // namespace
+
+// #68: an account without Premium. Its refused URL is replaced by the anonymous clients' one, so the song plays.
+TEST(Max_plays_the_anonymous_stream_when_the_signed_in_URL_is_refused) {
+    MaxService m;
+    const auto s = m.service->stream("dQw4w9WgXcQ", true, false, false);
+    CHECK(from(s.url, "VISIONOS"));
+    CHECK_EQ(s.itag, 251);
+    CHECK_EQ(m.youtube->signedIn.load(), 1);   // not asked again with the session
+    CHECK_EQ(m.youtube->anonymous.load(), 1);
+}
+
+TEST(Max_video_and_soundtrack_streams_fall_back_too) {
+    MaxService m;
+    const auto v = m.service->videoStream("dQw4w9WgXcQ", 720, {.vp9 = true, .av1 = false}, 213, false);
+    CHECK(from(v.url, "VISIONOS"));
+    CHECK(from(m.service->soundtrackStream("dQw4w9WgXcQ", "opus", true).url, "VISIONOS"));
+}
+
+// After a few refusals in a row the session is left alone, the badge says why, and nothing is learnt about the songs.
+TEST(Max_stops_asking_with_a_session_whose_URLs_are_refused) {
+    MaxService m;
+    for (const char* id : {"dQw4w9WgXcQ", "dQw4w9WgXcR", "dQw4w9WgXcS", "dQw4w9WgXcT", "dQw4w9WgXcU"})
+        CHECK(from(m.service->stream(id, true, false, false).url, "VISIONOS"));
+    CHECK_EQ(m.youtube->signedIn.load(), PremiumSession::kPauseAfterRefusals);
+    CHECK(!m.service->premiumActive());
+    CHECK(m.premium->active() && m.premium->lacksPremium());
+    CHECK(!m.service->premiumOfVideo("dQw4w9WgXcV", true).has_value());
+    m.signIn();   // a new session is tried again
+    CHECK(m.service->premiumActive() && !m.premium->lacksPremium());
+    m.youtube->premium = true;
+    CHECK_EQ(m.service->stream("dQw4w9WgXcQ", true, false, false).itag, 774);
+}
+
+// With Premium nothing changes: its URLs play, asked with the session every time.
+TEST(Max_keeps_the_signed_in_stream_of_a_Premium_account) {
+    MaxService m;
+    m.youtube->premium = true;
+    for (const char* id : {"dQw4w9WgXcQ", "dQw4w9WgXcR", "dQw4w9WgXcS", "dQw4w9WgXcT"}) {
+        const auto s = m.service->stream(id, true, false, false);
+        CHECK(from(s.url, "WEB_REMIX"));
+        CHECK_EQ(s.itag, 774);
+    }
+    CHECK_EQ(m.youtube->anonymous.load(), 0);
+    CHECK(m.service->premiumActive() && !m.premium->lacksPremium());
+}
+
+// The anonymous URL refused as well: the refusal stands (no endless loop), after one signed-in request.
+TEST(Max_gives_up_when_the_anonymous_URL_is_refused_too) {
+    MaxService m;
+    m.service->setUrlCheck([](const std::string&, int64_t) { return 403; });
+    CHECK_THROWS_AS(m.service->stream("dQw4w9WgXcQ", true, false, false), st::youtube::StreamRefusedError);
+    CHECK_EQ(m.youtube->signedIn.load(), 1);
+    CHECK_EQ(m.youtube->anonymous.load(), 2);   // and once more in a new YouTube session
+}
+
+TEST(PremiumSession_pauses_after_refused_URLs) {
+    PremiumSession s;
+    s.set([](const std::string&) { return PremiumSession::Headers{}; });
+    const auto t0 = PremiumSession::Clock::now();
+    CHECK(!s.noteUrlRefused(t0) && !s.noteUrlRefused(t0));
+    s.noteUrlPlayed();   // only refusals in a row count
+    CHECK(!s.noteUrlRefused(t0) && !s.noteUrlRefused(t0) && !s.paused(t0));
+    CHECK(s.noteUrlRefused(t0) && s.paused(t0) && !s.headers("https://music.youtube.com"));
+    CHECK(!s.noteUrlRefused(t0));   // said once
+    const auto later = t0 + PremiumSession::kRefusalPause + seconds(1);
+    CHECK(!s.paused(later));                                 // one more try
+    CHECK(s.noteUrlRefused(later) && s.paused(later));       // refused again: paused again
+}
+
 #ifndef _WIN32
 // ---- address families (Linux / macOS) ------------------------------------------------------------------------------
 // A fake YouTube that answers as a network whose one address family YouTube refuses: the player hands out stream URLs
