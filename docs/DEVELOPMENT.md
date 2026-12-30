@@ -2731,6 +2731,10 @@ page, never shown as an empty box.
   (pill, a check while following), radio (outline icon, YouTube Music artists, 3.6), more (queue the popular songs,
   copy the link, block) and, while the artist is on the kara liste, an "Engelli" pill that lifts it. `artist:<id>#play`
   starts the popular songs once loaded (the top result's and cards' play buttons).
+- **Liked songs** (`LikedBlock`): when the user has liked songs by this artist (`browse::artistLikedTracks`, matching
+  by artist id or folded name so likes from other catalogs or imports are included), shows them first above Popular
+  in the shared `TrackTable` (five rows collapsed, "Daha fazla göster" expands to all of them). Hidden when empty and
+  updated live via `Library::subscribe`.
 - **Popular** (`PopularBlock`): five rows of the shared `TrackTable`; "Daha fazla göster" unrolls up to ten (the clip
   height eases over `motion::medium`; folded rows leave the table afterwards so the keyboard never lands on hidden ones).
   Beside it from 900 DIP (under it on narrower pages): `FeatureCard`s for the artist's pick (its comment in quotes) and
