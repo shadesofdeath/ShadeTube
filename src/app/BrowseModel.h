@@ -87,6 +87,11 @@ int compareDates(const std::string& a, const std::string& b);
 // The source's latest release when it gave one, else the newest dated album / single / EP; nullopt when none.
 // `today` (ISO, optional): releases dated after it are announced ones (the artist page's "Yakında"), not the newest.
 std::optional<catalog::Album> newestRelease(const catalog::ArtistPage& page, const std::string& today = {});
+// Liked songs by `artist`, in `liked`'s order (newest first). Matches any artist credit on a track by exact id
+// (when both ids are non-empty) or by folded name (case, accents, Turkish ı / İ) so tracks liked from another
+// catalog or import still appear on the artist page.
+std::vector<catalog::Track> artistLikedTracks(const catalog::Artist& artist,
+                                              const std::vector<catalog::Track>& liked);
 // A MusicBrainz id (an UUID: 8-4-4-4-12 hex digits). Other catalogs' ids (spotify:..., ...) are not.
 bool isMbid(const std::string& id);
 // "Single" / "SINGLE" -> "Single" etc.: the catalog kinds of a release whatever the source's casing ("" -> "Album").

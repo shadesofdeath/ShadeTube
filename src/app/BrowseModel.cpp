@@ -326,4 +326,21 @@ std::optional<Album> newestRelease(const ArtistPage& p, const std::string& today
     return std::nullopt;
 }
 
+std::vector<Track> artistLikedTracks(const Artist& artist, const std::vector<Track>& liked) {
+    std::vector<Track> out;
+    const std::wstring foldedArtist = RecentSearches::normalizeQuery(shortcuts::fold(toWide(artist.name)));
+    for (const auto& track : liked) {
+        for (const auto& a : track.artists) {
+            const bool idMatch = !artist.id.empty() && !a.id.empty() && a.id == artist.id;
+            const bool nameMatch = !foldedArtist.empty() && !a.name.empty() &&
+                                   RecentSearches::normalizeQuery(shortcuts::fold(toWide(a.name))) == foldedArtist;
+            if (idMatch || nameMatch) {
+                out.push_back(track);
+                break;
+            }
+        }
+    }
+    return out;
+}
+
 } // namespace st::app::browse

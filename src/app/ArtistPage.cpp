@@ -1,8 +1,8 @@
 // The artist page (docs/DEVELOPMENT.md, "Artist and Search pages"): a banner hero that collapses into the bar (app/
-// CollapsingHeader), the popular songs beside the artist's pick and newest release, the discography with its groups
-// as chips (a shelf, or every release as a grid with a sort order), fans also like, playlists featuring the artist and
-// an About block. Everything comes from source::artistPage (MusicBrainz or YouTube Music): a part whose
-// data the source doesn't give is left out, never shown empty.
+// CollapsingHeader), the user's liked songs by this artist (when any), the popular songs beside the artist's pick and
+// newest release, the discography with its groups as chips (a shelf, or every release as a grid with a sort order),
+// fans also like, playlists featuring the artist and an About block. Everything comes from source::artistPage
+// (MusicBrainz or YouTube Music): a part whose data the source doesn't give is left out, never shown empty.
 #include "app/ArtistEventsUi.h"
 #include "app/Blacklist.h"
 #include "app/BrowseModel.h"
@@ -450,6 +450,117 @@ private:
     std::optional<Color> tint_;
     ui::Anim hover_, press_, playHot_, playPress_, tintA_;
     bool onPlay_ = false, hotOn_ = false;
+};
+
+// =====================================================================================================================
+// "Beğenilen Şarkılar": the user's liked songs by this artist (above Popular), five rows collapsed with
+// "Daha fazla göster" to open all of them. Hidden when empty; updates live as the user likes or unlikes tracks.
+
+class LikedBlock : public ui::Widget {
+public:
+    LikedBlock(Artist artist, std::string ctxUri, std::wstring ctxName)
+        : artist_(std::move(artist)), uri_(std::move(ctxUri)), name_(std::move(ctxName)) {
+        hitTestVisible = false;
+        header_ = add<SectionHeader>(tr(L"Beğenilen Şarkılar"));
+        clip_ = add<ui::Box>();
+        clip_->clipsChildren = true;
+        clip_->hitTestVisible = false;
+        TrackTable::Options o;
+        o.showAdded = false;
+        o.showHeader = false;
+        table_ = clip_->add<TrackTable>(o);
+        table_->onPlay = [this](int i) {
+            auto* p = ctx().player;
+            if (p) p->playContext(liked_, i, {uri_, name_});
+        };
+        more_ = add<Button>(ButtonKind::Link, tr(L"Daha fazla göster"));
+        more_->onClick = [this] { toggle(); };
+        refresh(true);
+        ctx().library.subscribe(life_.ref(), [this] { refresh(false); });
+    }
+
+    float preferredHeight(float width) override { return visible() && !liked_.empty() ? place(width, false) : 0.f; }
+    void layout() override {
+        if (visible() && !liked_.empty()) place(rect().w, true);
+    }
+    void paint(Canvas& c) override {
+        if (rows_.running()) {
+            requestLayout();   // the list grows / shrinks: the page follows every frame
+        } else if (!expanded_ && table_->tracks().size() > collapsedRows() && !trimPosted_) {
+            trimPosted_ = true;   // folded: the hidden rows leave (keyboard, hit tests), after this frame
+            Dispatcher::post([this, ref = life_.ref()] {
+                if (ref.expired()) return;
+                trimPosted_ = false;
+                if (!expanded_ && !rows_.running()) table_->setTracks(slice(collapsedRows()));
+            });
+        }
+        paintChildren(c);
+    }
+
+private:
+    size_t collapsedRows() const { return std::min<size_t>(5, liked_.size()); }
+    size_t expandedRows() const { return liked_.size(); }
+    std::vector<Track> slice(size_t n) const { return {liked_.begin(), liked_.begin() + static_cast<std::ptrdiff_t>(n)}; }
+    void toggle() {
+        expanded_ = !expanded_;
+        if (expanded_) table_->setTracks(slice(expandedRows()));
+        rows_.to(static_cast<float>(expanded_ ? expandedRows() : collapsedRows()), ui::motion::medium, ui::Ease::Standard);
+        more_->setLabel(expanded_ ? tr(L"Daha az göster") : tr(L"Daha fazla göster"));
+        requestLayout();
+        invalidate();
+    }
+    void refresh(bool initial) {
+        auto next = browse::artistLikedTracks(artist_, ctx().library.liked());
+        if (!initial && next.size() == liked_.size()) {
+            bool same = true;
+            for (size_t i = 0; i < next.size(); ++i) {
+                if (next[i].id != liked_[i].id) {
+                    same = false;
+                    break;
+                }
+            }
+            if (same) return;
+        }
+        liked_ = std::move(next);
+        setVisible(!liked_.empty());
+        header_->setMeta(toUpperTr(i18n::plural(L"{} şarkı", static_cast<int64_t>(liked_.size()))));
+        if (liked_.size() <= 5) expanded_ = false;
+        more_->setVisible(liked_.size() > 5);
+        more_->setLabel(expanded_ ? tr(L"Daha az göster") : tr(L"Daha fazla göster"));
+        const size_t shown = expanded_ ? expandedRows() : collapsedRows();
+        table_->setTracks(slice(shown));
+        rows_.snap(static_cast<float>(shown));
+        trimPosted_ = false;
+        requestLayout();
+        invalidate();
+    }
+    float place(float w, bool apply) {
+        const float rows = rows_.value() * rowH();
+        const float full = static_cast<float>(table_->tracks().size()) * rowH();
+        if (apply) {
+            header_->setRect({0, 0, w, 48});
+            clip_->setRect({0, 56, w, std::ceil(rows)});
+            table_->setRect({0, 0, w, full});
+        }
+        float h = 56 + std::ceil(rows);
+        if (more_->visible()) {
+            if (apply) more_->setRect({12, h + 8, more_->naturalWidth(), 32});
+            h += 8 + 32;
+        }
+        return h;
+    }
+
+    Artist artist_;
+    std::string uri_;
+    std::wstring name_;
+    std::vector<Track> liked_;
+    SectionHeader* header_ = nullptr;
+    ui::Box* clip_ = nullptr;
+    TrackTable* table_ = nullptr;
+    Button* more_ = nullptr;
+    ui::Anim rows_;
+    bool expanded_ = false, trimPosted_ = false;
+    Lifetime life_;
 };
 
 // =====================================================================================================================
@@ -1159,6 +1270,8 @@ private:
         };
         hero->sync();
 
+        // Liked songs by this artist (hidden when empty; updates live as the user likes/unlikes).
+        c->add<LikedBlock>(d.artist, ctxUri + ":liked", ctxName + L" · " + tr(L"Beğenilen Şarkılar"));
         // Popular songs + the featured releases.
         auto feats = features(d);
         if (!top.empty() || !feats.empty()) {

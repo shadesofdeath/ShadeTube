@@ -227,12 +227,83 @@ static void testDiscography() {
           releaseKind("COMPILATION") == "Compilation" && releaseKind("") == "Album" && releaseKind("Broadcast") == "Album");
 }
 
+static Track trackWithArtists(const char* id, std::vector<ArtistRef> artists) {
+    Track t;
+    t.id = id;
+    t.name = id;
+    t.artists = std::move(artists);
+    return t;
+}
+
+static std::string trackIds(const std::vector<Track>& v) {
+    std::string s;
+    for (const auto& t : v) s += (s.empty() ? "" : ",") + t.id;
+    return s;
+}
+
+static void testArtistLikedTracks() {
+    std::printf("artistLikedTracks:\n");
+    Artist a;
+    a.id = "ytm:artist:abc";
+    a.name = "Şebnem Ferah";
+
+    // Empty liked list returns empty.
+    CHECK(artistLikedTracks(a, {}).empty());
+
+    const std::vector<Track> liked{
+        // Exact id match as primary artist (newest first).
+        trackWithArtists("t1", {{"ytm:artist:abc", "Different Alias"}}),
+        // Unrelated artist.
+        trackWithArtists("t2", {{"ytm:artist:other", "Other Artist"}}),
+        // Exact id match as secondary/featured artist.
+        trackWithArtists("t3", {{"ytm:artist:lead", "Lead"}, {"ytm:artist:abc", "Alias"}}),
+        // Cross-catalog folded-name match (case, accents, Turkish ı/İ, extra spacing) with empty / other id.
+        trackWithArtists("t4", {{"", "  SEBNEM   FERAH  "}}),
+        trackWithArtists("t5", {{"spotify:artist:xyz", "sebnem ferah"}}),
+        // Same artist credited twice: included only once.
+        trackWithArtists("t6", {{"ytm:artist:abc", "Şebnem Ferah"}, {"ytm:artist:abc", "Şebnem Ferah"}}),
+    };
+    CHECK(trackIds(artistLikedTracks(a, liked)) == "t1,t3,t4,t5,t6");
+
+    // Turkish ı / İ folding.
+    Artist trArtist;
+    trArtist.id = "id:isik";
+    trArtist.name = "Işık";
+    const std::vector<Track> trLiked{
+        trackWithArtists("i1", {{"", "ISIK"}}),
+        trackWithArtists("i2", {{"other", "ışık"}}),
+        trackWithArtists("i3", {{"id:isik", "Other Name"}}),
+        trackWithArtists("i4", {{"", "Gölge"}}),
+    };
+    CHECK(trackIds(artistLikedTracks(trArtist, trLiked)) == "i1,i2,i3");
+
+    // Empty artist name matches by ID only.
+    Artist idOnly;
+    idOnly.id = "id:only";
+    const std::vector<Track> mixed{
+        trackWithArtists("m1", {{"", ""}}),
+        trackWithArtists("m2", {{"id:only", ""}}),
+    };
+    CHECK(trackIds(artistLikedTracks(idOnly, mixed)) == "m2");
+
+    // Empty artist ID matches by folded name only.
+    Artist nameOnly;
+    nameOnly.name = "Duman";
+    const std::vector<Track> nameLiked{
+        trackWithArtists("n1", {{"", "duman"}}),
+        trackWithArtists("n2", {{"some:id", "Duman"}}),
+        trackWithArtists("n3", {{"", "Other"}}),
+    };
+    CHECK(trackIds(artistLikedTracks(nameOnly, nameLiked)) == "n1,n2");
+}
+
 int main() {
     st::testenv::utf8Console();
     const auto dir = tempDir();
     testRecentSearches(dir);
     testTopResult();
     testDiscography();
+    testArtistLikedTracks();
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
     if (g_failures == 0) std::printf("\nAll browse checks passed.\n");
